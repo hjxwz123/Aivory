@@ -131,7 +131,7 @@ export default function AdminUserConversations({ userId, embedded = false }: { u
         </>
       ) : null}
 
-      <section className={embedded ? undefined : 'mt-6 sm:mt-8'} aria-label={t('admin:users.viewConversations')}>
+      <section className={embedded ? undefined : 'mt-6'} aria-label={t('admin:users.viewConversations')}>
         {pageLoading ? (
           <PanelFallback />
         ) : error ? (

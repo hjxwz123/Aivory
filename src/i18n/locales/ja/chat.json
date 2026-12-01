@@ -23,6 +23,7 @@
     "submitFailed": "送信できませんでした。選択範囲は保存されています。もう一度お試しください。"
   },
   "greeting": {
+    "format": "{{greeting}}、{{name}}さん。",
     "morning": "おはようございます",
     "afternoon": "こんにちは",
     "evening": "こんばんは",
@@ -45,7 +46,8 @@
     "shuffleSuggestions": "別の提案を表示",
     "continue": "前回の続きから",
     "disclaimer": "Aivory は誤ることがあります。重要な内容は必ず確認してください。",
-    "drawLead": "作りたい画像を説明してください — ギャラリーは下にあります。"
+    "drawLead": "作りたい画像を説明してください — ギャラリーは下にあります。",
+    "galleryScrollCue": "下にスクロールしてギャラリーを表示"
   },
   "composer": {
     "skills": {
@@ -255,7 +257,9 @@
     "voiceInsufficientCredits": "クレジットが不足しているため、モデル音声認識を使えません。「設定 → モデル」でブラウザ認識に切り替えられます。",
     "voiceCreditsExhausted": "クレジットがなくなったため、音声入力を停止しました。",
     "voiceNoMicrophone": "マイクが見つかりません。",
-    "voiceNetwork": "ブラウザ音声認識にはネットワーク接続が必要です。接続を確認して、もう一度お試しください。"
+    "voiceNetwork": "ブラウザ音声認識にはネットワーク接続が必要です。接続を確認して、もう一度お試しください。",
+    "inputLabel": "メッセージを入力",
+    "editInputLabel": "メッセージを編集"
   },
   "imageConversationTitle": "画像の会話",
   "assistant": "Aivory",
@@ -306,7 +310,8 @@
     "openInNew": "新しいタブで開く",
     "forkFailed": "分岐に失敗しました。もう一度お試しください",
     "viewSubscription": "サブスクリプションを見る",
-    "reportIssue": "問題を報告"
+    "reportIssue": "問題を報告",
+    "download": "ダウンロード"
   },
   "issueFeedback": {
     "title": "問題を報告",
@@ -585,7 +590,8 @@
     "starred": "スター付き",
     "recents": "最近",
     "moveToProject": "プロジェクトに移動",
-    "removeFromProject": "プロジェクトから削除"
+    "removeFromProject": "プロジェクトから削除",
+    "navAria": "会話ナビゲーション"
   },
   "topbar": {
     "shareTooltip": "共有",
@@ -679,7 +685,8 @@
     "updateFailed": "会話の公開範囲を変更できませんでした",
     "privateConfirmTitle": "この会話を非公開にしますか？",
     "privateConfirmBody": "他のワークスペースメンバーは、この会話と履歴を閲覧できなくなります。他のメンバーが以前に送信したメッセージは保持され、引き続きあなたには表示されます。",
-    "confirmPrivate": "非公開にする"
+    "confirmPrivate": "非公開にする",
+    "privatePermissionRequired": "このワークスペースでのロールではプライベート会話を作成できません"
   },
   "buckets": {
     "today": "今日",
@@ -883,7 +890,9 @@
     "pptxPrev": "前のスライド",
     "pptxNext": "次のスライド",
     "pptxRuns": "このスライドのテキスト",
-    "pptxNoText": "このスライドに編集可能なテキストはありません。"
+    "pptxNoText": "このスライドに編集可能なテキストはありません。",
+    "editorFailed": "このドキュメントを編集用に開けませんでした。",
+    "previewFailed": "このドキュメントをプレビューできませんでした。"
   },
   "deleteRound": {
     "title": "このやり取りを削除しますか？",
@@ -899,7 +908,8 @@
     "heading": "マイギャラリー",
     "empty": "まだ画像がありません。上で描いてみましょう。",
     "loadMore": "もっと読み込む",
-    "loadFailed": "読み込みに失敗しました"
+    "loadFailed": "読み込みに失敗しました",
+    "scrollHint": "下にスクロールしてギャラリーを表示"
   },
   "workspace": {
     "groupPermissionCeiling": "各メンバーのサイトグループ制限も適用されます。どちらかで禁止されると作成者も操作できません。ワークスペース管理者はメンバー単位の制限を受けませんが、グループと空間全体の制限には従います。",
@@ -1418,5 +1428,11 @@
     "zoomIn": "拡大",
     "fitWidth": "幅に合わせる",
     "previewFailed": "PDF をプレビューできません。ファイルは保存できます。"
+  },
+  "untitled": "無題のチャット",
+  "messages": {
+    "error": {
+      "drawingPermission": "あなたのユーザーグループには、描画モデルや画像生成ツールを使用する権限がありません。"
+    }
   }
 }

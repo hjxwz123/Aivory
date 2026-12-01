@@ -22,9 +22,11 @@
     "noPinnedBody": "Pinned projects will appear here. View all projects to find one to pin.",
     "clearFilters": "Clear search and filters",
     "emptyTitle": "No projects yet.",
-    "emptyBody": "Use a project to hold a body of work: a series of essays, a research thread, a codebase you keep returning to. The instructions and files you add travel with every chat.",
+    "emptyBody": "Keep related chats, files and instructions together in a project.",
     "filterAll": "All",
-    "filterPinned": "Pinned"
+    "filterPinned": "Pinned",
+    "accessDenied": "Projects are unavailable in this workspace.",
+    "accessDeniedBody": "The workspace administrator has disabled knowledge bases and projects."
   },
   "card": {
     "files_one": "{{count}} file",
@@ -39,7 +41,7 @@
     "newChat": "New chat in project",
     "newChatShort": "New chat",
     "instructionsSection": "Project instructions",
-    "instructionsHint": "These travel with every chat in this project. Voice, house style, do and don't, anything you'd otherwise repeat.",
+    "instructionsHint": "Applied to every chat in this project.",
     "instructionsPlaceholder": "Treat me as an editor of long-form essays…",
     "instructionsEdit": "Edit instructions",
     "instructionsSave": "Save instructions",
@@ -56,7 +58,7 @@
     "filesUploadingPercent": "Uploading {{percent}}%",
     "filesProcessing": "Parsing / indexing…",
     "filesEmpty": "No files yet.",
-    "filesEmptyBody": "Drop in working notes, a style guide, a glossary, anything you want the assistant to keep in view.",
+    "filesEmptyBody": "Upload project material so the assistant can search it in chats.",
     "fileSize": "{{size}}",
     "fileAdded": "Added {{when}}",
     "filesRemoved": "File removed",
@@ -66,7 +68,7 @@
     "filesAddFailed": "Some files could not be added",
     "chatsSection": "Project chats",
     "chatsEmpty": "No chats yet.",
-    "chatsEmptyBody": "Start one below. Every reply will lean on the instructions and files above.",
+    "chatsEmptyBody": "Start the first chat from the composer above.",
     "openChatAria": "Open chat {{title}}",
     "kinds": {
       "pdf": "PDF",
@@ -112,7 +114,9 @@
     "deleted": "Project deleted",
     "notFoundTitle": "That project isn't here.",
     "notFoundBody": "It may have been deleted, or the link is wrong.",
-    "goToProjects": "Go to projects"
+    "goToProjects": "Go to projects",
+    "accessDenied": "Projects are unavailable in this workspace.",
+    "accessDeniedBody": "The workspace administrator has disabled knowledge bases and projects."
   },
   "create": {
     "title": "New project",

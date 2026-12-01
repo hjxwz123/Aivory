@@ -95,7 +95,7 @@ export default function AdminSystemEmail() {
           <Button variant="secondary" onClick={() => void load()}>{t('common:actions.tryAgain')}</Button>
         </SettingsBlock>
       ) : (
-        <div className="mt-8">
+        <div className="mt-6">
           <SettingsSection id="email-accounts-title" title={t('admin:emailDelivery.accounts')} description={t('admin:emailDelivery.accountsHint')}
             actions={<Button variant="secondary" disabled={saving || draft.accounts.length >= 20} onClick={addAccount}><Plus size={15} aria-hidden />{t('admin:emailDelivery.addAccount')}</Button>}>
             {draft.accounts.length === 0 ? (

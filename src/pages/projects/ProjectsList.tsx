@@ -109,23 +109,19 @@ export default function ProjectsList() {
         ) : null}
       />
       <div className="relative flex-1 min-h-0 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[var(--layout-content-max-w)] px-5 py-5 pb-16 sm:px-8 sm:py-6 sm:pb-20">
-          <p className="max-w-[60ch] text-[14px] leading-6 text-[var(--color-fg-muted)]">
-            {t('projects:list.subtitle')}
-          </p>
-
+        <div className="mx-auto w-full max-w-[var(--layout-content-max-w)] px-5 pb-24 pt-5 sm:px-8 sm:pt-6">
           {workspacePolicyPending ? (
             <ProjectsListSkeleton label={t('common:common.loading')} />
           ) : !canUseKnowledgeBases ? (
             <EmptyState
-              className="mt-8"
+              className="mt-6"
               icon={<FolderKanban size={20} aria-hidden />}
               title={t('projects:list.accessDenied', { defaultValue: 'Projects are unavailable in this workspace.' })}
               description={t('projects:list.accessDeniedBody', { defaultValue: 'The workspace administrator has disabled knowledge bases and projects.' })}
             />
           ) : !loaded && loadError ? (
             <ErrorState
-              className="mt-8"
+              className="mt-6"
               description={loadError}
               retry={() => void reload()}
             />
@@ -133,10 +129,10 @@ export default function ProjectsList() {
             <ProjectsListSkeleton label={t('common:common.loading')} />
           ) : (
             <>
-          {loaded && loadError ? <ErrorState size="inline" className="mt-5" description={loadError} retry={() => void reload()} /> : null}
+          {loaded && loadError ? <ErrorState size="inline" className="mb-4" description={loadError} retry={() => void reload()} /> : null}
           {/* Controls stay close to the list and use a divider instead of a container. */}
           {projects.length > 0 ? (
-            <div className="mt-5 flex flex-col gap-2.5 pb-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-2.5 pb-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="sm:max-w-xs w-full">
               <Input
                 leadingIcon={<Search size={14} aria-hidden />}
@@ -202,7 +198,7 @@ export default function ProjectsList() {
           </div>
         ) : (
           <EmptyState
-            className="mt-8"
+            className="mt-6"
             illustrated={projects.length === 0}
             icon={projects.length > 0 ? <Search size={20} aria-hidden /> : <FolderKanban size={20} aria-hidden />}
             title={t(projects.length > 0 ? query.trim() ? 'projects:list.noMatchesTitle' : 'projects:list.noPinnedTitle' : 'projects:list.emptyTitle')}
@@ -234,7 +230,7 @@ export default function ProjectsList() {
 
 function ProjectsListSkeleton({ label }: { label: string }) {
   return (
-    <div className="mt-5" role="status" aria-label={label}>
+    <div role="status" aria-label={label}>
       <div className="flex items-center justify-between pb-3">
         <Skeleton className="h-10 w-full max-w-xs" />
         <Skeleton shape="line" className="hidden w-28 sm:block" />

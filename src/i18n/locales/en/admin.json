@@ -193,7 +193,10 @@
     "select": "Select",
     "cancel": "Cancel",
     "close": "Close",
-    "nameExists": "A record with this name already exists."
+    "nameExists": "A record with this name already exists.",
+    "saving": "Saving…",
+    "yes": "Yes",
+    "no": "No"
   },
   "icon": {
     "upload": "Upload",
@@ -474,7 +477,9 @@
       "moderationModeModelUnavailable": "Configure a moderation model before selecting model review.",
       "imageTimeout": "Generation timeout (seconds)",
       "imageTimeoutHint": "Cut a single image request after this many seconds. 0 = no per-model cap.",
-      "decisionKind": "Decision model"
+      "decisionKind": "Decision model",
+      "fastModel": "Fast model",
+      "fastModelHint": "Serves Fast mode. Hidden from the advanced picker and never shown to users by name; Deep Research is turned off."
     },
     "editorTitle": "Edit model",
     "newTitle": "New model",
@@ -552,7 +557,10 @@
         "use_skill": "Load an assigned skill's full instructions on demand.",
         "save_memory": "Save durable user information to long-term memory."
       }
-    }
+    },
+    "visibleToggle": "Show in app",
+    "fastMarked": "Now the fast model",
+    "fastCleared": "No longer the fast model"
   },
   "skills": {
     "title": "Skills",
@@ -981,7 +989,12 @@
     "errorDetail": {
       "title": "Upstream error",
       "view": "View error detail",
-      "none": "No error detail was recorded for this request."
+      "none": "No error detail was recorded for this request.",
+      "error": "Error",
+      "headers": "Request headers",
+      "noHeaders": "No request headers were recorded.",
+      "body": "Request body",
+      "noBody": "No request body was recorded."
     },
     "statusError": "Error",
     "status": {
@@ -993,6 +1006,10 @@
       "title": "Request detail",
       "view": "View request detail",
       "tag": "Request"
+    },
+    "deleteOneConfirm": {
+      "title": "Delete this usage record?",
+      "body": "The record is permanently deleted and totals are recalculated. This cannot be undone."
     }
   },
   "documents": {
@@ -1134,6 +1151,7 @@
     }
   },
   "audio": {
+    "recognition": "Speech recognition",
     "billing": {
       "title": "Billing",
       "price": "Price per second (USD)",
@@ -2077,7 +2095,10 @@
     "add": "Add",
     "empty": "No tags yet. Add one above.",
     "emptyHint": "No tags yet — create them on the Model Tags page.",
-    "manage": "Manage tags"
+    "manage": "Manage tags",
+    "deleteTitle": "Delete the “{{name}}” tag?",
+    "deleteBody": "Models that use this tag will lose it.",
+    "deleted": "Tag deleted"
   },
   "paymentProviders": {
     "stripe": "Stripe",
@@ -2380,7 +2401,7 @@
     "maxConcurrentGenerationsHint": "Maximum active response streams per user. 0 = unlimited.",
     "docmee": {
       "title": "AI PPT (文多多)",
-      "lead": "Generates presentations through the Docmee API and renders them with your own UI. One flat credit price per generated deck; no vendor iframe is embedded.",
+      "lead": "Generates presentations through the Docmee API. Each generated deck is charged a flat credit price.",
       "connection": "Connection",
       "pricing": "Pricing",
       "editor": "Generation & editor",

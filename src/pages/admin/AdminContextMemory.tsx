@@ -135,7 +135,7 @@ export default function AdminContextMemory() {
         <PanelFallback />
       ) : settingsError ? (
         <section
-          className="mt-8 flex flex-col items-start gap-3 rounded-[8px] bg-[var(--color-bg-muted)] px-4 py-4"
+          className="mt-6 flex flex-col items-start gap-3 rounded-[8px] bg-[var(--color-bg-muted)] px-4 py-4"
           role="alert"
         >
           <p className="text-sm text-[var(--color-danger)]">{settingsError}</p>
@@ -149,7 +149,7 @@ export default function AdminContextMemory() {
           </Button>
         </section>
       ) : (
-        <div className="mt-8">
+        <div className="mt-6">
           <SettingsSection title={t('admin:settings.fields.compactionSection', { defaultValue: 'Context compaction' })}>
             <SettingsRow label={t('admin:settings.fields.compactionEnabled')} htmlFor="compaction-enabled">
               <Switch
@@ -213,6 +213,7 @@ export default function AdminContextMemory() {
                           variant="secondary"
                           size="xs"
                           leadingIcon={<RefreshCw size={13} aria-hidden />}
+                          loading={modelsLoading}
                           onClick={() => void loadModels()}
                         >
                           {t('common:actions.tryAgain')}

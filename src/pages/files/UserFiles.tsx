@@ -325,7 +325,7 @@ export default function UserFiles() {
         useConversations.getState().markAttachmentsDeleted(removedIds, node.files[0]?.conversation_id || undefined)
         await load()
       }
-      toast.error(error instanceof ApiError ? error.message : t('common:actions.failed', { defaultValue: 'Failed' }))
+      toast.error(error instanceof ApiError ? error.message : t('common:actions.failed'))
     } finally {
       setBusy(false)
     }
@@ -347,7 +347,7 @@ export default function UserFiles() {
       await load()
       loadStorage()
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : t('common:actions.failed', { defaultValue: 'Failed' }))
+      toast.error(error instanceof ApiError ? error.message : t('common:actions.failed'))
     } finally {
       setBusy(false)
     }

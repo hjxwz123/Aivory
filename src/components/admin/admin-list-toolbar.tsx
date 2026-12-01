@@ -40,12 +40,12 @@ export function AdminListToolbar({ search, onSearchChange, placeholder, filters,
     ) : null}
   />
   if (mobile) return <>
-    <div data-admin-list-toolbar role="search" aria-label={placeholder} className="mt-5 grid min-w-0 gap-2">
+    <div data-admin-list-toolbar role="search" aria-label={placeholder} className="mt-6 grid min-w-0 gap-2">
       {searchInput('h-11 w-full min-w-0 rounded-[8px] px-3')}
       <div className="flex min-w-0 items-center gap-2">
         {filters ? <Button variant="secondary" size="sm" className="h-11 shrink-0" aria-haspopup="dialog" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(true)}>
           <Filter size={15} aria-hidden />{t('listToolbar.filter')}
-          {activeFilterCount > 0 ? <span className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--color-accent)] px-1.5 text-xs text-white">{activeFilterCount}</span> : null}
+          {activeFilterCount > 0 ? <span className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--color-accent)] px-1.5 text-xs text-[var(--color-accent-fg)]">{activeFilterCount}</span> : null}
         </Button> : null}
         {actions ? <div data-admin-list-actions className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 [&_button]:min-h-11 [&_button]:max-w-full [&_button]:rounded-[8px] [&_button[data-button-size=sm]]:px-3 [&_button[data-button-size=sm]]:text-[13px]">{actions}</div> : null}
       </div>
@@ -58,13 +58,13 @@ export function AdminListToolbar({ search, onSearchChange, placeholder, filters,
         </DialogBody>
         <DialogFooter>
           {onResetFilters ? <Button className="mr-auto" variant="ghost" disabled={!activeFilterCount} onClick={onResetFilters}>{t('listToolbar.resetFilters')}</Button> : null}
-          <Button variant="secondary" onClick={() => setFiltersOpen(false)}>{t('common:done')}</Button>
+          <Button variant="secondary" onClick={() => setFiltersOpen(false)}>{t('common:common.done')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog> : null}
   </>
   return (
-    <div data-admin-list-toolbar role="search" aria-label={placeholder} className="mt-5 max-w-full overflow-x-auto pb-1">
+    <div data-admin-list-toolbar role="search" aria-label={placeholder} className="mt-6 max-w-full overflow-x-auto pb-1">
       <div className="flex w-max min-w-full items-center gap-2">
         {searchInput('h-9 w-60 min-w-60 max-w-md flex-1 rounded-[8px] px-3 max-sm:h-11')}
         {filters ? (

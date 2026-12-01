@@ -193,7 +193,10 @@
     "select": "Sélectionner",
     "cancel": "Annuler",
     "close": "Fermer",
-    "nameExists": "Un enregistrement portant ce nom existe déjà."
+    "nameExists": "Un enregistrement portant ce nom existe déjà.",
+    "saving": "Enregistrement…",
+    "yes": "Oui",
+    "no": "Non"
   },
   "icon": {
     "upload": "Téléverser",
@@ -474,7 +477,9 @@
       "moderationModeModelUnavailable": "Configurez un modèle de modération avant de sélectionner la modération par modèle.",
       "imageTimeout": "Délai de génération (secondes)",
       "imageTimeoutHint": "Interrompt une requête image après ce nombre de secondes. 0 = aucune limite.",
-      "decisionKind": "Modèle de décision"
+      "decisionKind": "Modèle de décision",
+      "fastModel": "Modèle rapide",
+      "fastModelHint": "Utilisé pour le mode Rapide. Masqué du sélecteur avancé et jamais affiché aux utilisateurs ; la recherche approfondie est désactivée."
     },
     "editorTitle": "Modifier le modèle",
     "newTitle": "Nouveau modèle",
@@ -552,7 +557,10 @@
         "use_skill": "Charger à la demande les instructions complètes d’une compétence.",
         "save_memory": "Conserver durablement des informations sur l’utilisateur."
       }
-    }
+    },
+    "visibleToggle": "Afficher dans l'application",
+    "fastMarked": "Défini comme modèle rapide",
+    "fastCleared": "N'est plus le modèle rapide"
   },
   "skills": {
     "title": "Compétences",
@@ -981,7 +989,12 @@
     "errorDetail": {
       "title": "Erreur amont",
       "view": "Voir le détail de l'erreur",
-      "none": "Aucun détail d'erreur n'a été enregistré pour cette requête."
+      "none": "Aucun détail d'erreur n'a été enregistré pour cette requête.",
+      "error": "Erreur",
+      "headers": "En-têtes de la requête",
+      "noHeaders": "Aucun en-tête de requête enregistré.",
+      "body": "Corps de la requête",
+      "noBody": "Aucun corps de requête enregistré."
     },
     "statusError": "Erreur",
     "status": {
@@ -993,6 +1006,10 @@
       "title": "Détail de la requête",
       "view": "Voir le détail de la requête",
       "tag": "Requête"
+    },
+    "deleteOneConfirm": {
+      "title": "Supprimer cet enregistrement d'utilisation ?",
+      "body": "L'enregistrement est définitivement supprimé et les totaux sont recalculés. Cette action est irréversible."
     }
   },
   "documents": {
@@ -1134,6 +1151,7 @@
     }
   },
   "audio": {
+    "recognition": "Reconnaissance vocale",
     "billing": {
       "title": "Facturation",
       "price": "Prix par seconde (USD)",
@@ -2077,7 +2095,10 @@
     "add": "Ajouter",
     "empty": "Aucune étiquette pour l'instant. Ajoutez-en une ci-dessus.",
     "emptyHint": "Aucune étiquette — créez-en sur la page Étiquettes de modèle.",
-    "manage": "Gérer les étiquettes"
+    "manage": "Gérer les étiquettes",
+    "deleteTitle": "Supprimer l'étiquette « {{name}} » ?",
+    "deleteBody": "Les modèles qui utilisent cette étiquette la perdront.",
+    "deleted": "Étiquette supprimée"
   },
   "paymentProviders": {
     "stripe": "Stripe",
@@ -2380,7 +2401,7 @@
     "maxConcurrentGenerationsHint": "Nombre maximal de flux de réponse actifs par utilisateur. 0 = illimité.",
     "docmee": {
       "title": "AI PPT (文多多)",
-      "lead": "Génère les présentations via l'API Docmee et les affiche dans notre propre interface (aucun iframe du fournisseur). Un prix fixe en crédits par présentation générée.",
+      "lead": "Génère les présentations via l'API Docmee. Un prix fixe en crédits par présentation générée.",
       "connection": "Connexion",
       "pricing": "Tarification",
       "editor": "Génération et éditeur",

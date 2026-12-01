@@ -8,6 +8,7 @@ import { useSettingsModal } from '@/store/settings-modal'
 import { Button } from '@/components/ui/button'
 import { WorkspaceIcon } from '@/components/workspace/workspace-icon'
 import { toast } from '@/hooks/use-toast'
+import { SettingsPageHeader, SettingsSection } from '@/components/settings/settings-section'
 
 export default function Work() {
   const workspace = useWorkspaces((s) => s.workspaces.find((w) => w.id === (s.activeId ?? s.domainAccess?.workspace_id)))
@@ -40,20 +41,19 @@ function WorkspaceDetails({ workspace }: { workspace: ApiWorkspace }) {
   }
 
   return (
-    <div className="min-w-0">
-      <header className="mb-5">
-        <h1 className="text-lg font-semibold">{t('settings:tabs.work')}</h1>
-        <p className="mt-1 text-sm text-[var(--color-fg-muted)]">{t('settings:work.subtitle')}</p>
-      </header>
-      <div className="mb-5 flex min-w-0 items-center gap-3">
-        <WorkspaceIcon icon={workspace.icon_url} size={40} />
-        <h2 className="min-w-0 break-words text-base font-semibold [overflow-wrap:anywhere]">{workspace.name}</h2>
-      </div>
-      <p className="whitespace-pre-wrap break-words text-sm leading-6 text-[var(--color-fg-muted)] [overflow-wrap:anywhere]">
-        {workspace.description?.trim() || t('settings:work.noDescription')}
-      </p>
+    <div className="mx-auto min-w-0 max-w-[60rem]">
+      <SettingsPageHeader title={t('settings:tabs.work')} />
+      <SettingsSection>
+        <div className="flex min-w-0 items-center gap-3 py-3.5">
+          <WorkspaceIcon icon={workspace.icon_url} size={40} />
+          <h2 className="min-w-0 break-words text-[15px] font-semibold [overflow-wrap:anywhere]">{workspace.name}</h2>
+        </div>
+        <p className="whitespace-pre-wrap break-words py-3 text-sm leading-6 text-[var(--color-fg-muted)] [overflow-wrap:anywhere]">
+          {workspace.description?.trim() || t('settings:work.noDescription')}
+        </p>
+      </SettingsSection>
       {canLeave ? (
-        <div className="mt-6 pt-4">
+        <div className="mt-2">
           {confirmLeave ? (
             <div className="space-y-3" role="group" aria-label={t('chat:workspace.leave')}>
               <p className="text-sm text-[var(--color-fg-muted)]">{t('settings:work.leaveConfirm')}</p>

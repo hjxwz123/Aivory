@@ -1,6 +1,6 @@
 {
   "title": "知識庫",
-  "lead": "長期保留的知識庫,所有對話都可以檢索。文件上傳一次,各處都能引用。",
+  "lead": "長期保留的知識庫，所有對話都可以檢索。文件上傳一次，各處都能引用。",
   "new": "新建知識庫",
   "emptyTitle": "暫無知識庫",
   "emptyBody": "知識庫會保存文件，供各個對話使用。先建立一個開始使用。",
@@ -34,7 +34,7 @@
     "noMatchesBody": "請嘗試其他檔案名稱或上傳使用者。",
     "rename": "重新命名",
     "delete": "刪除知識庫",
-    "deleteConfirm": "刪除這個知識庫及其所有文件?",
+    "deleteConfirm": "刪除這個知識庫及其所有文件？",
     "uploaded": "文件已上傳",
     "uploadFailed": "上傳失敗",
     "failedReason": "索引失敗。可以在修正相關設定後重試。",
@@ -147,5 +147,7 @@
     "noMatchesTitle": "沒有符合的知識庫",
     "noMatchesBody": "換個名稱或關鍵字試試。",
     "count": "共 {{count}} 個知識庫"
-  }
+  },
+  "workspaceDisabledTitle": "此工作空間未開放知識庫",
+  "workspaceDisabledBody": "工作空間管理員已關閉知識庫功能。"
 }

@@ -151,5 +151,7 @@
     "noMatchesBody": "Try another name or keyword.",
     "count_one": "{{count}} knowledge base",
     "count_other": "{{count}} knowledge bases"
-  }
+  },
+  "workspaceDisabledTitle": "Knowledge bases are unavailable in this workspace.",
+  "workspaceDisabledBody": "The workspace administrator has disabled knowledge bases."
 }

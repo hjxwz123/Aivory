@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/hooks/use-toast'
 import { PanelFallback } from '@/components/ui/panel-fallback'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
-import { SettingsBlock, SettingsSection } from '@/components/settings/settings-section'
+import { SettingsActions, SettingsBlock, SettingsSection } from '@/components/settings/settings-section'
 
 type Settings = Record<string, unknown>
 
@@ -316,11 +316,11 @@ export default function AdminSystemStorage() {
             </SettingsBlock>
           </SettingsSection>
 
-          <div className="flex justify-end">
-            <Button className="w-full sm:w-auto" loading={saving} onClick={() => void save()}>
+          <SettingsActions className="mt-0">
+            <Button loading={saving} onClick={() => void save()}>
               {t('common:actions.save')}
             </Button>
-          </div>
+          </SettingsActions>
         </section>
       )}
     </div>

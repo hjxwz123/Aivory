@@ -418,7 +418,7 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
   const firstName = (user?.name || user?.email?.split('@')[0] || 'friend').split(' ')[0]
   // Greeting depends on the active language; recompute whenever t changes.
   const greeting = useMemo(
-    () => `${t(`greeting.${greetingKey()}`)}, ${firstName}.`,
+    () => t('greeting.format', { greeting: t(`greeting.${greetingKey()}`), name: firstName, defaultValue: '{{greeting}}, {{name}}.' }),
     [t, firstName],
   )
   // The prompt banner starts with the familiar help question, then cycles
@@ -556,18 +556,13 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
           <div className="flex flex-1 flex-col justify-center py-10 sm:py-12">
             <header className="text-center">
               {greetingHeading('home-rise font-sans font-semibold tracking-tight text-[1.6rem] sm:text-[2.5rem] leading-[1.14] sm:leading-[1.12] text-[var(--color-fg)] text-balance')}
-              <p
-                className={cn(
-                  'home-rise mt-3.5 text-[var(--color-fg-muted)] text-sm sm:text-base text-pretty mx-auto max-w-2xl',
-                  // The lead is a desktop nicety; on a phone it just pushes the
-                  // input down, so hide it for chat (drawing mode keeps its line).
-                  !drawMode && 'max-sm:hidden',
-                )}
-              >
-                {drawMode
-                  ? t('empty.drawLead', { defaultValue: 'Describe what you want to create — your gallery is below.' })
-                  : t('empty.lead')}
-              </p>
+              {/* Drawing mode explains where results land; the chat home lets the
+                  greeting and composer speak for themselves. */}
+              {drawMode ? (
+                <p className="home-rise mx-auto mt-3.5 max-w-2xl text-pretty text-sm text-[var(--color-fg-muted)] sm:text-base">
+                  {t('empty.drawLead', { defaultValue: 'Describe what you want to create — your gallery is below.' })}
+                </p>
+              ) : null}
             </header>
 
             {/* Fixed, comfortable width — deliberately NOT --layout-message-max-w,

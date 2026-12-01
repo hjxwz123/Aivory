@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Mail, User, Lock, AlertTriangle, ShieldCheck, Copy, Upload } from 'lucide-react'
+import { Mail, User, Lock, AlertTriangle, ShieldCheck, Copy, Check, Upload } from 'lucide-react'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
+import { SettingsActions, SettingsPageHeader } from '@/components/settings/settings-section'
 import { ActiveSessions } from '@/components/settings/active-sessions'
 import { IdentitySources } from '@/components/settings/identity-sources'
 import { PasskeySettings } from '@/components/settings/passkey-settings'
@@ -26,11 +27,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/label'
+import { QrCode } from '@/components/ui/qr-code'
 
 export default function Account() {
   const { t } = useTranslation(['settings', 'common'])
   const navigate = useNavigate()
-  const { copy } = useCopy()
+  const { copy, copied } = useCopy()
   const user = useAuth((s) => s.user)
   const updateProfile = useAuth((s) => s.updateProfile)
   const setUser = useAuth((s) => s.setUser)
@@ -137,7 +139,7 @@ export default function Account() {
       await updateProfile({ name })
       toast.success(t('settings:account.saved'))
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'Failed')
+      toast.error(e instanceof ApiError ? e.message : t('common:actions.saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -169,6 +171,7 @@ export default function Account() {
     setAvatarBusy(true)
     try {
       await setAvatar('')
+      toast.success(t('settings:account.avatar.updated'))
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : t('settings:account.avatar.failed'))
     } finally {
@@ -199,7 +202,7 @@ export default function Account() {
       await logout()
       navigate('/login')
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'Failed')
+      toast.error(e instanceof ApiError ? e.message : t('common:actions.saveFailed'))
     } finally {
       setIsChangingPassword(false)
     }
@@ -207,13 +210,10 @@ export default function Account() {
 
   return (
     <div className="mx-auto max-w-[60rem]">
-      <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-normal text-[var(--color-fg)]">{t('settings:account.title')}</h1>
-        <p className="mt-1.5 text-sm text-[var(--color-fg-muted)]">{t('settings:account.subtitle')}</p>
-      </header>
+      <SettingsPageHeader title={t('settings:account.title')} />
 
       <SettingsSection title={t('settings:account.profile')}>
-        <SettingsRow label={t('settings:account.rows.avatar')} description={t('settings:account.rows.avatarBody')}>
+        <SettingsRow label={t('settings:account.rows.avatar')}>
           <div className="flex items-center gap-3">
             <Avatar size="xl" tone="clay">
               {avatarUrl ? <AvatarImage src={avatarUrl} alt={name} /> : null}
@@ -264,14 +264,14 @@ export default function Account() {
             className="w-64"
           />
         </SettingsRow>
-        <div className="flex items-center justify-end gap-2 py-3">
-          <Button variant="ghost" onClick={() => { setName(user?.name ?? ''); setEmail(user?.email ?? '') }}>
+        <SettingsActions className="mt-2">
+          <Button variant="ghost" disabled={saving || name === (user?.name ?? '')} onClick={() => { setName(user?.name ?? ''); setEmail(user?.email ?? '') }}>
             {t('common:actions.reset')}
           </Button>
-          <Button variant="secondary" onClick={() => void save()} loading={saving}>
+          <Button onClick={() => void save()} loading={saving} disabled={!name.trim() || name === (user?.name ?? '')}>
             {t('common:actions.save')}
           </Button>
-        </div>
+        </SettingsActions>
       </SettingsSection>
 
       <SettingsSection title={t('settings:account.security')}>
@@ -288,8 +288,7 @@ export default function Account() {
                   : t('settings:account.securityRows.passwordNeverChanged')
             }
           >
-            <Button variant="secondary" onClick={() => setPwOpen(true)}>
-              <Lock size={13} aria-hidden />
+            <Button variant="secondary" leadingIcon={<Lock size={13} aria-hidden />} onClick={() => setPwOpen(true)}>
               {hasPassword
                 ? t('common:actions.changePassword')
                 : t('settings:account.setPassword', { defaultValue: 'Set password' })}
@@ -305,8 +304,8 @@ export default function Account() {
               {t('settings:account.twofa.disable')}
             </Button>
           ) : (
-            <Button variant="secondary" loading={twoFaBusy} onClick={() => void beginEnable()}>
-              <ShieldCheck size={13} aria-hidden /> {t('settings:account.twofa.enable')}
+            <Button variant="secondary" loading={twoFaBusy} leadingIcon={<ShieldCheck size={13} aria-hidden />} onClick={() => void beginEnable()}>
+              {t('settings:account.twofa.enable')}
             </Button>
           )}
         </SettingsRow>
@@ -319,7 +318,7 @@ export default function Account() {
       <ActiveSessions />
 
       {canDeleteWithPassword ? (
-        <SettingsSection title={t('settings:account.danger')} description={t('settings:account.dangerBody')}>
+        <SettingsSection title={t('settings:account.danger')}>
         <SettingsRow
           label={t('settings:account.dangerRows.delete')}
           description={t('settings:account.dangerRows.deleteBody')}
@@ -388,12 +387,13 @@ export default function Account() {
               <div>
                 {setup?.otpauth_url && (
                   <div className="flex justify-center my-4">
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(setup.otpauth_url)}&size=200x200&margin=8`}
-                      alt={t('settings:account.twofa.qrAlt', { defaultValue: 'Scan with authenticator app' })}
-                      width={200}
-                      height={200}
-                      className="rounded-[10px]"
+                    {/* Generated on the device: the otpauth URI contains the TOTP
+                        secret and must never be sent to an external service. */}
+                    <QrCode
+                      value={setup.otpauth_url}
+                      size={200}
+                      label={t('settings:account.twofa.qrAlt')}
+                      className="ring-1 ring-[var(--color-border)]"
                     />
                   </div>
                 )}
@@ -407,10 +407,10 @@ export default function Account() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={t('common:actions.copy')}
+                    aria-label={copied ? t('common:actions.copied') : t('common:actions.copy')}
                     onClick={() => setup && void copy(setup.secret)}
                   >
-                    <Copy size={14} aria-hidden />
+                    {copied ? <Check size={14} aria-hidden className="text-[var(--color-accent)]" /> : <Copy size={14} aria-hidden />}
                   </Button>
                 </div>
                 <p className="mt-1.5 text-[12px] text-[var(--color-fg-subtle)]">{t('settings:account.twofa.secretHint', { defaultValue: "Can't scan? Enter this code manually." })}</p>
@@ -499,7 +499,7 @@ export default function Account() {
                   await logout()
                   navigate('/login')
                 }).catch((e) => {
-                  toast.error(e instanceof ApiError ? e.message : 'Failed to delete account')
+                  toast.error(e instanceof ApiError ? e.message : t('common:actions.failed'))
                 }).finally(() => setDeleting(false))
               }}
             >

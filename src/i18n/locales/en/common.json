@@ -51,7 +51,14 @@
     "dismiss": "Dismiss",
     "reset": "Reset",
     "gotIt": "Got it",
-    "import": "Import"
+    "import": "Import",
+    "failed": "Something went wrong",
+    "saveFailed": "Couldn't save",
+    "saved": "Saved",
+    "saving": "Saving…",
+    "retry": "Retry",
+    "openInNew": "Open in new tab",
+    "copyFailed": "Couldn't copy"
   },
   "common": {
     "you": "You",
@@ -132,5 +139,11 @@
     "failed": "Could not load notifications. Please try again.",
     "unavailable": "This notification could not be opened. It may have been updated or removed.",
     "dismissFailed": "Could not save your preference. Please try again."
+  },
+  "errorBoundary": {
+    "title": "This page ran into a problem",
+    "body": "Your data is safe. Try again, or switch to another page.",
+    "updatedTitle": "Aivory has been updated",
+    "updatedBody": "Reload to start using the new version."
   }
 }

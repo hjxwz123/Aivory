@@ -21,6 +21,7 @@ import { FileFiltersPopover } from '@/components/files/file-filters-popover'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { AdminTable } from '@/components/admin/AdminTable'
 import {
   Dialog,
@@ -213,7 +214,7 @@ export default function AdminFiles() {
       setSelected(new Set())
     } catch (error) {
       if (request !== listRequestRef.current) return
-      const message = error instanceof ApiError ? error.message : t('common:actions.failed', { defaultValue: 'Failed' })
+      const message = error instanceof ApiError ? error.message : t('common:actions.failed')
       setListError(message)
       toast.error(message)
     } finally {
@@ -324,7 +325,7 @@ export default function AdminFiles() {
       setConfirmDelete(null)
       await load()
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : t('common:actions.failed', { defaultValue: 'Failed' }))
+      toast.error(error instanceof ApiError ? error.message : t('common:actions.failed'))
       // The server processes batch items sequentially. A failed response may
       // still have deleted earlier items, so reconcile the inventory before retrying.
       await load()
@@ -436,10 +437,8 @@ export default function AdminFiles() {
                   selectedRows.length > 0 ? 'w-10 shrink-0 justify-center' : 'flex-1 gap-2 px-2',
                 )}
               >
-                <input
+                <Checkbox
                   ref={selectAllRef}
-                  type="checkbox"
-                  className="size-4 shrink-0 cursor-pointer accent-[var(--color-accent)]"
                   checked={allChecked}
                   onChange={toggleAll}
                   aria-label={t(allChecked ? 'admin:files.deselectAll' : 'admin:files.selectAll')}
@@ -489,7 +488,7 @@ export default function AdminFiles() {
             </div>
 
             {loading ? (
-              <div className="space-y-1 p-2" aria-label={t('common:loading', { defaultValue: 'Loading' })}>
+              <div className="space-y-1 p-2" aria-label={t('common:common.loading')}>
                 {Array.from({ length: 7 }, (_, index) => (
                   <div key={index} className="flex min-h-20 items-center gap-2 px-1 py-2">
                     <Skeleton className="size-9 shrink-0" />
@@ -524,7 +523,7 @@ export default function AdminFiles() {
                 className="min-h-0 flex-1 overflow-y-auto rounded-none border-0 scrollbar-thin"
                 renderRow={(file, _index, cells) => <tr key={rowKey(file)} data-active={rowKey(file) === selectedKey || selected.has(rowKey(file)) ? 'true' : undefined}>{cells}</tr>}
                 columns={[
-                  { id: 'select', header: <span className="sr-only">{t('admin:files.selectAll')}</span>, width: 44, render: (file) => <input type="checkbox" className="size-4 cursor-pointer accent-[var(--color-accent)]" checked={selected.has(rowKey(file))} onChange={() => toggleOne(file)} aria-label={t('admin:files.selectOne', { name: file.filename })} disabled={busy} /> },
+                  { id: 'select', header: <span className="sr-only">{t('admin:files.selectAll')}</span>, width: 44, render: (file) => <Checkbox checked={selected.has(rowKey(file))} onChange={() => toggleOne(file)} aria-label={t('admin:files.selectOne', { name: file.filename })} disabled={busy} /> },
                   { id: 'file', header: t('admin:files.table.filename'), width: 240, render: (file) => {
                     const FileIcon = fileIconFor(file.filename)
                     const source = file.origin === 'kb' ? file.kb_name || t('admin:files.origin.kb') : t('admin:files.origin.conversation')

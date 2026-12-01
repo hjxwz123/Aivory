@@ -364,7 +364,7 @@ export default function AdminCreditSettings() {
             description={t('admin:creditSettings.policyLead', {
               defaultValue: 'These settings apply to every member and every credit-charged model.',
             })}
-            className="mt-8"
+            className="mt-6"
             bodyClassName="divide-y-0"
           >
             <SettingsBlock>
@@ -558,7 +558,7 @@ export default function AdminCreditSettings() {
             )}
           </SettingsSection>
 
-          <SettingsActions className="-mt-2 mb-8">
+          <SettingsActions className="mb-8">
             <Button loading={savingSettings} onClick={() => void saveSettings()}>
               {t('common:actions.save')}
             </Button>
@@ -567,10 +567,10 @@ export default function AdminCreditSettings() {
           <section aria-labelledby="credit-packages-title">
             <div className="mb-3 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0">
-                <h2 id="credit-packages-title" className="text-lg font-medium tracking-normal text-[var(--color-fg)]">
+                <h2 id="credit-packages-title" className="text-[15px] font-semibold tracking-normal text-[var(--color-fg)]">
                   {t('admin:groups.creditPackages.title')}
                 </h2>
-                <p className="mt-1.5 text-sm text-[var(--color-fg-muted)]">
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--color-fg-muted)]">
                   {t('admin:groups.creditPackages.lead')}
                 </p>
               </div>

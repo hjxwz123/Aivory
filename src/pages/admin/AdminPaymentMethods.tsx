@@ -291,7 +291,7 @@ export default function AdminPaymentMethods() {
       />
 
       {!loading && !loadError ? (
-        <div className="mt-5 flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between md:gap-5">
+        <div className="mt-6 flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between md:gap-5">
           <div className="min-w-0 md:max-w-md">
             <label htmlFor="card-purchase-url" className="text-[13px] font-medium text-[var(--color-fg)]">{t('admin:paymentMethods.cardPurchase.label')}</label>
             <p className="mt-0.5 text-[12px] leading-4 text-[var(--color-fg-subtle)]">{t('admin:paymentMethods.cardPurchase.hint')}</p>

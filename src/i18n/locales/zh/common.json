@@ -51,7 +51,14 @@
     "dismiss": "关闭",
     "reset": "重置",
     "gotIt": "知道了",
-    "import": "导入"
+    "import": "导入",
+    "failed": "操作失败",
+    "saveFailed": "保存失败",
+    "saved": "已保存",
+    "saving": "保存中…",
+    "retry": "重试",
+    "openInNew": "在新标签页打开",
+    "copyFailed": "复制失败"
   },
   "common": {
     "you": "你",
@@ -132,5 +139,11 @@
     "failed": "通知加载失败，请重试。",
     "unavailable": "暂时无法打开这条通知，内容可能已更新或删除。",
     "dismissFailed": "无法保存不再弹出的设置，请重试。"
+  },
+  "errorBoundary": {
+    "title": "这个页面出错了",
+    "body": "你的数据不受影响。可以重试，或切换到其他页面。",
+    "updatedTitle": "Aivory 已更新",
+    "updatedBody": "重新加载后即可使用新版本。"
   }
 }

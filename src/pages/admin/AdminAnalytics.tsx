@@ -320,7 +320,7 @@ export default function AdminAnalytics() {
         )}
       />
 
-      <div className="mt-5">
+      <div className="mt-6">
         <SegmentedControl
           label={t('admin:analytics.view.label')}
           value={view}

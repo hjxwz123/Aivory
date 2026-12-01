@@ -139,8 +139,8 @@ function BackupSection({
     <section aria-labelledby={id} className="pb-8 last:pb-0">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
         <div className="min-w-0 max-w-2xl">
-          <h2 id={id} className="text-base font-semibold text-[var(--color-fg)]">{title}</h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-[var(--color-fg-muted)]">{description}</p>
+          <h2 id={id} className="text-[15px] font-semibold text-[var(--color-fg)]">{title}</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-[var(--color-fg-muted)]">{description}</p>
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
@@ -486,7 +486,7 @@ export default function AdminBackup() {
         description={t('admin:backup.lead')}
       />
 
-      <div className="mt-8 flex flex-col gap-8">
+      <div className="mt-6 flex flex-col gap-8">
         <BackupSection
           id="backup-export-title"
           title={t('admin:backup.export.title')}

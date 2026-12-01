@@ -66,7 +66,7 @@ export function AnnouncementEditor({
         setValue(a)
         loadedBar.current = { enabled: a.bar_enabled, html: a.bar_html, updatedAt: a.bar_updated_at }
       })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : t('common:failed', { defaultValue: 'Operation failed' })))
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : t('common:actions.failed')))
       .finally(() => current && setLoading(false))
     return () => { current = false }
   }, [load, t])
@@ -110,7 +110,7 @@ export function AnnouncementEditor({
       loadedBar.current = { enabled: saved.bar_enabled, html: saved.bar_html, updatedAt: saved.bar_updated_at }
       toast.success(t(`${translationNamespace}:${translationPrefix}.saved`))
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : t('common:failed', { defaultValue: 'Operation failed' }))
+      toast.error(e instanceof ApiError ? e.message : t('common:actions.failed'))
     } finally {
       setSaving(false)
     }

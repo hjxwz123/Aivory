@@ -739,7 +739,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
               canAttachLongText={false}
               maxLength={Number.MAX_SAFE_INTEGER}
               placeholder=""
-              ariaLabel={t('composer.inputLabel', { defaultValue: 'Edit message' })}
+              ariaLabel={t('composer.editInputLabel')}
               formulaEditLabel={t('composer.formula.editTitle')}
               className="message-edit-editor"
             />

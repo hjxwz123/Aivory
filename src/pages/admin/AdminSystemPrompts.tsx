@@ -103,12 +103,11 @@ export default function AdminSystemPrompts() {
     <div>
       <AdminPageHeader
         title={t('admin:systemPrompts.title')}
-        description={t('admin:systemPrompts.lead')}
-        showDescription
+        description={`${t('admin:systemPrompts.lead')} ${t('admin:systemPrompts.scopeNote')}`}
         actionsClassName="w-full sm:w-auto"
         actions={(
           <div className="flex items-center gap-2">
-            <Button variant="outline" disabled={!changeCount || saving} onClick={() => setDraft(config?.overrides ?? {})}>
+            <Button variant="secondary" disabled={!changeCount || saving} onClick={() => setDraft(config?.overrides ?? {})}>
               {t('admin:systemPrompts.discard')}
             </Button>
             <Button disabled={!changeCount || saving || tooLong || invalidVariables} onClick={() => void save()}>
@@ -117,12 +116,11 @@ export default function AdminSystemPrompts() {
           </div>
         )}
       />
-      <p className="mt-3 text-xs leading-5 text-[var(--color-fg-muted)]">{t('admin:systemPrompts.scopeNote')}</p>
 
       {loading ? <PanelFallback /> : error ? (
-        <div role="alert" className="mt-8 space-y-3">
+        <div role="alert" className="mt-6 space-y-3">
           <p className="text-sm">{error}</p>
-          <Button variant="outline" onClick={() => void load()}>{t('admin:systemPrompts.retry')}</Button>
+          <Button variant="secondary" onClick={() => void load()}>{t('admin:systemPrompts.retry')}</Button>
         </div>
       ) : config ? (
         <>
@@ -163,14 +161,14 @@ export default function AdminSystemPrompts() {
                   key={p.id}
                   aria-current={selected?.id === p.id ? 'true' : undefined}
                   onClick={() => setSelectedId(p.id)}
-                  className={cn('w-full rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2', selected?.id === p.id && 'bg-[var(--color-bg-muted)]')}
+                  className={cn('w-full rounded-[8px] px-3 py-2.5 text-left text-sm transition-colors hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]', selected?.id === p.id && 'bg-[var(--color-bg-muted)] font-medium')}
                 >
                   <span className="flex items-start justify-between gap-2">
                     <span>{p.name}</span>
                     <span className="shrink-0 text-xs text-[var(--color-fg-subtle)]">{p.locale ?? t(`admin:systemPrompts.engines.${p.engine}`)}</span>
                   </span>
-                  <span className="mt-1 block break-all font-mono text-[11px] text-[var(--color-fg-subtle)]">{p.id}</span>
-                  <span className="mt-1 block text-[11px] text-[var(--color-fg-muted)]">
+                  <span className="mt-1 block break-all font-mono text-xs text-[var(--color-fg-subtle)]">{p.id}</span>
+                  <span className="mt-1 block text-xs font-normal text-[var(--color-fg-muted)]">
                     {(draft[p.id] ?? '').trim() ? t('admin:systemPrompts.custom') : t('admin:systemPrompts.defaultStatus')}
                     {(draft[p.id] ?? '') !== (config.overrides[p.id] ?? '') && ` · ${t('admin:systemPrompts.modified')}`}
                   </span>
@@ -180,7 +178,7 @@ export default function AdminSystemPrompts() {
             {selected && (
               <section aria-labelledby="prompt-editor-heading" className="min-w-0 space-y-5">
                 <div>
-                  <h2 id="prompt-editor-heading" className="text-base font-semibold">{selected.name}</h2>
+                  <h2 id="prompt-editor-heading" className="text-[15px] font-semibold">{selected.name}</h2>
                   <p className="mt-1 break-all font-mono text-xs text-[var(--color-fg-muted)]">{selected.id}</p>
                 </div>
                 <div className="space-y-2 border-l-2 border-[var(--color-border)] pl-3 text-xs leading-5 text-[var(--color-fg-muted)]">
@@ -205,11 +203,11 @@ export default function AdminSystemPrompts() {
                     <span>{byteCount.toLocaleString()} / {maxBytes.toLocaleString()} bytes</span>
                     <span>{value.trim() ? t('admin:systemPrompts.custom') : t('admin:systemPrompts.defaultStatus')}</span>
                   </div>
-                  {missingVariables.length > 0 && <p role="alert" className="mt-2 text-xs">{t('admin:systemPrompts.missingVariables', { variables: missingVariables.join(', ') })}</p>}
-                  {tooLong && <p role="alert" className="mt-2 text-xs">{t('admin:systemPrompts.tooLong')}</p>}
+                  {missingVariables.length > 0 && <p role="alert" className="mt-2 text-xs text-[var(--color-danger)]">{t('admin:systemPrompts.missingVariables', { variables: missingVariables.join(', ') })}</p>}
+                  {tooLong && <p role="alert" className="mt-2 text-xs text-[var(--color-danger)]">{t('admin:systemPrompts.tooLong')}</p>}
                 </Field>
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" disabled={saving || !value} onClick={() => setDraft((old) => ({ ...old, [selected.id]: '' }))}>{t('admin:systemPrompts.reset')}</Button>
+                  <Button variant="secondary" disabled={saving || !value} onClick={() => setDraft((old) => ({ ...old, [selected.id]: '' }))}>{t('admin:systemPrompts.reset')}</Button>
                   <Button variant="ghost" disabled={saving || !selected.default} onClick={() => setDraft((old) => ({ ...old, [selected.id]: selected.default }))}>{t('admin:systemPrompts.copyDefault')}</Button>
                 </div>
                 <details key={selected.id} className="border-t border-[var(--color-border)] pt-4">

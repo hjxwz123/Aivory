@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { buildShortcuts } from '@/lib/shortcuts'
 import { Kbd } from '@/components/ui/kbd'
 import { SettingsSection } from './SettingsLayout'
+import { SettingsPageHeader } from '@/components/settings/settings-section'
 
 export default function Shortcuts() {
   const { t } = useTranslation('settings')
@@ -11,10 +12,7 @@ export default function Shortcuts() {
 
   return (
     <div className="mx-auto max-w-[60rem]">
-      <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-normal text-[var(--color-fg)]">{t('shortcuts.title')}</h1>
-        <p className="mt-1.5 text-sm text-[var(--color-fg-muted)]">{t('shortcuts.subtitle')}</p>
-      </header>
+      <SettingsPageHeader title={t('shortcuts.title')} />
 
       {(['global', 'composer', 'sidebar'] as const).map(
         (scope) =>

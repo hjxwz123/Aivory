@@ -21,7 +21,7 @@ import { toast } from '@/hooks/use-toast'
 import { embeddingGuardErrorText } from '@/lib/admin-embedding-errors'
 import { PanelFallback } from '@/components/ui/panel-fallback'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
-import { SettingsBlock, SettingsSection } from '@/components/settings/settings-section'
+import { SettingsActions, SettingsBlock, SettingsSection } from '@/components/settings/settings-section'
 
 type Settings = Record<string, unknown>
 
@@ -423,11 +423,11 @@ export default function AdminDocuments() {
             </SettingsBlock>
           </SettingsSection>
 
-          <div className="flex justify-end">
+          <SettingsActions className="mt-0">
             <Button loading={saving} onClick={() => void save()}>
               {t('common:actions.save')}
             </Button>
-          </div>
+          </SettingsActions>
         </section>
       )}
     </div>

@@ -28,6 +28,7 @@ import { useSurfaceViewport } from '@/hooks/use-app-viewport'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { initials } from '@/components/ui/avatar.utils'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip } from '@/components/ui/tooltip'
 import {
@@ -262,7 +263,7 @@ export function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; o
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
-            {t('common.cancel', { ns: 'common', defaultValue: 'Cancel' })}
+            {t('actions.cancel', { ns: 'common' })}
           </Button>
           <Button onClick={() => void submit()} disabled={!name.trim() || busy || locked}>
             {t('workspace.create', { defaultValue: 'Create workspace' })}
@@ -1056,7 +1057,7 @@ export function WorkspaceMembersDialog({ open, onOpenChange }: { open: boolean; 
             >
               {editingMember?.role === 'guest'
                 ? t('actions.close', { ns: 'common', defaultValue: 'Close' })
-                : t('common.cancel', { ns: 'common', defaultValue: 'Cancel' })}
+                : t('actions.cancel', { ns: 'common' })}
             </Button>
             {editingMember?.role !== 'guest' ? (
               <Button
@@ -1064,7 +1065,7 @@ export function WorkspaceMembersDialog({ open, onOpenChange }: { open: boolean; 
                 disabled={!permissionDraftDirty || permissionConflict}
                 onClick={() => void savePermissions()}
               >
-                {t('common.save', { ns: 'common', defaultValue: 'Save' })}
+                {t('actions.save', { ns: 'common' })}
               </Button>
             ) : null}
           </DialogFooter>
@@ -1739,8 +1740,7 @@ function WorkspacePolicyPanel({ workspaceID }: { workspaceID: string }) {
               const checked = policy.AllowedModelIDs.includes(model.id)
               return (
                 <label key={model.id} className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-[7px] px-1.5 py-1.5 hover:bg-[var(--color-bg-muted)] max-sm:min-h-[var(--tap-min)]">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={checked}
                     disabled={saving}
                     onChange={(e) => {
@@ -1753,7 +1753,6 @@ function WorkspacePolicyPanel({ workspaceID }: { workspaceID: string }) {
                         return { ...current, AllowedModelIDs: next }
                       })
                     }}
-                    className="size-3.5 accent-[var(--color-accent)]"
                   />
                   <span className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--color-fg)]">{model.label || model.id}</span>
                 </label>
@@ -1791,7 +1790,7 @@ function WorkspacePolicyPanel({ workspaceID }: { workspaceID: string }) {
 
       <div className="flex justify-end">
         <Button loading={saving} disabled={!policyDirty || policyConflict} onClick={() => void save()}>
-          {t('common.save', { ns: 'common', defaultValue: 'Save' })}
+          {t('actions.save', { ns: 'common' })}
         </Button>
       </div>
     </div>
@@ -1896,7 +1895,7 @@ function WorkspaceTransferDialog({
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
-            {t('common.cancel', { ns: 'common', defaultValue: 'Cancel' })}
+            {t('actions.cancel', { ns: 'common' })}
           </Button>
           <Button
             variant="destructive"

@@ -16,6 +16,7 @@ import { useMediaQuery } from '@/hooks/use-media-query'
 import { mediaQuery } from '@/lib/design-tokens'
 import { useTheme } from '@/store/theme'
 import { PanelFallback } from '@/components/ui/panel-fallback'
+import { RouteErrorBoundary } from '@/components/ui/route-error-boundary'
 import { AnnouncementBar } from '@/components/announcement/announcement-bar'
 import { AnnouncementPopup } from '@/components/announcement/announcement-popup'
 import { WorkspaceAnnouncementBar, WorkspaceAnnouncementPopup } from '@/components/announcement/workspace-announcement'
@@ -163,7 +164,7 @@ export default function ChatLayout() {
                   loading. Hide the old route during that interval so a stale
                   conversation, project, or knowledge base cannot be acted on
                   under the newly selected workspace. */}
-              {workspaceSwitching ? <PanelFallback scope={isDesktop ? 'panel' : 'screen'} /> : <Outlet />}
+              {workspaceSwitching ? <PanelFallback scope={isDesktop ? 'panel' : 'screen'} /> : <RouteErrorBoundary resetKey={pathname}><Outlet /></RouteErrorBoundary>}
             </Suspense>
           </RouteFade>
         </div>

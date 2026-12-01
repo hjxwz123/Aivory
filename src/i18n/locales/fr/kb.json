@@ -150,5 +150,7 @@
     "noMatchesBody": "Essayez un autre nom ou mot-clé.",
     "count_one": "{{count}} base",
     "count_other": "{{count}} bases"
-  }
+  },
+  "workspaceDisabledTitle": "Les bases de connaissances ne sont pas disponibles dans cet espace de travail.",
+  "workspaceDisabledBody": "L'administrateur de l'espace de travail a désactivé les bases de connaissances."
 }

@@ -51,7 +51,14 @@
     "dismiss": "關閉",
     "reset": "重置",
     "gotIt": "知道了",
-    "import": "匯入"
+    "import": "匯入",
+    "failed": "操作失敗",
+    "saveFailed": "儲存失敗",
+    "saved": "已儲存",
+    "saving": "儲存中…",
+    "retry": "重試",
+    "openInNew": "在新分頁開啟",
+    "copyFailed": "複製失敗"
   },
   "common": {
     "you": "你",
@@ -96,6 +103,7 @@
     "close": "關閉",
     "dismiss": "關閉",
     "loading": "載入中",
+    "selectOption": "選擇選項",
     "themeGroup": "主題",
     "themeValue": "主題：{{label}}",
     "languageValue": "語言：{{label}}",
@@ -131,5 +139,11 @@
     "failed": "通知載入失敗，請重試。",
     "unavailable": "暫時無法開啟這則通知，內容可能已更新或刪除。",
     "dismissFailed": "無法儲存不再彈出的設定，請重試。"
+  },
+  "errorBoundary": {
+    "title": "這個頁面出錯了",
+    "body": "你的資料不受影響。可以重試，或切換到其他頁面。",
+    "updatedTitle": "Aivory 已更新",
+    "updatedBody": "重新載入後即可使用新版本。"
   }
 }

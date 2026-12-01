@@ -259,16 +259,12 @@ export default function Landing() {
             <div className="flex items-center gap-2">
               <LanguageToggle className="hidden sm:inline-flex" />
               <ThemeToggle className="hidden sm:inline-flex" />
-              <Link to="/login">
-                <Button variant="ghost" size="sm">
-                  {t('common:actions.signIn')}
-                </Button>
-              </Link>
-              <Link to="/chat">
-                <Button size="sm" trailingIcon={<ArrowRight size={14} aria-hidden />}>
-                  {t('common:actions.openAivory')}
-                </Button>
-              </Link>
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/login">{t('common:actions.signIn')}</Link>
+              </Button>
+              <Button asChild size="sm" trailingIcon={<ArrowRight size={14} aria-hidden />}>
+                <Link to="/chat">{t('common:actions.openAivory')}</Link>
+              </Button>
             </div>
           </div>
         </header>
@@ -380,16 +376,12 @@ export default function Landing() {
               </p>
 
               <div className="hero-cta mt-9 flex flex-wrap items-center gap-3">
-                <Link to="/chat" data-magnetic className="inline-block will-change-transform">
-                  <Button size="lg" trailingIcon={<ArrowRight size={15} aria-hidden />}>
-                    {t('landing:cta.primary')}
-                  </Button>
-                </Link>
-                <Link to="/login" data-magnetic className="inline-block will-change-transform">
-                  <Button size="lg" variant="ghost">
-                    {t('common:actions.signIn')}
-                  </Button>
-                </Link>
+                <Button asChild size="lg" data-magnetic className="will-change-transform" trailingIcon={<ArrowRight size={15} aria-hidden />}>
+                  <Link to="/chat">{t('landing:cta.primary')}</Link>
+                </Button>
+                <Button asChild size="lg" variant="ghost" data-magnetic className="will-change-transform">
+                  <Link to="/login">{t('common:actions.signIn')}</Link>
+                </Button>
               </div>
               <div className="hero-meta mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-[var(--color-fg-subtle)]">
                 <span>{t('common:common.free')}</span>
@@ -703,17 +695,13 @@ export default function Landing() {
             <div className="mt-9 flex items-center justify-center gap-3 flex-wrap">
               {/* The final ask earns the page's one orbiting glow (§ welcome fx). */}
               <StarBorder as="span" className="rounded-[12px]" speed="7s" thickness={2}>
-                <Link to="/chat" className="inline-block">
-                  <Button size="lg" trailingIcon={<ArrowRight size={15} aria-hidden />}>
-                    {t('landing:cta.primary')}
-                  </Button>
-                </Link>
-              </StarBorder>
-              <Link to="/register">
-                <Button size="lg" variant="ghost">
-                  {t('common:actions.signUp')}
+                <Button asChild size="lg" trailingIcon={<ArrowRight size={15} aria-hidden />}>
+                  <Link to="/chat">{t('landing:cta.primary')}</Link>
                 </Button>
-              </Link>
+              </StarBorder>
+              <Button asChild size="lg" variant="ghost">
+                <Link to="/register">{t('common:actions.signUp')}</Link>
+              </Button>
             </div>
           </div>
         </section>

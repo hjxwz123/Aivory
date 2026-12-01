@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { copyText } from '@/lib/utils'
+import { toast } from '@/hooks/use-toast'
+import i18n from '@/i18n'
 
 export function useCopy(timeoutMs = 1500): {
   copied: boolean
@@ -14,6 +16,10 @@ export function useCopy(timeoutMs = 1500): {
       setCopied(true)
       if (timer.current) clearTimeout(timer.current)
       timer.current = setTimeout(() => setCopied(false), timeoutMs)
+    } else {
+      // Every copy control swaps to a check mark on success; a failure would
+      // otherwise look like nothing happened.
+      toast.error(i18n.t('common:actions.copyFailed'))
     }
     return ok
   }

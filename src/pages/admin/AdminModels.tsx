@@ -583,7 +583,7 @@ export default function AdminModels() {
                 {pullModels.error ? (
                   <div className="flex flex-col items-start gap-3 rounded-[12px] border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/5 px-4 py-3 text-sm text-[var(--color-fg)] sm:flex-row sm:items-center sm:justify-between">
                     <span>{t('admin:models.pull.failed')}</span>
-                    <Button variant="ghost" size="sm" onClick={() => void discoverSavedModels()}>
+                    <Button variant="ghost" size="sm" loading={pullModels.loading} onClick={() => void discoverSavedModels()}>
                       {t('admin:models.pull.retry')}
                     </Button>
                   </div>

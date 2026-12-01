@@ -20,24 +20,19 @@ export default function NotFound() {
       </header>
       <main data-page-scroll className="app-scroll flex flex-1 px-5 py-6">
         <div className="m-auto max-w-md text-center">
-          <p className="font-mono text-[11px] tracking-wider text-[var(--color-fg-subtle)] uppercase">
+          <p className="font-mono text-xs tracking-wider text-[var(--color-fg-subtle)]">
             {t('errors:notFound.kicker')}
           </p>
-          <h1 className="mt-3 font-serif tracking-tight text-balance text-[2.75rem] sm:text-[3.5rem] leading-[1.05] text-[var(--color-fg)]">
+          <h1 className="mt-3 text-balance text-2xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-3xl">
             {t('errors:notFound.title')}
           </h1>
-          <p className="mt-5 text-[var(--color-fg-muted)] leading-relaxed text-pretty">
+          <p className="mt-3 text-pretty leading-relaxed text-[var(--color-fg-muted)]">
             {t('errors:notFound.body')}
           </p>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-2">
-            <Link to="/chat">
-              <Button trailingIcon={<ArrowRight size={14} aria-hidden />}>
-                {t('common:actions.openAivory')}
-              </Button>
-            </Link>
-            <Link to="/">
-              <Button variant="ghost">{t('errors:notFound.back')}</Button>
-            </Link>
+          <div className="mt-8 flex justify-center">
+            <Button asChild trailingIcon={<ArrowRight size={14} aria-hidden />}>
+              <Link to="/">{t('errors:notFound.back')}</Link>
+            </Button>
           </div>
         </div>
       </main>

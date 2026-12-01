@@ -100,7 +100,7 @@ export default function AdminModelPolicy() {
       {loading ? (
         <PanelFallback />
       ) : (
-        <div className="mt-8">
+        <div className="mt-6">
           <SettingsSection bodyClassName="divide-y-0">
             <SettingsBlock className="flex flex-col gap-5">
               {unavailableModelIDs.length > 0 ? (

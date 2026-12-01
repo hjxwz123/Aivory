@@ -227,7 +227,7 @@ export default function AdminOverview() {
         description={t('admin:overview.lead', { defaultValue: 'Configuration health and the main resources managed by this deployment.' })}
       />
 
-      <div className="mt-8 grid grid-cols-2 lg:grid-cols-4">
+      <div className="mt-6 grid grid-cols-2 lg:grid-cols-4">
         {summary.map((item) => (
           <Link
             key={item.key}
@@ -251,10 +251,10 @@ export default function AdminOverview() {
 
       {health.all_ready ? (
         <>
-        <section className="mt-9">
+        <section className="mt-8">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-[var(--color-fg)]">
+              <h2 className="text-[15px] font-semibold text-[var(--color-fg)]">
                 {t('admin:overview.todayTitle', { defaultValue: "Today's statistics" })}
               </h2>
               <p className="mt-1 text-[13px] text-[var(--color-fg-muted)]">
@@ -299,10 +299,10 @@ export default function AdminOverview() {
         />
         </>
       ) : (
-      <section className="mt-9">
+      <section className="mt-8">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-[var(--color-fg)]">
+            <h2 className="text-[15px] font-semibold text-[var(--color-fg)]">
               {t('admin:overview.healthTitle', { defaultValue: 'Configuration health' })}
             </h2>
             <p className="mt-1 text-[13px] text-[var(--color-fg-muted)]">

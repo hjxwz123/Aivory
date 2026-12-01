@@ -122,7 +122,7 @@ export default function AdminUserLoginHistory({ userId, embedded = false }: { us
         </>
       ) : null}
 
-      <section className={embedded ? undefined : 'mt-6 sm:mt-8'} aria-label={t('admin:users.viewLoginHistory')}>
+      <section className={embedded ? undefined : 'mt-6'} aria-label={t('admin:users.viewLoginHistory')}>
         {loading ? (
           <PanelFallback />
         ) : error ? (

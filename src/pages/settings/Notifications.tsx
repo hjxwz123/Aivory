@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
+import { SettingsPageHeader } from '@/components/settings/settings-section'
 import { Switch } from '@/components/ui/switch'
 import { useAuth } from '@/store/auth'
 import { useReplyNotificationPreferences } from '@/store/reply-notification-preferences'
@@ -36,10 +37,7 @@ export default function Notifications() {
   const blocked = permission === 'unsupported' || permission === 'desktop-update' || permission === 'denied'
   return (
     <div className="mx-auto max-w-[60rem]">
-      <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-normal text-[var(--color-fg)]">{t('notifications.title')}</h1>
-        <p className="mt-1.5 text-sm text-[var(--color-fg-muted)]">{t('notifications.subtitle')}</p>
-      </header>
+      <SettingsPageHeader title={t('notifications.title')} />
       <SettingsSection title={t('notifications.section')} description={t('notifications.deviceOnly')}>
         <SettingsRow label={t('notifications.enabled')} description={t(window.aivoryDesktop ? 'notifications.desktopBody' : 'notifications.browserBody')}>
           <Switch
@@ -50,12 +48,13 @@ export default function Notifications() {
             aria-busy={busy}
           />
         </SettingsRow>
-        <p role="status" className="py-3 text-xs leading-relaxed text-[var(--color-fg-muted)]">
+        {/* Only surface the permission state when it stops the switch from
+            working; the switch itself already shows on/off. */}
+        <p role="status" className={blocked ? 'pb-3 text-xs leading-relaxed text-[var(--color-warning)]' : 'sr-only'}>
           {permission === 'denied' ? t('notifications.denied')
             : permission === 'unsupported' ? t('notifications.unsupported')
               : permission === 'desktop-update' ? t('notifications.desktopUpdate')
-                : permission === 'default' ? t('notifications.permissionHint')
-                  : enabled ? t('notifications.active') : t('notifications.off')}
+                : enabled ? t('notifications.active') : t('notifications.off')}
         </p>
       </SettingsSection>
     </div>

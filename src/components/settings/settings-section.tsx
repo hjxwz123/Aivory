@@ -2,6 +2,20 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 /**
+ * Title block shared by every user-settings tab. The settings dialog pins the
+ * page's <header> while the body scrolls, so every tab must render exactly one
+ * of these to keep the pinned bar identical from tab to tab.
+ */
+export function SettingsPageHeader({ title, actions }: { title: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="mb-4 flex min-w-0 items-center justify-between gap-3">
+      <h1 className="min-w-0 break-words text-xl font-semibold tracking-normal text-[var(--color-fg)]">{title}</h1>
+      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+    </header>
+  )
+}
+
+/**
  * User settings and admin configuration share a flat group: typography and
  * spacing establish hierarchy, while controls carry their own state.
  */

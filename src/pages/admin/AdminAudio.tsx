@@ -22,7 +22,7 @@ import { Switch } from '@/components/ui/switch'
 import { toast } from '@/hooks/use-toast'
 import { PanelFallback } from '@/components/ui/panel-fallback'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
-import { SettingsBlock, SettingsSection } from '@/components/settings/settings-section'
+import { SettingsActions, SettingsBlock, SettingsSection } from '@/components/settings/settings-section'
 
 const STRING_KEYS = [
   'audio_transcribe_provider',
@@ -103,6 +103,7 @@ export default function AdminAudio() {
         <section className="admin-form-layout mt-6 flex w-full min-w-0 flex-col gap-8">
           {/* Provider selector -------------------------------------------- */}
           <SettingsSection
+            title={t('admin:audio.recognition')}
             className="mb-0"
             bodyClassName="divide-y-0"
           >
@@ -123,14 +124,10 @@ export default function AdminAudio() {
                 </Select>
               </Field>
             </SettingsBlock>
-          </SettingsSection>
 
           {/* GPT / OpenAI-compatible -------------------------------------- */}
           {provider === 'gpt' && (
-            <SettingsSection
-              className="mb-0"
-              bodyClassName="divide-y-0"
-            >
+            <>
               <SettingsBlock className="admin-form-grid">
                 <Field label={t('admin:audio.fields.model')} htmlFor="a-model">
                   <Input
@@ -159,15 +156,12 @@ export default function AdminAudio() {
                   />
                 </Field>
               </SettingsBlock>
-            </SettingsSection>
+            </>
           )}
 
           {/* Volcano 豆包 streaming ASR ----------------------------------- */}
           {provider === 'volcano' && (
-            <SettingsSection
-              className="mb-0"
-              bodyClassName="divide-y-0"
-            >
+            <>
               <SettingsBlock className="admin-form-grid">
                 <Field label={t('admin:audio.volcano.appId')} htmlFor="v-app" hint={t('admin:audio.volcano.appIdHint')}>
                   <Input
@@ -246,8 +240,9 @@ export default function AdminAudio() {
                   ))}
                 </div>
               </SettingsBlock>
-            </SettingsSection>
+            </>
           )}
+          </SettingsSection>
 
           {/* Billing (§ voice) ---------------------------------------------- */}
           <SettingsSection
@@ -288,11 +283,11 @@ export default function AdminAudio() {
             </SettingsBlock>
           </SettingsSection>
 
-          <div className="flex justify-end">
+          <SettingsActions className="mt-0">
             <Button loading={saving} onClick={() => void save()}>
               {t('common:actions.save')}
             </Button>
-          </div>
+          </SettingsActions>
         </section>
       )}
     </div>

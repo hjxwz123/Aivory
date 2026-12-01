@@ -164,7 +164,7 @@ export default function AdminAnnouncement({ embedded = false }: { embedded?: boo
       {loading ? (
         <PanelFallback />
       ) : (
-        <div className="mt-8">
+        <div className="mt-6">
           <SettingsSection title={embedded ? undefined : t('admin:announcement.popupTitle')}>
             <SettingsRow
               label={t('admin:announcement.enabledLabel')}
@@ -343,8 +343,8 @@ export default function AdminAnnouncement({ embedded = false }: { embedded?: boo
             </div>
           ) : null}
 
-          <SettingsActions className="justify-start sm:justify-end">
-            <Button className="w-full sm:w-auto" onClick={() => void save()} loading={saving} leadingIcon={<Megaphone size={14} aria-hidden />}>
+          <SettingsActions>
+            <Button onClick={() => void save()} loading={saving}>
               {t('common:actions.save')}
             </Button>
           </SettingsActions>

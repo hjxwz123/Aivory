@@ -37,20 +37,11 @@ function load(locale: string, file: string): Set<string> {
 }
 
 /**
- * Pre-existing divergence, frozen so the list cannot grow silently.
- *
- * These four admin-only keys have real translations in `zh` but are absent from
- * the other four locales, whose users therefore see the caller's English
- * `defaultValue` instead of a translation. The fix is to translate them and
- * delete the entries here — deliberately not done as part of the document
- * preview/edit work, since it is an unrelated admin screen.
+ * Escape hatch for messages that exist in some locales only. It is empty: the
+ * four admin "fast model" strings that used to live here are now translated in
+ * all five locales. Keep it empty — translate new messages instead.
  */
-const KNOWN_UNTRANSLATED = new Set([
-  'models.fastCleared',
-  'models.fastMarked',
-  'models.fields.fastModel',
-  'models.fields.fastModelHint',
-])
+const KNOWN_UNTRANSLATED = new Set<string>()
 
 const namespaces = readdirSync(`${DIR}/${REFERENCE}`).filter((file) => file.endsWith('.json'))
 
@@ -63,15 +54,10 @@ describe('i18n locale parity', () => {
     expect(namespaces.length).toBeGreaterThan(0)
   })
 
-  it('keeps the known-untranslated list from growing', () => {
+  it('keeps the known-untranslated list empty', () => {
     // Guards the escape hatch itself: if this fails, a real divergence was
     // added to the list instead of being translated.
-    expect([...KNOWN_UNTRANSLATED].sort()).toEqual([
-      'models.fastCleared',
-      'models.fastMarked',
-      'models.fields.fastModel',
-      'models.fields.fastModelHint',
-    ])
+    expect([...KNOWN_UNTRANSLATED]).toEqual([])
   })
 
   it.each(namespaces)('%s carries the same messages in all five locales', (file) => {

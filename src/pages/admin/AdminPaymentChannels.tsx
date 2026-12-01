@@ -465,7 +465,7 @@ export default function AdminPaymentChannels() {
         )}
       />
 
-      <section className="mt-5">
+      <section className="mt-6">
         {loadError && rows.length > 0 ? <ErrorState size="inline" className="mb-4" description={loadError} retry={() => void load()} /> : null}
         {loading && rows.length === 0 ? (
           <PanelFallback />
@@ -616,6 +616,7 @@ export default function AdminPaymentChannels() {
                       variant="ghost"
                       size="xs"
                       leadingIcon={<RefreshCw size={12} aria-hidden />}
+                      loading={preparingWebhook}
                       onClick={() => void prepareNewChannel()}
                     >
                       {t('common:actions.tryAgain')}

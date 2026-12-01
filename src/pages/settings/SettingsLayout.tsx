@@ -8,6 +8,7 @@ import { useWorkspaces } from '@/store/workspaces'
 import { useAuth } from '@/store/auth'
 import { RouteFade } from '@/components/ui/route-fade'
 import { PanelFallback } from '@/components/ui/panel-fallback'
+import { RouteErrorBoundary } from '@/components/ui/route-error-boundary'
 import { lazyWithPreload, type PreloadableLazy } from '@/lib/lazy-preload'
 import { cn } from '@/lib/utils'
 import { QuietSurfaceContext } from '@/contexts/quiet-surface'
@@ -278,9 +279,11 @@ export default function SettingsDialog() {
                               is normally warm from preload; on a slow connection the
                               fallback replaces only this right pane. Visited pages
                               stay mounted so returning never repeats initialization. */}
-                          <Suspense fallback={<PanelFallback />}>
-                            <TabPage />
-                          </Suspense>
+                          <RouteErrorBoundary size="panel" resetKey={visitedTab}>
+                            <Suspense fallback={<PanelFallback />}>
+                              <TabPage />
+                            </Suspense>
+                          </RouteErrorBoundary>
                         </div>
                       )
                     })}

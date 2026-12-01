@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogBody,
@@ -366,7 +367,7 @@ export default function AdminPaymentOrders() {
 
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{copyAnnouncement}</p>
 
-      <form className="mt-5 grid min-w-0 grid-cols-1 gap-2 rounded-[12px] bg-[var(--color-surface)] p-3 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1fr)_minmax(9rem,10rem)_minmax(9rem,10rem)_auto]" onSubmit={applySearch}>
+      <form className="mt-6 grid min-w-0 grid-cols-1 gap-2 rounded-[12px] bg-[var(--color-surface)] p-3 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1fr)_minmax(9rem,10rem)_minmax(9rem,10rem)_auto]" onSubmit={applySearch}>
         <Input
           wrapperClassName="min-w-0 max-sm:h-11 sm:col-span-2 lg:col-span-1"
           leadingIcon={<Search size={14} aria-hidden />}
@@ -543,9 +544,7 @@ export default function AdminPaymentOrders() {
               </p>
 
               <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-[8px] px-3 py-2.5 text-[12px] leading-5 text-[var(--color-fg-muted)]">
-                <input
-                  type="checkbox"
-                  className="mt-1 size-4 shrink-0 cursor-pointer accent-[var(--color-danger)]"
+                <Checkbox
                   checked={closeAcknowledged}
                   onChange={(event) => setCloseAcknowledged(event.target.checked)}
                   required
@@ -623,9 +622,7 @@ export default function AdminPaymentOrders() {
                     <p>{t('admin:paymentOrders.deleteDialog.gatewayWarning')}</p>
                   </div>
                   <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-[8px] px-3 py-2.5 text-[12px] leading-5 text-[var(--color-fg-muted)]">
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-4 shrink-0 cursor-pointer accent-[var(--color-danger)]"
+                    <Checkbox
                       checked={deleteGatewayAcknowledged}
                       onChange={(event) => setDeleteGatewayAcknowledged(event.target.checked)}
                       required

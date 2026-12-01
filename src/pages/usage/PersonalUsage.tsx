@@ -216,7 +216,7 @@ function UsageContent() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--color-bg)] text-[var(--color-fg)]">
       <ContentHeader title={t('usage:title')} backTo="/" backLabel={t('usage:back')} />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <main className="mx-auto grid w-full max-w-[var(--layout-content-max-w)] gap-4 px-4 py-5 pb-16 sm:gap-5 sm:px-8 sm:py-8">
+        <main className="mx-auto grid w-full max-w-[var(--layout-content-max-w)] gap-4 px-5 pb-24 pt-5 sm:gap-5 sm:px-8 sm:pt-6">
           {error && (
             <div className={surface} role="alert">
               <div className="flex flex-wrap items-center justify-between gap-3">

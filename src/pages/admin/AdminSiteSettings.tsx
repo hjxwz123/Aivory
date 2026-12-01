@@ -9,7 +9,7 @@ export default function AdminSiteSettings() {
   return (
     <div>
       <AdminPageHeader title={t('siteAccess.groupTitle')} />
-      <div className="mt-8 space-y-10 divide-y divide-[var(--color-border)] [&>section:not(:first-child)]:pt-10">
+      <div className="mt-6 space-y-10 divide-y divide-[var(--color-border)] [&>section:not(:first-child)]:pt-10">
         <section aria-label={t('siteAccess.title')}><AdminSiteAccess embedded /></section>
         <section aria-label={t('announcement.title')}><AdminAnnouncement embedded /></section>
         <section aria-label={t('notifications.title')}><AdminNotifications embedded /></section>

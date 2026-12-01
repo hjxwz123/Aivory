@@ -260,7 +260,7 @@ function WorkspaceDetail({
       <div className="mt-4"><WorkspaceAdminControls workspaceId={id} ownerId={workspace.owner_id} members={members} onSaved={() => {
         workspacesApi.adminDetail(id).then(setData).catch((e) => toast.error(e instanceof Error ? e.message : t('domains.loadFailed')))
       }} /></div>
-      <div className="mt-5 grid gap-3 sm:mt-6 sm:gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid gap-3 sm:gap-6 lg:grid-cols-2">
         <Panel title={t('workspaces.members', { defaultValue: 'Members' })}>
           <AdminTable
             className="max-h-72 overflow-y-auto"
@@ -319,7 +319,7 @@ function WorkspaceDetail({
             <SheetTitle className="break-words">{knowledgeBaseDetail?.item?.name || knowledgeBaseDetail?.summary.name}</SheetTitle>
             <SheetDescription>{t('resources.tabs.knowledgeBases')}</SheetDescription>
             <SheetClose asChild>
-              <Button variant="ghost" size="icon" aria-label={t('common.close', { ns: 'common', defaultValue: 'Close' })} className="absolute right-4 top-4">
+              <Button variant="ghost" size="icon" aria-label={t('actions.close', { ns: 'common' })} className="absolute right-4 top-4">
                 <X size={17} aria-hidden />
               </Button>
             </SheetClose>
@@ -352,7 +352,7 @@ function WorkspaceDetail({
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" disabled={deleting} onClick={() => onConfirmChange(null)}>
-              {t('common.cancel', { ns: 'common', defaultValue: 'Cancel' })}
+              {t('actions.cancel', { ns: 'common' })}
             </Button>
             <Button variant="destructive" loading={deleting} onClick={() => void doDelete(id)}>
               {t('workspaces.delete', { defaultValue: 'Delete workspace' })}

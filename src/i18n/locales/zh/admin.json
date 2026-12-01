@@ -193,7 +193,10 @@
     "select": "选择",
     "cancel": "取消",
     "close": "关闭",
-    "nameExists": "已存在同名记录。"
+    "nameExists": "已存在同名记录。",
+    "saving": "保存中…",
+    "yes": "是",
+    "no": "否"
   },
   "icon": {
     "upload": "上传",
@@ -245,7 +248,7 @@
     "newTitle": "新建渠道",
     "editorDescriptionNew": "配置上游地址与密钥。请求协议在模型中设置。",
     "editorDescriptionEdit": "更新渠道。留空 API Key 保持原密钥。",
-    "removeTitle": "删除渠道?",
+    "removeTitle": "删除渠道？",
     "removeBody": "将删除“{{name}}”及其下所有模型。",
     "created": "渠道已创建",
     "updated": "渠道已更新",
@@ -328,11 +331,11 @@
     "title": "模型",
     "lead": "对话、图像、向量与决策模型。",
     "new": "新建模型",
-    "empty": "暂无模型 — 请先建一个渠道,再在渠道下添加模型。",
+    "empty": "暂无模型 — 请先建一个渠道，再在渠道下添加模型。",
     "settings": "设置",
     "backToList": "返回模型列表",
     "notFound": "未找到该模型。",
-    "newDialogLead": "只填创建必需项,其余在设置页调。",
+    "newDialogLead": "只填创建必需项，其余在设置页调。",
     "pull": {
       "action": "拉取新模型",
       "title": "从渠道拉取模型",
@@ -373,7 +376,7 @@
       "priorityHintLabel": "优先级与权重说明",
       "priorityHint": "数字越小优先级越高；系统先请求优先级较小的渠道，失败后继续尝试后续优先级。同优先级内按权重分配首选渠道。",
       "cacheHintLabel": "多渠道缓存提示",
-      "cacheHint": "由于本系统无法渠道复用，所以设置多个渠道可能会有缓存重复写入情况，建议使用newapi或者sub2api接入多渠道然后再接入本系统。",
+      "cacheHint": "多个渠道之间不共享提示词缓存，可能重复写入缓存。如需多渠道，建议先用 newapi 或 sub2api 聚合，再接入本系统。",
       "requestIdHint": "这是实际发送给上游的 request_id。先填写它，系统才会显示支持该模型的渠道。",
       "regular": "常规渠道",
       "fallback": "兜底渠道",
@@ -407,7 +410,7 @@
     "fields": {
       "channel": "渠道",
       "fallbackChannel": "兜底渠道",
-      "fallbackChannelHint": "主渠道请求失败时自动重试,在用户看到错误之前。类型与格式必须与主渠道一致——仅 URL 与密钥不同。选填。",
+      "fallbackChannelHint": "主渠道请求失败时自动重试，在用户看到错误之前。类型与格式必须与主渠道一致——仅 URL 与密钥不同。选填。",
       "fallbackNone": "无",
       "kind": "类型",
       "label": "显示名",
@@ -453,7 +456,7 @@
       "stream": "流式",
       "researchEnabled": "深度研究",
       "fastModel": "快速模型",
-      "fastModelHint": "作为「快速」模式的模型。从进阶选择器中隐藏；用户永远看不到它的名称；深度研究强制关闭。",
+      "fastModelHint": "用于「快速」模式。不会出现在进阶选择器中，也不会向用户显示名称；深度研究会被关闭。",
       "systemPrompt": "系统提示词",
       "paramControls": "param_controls (JSON)",
       "paramControlsHint": "配置模型专属选项，并将用户所选值映射合并到上游请求。",
@@ -480,8 +483,8 @@
     },
     "editorTitle": "编辑模型",
     "newTitle": "新建模型",
-    "removeTitle": "删除模型?",
-    "removeBody": "将删除“{{label}}”。已有对话可浏览,无法继续发送。",
+    "removeTitle": "删除模型？",
+    "removeBody": "将删除“{{label}}”。已有对话可浏览，无法继续发送。",
     "created": "模型已创建",
     "updated": "模型已更新",
     "fastMarked": "已设为快速模型",
@@ -513,14 +516,14 @@
       "quotaTitle": "周期免费额度"
     },
     "permissionsLead": "为可访问此模型的用户组设置周期免费额度；未开启免费额度时每次使用扣积分。免费额度不会授予模型访问权限。",
-    "tagsHint": "给模型分配标签,用于选择器筛选。",
+    "tagsHint": "给模型分配标签，用于选择器筛选。",
     "pc": {
       "toggle": "开关",
       "select": "下拉",
       "removeControl": "删除",
       "addControl": "添加控件",
       "addOption": "添加选项",
-      "showRaw": "高级:原始 JSON",
+      "showRaw": "高级：原始 JSON",
       "hideRaw": "隐藏 JSON",
       "key": "键名 key",
       "label": "显示文字",
@@ -536,7 +539,7 @@
       "showIfKey": "仅当(键)显示 · 可选",
       "showIfValue": "等于(值)"
     },
-    "skillsHint": "勾选的技能进入系统提示;模型用 use_skill 按需加载。",
+    "skillsHint": "勾选的技能进入系统提示；模型用 use_skill 按需加载。",
     "builtinTools": {
       "names": {
         "aivory_web_search": "Aivory 网页搜索",
@@ -556,11 +559,12 @@
         "use_skill": "按需加载已绑定技能的完整说明。",
         "save_memory": "将长期有效的用户信息保存到记忆。"
       }
-    }
+    },
+    "visibleToggle": "在应用中显示"
   },
   "skills": {
     "title": "技能",
-    "lead": "可复用的操作手册,模型按需加载。",
+    "lead": "可复用的操作手册，模型按需加载。",
     "new": "新建技能",
     "empty": "暂无技能。",
     "fields": {
@@ -580,14 +584,14 @@
     },
     "editorTitle": "编辑技能",
     "newTitle": "新建技能",
-    "removeTitle": "删除技能?",
+    "removeTitle": "删除技能？",
     "removeBody": "将删除\"{{name}}\"。",
     "created": "技能已创建",
     "updated": "技能已更新",
     "removed": "技能已删除",
     "importApply": "解析并填充",
     "importDone": "已从 SKILL.md 填充",
-    "importFailed": "解析失败,请检查 SKILL.md 格式。",
+    "importFailed": "解析失败，请检查 SKILL.md 格式。",
     "errors": {
       "missingFields": "请填写名称、描述和指令。",
       "nameExists": "已存在同名技能。"
@@ -681,7 +685,7 @@
     },
     "editorTitle": "编辑登录方式",
     "newTitle": "添加登录方式",
-    "removeTitle": "删除登录方式?",
+    "removeTitle": "删除登录方式？",
     "removeBody": "将删除“{{name}}”。已创建的账号仍可用。",
     "created": "已添加登录方式",
     "updated": "已更新登录方式",
@@ -709,7 +713,7 @@
     "neverSeen": "从未登录",
     "new": "新建用户",
     "newTitle": "新建用户",
-    "newLead": "直接创建账户,无需邮箱验证。",
+    "newLead": "直接创建账户，无需邮箱验证。",
     "create": "创建用户",
     "created": "用户已创建",
     "editTitle": "编辑 {{name}}",
@@ -727,7 +731,7 @@
       "newPassword": "重置密码",
       "passwordEditHint": "留空则保持原密码。",
       "permanentCredits": "永久积分",
-      "permanentCreditsHint": "永不过期的积分,限时积分用完后扣。",
+      "permanentCreditsHint": "永不过期的积分，限时积分用完后扣。",
       "creditCurrent": "当前永久积分：{{amount}}",
       "creditOperation": "调整方式",
       "creditAdd": "增加",
@@ -758,7 +762,7 @@
     "banned": "已封禁用户",
     "reinstated": "已解封用户",
     "deleted": "用户已删除",
-    "deleteTitle": "删除对话?",
+    "deleteTitle": "删除对话？",
     "deleteBody": "将永久删除「{{title}}」及其全部消息。",
     "deleteUserTitle": "删除用户？",
     "deleteUserBody": "将永久删除用户「{{name}}」的账号及其全部数据（对话、文件、知识库、用量记录）。删除在后台执行，此操作不可撤销。",
@@ -848,7 +852,7 @@
     "imagesHeading": "图库",
     "noImages": "暂无生成的图片。",
     "loadMore": "加载更多",
-    "deleteStarted": "删除已开始,正在后台清理数据",
+    "deleteStarted": "删除已开始，正在后台清理数据",
     "status": {
       "banned": "已封禁",
       "active": "正常",
@@ -985,7 +989,12 @@
     "errorDetail": {
       "title": "上游报错",
       "view": "查看报错详情",
-      "none": "该请求未记录报错详情。"
+      "none": "该请求未记录报错详情。",
+      "error": "错误",
+      "headers": "请求头",
+      "noHeaders": "未记录请求头。",
+      "body": "请求体",
+      "noBody": "未记录请求体。"
     },
     "statusError": "错误",
     "status": {
@@ -997,6 +1006,10 @@
       "title": "请求详情",
       "view": "查看请求详情",
       "tag": "请求"
+    },
+    "deleteOneConfirm": {
+      "title": "删除这条用量记录？",
+      "body": "该记录会被永久删除，统计数据随之更新。此操作不可撤销。"
     }
   },
   "documents": {
@@ -1138,6 +1151,7 @@
     }
   },
   "audio": {
+    "recognition": "语音识别",
     "billing": {
       "title": "计费",
       "price": "每秒价格（美元）",
@@ -1170,7 +1184,7 @@
       "punc": "标点",
       "puncHint": "在转写结果中添加标点。",
       "itn": "数字规整(ITN)",
-      "itnHint": "将数字、日期转为书面形式,如“一九七〇”→“1970”。",
+      "itnHint": "将数字、日期转为书面形式，如“一九七〇”→“1970”。",
       "ddc": "语义顺滑",
       "ddcHint": "去除口头语、重复等不流畅内容。"
     }
@@ -1271,7 +1285,7 @@
       "registerIpDailyLimitHint": "同一 IP 地址每天最多可创建的账号数。0 = 不限制。",
       "dailyMessageLimit": "每日消息上限",
       "dailyImageLimit": "每日图片上限",
-      "preflightLead": "对扣积分的对话,在生成前预估请求大小,余额不足则拒绝回复。",
+      "preflightLead": "对扣积分的对话，在生成前预估请求大小，余额不足则拒绝回复。",
       "preflightEnabled": "预估并拦截余额不足的请求",
       "emailVerificationRequired": "要求邮箱验证",
       "emailVerificationHint": "开启后新注册用户需要输入 6 位邮箱验证码才能登录。",
@@ -1296,7 +1310,7 @@
       "smtpFrom": "发件人地址",
       "smtpFromHint": "收件人看到的发件人。留空用用户名。",
       "smtpTls": "直连 TLS (465 端口)",
-      "smtpTlsHint": "465 端口开启;587 用 STARTTLS(不开)。",
+      "smtpTlsHint": "465 端口开启；587 用 STARTTLS(不开)。",
       "sandboxSection": "代码沙箱",
       "sandboxUrl": "沙箱地址",
       "sandboxUrlHint": "留空使用部署配置。",
@@ -1352,7 +1366,7 @@
       "uploadAllowedExtHint": "逗号分隔，留空使用默认类型。",
       "maxImageUploadMb": "图片大小上限（MB）",
       "maxImageUploadMbHint": "0 使用默认值（5 MB）。",
-      "maxFileUploadMb": "文件大小上限（MB,非图片）",
+      "maxFileUploadMb": "文件大小上限（MB，非图片）",
       "maxFileUploadMbHint": "0 使用服务器默认上限。",
       "fallbackModel": "兜底模型",
       "fallbackModelHint": "所选模型达到全局首字超时且没有输出时，改用此模型回答（用户无感）。",
@@ -1381,7 +1395,7 @@
   },
   "groups": {
     "title": "用户组",
-    "lead": "会员等级:价格与功能。按模型用量限制在模型页配。",
+    "lead": "会员等级：价格与功能。按模型用量限制在模型页配。",
     "new": "新建用户组",
     "default": "默认",
     "monthlyShort": "/月",
@@ -1541,7 +1555,7 @@
       "creditPeriodRequired": "限时积分大于 0 时必须设置刷新周期。"
     },
     "maxStorage": "存储空间(MB)",
-    "maxStorageHint": "0 表示不限制;仅统计非图片文件。"
+    "maxStorageHint": "0 表示不限制；仅统计非图片文件。"
   },
   "quota": {
     "saved": "权限已保存",
@@ -1838,7 +1852,7 @@
     "lead": "生成前审核每条用户提示。开关在模型页。",
     "saved": "审核设置已保存",
     "keywordsLabel": "违规关键词",
-    "keywordsHint": "每行一个关键词;命中即拦截。",
+    "keywordsHint": "每行一个关键词；命中即拦截。",
     "keywordsPlaceholder": "每行一个关键词",
     "keywordsCount": "{{count}} 个关键词",
     "modelLabel": "审核模型",
@@ -1957,7 +1971,7 @@
   },
   "backup": {
     "title": "备份与迁移",
-    "lead": "导出/导入整库归档,可跨服务器与 SQLite/PostgreSQL 迁移。",
+    "lead": "导出/导入整库归档，可跨服务器与 SQLite/PostgreSQL 迁移。",
     "export": {
       "title": "导出备份",
       "lead": "异步生成全量迁移归档：数据库、可选文件和 Qdrant 向量会一起打包。",
@@ -1999,7 +2013,7 @@
       "statusLost": "无法确认恢复结果，服务器可能已重启或需要恢复处理。请先检查服务日志及恢复记录，确认状态后再导入，避免重复覆盖数据。",
       "title": "导入与还原",
       "lead": "上传备份归档，或直接从服务器备份目录选择归档进行恢复。",
-      "warning": "将替换全部现有数据,不可撤销,请先备份。",
+      "warning": "将替换全部现有数据，不可撤销，请先备份。",
       "choose": "选择归档…",
       "action": "导入并替换数据",
       "done": "导入完成。",
@@ -2076,12 +2090,15 @@
   },
   "modelTags": {
     "title": "模型标签",
-    "lead": "创建可分配给模型的标签,用于选择器筛选。",
+    "lead": "创建可分配给模型的标签，用于选择器筛选。",
     "namePlaceholder": "新标签名称",
     "add": "添加",
     "empty": "还没有标签，请在上方添加。",
     "emptyHint": "还没有标签——请到「模型标签」页面创建。",
-    "manage": "管理标签"
+    "manage": "管理标签",
+    "deleteTitle": "删除标签「{{name}}」？",
+    "deleteBody": "已分配此标签的模型会移除该标签。",
+    "deleted": "标签已删除"
   },
   "paymentProviders": {
     "stripe": "Stripe",
@@ -2384,7 +2401,7 @@
     "maxConcurrentGenerationsHint": "每位用户同时进行的响应流上限。0 = 不限制。",
     "docmee": {
       "title": "AI PPT（文多多）",
-      "lead": "通过文多多 API 生成演示文稿，使用我们自研的界面（不再嵌入对方的 iframe）。每成功生成一份固定扣除积分。",
+      "lead": "通过文多多 API 生成演示文稿，每成功生成一份按固定价格扣除积分。",
       "connection": "连接配置",
       "pricing": "价格设置",
       "editor": "生成与编辑器",
@@ -3053,8 +3070,8 @@
     "selectAll": "全选本页",
     "deselectAll": "取消选择本页",
     "selectOne": "选择 {{name}}",
-    "confirmTitle": "删除 {{count}} 个文件?",
-    "confirmBody": "将永久删除磁盘文件、数据库记录与检索向量,不可恢复。",
+    "confirmTitle": "删除 {{count}} 个文件？",
+    "confirmBody": "将永久删除磁盘文件、数据库记录与检索向量，不可恢复。",
     "confirmMore": "…以及另外 {{count}} 个",
     "filters": {
       "search": "文件名",
@@ -3119,7 +3136,7 @@
     "copyFailed": "无法复制公开预览链接。",
     "deleted": "公开预览链接已删除",
     "deleteFailed": "无法删除公开预览链接。",
-    "deleteTitle": "删除这个公开预览链接?",
+    "deleteTitle": "删除这个公开预览链接？",
     "deleteDescription": "删除后，任何人都将立即无法通过此链接访问预览。此操作无法撤销。",
     "table": {
       "link": "公开链接",

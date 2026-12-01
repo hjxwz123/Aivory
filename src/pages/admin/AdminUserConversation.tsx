@@ -125,7 +125,7 @@ export default function AdminUserConversation() {
 
       <SandboxPanel convId={cid} />
 
-      <section className="mt-8">
+      <section className="mt-6">
         {loading ? (
           <PanelFallback />
         ) : messages.length === 0 ? (

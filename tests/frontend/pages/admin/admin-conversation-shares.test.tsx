@@ -41,6 +41,8 @@ async function enter(selector: string, value: string) {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  // The shared list toolbar picks its desktop or phone layout from matchMedia.
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   conversationShares.mockReset().mockResolvedValue(page)
   copyText.mockReset().mockResolvedValue(true)
   container = document.createElement('div')
@@ -96,7 +98,8 @@ describe('admin shared conversations', () => {
     await render()
     expect(container.textContent).toContain('admin:conversationShares.loadFailed')
     conversationShares.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 })
-    await act(async () => { container.querySelector<HTMLButtonElement>('button')!.click() })
+    const retry = [...container.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('actions.tryAgain'))
+    await act(async () => { retry!.click() })
     expect(container.textContent).toContain('admin:conversationShares.empty')
     await enter('input[aria-label="admin:usage.filters.user"]', 'no-such-user')
     expect(container.textContent).toContain('admin:conversationShares.emptyFiltered')

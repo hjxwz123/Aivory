@@ -113,7 +113,7 @@ export default function AdminDesktop() {
   return (
     <div>
       <AdminPageHeader title={t('admin:desktop.title')} actions={
-        <Button variant="ghost" size="sm" leadingIcon={<RefreshCw size={15} />} loading={checking} onClick={() => void check()}>
+        <Button variant="secondary" size="sm" leadingIcon={<RefreshCw size={15} aria-hidden />} loading={checking} onClick={() => void check()}>
           {t('admin:desktop.check')}
         </Button>
       } />

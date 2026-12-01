@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { toast } from '@/hooks/use-toast'
+import { copyText } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { IconUploader } from '@/components/admin/icon-uploader'
 import { OAuthBrandGlyph } from '@/components/auth/oauth-glyph'
@@ -187,12 +188,11 @@ export default function AdminOAuth() {
   async function copyRedirect() {
     const redirectURI = editor.draft.redirect_uri
     if (!redirectURI) return
-    try {
-      await navigator.clipboard.writeText(redirectURI)
+    if (await copyText(redirectURI)) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1800)
-    } catch {
-      toast.error(t('admin:common.failed'))
+    } else {
+      toast.error(t('common:actions.copyFailed'))
     }
   }
 
@@ -223,7 +223,7 @@ export default function AdminOAuth() {
         )}
       />
 
-      <section className="mt-8">
+      <section className="mt-6">
         {loadError && rows.length > 0 ? <ErrorState size="inline" description={loadError} retry={() => void load()} className="mb-4" /> : null}
         {loading && rows.length === 0 ? (
           <PanelFallback />
@@ -355,6 +355,7 @@ export default function AdminOAuth() {
                       size="xs"
                       className="shrink-0"
                       leadingIcon={<RefreshCw size={12} aria-hidden />}
+                      loading={preparingRedirect}
                       onClick={() => void prepareNewProvider()}
                     >
                       {t('common:actions.tryAgain')}

@@ -103,7 +103,7 @@ export default function AdminUserMemories({ userId, embedded = false }: { userId
         </>
       ) : null}
 
-      <section className={embedded ? undefined : 'mt-6 sm:mt-8'} aria-label={t('admin:users.viewMemories')}>
+      <section className={embedded ? undefined : 'mt-6'} aria-label={t('admin:users.viewMemories')}>
         {pageLoading ? (
           <PanelFallback />
         ) : error ? (

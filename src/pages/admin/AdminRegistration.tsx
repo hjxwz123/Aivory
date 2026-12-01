@@ -142,14 +142,14 @@ export default function AdminRegistration() {
       {loading ? (
         <PanelFallback />
       ) : loadError ? (
-        <div className="mt-8 flex min-h-64 flex-col items-center justify-center gap-4 text-center" role="alert">
+        <div className="mt-6 flex min-h-64 flex-col items-center justify-center gap-4 text-center" role="alert">
           <p className="max-w-md text-sm text-[var(--color-fg-muted)]">{loadError}</p>
           <Button variant="secondary" onClick={() => void load()}>
             {t('common:actions.retry', { defaultValue: 'Retry' })}
           </Button>
         </div>
       ) : (
-        <div className="mt-8">
+        <div className="mt-6">
           <SettingsSection
             title={t('admin:settings.authPolicy.title')}
             description={t('admin:settings.authPolicy.description')}

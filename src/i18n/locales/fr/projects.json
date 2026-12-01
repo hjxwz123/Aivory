@@ -22,9 +22,11 @@
     "noPinnedBody": "Les projets épinglés apparaîtront ici. Consultez tous les projets pour en épingler un.",
     "clearFilters": "Effacer la recherche et les filtres",
     "emptyTitle": "Aucun projet pour l'instant.",
-    "emptyBody": "Utilisez un projet pour rassembler un ensemble de travaux : une série d'essais, un fil de recherche, une base de code que vous consultez régulièrement. Les instructions et les fichiers que vous ajoutez accompagnent chaque discussion.",
+    "emptyBody": "Regroupez les discussions, fichiers et instructions liés dans un projet.",
     "filterAll": "Tous",
-    "filterPinned": "Épinglés"
+    "filterPinned": "Épinglés",
+    "accessDenied": "Les projets ne sont pas disponibles dans cet espace de travail.",
+    "accessDeniedBody": "L'administrateur de l'espace de travail a désactivé les bases de connaissances et les projets."
   },
   "card": {
     "files_one": "{{count}} fichier",
@@ -39,7 +41,7 @@
     "newChat": "Nouvelle discussion dans le projet",
     "newChatShort": "Nouvelle discussion",
     "instructionsSection": "Instructions du projet",
-    "instructionsHint": "Elles accompagnent chaque discussion de ce projet. Ton, style maison, à faire et à éviter, tout ce que vous répéteriez autrement.",
+    "instructionsHint": "Appliquées à toutes les discussions de ce projet.",
     "instructionsPlaceholder": "Considère-moi comme un éditeur d'essais longs…",
     "instructionsEdit": "Modifier les instructions",
     "instructionsSave": "Enregistrer les instructions",
@@ -56,7 +58,7 @@
     "filesUploadingPercent": "Téléversement {{percent}} %",
     "filesProcessing": "Analyse / indexation…",
     "filesEmpty": "Aucun fichier pour l'instant.",
-    "filesEmptyBody": "Déposez des notes de travail, un guide de style, un glossaire, tout ce que vous voulez garder à la vue de l'assistant.",
+    "filesEmptyBody": "Importez les documents du projet pour que l'assistant puisse les consulter.",
     "fileSize": "{{size}}",
     "fileAdded": "Ajouté {{when}}",
     "filesRemoved": "Fichier supprimé",
@@ -66,7 +68,7 @@
     "filesAddFailed": "Certains fichiers n'ont pas pu être ajoutés",
     "chatsSection": "Discussions du projet",
     "chatsEmpty": "Aucune discussion pour l'instant.",
-    "chatsEmptyBody": "Démarrez-en une ci-dessous. Chaque réponse s'appuiera sur les instructions et les fichiers ci-dessus.",
+    "chatsEmptyBody": "Lancez la première discussion depuis la zone de saisie ci-dessus.",
     "openChatAria": "Ouvrir la discussion {{title}}",
     "kinds": {
       "pdf": "PDF",
@@ -112,7 +114,9 @@
     "deleted": "Projet supprimé",
     "notFoundTitle": "Ce projet est introuvable.",
     "notFoundBody": "Il a peut-être été supprimé, ou le lien est incorrect.",
-    "goToProjects": "Aller aux projets"
+    "goToProjects": "Aller aux projets",
+    "accessDenied": "Les projets ne sont pas disponibles dans cet espace de travail.",
+    "accessDeniedBody": "L'administrateur de l'espace de travail a désactivé les bases de connaissances et les projets."
   },
   "create": {
     "title": "Nouveau projet",

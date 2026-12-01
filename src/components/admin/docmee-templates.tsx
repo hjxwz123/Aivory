@@ -253,7 +253,7 @@ export function DocmeeTemplateAdmin({ enabled }: { enabled: boolean }) {
             <DialogDescription>{t(`${PAGE_KEYS}.deleteBody`)}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRemoving(null)}>
+            <Button variant="ghost" onClick={() => setRemoving(null)}>
               {t('common:actions.cancel')}
             </Button>
             <Button

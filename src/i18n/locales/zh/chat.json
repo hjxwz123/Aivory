@@ -23,6 +23,7 @@
     "submitFailed": "编辑提交失败，选区已保留，请重试。"
   },
   "greeting": {
+    "format": "{{greeting}}，{{name}}。",
     "morning": "早上好",
     "afternoon": "下午好",
     "evening": "晚上好",
@@ -45,7 +46,8 @@
     "shuffleSuggestions": "换一批",
     "continue": "继续上次",
     "disclaimer": "Aivory 也会出错。重要的内容请自行核验。",
-    "drawLead": "描述你想画的画面——你的作品在下方。"
+    "drawLead": "描述你想画的画面——你的作品在下方。",
+    "galleryScrollCue": "下拉查看我的画廊"
   },
   "composer": {
     "skills": {
@@ -207,7 +209,7 @@
     "styleHeading": "图片风格",
     "styleNone": "无",
     "noStyles": "暂无风格。",
-    "storageQuotaFull": "存储空间已满,无法上传。请先到「文件」页清理后再试。",
+    "storageQuotaFull": "存储空间已满，无法上传。请先到「文件」页清理后再试。",
     "storageQuotaAction": "去清理空间",
     "processing": "处理中…",
     "features": {
@@ -255,7 +257,9 @@
     "voiceInsufficientCredits": "积分不足，无法使用大模型语音识别。可在「设置 → 模型」中改用浏览器识别。",
     "voiceCreditsExhausted": "积分已用完，语音输入已停止。",
     "voiceNoMicrophone": "未检测到麦克风。",
-    "voiceNetwork": "浏览器语音识别需要联网，请检查网络后重试。"
+    "voiceNetwork": "浏览器语音识别需要联网，请检查网络后重试。",
+    "inputLabel": "输入消息",
+    "editInputLabel": "编辑消息"
   },
   "imageConversationTitle": "图片对话",
   "assistant": "Aivory",
@@ -306,7 +310,8 @@
     "openInNew": "在新标签页打开",
     "forkFailed": "分支失败，请重试",
     "viewSubscription": "查看订阅",
-    "reportIssue": "反馈问题"
+    "reportIssue": "反馈问题",
+    "download": "下载"
   },
   "issueFeedback": {
     "title": "反馈问题",
@@ -512,10 +517,10 @@
     "phasePackages": "正在解析依赖…",
     "phaseRunning": "运行中…",
     "result": "返回值",
-    "noOutput": "运行完成,没有输出。",
+    "noOutput": "运行完成，没有输出。",
     "stopped": "已停止运行。",
-    "timeout": "运行超过 {{seconds}} 秒,已强制终止。",
-    "engineFailed": "Python 引擎加载失败,请检查网络后重试。",
+    "timeout": "运行超过 {{seconds}} 秒，已强制终止。",
+    "engineFailed": "Python 引擎加载失败，请检查网络后重试。",
     "figureAlt": "图表 {{index}}",
     "poweredBy": "由 Pyodide 在浏览器内执行",
     "clear": "清除",
@@ -585,7 +590,8 @@
     "starred": "已收藏",
     "recents": "最近",
     "moveToProject": "移动到项目",
-    "removeFromProject": "移出项目"
+    "removeFromProject": "移出项目",
+    "navAria": "对话导航"
   },
   "topbar": {
     "shareTooltip": "分享",
@@ -679,7 +685,8 @@
     "updateFailed": "无法更改对话的公开状态",
     "privateConfirmTitle": "将这段对话设为私密？",
     "privateConfirmBody": "其他工作空间成员将无法再查看这段对话及其历史记录。他们此前发送的消息会保留，并继续对你可见。",
-    "confirmPrivate": "设为私密"
+    "confirmPrivate": "设为私密",
+    "privatePermissionRequired": "你在此工作空间的角色无法创建私密对话"
   },
   "buckets": {
     "today": "今天",
@@ -883,7 +890,9 @@
     "pptxPrev": "上一张幻灯片",
     "pptxNext": "下一张幻灯片",
     "pptxRuns": "此幻灯片上的文本",
-    "pptxNoText": "此幻灯片没有可编辑的文本。"
+    "pptxNoText": "此幻灯片没有可编辑的文本。",
+    "editorFailed": "无法打开此文档进行编辑。",
+    "previewFailed": "无法预览此文档。"
   },
   "deleteRound": {
     "title": "删除这一轮对话？",
@@ -897,9 +906,10 @@
   },
   "gallery": {
     "heading": "我的画廊",
-    "empty": "还没有作品,在上方画一张吧。",
+    "empty": "还没有作品，在上方画一张吧。",
     "loadMore": "加载更多",
-    "loadFailed": "加载失败"
+    "loadFailed": "加载失败",
+    "scrollHint": "下拉查看我的画廊"
   },
   "workspace": {
     "groupPermissionCeiling": "这里设置工作空间权限，仍受成员所属全站用户组限制。任一层禁用，对应操作都不可用，资源创建者也须遵守。工作空间管理员不受成员级开关限制，但仍受用户组与空间总开关限制。",
@@ -1418,5 +1428,11 @@
     "zoomIn": "放大",
     "fitWidth": "适应宽度",
     "previewFailed": "PDF 预览失败，仍可保存文件。"
+  },
+  "untitled": "未命名对话",
+  "messages": {
+    "error": {
+      "drawingPermission": "你所在的用户组已无权使用绘图模型或图片生成工具。"
+    }
   }
 }

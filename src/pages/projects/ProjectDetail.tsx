@@ -544,7 +544,7 @@ export default function ProjectDetail() {
         )}
       />
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[var(--layout-content-max-w)] px-5 sm:px-8 py-8 pb-24">
+        <div className="mx-auto w-full max-w-[var(--layout-content-max-w)] px-5 pb-24 pt-5 sm:px-8 sm:pt-6">
           {/* Project description and metadata. The name itself lives in the
               header above, so it is not repeated. */}
           <div className="min-w-0">
@@ -571,7 +571,7 @@ export default function ProjectDetail() {
           {/* Composer. Centered, with a small inline label so the project
               context is unmistakable. */}
           {canUseKnowledgeBases ? (
-            <section className="mt-12 sm:mt-16">
+            <section className="mt-8">
               <div className="mx-auto max-w-[44rem]">
                 <p className="mb-3 text-[12px] text-[var(--color-fg-subtle)]">
                   {t('projects:detail.newChat')}
@@ -600,7 +600,7 @@ export default function ProjectDetail() {
               </div>
             </section>
           ) : (
-            <section className="mt-12 py-8 sm:mt-16">
+            <section className="mt-8 py-6">
               <div className="mx-auto max-w-[44rem]">
                 <h2 className="text-[15px] font-medium text-[var(--color-fg)]">
                   {t('kb:groupPermissionTitle')}
@@ -614,7 +614,7 @@ export default function ProjectDetail() {
 
           {/* Keep the instructions in one vertical reading flow: context and
               actions first, followed by the full-width content surface. */}
-          <section className="mt-14 pt-8 sm:mt-16 sm:pt-10">
+          <section className="mt-10">
             <div className="min-w-0">
               <SectionHeader
                 title={t('projects:detail.instructionsSection')}
@@ -698,7 +698,7 @@ export default function ProjectDetail() {
           </section>
 
           {canUseKnowledgeBases ? (
-          <section className="mt-12 pt-8 sm:mt-14 sm:pt-10">
+          <section className="mt-10">
             <SectionHeader
               title={t('projects:detail.filesSection')}
               count={project.files.length}
@@ -823,7 +823,7 @@ export default function ProjectDetail() {
           ) : null}
 
           {/* Conversations TOC */}
-          <section className="mt-12 pt-8 sm:mt-14 sm:pt-10">
+          <section className="mt-10">
             <SectionHeader
               title={t('projects:detail.chatsSection')}
               count={projectChats.length}
@@ -985,7 +985,7 @@ export default function ProjectDetail() {
 function ProjectDetailSkeleton({ label }: { label: string }) {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto" role="status" aria-label={label}>
-      <div className="mx-auto w-full max-w-[var(--layout-content-max-w)] px-5 py-8 sm:px-8">
+      <div className="mx-auto w-full max-w-[var(--layout-content-max-w)] px-5 pb-24 pt-5 sm:px-8 sm:pt-6">
         <Skeleton shape="line" className="h-7 w-48" />
         <Skeleton shape="line" className="mt-4 w-full max-w-xl" />
         <Skeleton shape="line" className="mt-2 w-3/4 max-w-md" />
@@ -1021,7 +1021,7 @@ function SectionHeader({
 }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <h2 className="min-w-0 break-words text-[18px] font-semibold tracking-normal text-[var(--color-fg)] sm:text-[20px]">
+      <h2 className="min-w-0 break-words text-[15px] font-semibold tracking-normal text-[var(--color-fg)]">
         {title}
       </h2>
       {typeof count === 'number' ? (

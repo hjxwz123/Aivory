@@ -134,13 +134,13 @@ export default function AdminAiPPT() {
       />
 
       {loading ? <PanelFallback /> : loadError ? (
-        <div className="mt-8 flex flex-wrap items-center gap-3">
+        <div className="mt-6 flex flex-wrap items-center gap-3">
           <p className="text-sm text-[var(--color-danger)]">{t('admin:creditSettings.docmee.loadFailed')}</p>
           <Button variant="secondary" onClick={() => void load()}>{t('admin:creditSettings.docmee.retry')}</Button>
         </div>
       ) : (
         <>
-          <SettingsSection title={t('admin:creditSettings.docmee.connection')} className="mt-8">
+          <SettingsSection title={t('admin:creditSettings.docmee.connection')} className="mt-6">
             <SettingsRow
               label={t('admin:creditSettings.docmee.enabled')}
               description={enabled === false && keyConfigured ? t('admin:creditSettings.docmee.offWithKeyHint') : undefined}
@@ -263,7 +263,7 @@ export default function AdminAiPPT() {
 
           <DocmeeTemplateAdmin enabled={keyConfigured} />
 
-          <SettingsActions className="mt-8">
+          <SettingsActions>
             <Button onClick={() => void save()} loading={saving} disabled={saving || switchSaving}>
               {t('common:actions.save')}
             </Button>

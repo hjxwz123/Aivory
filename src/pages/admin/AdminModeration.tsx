@@ -98,7 +98,7 @@ export default function AdminModeration() {
       {loading ? (
         <PanelFallback />
       ) : (
-        <div className="mt-8">
+        <div className="mt-6">
           <SettingsSection bodyClassName="divide-y-0">
             <SettingsBlock className="flex flex-col gap-6">
               {/* Keyword list */}

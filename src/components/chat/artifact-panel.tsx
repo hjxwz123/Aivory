@@ -299,7 +299,14 @@ function FileBody({ file, onClose }: { file: FileSource; onClose: () => void }) 
 
   /** Downloads what the user currently has, edits included. */
   async function downloadCurrent() {
-    const flushed = await editorFlushRef.current?.()
+    let flushed: Blob | null | undefined
+    try {
+      flushed = await editorFlushRef.current?.()
+    } catch {
+      // Exporting the edited document failed; say so instead of doing nothing.
+      toast.error(t('chat:filePreview.docxSaveFailed'))
+      return
+    }
     const blob = flushed ?? currentBlob
     if (!blob) return
     const blobUrl = URL.createObjectURL(blob)

@@ -6,10 +6,10 @@
   "deleted": "文件已删除",
   "previewFailed": "预览失败",
   "noInlinePreview": "该文件类型不支持在线预览。",
-  "confirmTitle": "删除该文件?",
-  "confirmBody": "「{{name}}」将被彻底删除——文件本体、数据库记录与检索索引都会移除,不可恢复。",
-  "confirmFolderTitle": "删除该文件夹?",
-  "confirmFolderBody": "「{{name}}」中的 {{count}} 个文件将被彻底删除——文件本体、数据库记录与检索索引都会移除,不可恢复。",
+  "confirmTitle": "删除该文件？",
+  "confirmBody": "「{{name}}」将被彻底删除——文件本体、数据库记录与检索索引都会移除，不可恢复。",
+  "confirmFolderTitle": "删除该文件夹？",
+  "confirmFolderBody": "「{{name}}」中的 {{count}} 个文件将被彻底删除——文件本体、数据库记录与检索索引都会移除，不可恢复。",
   "folderSummary": "{{count}} 个文件 · {{size}}",
   "origin": {
     "all": "全部来源",
@@ -114,7 +114,7 @@
     "title": "存储空间",
     "usedOf": "已用 {{used}} / 共 {{quota}}",
     "usedUnlimited": "已用 {{used}} · 无限制",
-    "note": "文档等文件计入存储空间;图片不计入。",
+    "note": "文档等文件计入存储空间；图片不计入。",
     "percent": "已用 {{percent}}%",
     "nearFull": "存储空间即将用尽"
   },

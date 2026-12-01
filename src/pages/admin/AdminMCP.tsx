@@ -358,7 +358,7 @@ export default function AdminMCP() {
         )}
       />
 
-      <section className="mt-8" aria-label={t('admin:mcp.listLabel')}>
+      <section className="mt-6" aria-label={t('admin:mcp.listLabel')}>
         {loadFailed && rows.length > 0 ? <ErrorState size="inline" className="mb-4" title={t('admin:mcp.loadFailed')} retry={() => void load()} /> : null}
         {loading && rows.length === 0 ? (
           <PanelFallback />

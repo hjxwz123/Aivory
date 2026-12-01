@@ -51,7 +51,14 @@
     "dismiss": "Ignorer",
     "reset": "Réinitialiser",
     "gotIt": "Compris",
-    "import": "Importer"
+    "import": "Importer",
+    "failed": "L'opération a échoué",
+    "saveFailed": "Échec de l'enregistrement",
+    "saved": "Enregistré",
+    "saving": "Enregistrement…",
+    "retry": "Réessayer",
+    "openInNew": "Ouvrir dans un nouvel onglet",
+    "copyFailed": "Impossible de copier"
   },
   "common": {
     "you": "Vous",
@@ -132,5 +139,11 @@
     "failed": "Impossible de charger les notifications. Réessayez.",
     "unavailable": "Impossible d’ouvrir cette notification. Elle a peut-être été modifiée ou supprimée.",
     "dismissFailed": "Impossible d’enregistrer votre préférence. Veuillez réessayer."
+  },
+  "errorBoundary": {
+    "title": "Cette page a rencontré un problème",
+    "body": "Vos données ne sont pas affectées. Réessayez ou passez à une autre page.",
+    "updatedTitle": "Aivory a été mis à jour",
+    "updatedBody": "Rechargez la page pour utiliser la nouvelle version."
   }
 }

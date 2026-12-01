@@ -170,7 +170,7 @@ export default function AdminAuditLogs() {
         </div>
       } />
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <div className="mt-6 flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1 sm:max-w-[30rem]">
           <Search size={15} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-fg-subtle)]" />
           <Input value={filters.search} onChange={(event) => updateFilter('search', event.target.value)} placeholder={t('logs.searchPlaceholder')} aria-label={t('logs.searchPlaceholder')} className="pl-9 pr-9" />
@@ -195,7 +195,7 @@ export default function AdminAuditLogs() {
       </div>}
       {invalidRange && <p role="alert" className="mt-2 text-[12px] text-[var(--color-danger)]">{t('logs.invalidRange')}</p>}
 
-      <section className="mt-5" aria-busy={loading}>
+      <section className="mt-4" aria-busy={loading}>
         {loading ? <PanelFallback /> : loadError ? <ErrorState size="panel" retry={refresh} /> : logs.length === 0 ? <EmptyState size="panel" icon={<ScrollText aria-hidden />} title={t('logs.empty')} /> : <AdminTable
           items={logs} columns={columns} rowKey={(log) => log.id} label={t('logs.auditLogs')}
           renderRow={(log, _index, cells) => <tr key={log.id} role="button" tabIndex={0} aria-label={t('logs.openDetail', { id: log.id })}

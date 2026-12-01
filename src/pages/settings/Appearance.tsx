@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
+import { SettingsPageHeader } from '@/components/settings/settings-section'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useSettings } from '@/store/settings'
 import { useTheme } from '@/store/theme'
 import { useAccent } from '@/store/accent'
@@ -16,8 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { Button } from '@/components/ui/button'
-import { Sun, Moon, Monitor, Check } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toast } from '@/hooks/use-toast'
 import { persistUserSettings } from '@/lib/user-settings'
@@ -83,21 +84,26 @@ export default function Appearance() {
   }, [])
   function onToggleCodeBlockWrap(enabled: boolean) {
     void saveCodeBlockWrapPreference(enabled).catch((error) => {
-      toast.error(t('common:actions.failed', { defaultValue: 'Failed to save' }), error instanceof Error ? error.message : undefined)
+      toast.error(t('common:actions.saveFailed'), error instanceof Error ? error.message : undefined)
     })
   }
   function onChangeReplyAnimation(value: ReplyAnimationPref) {
     void saveReplyAnimationPreference(value).catch((error) => {
-      toast.error(t('common:actions.failed'), error instanceof Error ? error.message : undefined)
+      toast.error(t('common:actions.saveFailed'), error instanceof Error ? error.message : undefined)
     })
   }
   function onChangeAccent(preset: AccentPref) {
     setAccent(preset)
   }
 
+  // Instant-apply settings: a failed save restores the previous value and says so.
   function onChangeFont(opt: FontPref) {
+    const prev = appearance.font
     setAppearance({ font: opt })
-    void persistUserSettings({ font_family: opt }).catch(() => {})
+    void persistUserSettings({ font_family: opt }).catch((e) => {
+      setAppearance({ font: prev })
+      toast.error(t('common:actions.saveFailed'), e instanceof Error ? e.message : undefined)
+    })
   }
 
   function onChangeLanguage(v: string) {
@@ -105,8 +111,12 @@ export default function Appearance() {
   }
 
   function onChangeChatWidth(v: typeof appearance.chatWidth) {
+    const prev = appearance.chatWidth
     setAppearance({ chatWidth: v })
-    void persistUserSettings({ chat_width: v }).catch(() => {})
+    void persistUserSettings({ chat_width: v }).catch((e) => {
+      setAppearance({ chatWidth: prev })
+      toast.error(t('common:actions.saveFailed'), e instanceof Error ? e.message : undefined)
+    })
   }
 
   function onToggleUserMessageMarkdown(enabled: boolean) {
@@ -114,53 +124,34 @@ export default function Appearance() {
     void persistUserSettings({ user_message_markdown: enabled })
       .catch((e) => {
         setAppearance({ userMessageMarkdown: !enabled })
-        toast.error(t('common:actions.failed', { defaultValue: 'Failed to save' }), e instanceof Error ? e.message : undefined)
+        toast.error(t('common:actions.saveFailed'), e instanceof Error ? e.message : undefined)
       })
   }
 
+  const themeOptions = [
+    { value: 'light' as const, label: t('appearance.light') },
+    { value: 'dark' as const, label: t('appearance.dark') },
+    { value: 'system' as const, label: t('appearance.system') },
+  ]
+  const densityOptions = [
+    { value: 'cozy' as const, label: t('appearance.cozy') },
+    { value: 'comfortable' as const, label: t('appearance.comfortable') },
+  ]
+  const fontSizeOptions = [
+    { value: 'sm' as const, label: 'S' },
+    { value: 'md' as const, label: 'M' },
+    { value: 'lg' as const, label: 'L' },
+  ]
+
   return (
     <div className="mx-auto max-w-[60rem]">
-      <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-normal text-[var(--color-fg)]">{t('appearance.title')}</h1>
-        <p className="mt-1.5 text-sm text-[var(--color-fg-muted)]">{t('appearance.subtitle')}</p>
-      </header>
+      <SettingsPageHeader title={t('appearance.title')} />
 
-      <SettingsSection title={t('appearance.theme')} description={t('appearance.themeBody')}>
-        <SettingsRow label={t('appearance.colorTheme')} description={t('appearance.colorThemeBody')}>
-          <div className="flex flex-wrap items-center gap-2">
-            <ThemeChip current={pref} value="light" onClick={() => setPref('light')} icon={<Sun size={14} aria-hidden />} label={t('appearance.light')} />
-            <ThemeChip current={pref} value="dark" onClick={() => setPref('dark')} icon={<Moon size={14} aria-hidden />} label={t('appearance.dark')} />
-            <ThemeChip current={pref} value="system" onClick={() => setPref('system')} icon={<Monitor size={14} aria-hidden />} label={t('appearance.system')} />
-          </div>
+      <SettingsSection title={t('appearance.theme')}>
+        <SettingsRow label={t('appearance.colorTheme')}>
+          <SegmentedControl label={t('appearance.colorTheme')} value={pref} options={themeOptions} onChange={setPref} />
         </SettingsRow>
-        <fieldset disabled={sceneSaving} className="min-w-0 py-3.5">
-          <legend className="float-left mb-2 w-full text-sm font-medium text-[var(--color-fg)]">{t('appearance.homeScene.title')}</legend>
-          <div className="clear-both grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {HOME_SCENES.map((option) => {
-              const selected = scene === option
-              const color = ACCENT_PREVIEW[option === 'plain' ? plainAccent : SCENE_ACCENTS[option]]
-              return <label key={option} className="group relative min-w-0 cursor-pointer">
-                <input type="radio" name="home-scene" value={option} checked={selected}
-                  onChange={() => void setScene(option).catch(() => toast.error(t('common:actions.failed')))}
-                  className="peer sr-only" />
-                <span className={cn('relative block aspect-[1.65] overflow-hidden rounded-lg border bg-[var(--color-bg)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--color-ring)]',
-                  selected ? 'border-[var(--color-accent)] ring-1 ring-[var(--color-accent)]' : 'border-[var(--color-border)] group-hover:border-[var(--color-fg-muted)]')}>
-                  {option === 'plain'
-                    ? <span aria-hidden className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
-                        <span className="h-1 w-[36%] rounded-full bg-[var(--color-fg-muted)] opacity-45" />
-                        <span className="h-[18%] w-3/5 rounded border border-[var(--color-border)] bg-[var(--color-surface)]" />
-                      </span>
-                    : <HomeSceneCanvas scene={option} preview />}
-                  {selected && <span className="absolute right-1.5 top-1.5 grid size-4 place-items-center rounded-full bg-[var(--color-accent)] text-[var(--color-accent-fg)]"><Check size={11} strokeWidth={3} aria-hidden /></span>}
-                </span>
-                <span className="mt-1.5 flex items-center justify-center gap-1.5 text-xs text-[var(--color-fg)]">
-                  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color }} />{t(`appearance.homeScene.${option}`)}
-                </span>
-              </label>
-            })}
-          </div>
-        </fieldset>
-        <SettingsRow label={t('appearance.accentColor')} description={scene === 'plain' ? t('appearance.accentColorBody') : undefined}>
+        <SettingsRow label={t('appearance.accentColor')}>
           {scene !== 'plain' ? <div className="flex items-center gap-2 text-sm text-[var(--color-fg-muted)]">
             <span className="size-3 rounded-full" style={{ background: ACCENT_PREVIEW[accent] }} />{t('appearance.homeScene.paired', { color: t(`appearance.accent.${accent}`) })}
           </div> : (
@@ -177,7 +168,37 @@ export default function Appearance() {
             ))}
           </div>)}
         </SettingsRow>
-        <SettingsRow label={t('appearance.language')} description={t('appearance.languageBody')}>
+        <fieldset disabled={sceneSaving} className="min-w-0 py-3.5">
+          <legend className="float-left mb-3 w-full text-sm font-medium text-[var(--color-fg)]">{t('appearance.homeScene.title')}</legend>
+          <div className="clear-both grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {HOME_SCENES.map((option) => {
+              const selected = scene === option
+              const color = ACCENT_PREVIEW[option === 'plain' ? plainAccent : SCENE_ACCENTS[option]]
+              return <label key={option} className="group relative min-w-0 cursor-pointer">
+                <input type="radio" name="home-scene" value={option} checked={selected}
+                  onChange={() => void setScene(option).catch(() => toast.error(t('common:actions.saveFailed')))}
+                  className="peer sr-only" />
+                <span className={cn('relative block aspect-[1.65] overflow-hidden rounded-[10px] border bg-[var(--color-bg)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--color-ring)]',
+                  selected ? 'border-[var(--color-accent)] ring-1 ring-[var(--color-accent)]' : 'border-[var(--color-border)] group-hover:border-[var(--color-border-strong)]')}>
+                  {option === 'plain'
+                    ? <span aria-hidden className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
+                        <span className="h-1 w-[36%] rounded-full bg-[var(--color-fg-muted)] opacity-45" />
+                        <span className="h-[18%] w-3/5 rounded border border-[var(--color-border)] bg-[var(--color-surface)]" />
+                      </span>
+                    : <HomeSceneCanvas scene={option} preview />}
+                  {selected && <span className="absolute right-1.5 top-1.5 grid size-4 place-items-center rounded-full bg-[var(--color-accent)] text-[var(--color-accent-fg)]"><Check size={11} strokeWidth={3} aria-hidden /></span>}
+                </span>
+                <span className="mt-1.5 flex items-center justify-center gap-1.5 text-xs text-[var(--color-fg)]">
+                  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color }} />{t(`appearance.homeScene.${option}`)}
+                </span>
+              </label>
+            })}
+          </div>
+        </fieldset>
+      </SettingsSection>
+
+      <SettingsSection title={t('appearance.layout')}>
+        <SettingsRow label={t('appearance.language')}>
           <Select value={lang} onValueChange={onChangeLanguage}>
             <SelectTrigger className="w-48" aria-label={t('appearance.language')}>
               <SelectValue />
@@ -191,30 +212,13 @@ export default function Appearance() {
             </SelectContent>
           </Select>
         </SettingsRow>
-      </SettingsSection>
-
-      <SettingsSection title={t('appearance.replyAnimation.title')} description={t('appearance.replyAnimation.body')}>
-        <div className="py-3.5">
-          <ReplyAnimationPicker value={appearance.replyAnimation} onChange={onChangeReplyAnimation} disabled={replyAnimationSaving} />
-        </div>
-      </SettingsSection>
-
-      <SettingsSection title={t('appearance.density')} description={t('appearance.densityBody')}>
-        <SettingsRow label={t('appearance.spacing')} description={t('appearance.spacingBody')}>
-          <div className="inline-flex items-center gap-1 p-0.5 rounded-[10px] bg-[var(--color-bg-muted)]">
-            <Segment current={appearance.density} value="cozy" onClick={() => setAppearance({ density: 'cozy' })}>
-              {t('appearance.cozy')}
-            </Segment>
-            <Segment
-              current={appearance.density}
-              value="comfortable"
-              onClick={() => setAppearance({ density: 'comfortable' })}
-            >
-              {t('appearance.comfortable')}
-            </Segment>
-          </div>
+        <SettingsRow label={t('appearance.fontSize')} description={t('appearance.fontSizeBody')}>
+          <SegmentedControl label={t('appearance.fontSize')} value={appearance.fontSize} options={fontSizeOptions} onChange={(fontSize) => setAppearance({ fontSize })} />
         </SettingsRow>
-        <SettingsRow label={t('appearance.chatWidth.label')} description={t('appearance.chatWidth.body')}>
+        <SettingsRow label={t('appearance.spacing')}>
+          <SegmentedControl label={t('appearance.spacing')} value={appearance.density} options={densityOptions} onChange={(density) => setAppearance({ density })} />
+        </SettingsRow>
+        <SettingsRow label={t('appearance.chatWidth.label')}>
           {/* w-56 (not 64): the row's control slot can't shrink, and at the sm
               breakpoint's narrowest dialog a 256px control overflows the card. */}
           <div className="w-56">
@@ -258,6 +262,38 @@ export default function Appearance() {
             </div>
           </div>
         </SettingsRow>
+        <div className="py-3.5">
+          <div className="text-sm font-medium text-[var(--color-fg)]">{t('appearance.font.title')}</div>
+          <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {FONT_PRESETS.map((opt) => {
+              const active = appearance.font === opt
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChangeFont(opt)}
+                  style={{ fontFamily: FONT_PREVIEW[opt] }}
+                  className={cn(
+                    'flex min-w-0 flex-col items-start gap-1.5 rounded-[10px] border bg-[var(--color-surface)] px-3 py-2.5 text-left interactive',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
+                    active
+                      ? 'border-[var(--color-accent)] ring-1 ring-[var(--color-accent)]'
+                      : 'border-[var(--color-border)] hover:border-[var(--color-border-strong)]',
+                  )}
+                >
+                  <span className="text-[20px] font-medium leading-none tracking-normal text-[var(--color-fg)]">Aa 字体</span>
+                  <span className="text-[11px] leading-tight tracking-normal text-[var(--color-fg-muted)]">
+                    {t(`appearance.font.options.${opt}`)}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection title={t('appearance.conversation')}>
         <SettingsRow label={t('appearance.userMessageMarkdown.label')} description={t('appearance.userMessageMarkdown.body')}>
           <Switch
             checked={appearance.userMessageMarkdown}
@@ -274,87 +310,15 @@ export default function Appearance() {
             aria-busy={codeBlockWrapSaving}
           />
         </SettingsRow>
-        <SettingsRow label={t('appearance.fontSize')} description={t('appearance.fontSizeBody')}>
-          <div className="inline-flex items-center gap-1 p-0.5 rounded-[10px] bg-[var(--color-bg-muted)]">
-            <Segment current={appearance.fontSize} value="sm" onClick={() => setAppearance({ fontSize: 'sm' })}>
-              S
-            </Segment>
-            <Segment current={appearance.fontSize} value="md" onClick={() => setAppearance({ fontSize: 'md' })}>
-              M
-            </Segment>
-            <Segment current={appearance.fontSize} value="lg" onClick={() => setAppearance({ fontSize: 'lg' })}>
-              L
-            </Segment>
-          </div>
-        </SettingsRow>
         <div className="py-3.5">
-          <div>
-            <div className="text-sm font-medium text-[var(--color-fg)]">{t('appearance.font.title')}</div>
-            <p className="mt-0.5 text-xs leading-normal text-[var(--color-fg-muted)]">
-              {t('appearance.font.subtitle')}
-            </p>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-            {FONT_PRESETS.map((opt) => {
-              const active = appearance.font === opt
-              return (
-                <button
-                  key={opt}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onChangeFont(opt)}
-                  style={{ fontFamily: FONT_PREVIEW[opt] }}
-                  className={cn(
-                    'flex min-w-0 flex-col items-start gap-1 rounded-[10px] px-3 py-2.5 text-left interactive',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
-                    active
-                      ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
-                      : 'bg-[var(--color-bg-muted)] hover:bg-[var(--color-surface-sunken)]',
-                  )}
-                >
-                  <span className="text-[20px] font-medium leading-none tracking-normal text-[var(--color-fg)]">Aa 字体</span>
-                  <span className="text-[11px] leading-tight tracking-normal text-[var(--color-fg-muted)]">
-                    {t(`appearance.font.options.${opt}`)}
-                  </span>
-                </button>
-              )
-            })}
+          <div className="text-sm font-medium text-[var(--color-fg)]">{t('appearance.replyAnimation.title')}</div>
+          <p className="mt-0.5 max-w-md text-xs leading-normal text-[var(--color-fg-muted)]">{t('appearance.replyAnimation.body')}</p>
+          <div className="mt-3">
+            <ReplyAnimationPicker value={appearance.replyAnimation} onChange={onChangeReplyAnimation} disabled={replyAnimationSaving} />
           </div>
         </div>
       </SettingsSection>
     </div>
-  )
-}
-
-function ThemeChip({
-  current,
-  value,
-  onClick,
-  icon,
-  label,
-}: {
-  current: string
-  value: string
-  onClick: () => void
-  icon: React.ReactNode
-  label: string
-}) {
-  const active = current === value
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      leadingIcon={icon}
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        active
-          ? 'bg-[var(--color-fg)] text-[var(--color-fg-inverted)] hover:bg-[var(--color-fg)] hover:text-[var(--color-fg-inverted)]'
-          : 'text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)]',
-      )}
-    >
-      {label}
-    </Button>
   )
 }
 
@@ -390,34 +354,5 @@ function AccentSwatch({
     >
       {active && <Check size={16} className="text-white drop-shadow-[0_0_2px_oklch(0%_0_0/0.6)]" aria-hidden />}
     </button>
-  )
-}
-
-function Segment({
-  current,
-  value,
-  onClick,
-  children,
-}: {
-  current: string
-  value: string
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  const active = current === value
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        active
-          ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[var(--shadow-xs)] hover:bg-[var(--color-surface)]'
-          : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]',
-      )}
-    >
-      {children}
-    </Button>
   )
 }

@@ -38,10 +38,10 @@ export function AdminOverviewTrends({ data, days, onDaysChange, onRefresh, loadi
   const costFormat = consumption === 'cost' ? formats.cost : formats.number
 
   return (
-    <section className="mt-7" aria-labelledby="overview-trends-title" aria-busy={loading || undefined}>
+    <section className="mt-8" aria-labelledby="overview-trends-title" aria-busy={loading || undefined}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 pb-3">
         <div className="flex items-center gap-2">
-          <h2 id="overview-trends-title" className="text-base font-semibold">{t('admin:overview.trends.title')}</h2>
+          <h2 id="overview-trends-title" className="text-[15px] font-semibold text-[var(--color-fg)]">{t('admin:overview.trends.title')}</h2>
           <span className="text-[12px] text-[var(--color-fg-muted)]">UTC</span>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">

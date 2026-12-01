@@ -23,6 +23,7 @@ import { useAuth } from '@/store/auth'
 import { useSettings } from '@/store/settings'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import { PanelFallback } from '@/components/ui/panel-fallback'
+import { RouteErrorBoundary } from '@/components/ui/route-error-boundary'
 import { UserMenu } from '@/components/sidebar/sidebar'
 import { Tooltip } from '@/components/ui/tooltip'
 import { TracedLogo } from '@/components/brand/logo'
@@ -584,9 +585,11 @@ export default function AdminLayout() {
 
           {filesWorkspace ? (
             <div className="flex min-h-0 w-full flex-1 flex-col">
-              <Suspense fallback={<PanelFallback />}>
-                <Outlet />
-              </Suspense>
+              <RouteErrorBoundary resetKey={location.pathname}>
+                <Suspense fallback={<PanelFallback />}>
+                  <Outlet />
+                </Suspense>
+              </RouteErrorBoundary>
             </div>
           ) : (
             <div
@@ -594,9 +597,11 @@ export default function AdminLayout() {
               className="relative min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain scrollbar-thin"
             >
               <div className="mx-auto w-full min-w-0 max-w-[var(--layout-content-max-w)] px-4 pb-[max(1.5rem,var(--safe-bottom))] pt-3 sm:px-8 sm:pb-12 sm:pt-4">
-                <Suspense fallback={<PanelFallback />}>
-                  <Outlet />
-                </Suspense>
+                <RouteErrorBoundary resetKey={location.pathname}>
+                  <Suspense fallback={<PanelFallback />}>
+                    <Outlet />
+                  </Suspense>
+                </RouteErrorBoundary>
               </div>
             </div>
           )}

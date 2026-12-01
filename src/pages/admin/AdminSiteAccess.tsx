@@ -58,7 +58,7 @@ export default function AdminSiteAccess({ embedded = false }: { embedded?: boole
     <div>
       <AdminPageHeader headingLevel={embedded ? 2 : 1} title={t('admin:siteAccess.title')} description={t('admin:siteAccess.description')} />
       {loading ? <PanelFallback /> : (
-        <div className="mt-8">
+        <div className="mt-6">
           <SettingsSection>
             <SettingsRow label={t('admin:siteAccess.closed')} description={t('admin:siteAccess.closedHint')} htmlFor="site-closed">
               <Switch id="site-closed" checked={closed} onCheckedChange={setClosed} disabled={saving || failed} />

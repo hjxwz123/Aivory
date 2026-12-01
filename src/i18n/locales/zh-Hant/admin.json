@@ -193,7 +193,10 @@
     "select": "選擇",
     "cancel": "取消",
     "close": "關閉",
-    "nameExists": "已存在同名記錄。"
+    "nameExists": "已存在同名記錄。",
+    "saving": "儲存中…",
+    "yes": "是",
+    "no": "否"
   },
   "icon": {
     "upload": "上傳",
@@ -245,7 +248,7 @@
     "newTitle": "新建渠道",
     "editorDescriptionNew": "設定上游位址與金鑰。請求協定在模型中設定。",
     "editorDescriptionEdit": "更新渠道。留空 API Key 保持原金鑰。",
-    "removeTitle": "刪除渠道?",
+    "removeTitle": "刪除渠道？",
     "removeBody": "將刪除「{{name}}」及其下所有模型。",
     "created": "渠道已建立",
     "updated": "渠道已更新",
@@ -328,11 +331,11 @@
     "title": "模型",
     "lead": "對話、圖像、向量與決策模型。",
     "new": "新建模型",
-    "empty": "暫無模型 — 請先建一個渠道,再在渠道下新增模型。",
+    "empty": "暫無模型 — 請先建一個渠道，再在渠道下新增模型。",
     "settings": "設定",
     "backToList": "返回模型列表",
     "notFound": "未找到該模型。",
-    "newDialogLead": "只填建立必需項,其餘在設定頁調。",
+    "newDialogLead": "只填建立必需項，其餘在設定頁調。",
     "pull": {
       "action": "拉取新模型",
       "title": "從渠道拉取模型",
@@ -373,7 +376,7 @@
       "priorityHintLabel": "優先級與權重說明",
       "priorityHint": "數字越小優先級越高；系統先請求優先級較小的渠道，失敗後繼續嘗試後續優先級。同優先級內按權重分配首選渠道。",
       "cacheHintLabel": "多渠道快取提示",
-      "cacheHint": "由於本系統無法渠道複用，所以設定多個渠道可能會有快取重複寫入情況，建議使用newapi或者sub2api接入多渠道然後再接入本系統。",
+      "cacheHint": "多個渠道之間不共享提示詞快取，可能重複寫入快取。如需多渠道，建議先用 newapi 或 sub2api 聚合，再接入本系統。",
       "requestIdHint": "這是實際發送給上游的 request_id。先填寫後才能選擇渠道。",
       "regular": "常規渠道",
       "fallback": "兜底渠道",
@@ -407,7 +410,7 @@
     "fields": {
       "channel": "渠道",
       "fallbackChannel": "備援渠道",
-      "fallbackChannelHint": "主渠道請求失敗時自動重試,在使用者看到錯誤前切換。型別與格式須與主渠道一致——僅 URL 與金鑰不同。可選。",
+      "fallbackChannelHint": "主渠道請求失敗時自動重試，在使用者看到錯誤前切換。型別與格式須與主渠道一致——僅 URL 與金鑰不同。可選。",
       "fallbackNone": "無",
       "kind": "型別",
       "label": "顯示名",
@@ -474,12 +477,14 @@
       "moderationModeModelUnavailable": "請先設定審核模型，才能選擇模型審核。",
       "imageTimeout": "生成逾時(秒)",
       "imageTimeoutHint": "單次圖片請求超過該秒數即中斷。0 = 不限。",
-      "decisionKind": "決策模型"
+      "decisionKind": "決策模型",
+      "fastModel": "快速模型",
+      "fastModelHint": "用於「快速」模式。不會出現在進階選擇器中，也不會向使用者顯示名稱；深度研究會被關閉。"
     },
     "editorTitle": "編輯模型",
     "newTitle": "新建模型",
-    "removeTitle": "刪除模型?",
-    "removeBody": "將刪除「{{label}}」。已有對話可瀏覽,無法繼續發送。",
+    "removeTitle": "刪除模型？",
+    "removeBody": "將刪除「{{label}}」。已有對話可瀏覽，無法繼續發送。",
     "created": "模型已建立",
     "updated": "模型已更新",
     "removed": "模型已刪除",
@@ -509,7 +514,7 @@
       "quotaTitle": "週期免費額度"
     },
     "permissionsLead": "為可存取此模型的群組設定週期免費額度；未開啟免費額度時每次使用扣除積分。免費額度不會授予模型存取權限。",
-    "tagsHint": "給模型指派標籤,用於選擇器篩選。",
+    "tagsHint": "給模型指派標籤，用於選擇器篩選。",
     "pc": {
       "toggle": "開關",
       "select": "下拉",
@@ -532,7 +537,7 @@
       "showIfKey": "僅當（鍵）顯示 · 可選",
       "showIfValue": "等於（值）"
     },
-    "skillsHint": "勾選的技能進入系統提示;模型用 use_skill 按需載入。",
+    "skillsHint": "勾選的技能進入系統提示；模型用 use_skill 按需載入。",
     "builtinTools": {
       "names": {
         "aivory_web_search": "Aivory 網頁搜尋",
@@ -552,11 +557,14 @@
         "use_skill": "按需載入已綁定技能的完整說明。",
         "save_memory": "將長期有效的使用者資訊儲存到記憶。"
       }
-    }
+    },
+    "visibleToggle": "在應用程式中顯示",
+    "fastMarked": "已設為快速模型",
+    "fastCleared": "已取消快速模型"
   },
   "skills": {
     "title": "技能",
-    "lead": "可複用的操作手冊,模型按需載入。",
+    "lead": "可複用的操作手冊，模型按需載入。",
     "new": "新建技能",
     "empty": "暫無技能。",
     "fields": {
@@ -576,14 +584,14 @@
     },
     "editorTitle": "編輯技能",
     "newTitle": "新建技能",
-    "removeTitle": "刪除技能?",
+    "removeTitle": "刪除技能？",
     "removeBody": "將刪除\"{{name}}\"。",
     "created": "技能已建立",
     "updated": "技能已更新",
     "removed": "技能已刪除",
     "importApply": "解析並填充",
     "importDone": "已從 SKILL.md 填充",
-    "importFailed": "解析失敗,請檢查 SKILL.md 格式。",
+    "importFailed": "解析失敗，請檢查 SKILL.md 格式。",
     "errors": {
       "missingFields": "請填寫名稱、描述和指令。",
       "nameExists": "已存在同名技能。"
@@ -677,7 +685,7 @@
     },
     "editorTitle": "編輯登入方式",
     "newTitle": "新增登入方式",
-    "removeTitle": "刪除登入方式?",
+    "removeTitle": "刪除登入方式？",
     "removeBody": "將刪除「{{name}}」。已建立的帳號仍可用。",
     "created": "已新增登入方式",
     "updated": "已更新登入方式",
@@ -705,7 +713,7 @@
     "neverSeen": "從未登入",
     "new": "新建使用者",
     "newTitle": "新建使用者",
-    "newLead": "直接建立帳號,無需郵箱驗證。",
+    "newLead": "直接建立帳號，無需郵箱驗證。",
     "create": "建立使用者",
     "created": "使用者已建立",
     "editTitle": "編輯 {{name}}",
@@ -723,7 +731,7 @@
       "newPassword": "重置密碼",
       "passwordEditHint": "留空則保持原密碼。",
       "permanentCredits": "永久積分",
-      "permanentCreditsHint": "永不過期的點數,限時點數用完後扣。",
+      "permanentCreditsHint": "永不過期的點數，限時點數用完後扣。",
       "creditCurrent": "目前永久積分：{{amount}}",
       "creditOperation": "調整方式",
       "creditAdd": "增加",
@@ -754,7 +762,7 @@
     "banned": "已封禁使用者",
     "reinstated": "已解封使用者",
     "deleted": "使用者已刪除",
-    "deleteTitle": "刪除對話?",
+    "deleteTitle": "刪除對話？",
     "deleteBody": "將永久刪除「{{title}}」及其全部訊息。",
     "deleteUserTitle": "刪除用戶？",
     "deleteUserBody": "將永久刪除用戶「{{name}}」的帳號及其全部資料（對話、檔案、知識庫、用量記錄）。刪除在後台執行，此操作不可撤銷。",
@@ -844,7 +852,7 @@
     "imagesHeading": "圖庫",
     "noImages": "尚無生成的圖片。",
     "loadMore": "載入更多",
-    "deleteStarted": "刪除已開始,正在背景清理資料",
+    "deleteStarted": "刪除已開始，正在背景清理資料",
     "status": {
       "banned": "已封禁",
       "active": "正常",
@@ -981,7 +989,12 @@
     "errorDetail": {
       "title": "上游報錯",
       "view": "檢視報錯詳情",
-      "none": "此請求未記錄報錯詳情。"
+      "none": "此請求未記錄報錯詳情。",
+      "error": "錯誤",
+      "headers": "請求標頭",
+      "noHeaders": "未記錄請求標頭。",
+      "body": "請求內容",
+      "noBody": "未記錄請求內容。"
     },
     "statusError": "錯誤",
     "status": {
@@ -993,6 +1006,10 @@
       "title": "請求詳情",
       "view": "檢視請求詳情",
       "tag": "請求"
+    },
+    "deleteOneConfirm": {
+      "title": "刪除這筆用量紀錄？",
+      "body": "該紀錄會被永久刪除，統計資料隨之更新。此操作無法復原。"
     }
   },
   "documents": {
@@ -1134,6 +1151,7 @@
     }
   },
   "audio": {
+    "recognition": "語音辨識",
     "billing": {
       "title": "計費",
       "price": "每秒價格（美元）",
@@ -1166,7 +1184,7 @@
       "punc": "標點",
       "puncHint": "在轉寫結果中加入標點。",
       "itn": "數字規整(ITN)",
-      "itnHint": "將數字、日期轉為書面形式,如「一九七〇」→「1970」。",
+      "itnHint": "將數字、日期轉為書面形式，如「一九七〇」→「1970」。",
       "ddc": "語義順滑",
       "ddcHint": "去除口頭語、重複等不流暢內容。"
     }
@@ -1267,7 +1285,7 @@
       "registerIpDailyLimitHint": "同一 IP 位址每天最多可建立的帳號數。0 = 不限制。",
       "dailyMessageLimit": "每日訊息上限",
       "dailyImageLimit": "每日圖片上限",
-      "preflightLead": "對扣積分的對話,在生成前預估請求大小,餘額不足則拒絕回覆。",
+      "preflightLead": "對扣積分的對話，在生成前預估請求大小，餘額不足則拒絕回覆。",
       "preflightEnabled": "預估並攔截餘額不足的請求",
       "emailVerificationRequired": "要求郵箱驗證",
       "emailVerificationHint": "開啟後新註冊使用者需要輸入 6 位郵箱驗證碼才能登入。",
@@ -1292,7 +1310,7 @@
       "smtpFrom": "發件人地址",
       "smtpFromHint": "收件人看到的寄件人。留空用使用者名稱。",
       "smtpTls": "直連 TLS (465 埠)",
-      "smtpTlsHint": "465 連接埠開啟;587 用 STARTTLS(不開)。",
+      "smtpTlsHint": "465 連接埠開啟；587 用 STARTTLS(不開)。",
       "sandboxSection": "程式碼沙箱",
       "sandboxUrl": "沙箱地址",
       "sandboxUrlHint": "留空使用部署設定。",
@@ -1348,7 +1366,7 @@
       "uploadAllowedExtHint": "以逗號分隔，留空使用預設類型。",
       "maxImageUploadMb": "圖片大小上限（MB）",
       "maxImageUploadMbHint": "0 使用預設值（5 MB）。",
-      "maxFileUploadMb": "檔案大小上限（MB,非圖片）",
+      "maxFileUploadMb": "檔案大小上限（MB，非圖片）",
       "maxFileUploadMbHint": "0 使用伺服器預設上限。",
       "fallbackModel": "備援模型",
       "fallbackModelHint": "所選模型達到全域首字逾時且沒有輸出時，改用此模型回答（使用者無感）。",
@@ -1377,7 +1395,7 @@
   },
   "groups": {
     "title": "使用者組",
-    "lead": "會員等級:價格與功能。各模型用量限制在模型頁設。",
+    "lead": "會員等級：價格與功能。各模型用量限制在模型頁設。",
     "new": "新建使用者組",
     "default": "預設",
     "monthlyShort": "/月",
@@ -1537,7 +1555,7 @@
       "creditPeriodRequired": "限時積分大於 0 時必須設定刷新週期。"
     },
     "maxStorage": "儲存空間(MB)",
-    "maxStorageHint": "0 表示不限制;僅統計非圖片檔案。"
+    "maxStorageHint": "0 表示不限制；僅統計非圖片檔案。"
   },
   "quota": {
     "saved": "許可權已儲存",
@@ -1834,7 +1852,7 @@
     "lead": "生成前審核每條提示。開關在模型頁。",
     "saved": "審核設定已儲存",
     "keywordsLabel": "違規關鍵詞",
-    "keywordsHint": "每行一個關鍵詞;命中即攔截。",
+    "keywordsHint": "每行一個關鍵詞；命中即攔截。",
     "keywordsPlaceholder": "每行一個關鍵詞",
     "keywordsCount": "{{count}} 個關鍵詞",
     "modelLabel": "審核模型",
@@ -1953,7 +1971,7 @@
   },
   "backup": {
     "title": "備份與遷移",
-    "lead": "匯出/匯入整庫歸檔,可跨伺服器與 SQLite/PostgreSQL 遷移。",
+    "lead": "匯出/匯入整庫歸檔，可跨伺服器與 SQLite/PostgreSQL 遷移。",
     "export": {
       "title": "匯出備份",
       "lead": "非同步產生全量遷移歸檔：資料庫、可選檔案和 Qdrant 向量會一起打包。",
@@ -1995,7 +2013,7 @@
       "statusLost": "無法確認還原結果，伺服器可能已重新啟動或需要復原處理。請先檢查服務日誌及復原記錄，確認狀態後再匯入，以免重複覆寫資料。",
       "title": "匯入與還原",
       "lead": "上傳備份封存，或直接從伺服器備份目錄選取封存進行還原。",
-      "warning": "將取代全部現有資料,無法復原,請先備份。",
+      "warning": "將取代全部現有資料，無法復原，請先備份。",
       "choose": "選擇封存檔…",
       "action": "匯入並取代資料",
       "done": "匯入完成。",
@@ -2072,12 +2090,15 @@
   },
   "modelTags": {
     "title": "模型標籤",
-    "lead": "建立可指派給模型的標籤,用於選擇器篩選。",
+    "lead": "建立可指派給模型的標籤，用於選擇器篩選。",
     "namePlaceholder": "新標籤名稱",
     "add": "新增",
     "empty": "尚無標籤，請在上方新增。",
     "emptyHint": "尚無標籤——請到「模型標籤」頁面建立。",
-    "manage": "管理標籤"
+    "manage": "管理標籤",
+    "deleteTitle": "刪除標籤「{{name}}」？",
+    "deleteBody": "已指派此標籤的模型會移除該標籤。",
+    "deleted": "標籤已刪除"
   },
   "paymentProviders": {
     "stripe": "Stripe",
@@ -2380,7 +2401,7 @@
     "maxConcurrentGenerationsHint": "每位使用者同時進行的回應串流上限。0 = 不限制。",
     "docmee": {
       "title": "AI PPT（文多多）",
-      "lead": "透過文多多 API 生成簡報，使用我們自製的介面（不再嵌入對方的 iframe）。每成功產生一份固定扣除積分。",
+      "lead": "透過文多多 API 生成簡報，每成功產生一份按固定價格扣除積分。",
       "connection": "連線設定",
       "pricing": "價格設定",
       "editor": "生成與編輯器",
@@ -3049,8 +3070,8 @@
     "selectAll": "全選本頁",
     "deselectAll": "取消選取本頁",
     "selectOne": "選擇 {{name}}",
-    "confirmTitle": "刪除 {{count}} 個檔案?",
-    "confirmBody": "將永久刪除磁碟檔案、資料庫記錄與檢索向量,無法復原。",
+    "confirmTitle": "刪除 {{count}} 個檔案？",
+    "confirmBody": "將永久刪除磁碟檔案、資料庫記錄與檢索向量，無法復原。",
     "confirmMore": "…以及另外 {{count}} 個",
     "filters": {
       "search": "檔名",
@@ -3115,7 +3136,7 @@
     "copyFailed": "無法複製公開預覽連結。",
     "deleted": "公開預覽連結已刪除",
     "deleteFailed": "無法刪除公開預覽連結。",
-    "deleteTitle": "刪除這個公開預覽連結?",
+    "deleteTitle": "刪除這個公開預覽連結？",
     "deleteDescription": "刪除後，任何人都會立即無法透過此連結存取預覽。此操作無法復原。",
     "table": {
       "link": "公開連結",

@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Menu } from 'lucide-react'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
@@ -12,8 +13,8 @@ interface ContentHeaderProps {
   backTo?: string
   /** Visible label for the back link (hidden on small screens). */
   backLabel?: string
-  /** Right-aligned controls. Defaults to the theme toggle (language switching
-   * lives in the avatar menu). */
+  /** Right-aligned page commands. The theme toggle always follows them so every
+   * page header ends the same way (language switching lives in the avatar menu). */
   actions?: ReactNode
   /** Optional secondary row (e.g. a tab nav) rendered under the title row. */
   children?: ReactNode
@@ -30,6 +31,7 @@ interface ContentHeaderProps {
  * page to page.
  */
 export function ContentHeader({ title, backTo, backLabel, actions, children, fluid = false, className }: ContentHeaderProps) {
+  const { t } = useTranslation('chat')
   // This bar IS the page's mobile top bar — tell the shell to drop its standalone
   // brand bar so settings/subscription show one bar (this one + a hamburger),
   // not two stacked rows. (§ mobile redesign — reuses the pageOwnsTopBar flag.)
@@ -59,7 +61,7 @@ export function ContentHeader({ title, backTo, backLabel, actions, children, flu
           /* No back link → a hamburger opens the nav drawer (phone/tablet only). */
           <button
             type="button"
-            aria-label="Open navigation"
+            aria-label={t('commandMenu.actions.toggleSidebar')}
             onClick={() => useUI.getState().toggleNav()}
             className="lg:hidden inline-flex items-center justify-center size-[var(--tap-min)] -ml-1 rounded-[10px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
           >
@@ -68,7 +70,9 @@ export function ContentHeader({ title, backTo, backLabel, actions, children, flu
         )}
         <h1 className="font-semibold tracking-tight text-[var(--color-fg)] text-[17px] truncate">{title}</h1>
         <div className="ml-auto flex items-center gap-2">
-          {actions ?? <ThemeToggle />}
+          {actions}
+          {/* Keep page commands first on phones, where the bar is narrow. */}
+          <ThemeToggle className={actions ? 'max-sm:hidden' : undefined} />
         </div>
       </div>
       {children}

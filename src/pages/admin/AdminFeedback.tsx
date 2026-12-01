@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Bug, ChevronRight, Image as ImageIcon, Search, X } from 'lucide-react'
+import { Bug, ChevronRight, Image as ImageIcon, X } from 'lucide-react'
 import { adminApi, ApiError } from '@/api'
 import type { ApiAdminUserFeedback, ApiAdminUserFeedbackPage } from '@/api/types'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Button } from '@/components/ui/button'
 import { AdminTable } from '@/components/admin/AdminTable'
-import { Input } from '@/components/ui/input'
 import { Pagination } from '@/components/ui/pagination'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -21,6 +20,7 @@ import {
 } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
+import { AdminListToolbar } from '@/components/admin/admin-list-toolbar'
 import { formatRecordedClient } from '@/lib/client-device'
 
 const PAGE_SIZE = 50
@@ -139,23 +139,18 @@ export default function AdminFeedback() {
   }
 
   return (
-    <div className="min-w-0 pb-10">
+    <div className="min-w-0">
       <AdminPageHeader
         title={t('admin:userFeedback.title')}
         description={t('admin:userFeedback.lead')}
-        actions={(
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            leadingIcon={<Search size={15} aria-hidden />}
-            placeholder={t('admin:userFeedback.searchPlaceholder')}
-            aria-label={t('admin:userFeedback.searchPlaceholder')}
-            wrapperClassName="h-8 w-full max-sm:h-[var(--tap-min)] sm:w-72"
-          />
-        )}
+      />
+      <AdminListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder={t('admin:userFeedback.searchPlaceholder')}
       />
 
-      <div className="mt-7 overflow-hidden rounded-[12px] bg-[var(--color-surface)]">
+      <div className="mt-4 overflow-hidden rounded-[12px] bg-[var(--color-surface)]">
         <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
           <span className="text-[12.5px] tabular-nums text-[var(--color-fg-subtle)]">
             {t('admin:userFeedback.total', { count: data?.total ?? 0 })}

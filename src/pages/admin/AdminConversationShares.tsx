@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Check, Copy, ExternalLink, Link2, MessageSquare, Search } from 'lucide-react'
+import { Check, Copy, ExternalLink, Link2, MessageSquare } from 'lucide-react'
 import { adminApi, ApiError } from '@/api'
 import type { ApiAdminConversationShare, ApiAdminConversationSharePage } from '@/api/types'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
+import { AdminListToolbar } from '@/components/admin/admin-list-toolbar'
 import { AdminTable } from '@/components/admin/AdminTable'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
@@ -90,28 +91,28 @@ export default function AdminConversationShares() {
   }
 
   return (
-    <div className="min-w-0 pb-10">
+    <div className="min-w-0">
       <AdminPageHeader title={t('admin:conversationShares.title')} />
 
-      <div className="mt-5 grid gap-3 sm:mt-6 sm:max-w-2xl sm:grid-cols-2">
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          leadingIcon={<Search size={16} aria-hidden />}
-          placeholder={t('admin:conversationShares.searchPlaceholder')}
-          aria-label={t('admin:conversationShares.searchPlaceholder')}
-          wrapperClassName="h-11 sm:h-10"
-        />
-        <Input
-          value={user}
-          onChange={(event) => setUser(event.target.value)}
-          placeholder={t('admin:usage.filters.userPlaceholder')}
-          aria-label={t('admin:usage.filters.user')}
-          wrapperClassName="h-11 sm:h-10"
-        />
-      </div>
+      <AdminListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder={t('admin:conversationShares.searchPlaceholder')}
+        activeFilterCount={user.trim() ? 1 : 0}
+        onResetFilters={() => setUser('')}
+        filters={(
+          <Input
+            value={user}
+            onChange={(event) => setUser(event.target.value)}
+            placeholder={t('admin:usage.filters.userPlaceholder')}
+            aria-label={t('admin:usage.filters.user')}
+            wrapperClassName="h-9 w-48 rounded-[8px] max-sm:h-11 max-sm:w-full"
+            className="text-[13px]"
+          />
+        )}
+      />
 
-      <section className="mt-5" aria-label={t('admin:conversationShares.title')} aria-busy={loading}>
+      <section className="mt-4" aria-label={t('admin:conversationShares.title')} aria-busy={loading}>
         <p className="mb-3 text-[12.5px] tabular-nums text-[var(--color-fg-subtle)]" aria-live="polite">
           {t('admin:conversationShares.total', { count: data?.total ?? 0 })}
         </p>

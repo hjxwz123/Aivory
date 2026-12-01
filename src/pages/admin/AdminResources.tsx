@@ -410,7 +410,7 @@ export default function AdminResources() {
   const currentLoading = currentState.loading
 
   return (
-    <div className="min-w-0 pb-10">
+    <div className="min-w-0">
       <AdminPageHeader
         title={t('admin:resources.title')}
         description={t('admin:resources.lead')}

@@ -145,12 +145,12 @@ export default function AdminUserLibrary() {
       {loading ? (
         <PanelFallback />
       ) : loadError ? (
-        <ErrorState size="panel" className="mt-8" description={loadError} retry={() => setReloadKey((value) => value + 1)} />
+        <ErrorState size="panel" className="mt-6" description={loadError} retry={() => setReloadKey((value) => value + 1)} />
       ) : (
         <>
           {/* Projects */}
-          <section className="mt-8">
-            <h2 className="flex items-center gap-2 text-lg font-medium tracking-normal text-[var(--color-fg)]">
+          <section className="mt-6">
+            <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-normal text-[var(--color-fg)]">
               <FolderClosed size={15} aria-hidden className="text-[var(--color-fg-subtle)]" />
               {t('users.projectsHeading')}
               <span className="text-[12px] text-[var(--color-fg-subtle)] tabular-nums">· {projects.length}</span>
@@ -173,8 +173,8 @@ export default function AdminUserLibrary() {
           </section>
 
           {/* Knowledge bases */}
-          <section className="mt-10">
-            <h2 className="flex items-center gap-2 text-lg font-medium tracking-normal text-[var(--color-fg)]">
+          <section className="mt-8">
+            <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-normal text-[var(--color-fg)]">
               <Library size={15} aria-hidden className="text-[var(--color-fg-subtle)]" />
               {t('users.kbsHeading')}
               <span className="text-[12px] text-[var(--color-fg-subtle)] tabular-nums">· {kbs.length}</span>
@@ -225,8 +225,8 @@ export default function AdminUserLibrary() {
 
           {/* Image gallery — every image the user generated (drawing mode + chat
               tool-call alike). Clicking a tile opens its source conversation. */}
-          <section className="mt-10">
-            <h2 className="flex items-center gap-2 text-lg font-medium tracking-normal text-[var(--color-fg)]">
+          <section className="mt-8">
+            <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-normal text-[var(--color-fg)]">
               <ImageIcon size={15} aria-hidden className="text-[var(--color-fg-subtle)]" />
               {t('users.imagesHeading', { defaultValue: 'Image gallery' })}
               <span className="text-[12px] text-[var(--color-fg-subtle)] tabular-nums">· {images.length}</span>

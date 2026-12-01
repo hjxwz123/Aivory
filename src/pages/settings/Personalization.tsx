@@ -18,6 +18,7 @@ import { MemoryManager } from '@/components/settings/memory-manager'
 import { cn } from '@/lib/utils'
 import { persistUserSettings } from '@/lib/user-settings'
 import { userCan } from '@/lib/user-permissions'
+import { SettingsActions, SettingsBlock, SettingsPageHeader, SettingsRow, SettingsSection } from '@/components/settings/settings-section'
 
 // Trait keys MUST match personaTraitPhrases on the backend (orchestrator.go).
 const TRAITS = [
@@ -70,7 +71,7 @@ export default function Personalization() {
       })
       toast.success(t('settings:personalization.saved'))
     } catch (e) {
-      toast.error(t('common:actions.failed', { defaultValue: 'Failed to save' }), e instanceof Error ? e.message : undefined)
+      toast.error(t('common:actions.saveFailed'), e instanceof Error ? e.message : undefined)
     } finally {
       setSaving(false)
     }
@@ -82,30 +83,18 @@ export default function Personalization() {
       await persistUserSettings({ memory_enabled: v })
     } catch (e) {
       setPrivacy({ memoriesEnabled: !v })
-      toast.error(t('common:actions.failed', { defaultValue: 'Failed to save' }), e instanceof Error ? e.message : undefined)
+      toast.error(t('common:actions.saveFailed'), e instanceof Error ? e.message : undefined)
     }
   }
 
   return (
     <div className="mx-auto max-w-[60rem]">
-      <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-normal text-[var(--color-fg)]">
-          {t('settings:personalization.title')}
-        </h1>
-        <p className="mt-1.5 text-sm text-[var(--color-fg-muted)]">{t('settings:personalization.subtitle')}</p>
-      </header>
+      <SettingsPageHeader title={t('settings:personalization.title')} />
 
-      {/* Response style */}
-      <section className="mb-8 last:mb-0">
-        <div className="mb-3">
-          <h2 className="text-[15px] font-semibold tracking-normal text-[var(--color-fg)]">
-            {t('settings:personalization.styleTitle')}
-          </h2>
-          <p className="mt-1 text-[13px] leading-relaxed text-[var(--color-fg-muted)]">{t('settings:personalization.styleSubtitle')}</p>
-        </div>
-        <div className="space-y-5 py-3">
-          <div>
-            <span className="text-sm font-medium text-[var(--color-fg)]">
+      <SettingsSection title={t('settings:personalization.styleTitle')}>
+        <SettingsBlock className="space-y-5">
+          <div role="group" aria-labelledby="p-traits-label">
+            <span id="p-traits-label" className="text-sm font-medium text-[var(--color-fg)]">
               {t('settings:personalization.traitsLabel')}
             </span>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -132,7 +121,7 @@ export default function Personalization() {
             </div>
           </div>
 
-          <Field label={t('settings:personalization.nicknameLabel')} htmlFor="p-nick">
+          <Field label={t('settings:personalization.nicknameLabel')} htmlFor="p-nick" className="sm:max-w-sm">
             <Input
               id="p-nick"
               value={nickname}
@@ -152,45 +141,38 @@ export default function Personalization() {
               maxLength={1500}
             />
           </Field>
-
-          <div className="flex justify-end">
-            <Button loading={saving} disabled={!loaded} onClick={() => void savePersona()}>
-              {t('common:actions.save')}
-            </Button>
-          </div>
-        </div>
-      </section>
+        </SettingsBlock>
+        <SettingsActions className="mt-2">
+          <Button loading={saving} disabled={!loaded} onClick={() => void savePersona()}>
+            {t('common:actions.save')}
+          </Button>
+        </SettingsActions>
+      </SettingsSection>
 
       {/* Memory — only shown when the global admin master switch allows it. */}
       {memoryAvailable && (
-        <section className="mb-8 last:mb-0">
-          <div className="mb-3">
-            <h2 className="text-[15px] font-semibold tracking-normal text-[var(--color-fg)]">
-              {t('settings:personalization.memoryTitle')}
-            </h2>
-            <p className="mt-1 text-[13px] leading-relaxed text-[var(--color-fg-muted)]">{t('settings:personalization.memorySubtitle')}</p>
-          </div>
-          <div className="rounded-[10px] bg-[var(--color-surface)]">
-            <div className="flex items-center justify-between gap-4 py-3.5">
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-[var(--color-fg)]">
-                  {t('settings:personalization.memoryToggle')}
-                </div>
-                <p className="mt-0.5 max-w-md text-xs leading-normal text-[var(--color-fg-muted)]">
-                  {t('settings:personalization.memoryToggleBody')}
-                </p>
-              </div>
-              <Switch checked={memoriesEnabled} onCheckedChange={(v) => void onToggleMemory(Boolean(v))} />
-            </div>
-            <div className="py-3">
-              {memoriesEnabled ? (
-                <MemoryManager />
-              ) : (
-                <p className="text-sm text-[var(--color-fg-subtle)]">{t('settings:personalization.memoryDisabled')}</p>
-              )}
-            </div>
-          </div>
-        </section>
+        <SettingsSection
+          title={t('settings:personalization.memoryTitle')}
+          description={t('settings:personalization.memorySubtitle')}
+        >
+          <SettingsRow
+            label={t('settings:personalization.memoryToggle')}
+            description={t('settings:personalization.memoryToggleBody')}
+          >
+            <Switch
+              checked={memoriesEnabled}
+              onCheckedChange={(v) => void onToggleMemory(Boolean(v))}
+              aria-label={t('settings:personalization.memoryToggle')}
+            />
+          </SettingsRow>
+          <SettingsBlock>
+            {memoriesEnabled ? (
+              <MemoryManager />
+            ) : (
+              <p className="text-sm text-[var(--color-fg-subtle)]">{t('settings:personalization.memoryDisabled')}</p>
+            )}
+          </SettingsBlock>
+        </SettingsSection>
       )}
     </div>
   )

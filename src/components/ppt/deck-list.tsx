@@ -169,7 +169,7 @@ export function DeckList({ onOpen, onCreate, refreshToken }: DeckListProps) {
             <DialogDescription>{t('decks.deleteBody')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirming(null)}>
+            <Button variant="ghost" onClick={() => setConfirming(null)}>
               {t('common:actions.cancel')}
             </Button>
             <Button

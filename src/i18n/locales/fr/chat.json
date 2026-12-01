@@ -23,6 +23,7 @@
     "submitFailed": "L'envoi a échoué. Votre sélection est conservée. Réessayez."
   },
   "greeting": {
+    "format": "{{greeting}}, {{name}}.",
     "morning": "Bonjour",
     "afternoon": "Bon après-midi",
     "evening": "Bonsoir",
@@ -45,7 +46,8 @@
     "shuffleSuggestions": "Autres suggestions",
     "continue": "Reprendre là où vous étiez",
     "disclaimer": "Aivory peut faire des erreurs. Vérifiez tout ce qui est important.",
-    "drawLead": "Décrivez ce que vous voulez créer — votre galerie est ci-dessous."
+    "drawLead": "Décrivez ce que vous voulez créer — votre galerie est ci-dessous.",
+    "galleryScrollCue": "Faites défiler pour voir ma galerie"
   },
   "composer": {
     "skills": {
@@ -255,7 +257,9 @@
     "voiceInsufficientCredits": "Crédits insuffisants pour la reconnaissance vocale par modèle. Vous pouvez passer à la reconnaissance du navigateur dans Paramètres → Modèles.",
     "voiceCreditsExhausted": "Vos crédits sont épuisés : la saisie vocale s'est arrêtée.",
     "voiceNoMicrophone": "Aucun microphone détecté.",
-    "voiceNetwork": "La reconnaissance vocale du navigateur nécessite une connexion réseau. Vérifiez votre connexion et réessayez."
+    "voiceNetwork": "La reconnaissance vocale du navigateur nécessite une connexion réseau. Vérifiez votre connexion et réessayez.",
+    "inputLabel": "Saisir un message",
+    "editInputLabel": "Modifier le message"
   },
   "imageConversationTitle": "Conversation sur une image",
   "assistant": "Aivory",
@@ -306,7 +310,8 @@
     "openInNew": "Ouvrir dans un nouvel onglet",
     "forkFailed": "Impossible de dupliquer la conversation",
     "viewSubscription": "Voir l’abonnement",
-    "reportIssue": "Signaler un problème"
+    "reportIssue": "Signaler un problème",
+    "download": "Télécharger"
   },
   "issueFeedback": {
     "title": "Signaler un problème",
@@ -585,7 +590,8 @@
     "starred": "Favoris",
     "recents": "Récents",
     "moveToProject": "Déplacer vers un projet",
-    "removeFromProject": "Retirer du projet"
+    "removeFromProject": "Retirer du projet",
+    "navAria": "Navigation des discussions"
   },
   "topbar": {
     "shareTooltip": "Partager",
@@ -679,7 +685,8 @@
     "updateFailed": "Impossible de modifier la visibilité de la conversation",
     "privateConfirmTitle": "Rendre cette conversation privée ?",
     "privateConfirmBody": "Les autres membres de l'espace de travail ne pourront plus consulter cette conversation ni son historique. Les messages qu'ils ont déjà envoyés seront conservés et resteront visibles pour vous.",
-    "confirmPrivate": "Rendre privé"
+    "confirmPrivate": "Rendre privé",
+    "privatePermissionRequired": "Votre rôle dans cet espace de travail ne permet pas de créer des discussions privées"
   },
   "buckets": {
     "today": "Aujourd'hui",
@@ -883,7 +890,9 @@
     "pptxPrev": "Diapositive précédente",
     "pptxNext": "Diapositive suivante",
     "pptxRuns": "Texte de cette diapositive",
-    "pptxNoText": "Cette diapositive n'a pas de texte modifiable."
+    "pptxNoText": "Cette diapositive n'a pas de texte modifiable.",
+    "editorFailed": "Impossible d'ouvrir ce document pour le modifier.",
+    "previewFailed": "Impossible d'afficher l'aperçu de ce document."
   },
   "deleteRound": {
     "title": "Supprimer cet échange ?",
@@ -899,7 +908,8 @@
     "heading": "Ma galerie",
     "empty": "Aucune image pour l'instant — créez-en une ci-dessus.",
     "loadMore": "Charger plus",
-    "loadFailed": "Échec du chargement"
+    "loadFailed": "Échec du chargement",
+    "scrollHint": "Faites défiler pour voir ma galerie"
   },
   "workspace": {
     "groupPermissionCeiling": "Ces droits restent soumis au groupe de chaque membre sur le site. Un refus bloque l’opération, même pour le créateur. Les administrateurs d’espace ignorent les restrictions individuelles, mais respectent celles du groupe et de l’espace.",
@@ -1418,5 +1428,11 @@
     "zoomIn": "Agrandir",
     "fitWidth": "Ajuster à la largeur",
     "previewFailed": "Impossible d’afficher le PDF. Vous pouvez toujours enregistrer le fichier."
+  },
+  "untitled": "Discussion sans titre",
+  "messages": {
+    "error": {
+      "drawingPermission": "Votre groupe d'utilisateurs n'a plus l'autorisation d'utiliser les modèles de dessin ou les outils de génération d'images."
+    }
   }
 }

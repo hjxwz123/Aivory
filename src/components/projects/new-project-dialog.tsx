@@ -131,7 +131,7 @@ export function NewProjectDialog({ open, onOpenChange, onCreated }: NewProjectDi
                 ? t('projects:create.workspacePermissionRequired')
                 : err === 'knowledge_base_group_permission_required'
                   ? t('kb:groupPermissionRequired')
-                : t('common:somethingWentWrong', { defaultValue: 'Something went wrong' }),
+                : t('common:actions.failed'),
         )
         return
       }

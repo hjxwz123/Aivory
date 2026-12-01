@@ -62,7 +62,6 @@ import { Field } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/hooks/use-toast'
 import { normalizeLanguage, SUPPORTED_LANGUAGES } from '@/i18n'
@@ -492,16 +491,11 @@ export default function AiPPT() {
     <>
       <ContentHeader
         title={t('ppt:title')}
-        actions={
-          <div className="flex items-center gap-2">
-            {config?.enabled && view === 'decks' ? (
-              <Button size="sm" variant="secondary" leadingIcon={<Plus size={14} aria-hidden />} onClick={resetFlow}>
-                {t('ppt:result.newDeck')}
-              </Button>
-            ) : null}
-            <ThemeToggle />
-          </div>
-        }
+        actions={config?.enabled && view === 'decks' ? (
+          <Button size="sm" variant="secondary" leadingIcon={<Plus size={15} aria-hidden />} onClick={resetFlow}>
+            {t('ppt:result.newDeck')}
+          </Button>
+        ) : undefined}
       />
 
       <main className="flex min-h-0 flex-1 flex-col px-5 pb-5 sm:px-8 sm:pb-6">
@@ -535,7 +529,7 @@ export default function AiPPT() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setInsufficient(false)}>
+            <Button variant="ghost" onClick={() => setInsufficient(false)}>
               {t('common:actions.cancel')}
             </Button>
             <Button asChild>
@@ -562,7 +556,7 @@ export default function AiPPT() {
             />
           </DialogBody>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRewriteOpen(false)}>
+            <Button variant="ghost" onClick={() => setRewriteOpen(false)}>
               {t('common:actions.cancel')}
             </Button>
             <Button disabled={!rewriteQuestion.trim() || busy} onClick={() => void rewriteOutline()}>
@@ -921,7 +915,7 @@ function StepOutline(props: StepOutlineProps) {
           ) : null}
           <div className="ml-auto flex flex-wrap items-center gap-1.5 max-sm:w-full max-sm:justify-end">
             {streaming ? (
-              <Button size="sm" variant="outline" onClick={onStop}>
+              <Button size="sm" variant="secondary" onClick={onStop}>
                 <Square size={12} aria-hidden className="mr-1.5" />
                 {t('common:actions.stop')}
               </Button>
@@ -1334,7 +1328,7 @@ function StepResult(props: StepResultProps) {
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setTemplateOpen(false)}>
+            <Button variant="ghost" onClick={() => setTemplateOpen(false)}>
               {t('common:actions.cancel')}
             </Button>
             <Button disabled={busy || !template} onClick={() => void applyTemplate()}>

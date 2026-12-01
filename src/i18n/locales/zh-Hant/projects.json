@@ -22,9 +22,11 @@
     "noPinnedBody": "置頂的專案會顯示在這裡。你可以先查看全部專案。",
     "clearFilters": "清除搜尋和篩選",
     "emptyTitle": "暫無專案。",
-    "emptyBody": "用專案承載一段長期工作，比如系列文章、研究線索、反覆回訪的程式碼庫。你新增的指令和檔案，會陪伴專案裡的每一次對話。",
+    "emptyBody": "在專案裡集中管理相關的對話、檔案和指令。",
     "filterAll": "全部",
-    "filterPinned": "已置頂"
+    "filterPinned": "已置頂",
+    "accessDenied": "此工作空間未開放專案",
+    "accessDeniedBody": "工作空間管理員已關閉知識庫和專案功能。"
   },
   "card": {
     "files_one": "{{count}} 個檔案",
@@ -39,7 +41,7 @@
     "newChat": "在專案中新建對話",
     "newChatShort": "新建對話",
     "instructionsSection": "專案指令",
-    "instructionsHint": "這些指令會作用於專案內的每一次對話：語氣、風格、該做與不該做的事，都寫在這裡。",
+    "instructionsHint": "套用於本專案內的所有對話。",
     "instructionsPlaceholder": "請把我當作長文編輯……",
     "instructionsEdit": "編輯指令",
     "instructionsSave": "儲存指令",
@@ -56,7 +58,7 @@
     "filesUploadingPercent": "上傳中 {{percent}}%",
     "filesProcessing": "解析/索引中…",
     "filesEmpty": "尚無檔案。",
-    "filesEmptyBody": "上傳工作筆記、風格指南、術語表，任何你希望助手隨時在手邊的資料。",
+    "filesEmptyBody": "上傳專案資料後，助理在對話中可以檢索。",
     "fileSize": "{{size}}",
     "fileAdded": "新增於 {{when}}",
     "filesRemoved": "檔案已移除",
@@ -66,7 +68,7 @@
     "filesAddFailed": "部分檔案新增失敗",
     "chatsSection": "專案對話",
     "chatsEmpty": "暫無對話。",
-    "chatsEmptyBody": "在下方開啟第一段。每條回覆都會藉助上方的指令與檔案。",
+    "chatsEmptyBody": "在上方輸入框開始第一段對話。",
     "openChatAria": "開啟對話 {{title}}",
     "kinds": {
       "pdf": "PDF",
@@ -112,7 +114,9 @@
     "deleted": "專案已刪除",
     "notFoundTitle": "找不到該專案。",
     "notFoundBody": "可能已被刪除，或連結有誤。",
-    "goToProjects": "前往專案"
+    "goToProjects": "前往專案",
+    "accessDenied": "此工作空間未開放專案",
+    "accessDeniedBody": "工作空間管理員已關閉知識庫和專案功能。"
   },
   "create": {
     "title": "新建專案",

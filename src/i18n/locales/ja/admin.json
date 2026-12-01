@@ -193,7 +193,10 @@
     "select": "選択",
     "cancel": "キャンセル",
     "close": "閉じる",
-    "nameExists": "同じ名前のレコードが既に存在します。"
+    "nameExists": "同じ名前のレコードが既に存在します。",
+    "saving": "保存中…",
+    "yes": "はい",
+    "no": "いいえ"
   },
   "icon": {
     "upload": "アップロード",
@@ -474,7 +477,9 @@
       "moderationModeModelUnavailable": "モデル審査を選ぶ前に、モデレーションモデルを設定してください。",
       "imageTimeout": "生成タイムアウト(秒)",
       "imageTimeoutHint": "1回の画像リクエストがこの秒数を超えたら中断。0 = 制限なし。",
-      "decisionKind": "判定モデル"
+      "decisionKind": "判定モデル",
+      "fastModel": "高速モデル",
+      "fastModelHint": "「高速」モードで使用します。詳細ピッカーには表示されず、ユーザーに名前は表示されません。ディープリサーチはオフになります。"
     },
     "editorTitle": "モデルを編集",
     "newTitle": "新規モデル",
@@ -552,7 +557,10 @@
         "use_skill": "割り当て済みスキルの完全な手順を必要時に読み込みます。",
         "save_memory": "長期間有効なユーザー情報をメモリに保存します。"
       }
-    }
+    },
+    "visibleToggle": "アプリに表示",
+    "fastMarked": "高速モデルに設定しました",
+    "fastCleared": "高速モデルの設定を解除しました"
   },
   "skills": {
     "title": "スキル",
@@ -986,13 +994,22 @@
     "errorDetail": {
       "title": "アップストリームエラー",
       "view": "エラー詳細を表示",
-      "none": "このリクエストにはエラー詳細が記録されていません。"
+      "none": "このリクエストにはエラー詳細が記録されていません。",
+      "error": "エラー",
+      "headers": "リクエストヘッダー",
+      "noHeaders": "リクエストヘッダーは記録されていません。",
+      "body": "リクエストボディ",
+      "noBody": "リクエストボディは記録されていません。"
     },
     "statusError": "エラー",
     "requestDetail": {
       "title": "リクエスト詳細",
       "view": "リクエスト詳細を表示",
       "tag": "リクエスト"
+    },
+    "deleteOneConfirm": {
+      "title": "この使用記録を削除しますか？",
+      "body": "記録は完全に削除され、集計が更新されます。この操作は取り消せません。"
     }
   },
   "documents": {
@@ -1134,6 +1151,7 @@
     }
   },
   "audio": {
+    "recognition": "音声認識",
     "billing": {
       "title": "課金",
       "price": "1 秒あたりの価格（USD）",
@@ -2077,7 +2095,10 @@
     "add": "追加",
     "empty": "タグはまだありません。上で追加してください。",
     "emptyHint": "タグはまだありません——「モデルタグ」ページで作成してください。",
-    "manage": "タグを管理"
+    "manage": "タグを管理",
+    "deleteTitle": "タグ「{{name}}」を削除しますか？",
+    "deleteBody": "このタグが付いたモデルからタグが外れます。",
+    "deleted": "タグを削除しました"
   },
   "paymentProviders": {
     "stripe": "Stripe",
@@ -2380,7 +2401,7 @@
     "maxConcurrentGenerationsHint": "ユーザーごとの同時応答ストリーム上限。0 = 無制限。",
     "docmee": {
       "title": "AI PPT（文多多）",
-      "lead": "Docmee API でプレゼンテーションを生成し、自前の UI で操作します（ベンダーの iframe は埋め込みません）。生成 1 件につき固定のクレジットを消費します。",
+      "lead": "Docmee API でプレゼンテーションを生成します。生成 1 件につき固定のクレジットを消費します。",
       "connection": "接続設定",
       "pricing": "価格設定",
       "editor": "生成とエディター",

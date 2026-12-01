@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
+import { SettingsPageHeader } from '@/components/settings/settings-section'
 import { Button } from '@/components/ui/button'
 import { Archive, Download, Link2, Trash2, Upload } from 'lucide-react'
 import { parseConversationExport } from '@/lib/conversation-import'
@@ -135,7 +136,7 @@ export default function Privacy() {
       )
     } catch (e) {
       if (exportAttemptRef.current === attempt) {
-        toast.error(t('common:actions.failed', { defaultValue: 'Export failed' }), e instanceof Error ? e.message : undefined)
+        toast.error(t('common:actions.failed'), e instanceof Error ? e.message : undefined)
       }
     } finally {
       if (exportAttemptRef.current === attempt) {
@@ -154,7 +155,7 @@ export default function Privacy() {
       await reloadConvs()
       toast.success(t('settings:privacy.cleared'))
     } catch (e) {
-      toast.error(t('common:actions.failed', { defaultValue: 'Failed to clear' }), e instanceof Error ? e.message : undefined)
+      toast.error(t('common:actions.failed'), e instanceof Error ? e.message : undefined)
     } finally {
       setClearing(false)
       setConfirmClear(false)
@@ -178,23 +179,7 @@ export default function Privacy() {
 
   return (
     <div className="mx-auto max-w-[60rem]">
-      <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-normal text-[var(--color-fg)]">{t('settings:privacy.title')}</h1>
-        <p className="mt-1.5 text-sm text-[var(--color-fg-muted)]">
-          {t('settings:privacy.subtitle')}
-        </p>
-      </header>
-
-      <SettingsSection title={t('settings:privacy.dataStorage', { defaultValue: 'Data storage' })}>
-        <div className="py-3.5">
-          <p className="text-sm text-[var(--color-fg-muted)] leading-relaxed">
-            {t('settings:privacy.dataStorageBody', {
-              defaultValue:
-                'Your conversations are stored securely on our servers. To request data deletion, please contact support.',
-            })}
-          </p>
-        </div>
-      </SettingsSection>
+      <SettingsPageHeader title={t('settings:privacy.title')} />
 
       <SettingsSection title={t('settings:privacy.management.title')}>
         <SettingsRow className="flex-row items-center" label={t('settings:privacy.management.archivedTitle')} description={t('settings:privacy.management.archivedDescription')}>
@@ -314,7 +299,7 @@ export default function Privacy() {
             <Button
               variant="destructive"
               onClick={() => void performClearAll()}
-              disabled={clearing}
+              loading={clearing}
             >
               {t('settings:privacy.clearAllConfirmAction')}
             </Button>

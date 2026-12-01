@@ -1,8 +1,8 @@
 {
   "notFound": {
-    "kicker": "404 — not here",
-    "title": "Lost the thread.",
-    "body": "The page you were after isn't here. It may have been renamed, deleted, or never existed in the first place. No harm done — let's find your way back.",
+    "kicker": "404",
+    "title": "Page not found",
+    "body": "The link may be broken, or the page may have been removed.",
     "back": "Back to home"
   },
   "boundary": {

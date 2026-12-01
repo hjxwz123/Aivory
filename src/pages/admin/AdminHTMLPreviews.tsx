@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Check, Copy, ExternalLink, Link2, Search, Trash2 } from 'lucide-react'
+import { AlertCircle, Check, Copy, ExternalLink, Link2, Trash2 } from 'lucide-react'
 
 import { adminApi, apiUrl, ApiError } from '@/api'
 import type { ApiAdminHTMLPreviewShare, ApiAdminHTMLPreviewSharePage } from '@/api/types'
@@ -16,13 +16,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Pagination } from '@/components/ui/pagination'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip } from '@/components/ui/tooltip'
 import { toast } from '@/hooks/use-toast'
 import { copyText } from '@/lib/utils'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
+import { AdminListToolbar } from '@/components/admin/admin-list-toolbar'
 import { publicServerUrl } from '@/lib/server-url'
 
 const PAGE_SIZE = 50
@@ -128,23 +128,18 @@ export default function AdminHTMLPreviews() {
   }
 
   return (
-    <div className="min-w-0 pb-10">
+    <div className="min-w-0">
       <AdminPageHeader
         title={t('admin:htmlPreviews.title')}
         description={t('admin:htmlPreviews.lead')}
-        actions={(
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            leadingIcon={<Search size={15} aria-hidden />}
-            placeholder={t('admin:htmlPreviews.searchPlaceholder')}
-            aria-label={t('admin:htmlPreviews.searchPlaceholder')}
-            wrapperClassName="h-8 w-full max-sm:h-[var(--tap-min)] sm:w-72"
-          />
-        )}
+      />
+      <AdminListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder={t('admin:htmlPreviews.searchPlaceholder')}
       />
 
-      <section className="mt-7 overflow-hidden rounded-[12px] bg-[var(--color-surface)]" aria-label={t('admin:htmlPreviews.title')}>
+      <section className="mt-4 overflow-hidden rounded-[12px] bg-[var(--color-surface)]" aria-label={t('admin:htmlPreviews.title')}>
         <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
           <span className="text-[12.5px] tabular-nums text-[var(--color-fg-subtle)]">
             {t('admin:htmlPreviews.total', { count: data?.total ?? 0 })}
@@ -210,7 +205,7 @@ export default function AdminHTMLPreviews() {
             </code>
           </DialogBody>
           <DialogFooter>
-            <Button variant="secondary" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)} disabled={deleting}>
               {t('common:actions.cancel')}
             </Button>
             <Button variant="destructive" leadingIcon={<Trash2 size={14} aria-hidden />} loading={deleting} onClick={() => void remove()}>

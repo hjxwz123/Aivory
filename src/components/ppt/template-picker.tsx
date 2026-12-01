@@ -367,7 +367,7 @@ export function TemplatePicker({ selectedId, onSelect, disabled = false, onDelet
             {hasMore ? (
               <div className="mt-4 flex justify-center">
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={disabled || loading}
                   onClick={() => void load(page + 1, true)}
@@ -400,7 +400,7 @@ export function TemplatePicker({ selectedId, onSelect, disabled = false, onDelet
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRenaming(null)}>
+            <Button variant="ghost" onClick={() => setRenaming(null)}>
               {t('common:actions.cancel')}
             </Button>
             <Button loading={managing} disabled={managing || !renameValue.trim()} onClick={() => void submitRename()}>
@@ -417,7 +417,7 @@ export function TemplatePicker({ selectedId, onSelect, disabled = false, onDelet
             <DialogDescription>{t('template.deleteBody')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRemoving(null)}>
+            <Button variant="ghost" onClick={() => setRemoving(null)}>
               {t('common:actions.cancel')}
             </Button>
             <Button variant="destructive" loading={managing} disabled={managing} onClick={() => void confirmDelete()}>

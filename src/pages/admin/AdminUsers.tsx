@@ -6,7 +6,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Brain, History, MessageSquare, Plus, Pencil, Trash2, Search, Info, Ban, ShieldCheck, MoreHorizontal, X } from 'lucide-react'
+import { Brain, History, MessageSquare, Plus, Pencil, Trash2, Info, Ban, ShieldCheck, MoreHorizontal, X } from 'lucide-react'
 import { adminApi, ApiError } from '@/api'
 import type { ApiUser, ApiUserGroup } from '@/api/types'
 import { AdminSortableList } from '@/components/admin/AdminSortableList'
@@ -48,6 +48,7 @@ import { useForegroundPolling } from '@/hooks/use-foreground-polling'
 import { PanelFallback } from '@/components/ui/panel-fallback'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
+import { AdminListFilter, AdminListToolbar } from '@/components/admin/admin-list-toolbar'
 
 // A user counts as online if they made an authenticated request in the last 5
 // minutes (the middleware refreshes last_seen_at at most once/min).
@@ -446,27 +447,26 @@ export default function AdminUsers() {
         )}
       />
 
-      <div className="mt-5 flex flex-col gap-3 sm:mt-6 sm:flex-row sm:items-center">
-        <Input
-          value={query}
-          onChange={(e) => handleQueryChange(e.target.value)}
-          leadingIcon={<Search size={16} aria-hidden />}
-          placeholder={t('admin:users.searchPlaceholder')}
-          aria-label={t('admin:users.searchPlaceholder')}
-          wrapperClassName="h-11 w-full sm:h-10 sm:max-w-sm"
-        />
-        <Select value={groupFilter} onValueChange={(value) => { setGroupFilter(value); setPage(1) }}>
-          <SelectTrigger className="h-11 w-full sm:h-10 sm:w-52" aria-label={t('admin:users.filterGroup')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t('admin:users.allGroups')}</SelectItem>
-            {groups.map((group) => <SelectItem key={group.id} value={group.id}>{group.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
+      <AdminListToolbar
+        search={query}
+        onSearchChange={handleQueryChange}
+        placeholder={t('admin:users.searchPlaceholder')}
+        activeFilterCount={groupFilter === 'all' ? 0 : 1}
+        onResetFilters={() => { setGroupFilter('all'); setPage(1) }}
+        filters={(
+          <AdminListFilter
+            label={t('admin:users.filterGroup')}
+            value={groupFilter}
+            onValueChange={(value) => { setGroupFilter(value); setPage(1) }}
+            options={[
+              { value: 'all', label: t('admin:users.allGroups') },
+              ...groups.map((group) => ({ value: group.id, label: group.name })),
+            ]}
+          />
+        )}
+      />
 
-      <section className="mt-4 sm:mt-5">
+      <section className="mt-4">
         {loadError && rows.length > 0 ? <ErrorState size="inline" className="mb-4" description={loadError} retry={() => void reload()} /> : null}
         {loading && rows.length === 0 ? (
           <PanelFallback />

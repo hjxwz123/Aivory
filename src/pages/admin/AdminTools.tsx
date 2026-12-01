@@ -22,7 +22,7 @@ import { Switch } from '@/components/ui/switch'
 import { toast } from '@/hooks/use-toast'
 import { PanelFallback } from '@/components/ui/panel-fallback'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
-import { SettingsBlock, SettingsSection } from '@/components/settings/settings-section'
+import { SettingsActions, SettingsBlock, SettingsSection } from '@/components/settings/settings-section'
 
 type Settings = Record<string, unknown>
 
@@ -262,7 +262,7 @@ export default function AdminTools() {
       {loading ? (
         <PanelFallback />
       ) : settingsLoadFailed ? (
-        <div className="mt-8 flex min-h-64 flex-col items-center justify-center rounded-[12px] bg-[var(--color-surface)] px-6 py-10 text-center">
+        <div className="mt-6 flex min-h-64 flex-col items-center justify-center rounded-[12px] bg-[var(--color-surface)] px-6 py-10 text-center">
           <AlertTriangle size={22} aria-hidden className="text-[var(--color-danger)]" />
           <p className="mt-3 text-sm font-medium text-[var(--color-fg)]">{t('admin:tools.loadFailed')}</p>
           <Button
@@ -719,11 +719,11 @@ export default function AdminTools() {
             </SettingsBlock>
           </SettingsSection>
 
-          <div className="flex justify-end">
+          <SettingsActions className="mt-0">
             <Button loading={saving} onClick={() => void save()}>
               {t('common:actions.save')}
             </Button>
-          </div>
+          </SettingsActions>
         </section>
       )}
     </div>

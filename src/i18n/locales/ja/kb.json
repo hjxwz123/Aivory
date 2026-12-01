@@ -147,5 +147,7 @@
     "noMatchesTitle": "一致するナレッジベースはありません",
     "noMatchesBody": "別の名前やキーワードでお試しください。",
     "count": "{{count}} 件のナレッジベース"
-  }
+  },
+  "workspaceDisabledTitle": "このワークスペースではナレッジベースを利用できません。",
+  "workspaceDisabledBody": "ワークスペース管理者がナレッジベースを無効にしています。"
 }

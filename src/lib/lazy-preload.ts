@@ -14,7 +14,12 @@ export function lazyWithPreload<T extends ComponentType>(
 ): PreloadableLazy<T> {
   let pending: Promise<{ default: T }> | undefined
   const load = () => {
-    pending ??= importer()
+    // Forget a rejected import so a later render or preload can retry the
+    // download instead of replaying the same failure until a full reload.
+    pending ??= importer().catch((error: unknown) => {
+      pending = undefined
+      throw error
+    })
     return pending
   }
   return Object.assign(lazy(load), { preload: load })

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
+import { SettingsPageHeader } from '@/components/settings/settings-section'
 import { useSettings } from '@/store/settings'
 import { useModels } from '@/store/models'
 import { useAuth } from '@/store/auth'
-import { Textarea } from '@/components/ui/textarea'
 import {
   Select,
   SelectContent,
@@ -13,7 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Button } from '@/components/ui/button'
 import { toast } from '@/hooks/use-toast'
 import { userCan } from '@/lib/user-permissions'
 import { workspaceCapabilitiesForScope } from '@/lib/workspace-permissions'
@@ -61,9 +60,8 @@ function VoiceInputSettings() {
     if ((value !== 'model' && value !== 'browser') || value === preference) return
     setSaving(true)
     void persistUserSettings({ speech_recognition: value })
-      .then(() => toast.success(t('common:actions.save')))
       .catch((e) =>
-        toast.error(t('common:actions.failed', { defaultValue: 'Failed to save' }), e instanceof Error ? e.message : undefined),
+        toast.error(t('common:actions.saveFailed'), e instanceof Error ? e.message : undefined),
       )
       .finally(() => setSaving(false))
   }
@@ -146,22 +144,27 @@ export default function Models() {
     return typeof value === 'string' ? value : ''
   })
 
-  // Custom-instructions save: in-flight guard so the request can't be double-fired.
-  const savingRef = useRef(false)
-  const [savingInstructions, setSavingInstructions] = useState(false)
   useEffect(() => {
     if (!modelsLoaded) void load()
   }, [load, modelsLoaded])
 
+  // Instant-apply settings: the control itself shows the new value, so only a
+  // failure needs a message — and it restores the previous value.
   const onPickImageModel = (id: string) => {
+    const prev = imageModelId
     setImageModelId(id)
-    void persistUserSettings({ image_model_id: id }).then(() => toast.success(t('common:actions.save')))
+    void persistUserSettings({ image_model_id: id }).catch((e) => {
+      setImageModelId(prev)
+      toast.error(t('common:actions.saveFailed'), e instanceof Error ? e.message : undefined)
+    })
   }
 
   const onPickResponseLength = (v: typeof models.responseLength) => {
+    const prev = models.responseLength
     setModels({ responseLength: v })
-    void persistUserSettings({ response_length: v }).catch(() => {
-      /* best-effort — local state is the source of truth */
+    void persistUserSettings({ response_length: v }).catch((e) => {
+      setModels({ responseLength: prev })
+      toast.error(t('common:actions.saveFailed'), e instanceof Error ? e.message : undefined)
     })
   }
 
@@ -170,40 +173,19 @@ export default function Models() {
     setModels({ defaultModelId: id })
     setGlobalDefaultModel(id)
     void persistUserSettings({ default_model_id: id })
-      .then(() => toast.success(t('common:actions.save')))
       .catch((e) => {
         setModels({ defaultModelId: prev })
         setGlobalDefaultModel(prev)
-        toast.error(t('common:actions.failed', { defaultValue: 'Failed to save' }), e instanceof Error ? e.message : undefined)
+        toast.error(t('common:actions.saveFailed'), e instanceof Error ? e.message : undefined)
       })
-  }
-
-  const onSaveInstructions = async () => {
-    if (savingRef.current) return
-    savingRef.current = true
-    setSavingInstructions(true)
-    try {
-      await persistUserSettings({ persona_custom: models.customInstructions })
-      toast.success(t('settings:models.customSaved'))
-    } catch {
-      toast.error(t('common:actions.failed', { defaultValue: 'Failed to save' }))
-    } finally {
-      savingRef.current = false
-      setSavingInstructions(false)
-    }
   }
 
   return (
     <div className="mx-auto max-w-[60rem]">
-      <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-normal text-[var(--color-fg)]">{t('settings:models.title')}</h1>
-        <p className="mt-1.5 text-sm text-[var(--color-fg-muted)]">
-          {t('settings:models.subtitle')}
-        </p>
-      </header>
+      <SettingsPageHeader title={t('settings:models.title')} />
 
-      <SettingsSection title={t('settings:models.defaultModel')}>
-        <SettingsRow label={t('settings:models.default')} description={t('settings:models.defaultBody')}>
+      <SettingsSection title={t('settings:models.chatTitle')}>
+        <SettingsRow label={t('settings:models.defaultModel')} description={t('settings:models.defaultBody')}>
           <Select
             value={models.defaultModelId}
             onValueChange={onPickDefaultModel}
@@ -225,7 +207,7 @@ export default function Models() {
             value={models.responseLength}
             onValueChange={(v) => onPickResponseLength(v as typeof models.responseLength)}
           >
-            <SelectTrigger className="w-64">
+            <SelectTrigger className="w-64" aria-label={t('settings:models.responseLength')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -262,35 +244,6 @@ export default function Models() {
 
       {canUseVoice ? <VoiceInputSettings /> : null}
 
-      <SettingsSection
-        title={t('settings:models.custom')}
-        description={t('settings:models.customBody')}
-      >
-        <div className="space-y-3 p-4">
-          <Textarea
-            value={models.customInstructions}
-            onChange={(e) => setModels({ customInstructions: e.target.value })}
-            placeholder={t('settings:models.customPlaceholder')}
-            className="min-h-[160px]"
-          />
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-[var(--color-fg-subtle)]">
-              {t('settings:models.charactersOf', {
-                used: models.customInstructions.length.toLocaleString(),
-                max: (2000).toLocaleString(),
-              })}
-            </p>
-            <Button
-              variant="secondary"
-              loading={savingInstructions}
-              onClick={() => void onSaveInstructions()}
-            >
-              {t('common:actions.save')}
-            </Button>
-          </div>
-        </div>
-      </SettingsSection>
-
       <SettingsSection title={t('settings:models.available')}>
         {list.length === 0 ? (
           <div className="py-5 text-sm text-[var(--color-fg-muted)]">{t('common:common.loading')}</div>
@@ -301,14 +254,14 @@ export default function Models() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="font-medium text-[var(--color-fg)]">{m.label}</h3>
-                    <span className="text-[10px] uppercase tracking-wider text-[var(--color-fg-subtle)]">{m.kind}</span>
+                    <span className="text-[11px] uppercase tracking-wide text-[var(--color-fg-subtle)]">{m.kind}</span>
                   </div>
                   <p className="mt-1 text-xs text-[var(--color-fg-muted)] leading-relaxed">{m.description}</p>
                 </div>
                 {!m.enabled && (
-                  <Button variant="ghost" size="sm" disabled>
-                    <Lock size={12} aria-hidden /> {t('settings:models.locked')}
-                  </Button>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--color-bg-muted)] px-2 py-0.5 text-xs text-[var(--color-fg-muted)]">
+                    <Lock size={11} aria-hidden /> {t('settings:models.locked')}
+                  </span>
                 )}
               </div>
             </div>

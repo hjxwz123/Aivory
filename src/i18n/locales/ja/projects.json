@@ -22,9 +22,11 @@
     "noPinnedBody": "固定したプロジェクトがここに表示されます。すべてのプロジェクトを確認してください。",
     "clearFilters": "検索とフィルターをクリア",
     "emptyTitle": "プロジェクトはまだありません。",
-    "emptyBody": "プロジェクトはひとまとまりの作業をまとめるのに使います。一連のエッセイ、リサーチのスレッド、何度も戻ってくるコードベースなど。追加した指示とファイルは、すべてのチャットに引き継がれます。",
+    "emptyBody": "関連するチャット、ファイル、指示をプロジェクトにまとめます。",
     "filterAll": "すべて",
-    "filterPinned": "ピン留め"
+    "filterPinned": "ピン留め",
+    "accessDenied": "このワークスペースではプロジェクトを利用できません。",
+    "accessDeniedBody": "ワークスペース管理者がナレッジベースとプロジェクトを無効にしています。"
   },
   "card": {
     "files_one": "{{count}} 件のファイル",
@@ -39,7 +41,7 @@
     "newChat": "プロジェクトで新しいチャット",
     "newChatShort": "新しいチャット",
     "instructionsSection": "プロジェクトの指示",
-    "instructionsHint": "これらはこのプロジェクトのすべてのチャットに引き継がれます。トーン、表記ルール、すべきこと・避けること、繰り返し伝えたくなることなら何でも。",
+    "instructionsHint": "このプロジェクト内のすべてのチャットに適用されます。",
     "instructionsPlaceholder": "私を長文エッセイの編集者として扱ってください…",
     "instructionsEdit": "指示を編集",
     "instructionsSave": "指示を保存",
@@ -56,7 +58,7 @@
     "filesUploadingPercent": "アップロード中 {{percent}}%",
     "filesProcessing": "解析/インデックス中…",
     "filesEmpty": "ファイルはまだありません。",
-    "filesEmptyBody": "作業メモ、スタイルガイド、用語集など、アシスタントに常に把握しておいてほしいものを入れてください。",
+    "filesEmptyBody": "プロジェクト資料をアップロードすると、チャットでアシスタントが検索できます。",
     "fileSize": "{{size}}",
     "fileAdded": "{{when}}に追加",
     "filesRemoved": "ファイルを削除しました",
@@ -66,7 +68,7 @@
     "filesAddFailed": "一部のファイルを追加できませんでした",
     "chatsSection": "プロジェクトのチャット",
     "chatsEmpty": "チャットはまだありません。",
-    "chatsEmptyBody": "下から始めてください。すべての返信は上記の指示とファイルに基づきます。",
+    "chatsEmptyBody": "上の入力欄から最初のチャットを始めましょう。",
     "openChatAria": "チャット {{title}} を開く",
     "kinds": {
       "pdf": "PDF",
@@ -112,7 +114,9 @@
     "deleted": "プロジェクトを削除しました",
     "notFoundTitle": "そのプロジェクトはここにありません。",
     "notFoundBody": "削除されたか、リンクが誤っている可能性があります。",
-    "goToProjects": "プロジェクトへ移動"
+    "goToProjects": "プロジェクトへ移動",
+    "accessDenied": "このワークスペースではプロジェクトを利用できません。",
+    "accessDeniedBody": "ワークスペース管理者がナレッジベースとプロジェクトを無効にしています。"
   },
   "create": {
     "title": "新しいプロジェクト",

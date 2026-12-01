@@ -144,7 +144,7 @@ export default function AdminToolLogs() {
       <Tooltip content={t('logs.refresh')}><Button variant="ghost" size="icon" disabled={loading} aria-label={t('logs.refresh')} onClick={refresh}><RotateCw size={16} aria-hidden /></Button></Tooltip>
       <Tooltip content={t('logs.deleteFiltered')}><Button variant="ghost" size="icon" disabled={loading || loadError || total === 0 || invalidRange || filtersPending || deleting} aria-label={t('logs.deleteFiltered')} onClick={confirmFilteredDelete}><Trash2 size={16} aria-hidden /></Button></Tooltip>
     </div>} />
-    <div className="mt-5 flex flex-wrap items-center gap-2">
+    <div className="mt-6 flex flex-wrap items-center gap-2">
       <div className="relative min-w-48 flex-1 sm:max-w-[30rem]">
         <Search size={15} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-fg-subtle)]" />
         <Input value={filters.search} maxLength={512} onChange={(event) => updateFilter('search', event.target.value)} placeholder={t('toolLogs.search')} aria-label={t('toolLogs.search')} className="pl-9" />
@@ -158,7 +158,7 @@ export default function AdminToolLogs() {
       {(['from', 'until', 'user', 'tool'] as const).map((key) => <label key={key} className="flex min-w-0 flex-col gap-1 text-[12px] text-[var(--color-fg-muted)]">{t(key === 'from' || key === 'until' ? `logs.filters.${key}` : `toolLogs.filters.${key}`)}<Input type={key === 'from' || key === 'until' ? 'datetime-local' : 'text'} maxLength={160} value={filters[key]} aria-invalid={(key === 'from' || key === 'until') && invalidRange} onChange={(event) => updateFilter(key, event.target.value)} /></label>)}
     </div>}
     {invalidRange && <p role="alert" className="mt-2 text-[12px] text-[var(--color-danger)]">{t('logs.invalidRange')}</p>}
-    <section className="mt-5" aria-busy={loading}>
+    <section className="mt-4" aria-busy={loading}>
       {loading ? <PanelFallback /> : loadError ? <Failure onRetry={refresh} /> : logs.length === 0 ? <EmptyState size="panel" icon={<ScrollText aria-hidden />} title={t('logs.empty')} /> : <AdminTable items={logs} columns={columns} rowKey={(log) => log.id} label={t('toolLogs.title')}
         renderRow={(log, _index, cells) => <tr key={log.id} role="button" tabIndex={0} aria-label={t('logs.openDetail', { id: log.id })} onClick={() => setSelectedId(log.id)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setSelectedId(log.id) } }} className="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-ring)]">{cells}</tr>} />}
       {!loading && !loadError && total > PAGE_SIZE && <Pagination page={request.page} pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))} onPage={(page) => setRequest((current) => ({ ...current, page }))} />}

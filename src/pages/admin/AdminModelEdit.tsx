@@ -261,6 +261,7 @@ export default function AdminModelEdit() {
   const [bindings, setBindings] = useState<{ regular: ApiModelChannelBinding[]; fallback: ApiModelChannelBinding[] }>({ regular: [], fallback: [] })
   const [bindingsLoadError, setBindingsLoadError] = useState(false)
   const [bindingsRetrying, setBindingsRetrying] = useState(false)
+  const [recoveringBinding, setRecoveringBinding] = useState('')
   const [allTags, setAllTags] = useState<ApiModelTag[]>([])
   const [allSkills, setAllSkills] = useState<ApiSkill[]>([])
   const [builtinTools, setBuiltinTools] = useState<ApiBuiltinTool[]>([])
@@ -425,12 +426,17 @@ export default function AdminModelEdit() {
   }
 
   async function recoverChannelBinding(binding: ApiModelChannelBinding) {
+    const key = `${binding.role}:${binding.channel_id}`
+    if (recoveringBinding) return
+    setRecoveringBinding(key)
     try {
       const next = await adminApi.recoverModelChannel(id, binding.channel_id, binding.role)
       setBindings(unifyChannelBindings(next.regular ?? [], next.fallback ?? []))
       toast.success(t('admin:models.channels.recovered', { defaultValue: '模型渠道已恢复' }))
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : t('admin:common.failed'))
+    } finally {
+      setRecoveringBinding('')
     }
   }
 
@@ -826,7 +832,7 @@ export default function AdminModelEdit() {
           {/* Section: Basic --------------------------------------------------- */}
           <SettingsSection
             title={t('admin:models.sections.basic')}
-            className="mb-0 mt-8"
+            className="mb-0 mt-6"
             bodyClassName="divide-y-0"
           >
             <SettingsBlock>
@@ -976,7 +982,7 @@ export default function AdminModelEdit() {
                                 {!binding.channel_enabled ? <Badge size="xs" variant="neutral">{t('admin:models.channels.closed', { defaultValue: '渠道已关闭' })}</Badge> : null}
                                 {channelAutoDisabled ? <Badge size="xs" variant="warning">{t('admin:models.channels.channelAutoDisabled', { defaultValue: '渠道自动禁用' })}</Badge> : null}
                                 {modelAutoDisabled ? <Badge size="xs" variant="warning">{t('admin:models.channels.bindingAutoDisabled', { defaultValue: '此模型暂时禁用' })}</Badge> : null}
-                                {modelAutoDisabled ? <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={() => void recoverChannelBinding(binding)}>{t('admin:models.channels.recover', { defaultValue: '恢复' })}</Button> : null}
+                                {modelAutoDisabled ? <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-xs" loading={recoveringBinding === `${binding.role}:${binding.channel_id}`} disabled={Boolean(recoveringBinding)} onClick={() => void recoverChannelBinding(binding)}>{t('admin:models.channels.recover', { defaultValue: '恢复' })}</Button> : null}
                               </div>
                             ) : null}
                           </div>

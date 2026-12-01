@@ -22,9 +22,11 @@
     "noPinnedBody": "置顶的项目会显示在这里。你可以先查看全部项目。",
     "clearFilters": "清除搜索和筛选",
     "emptyTitle": "暂无项目。",
-    "emptyBody": "用项目承载一段长期工作，比如系列文章、研究线索、反复回访的代码库。你添加的指令和文件，会陪伴项目里的每一次对话。",
+    "emptyBody": "在项目里集中管理相关的对话、文件和指令。",
     "filterAll": "全部",
-    "filterPinned": "已置顶"
+    "filterPinned": "已置顶",
+    "accessDenied": "此工作空间未开放项目",
+    "accessDeniedBody": "工作空间管理员已关闭知识库和项目功能。"
   },
   "card": {
     "files_one": "{{count}} 个文件",
@@ -39,7 +41,7 @@
     "newChat": "在项目中新建对话",
     "newChatShort": "新建对话",
     "instructionsSection": "项目指令",
-    "instructionsHint": "这些指令会作用于项目内的每一次对话：语气、风格、该做与不该做的事，都写在这里。",
+    "instructionsHint": "作用于本项目内的所有对话。",
     "instructionsPlaceholder": "请把我当作长文编辑……",
     "instructionsEdit": "编辑指令",
     "instructionsSave": "保存指令",
@@ -56,7 +58,7 @@
     "filesUploadingPercent": "上传中 {{percent}}%",
     "filesProcessing": "解析/索引中…",
     "filesEmpty": "尚无文件。",
-    "filesEmptyBody": "上传工作笔记、风格指南、术语表，任何你希望助手随时在手边的资料。",
+    "filesEmptyBody": "上传项目资料后，助手在对话中可以检索。",
     "fileSize": "{{size}}",
     "fileAdded": "添加于 {{when}}",
     "filesRemoved": "文件已移除",
@@ -66,7 +68,7 @@
     "filesAddFailed": "部分文件添加失败",
     "chatsSection": "项目对话",
     "chatsEmpty": "暂无对话。",
-    "chatsEmptyBody": "在下方开启第一段。每条回复都会借助上方的指令与文件。",
+    "chatsEmptyBody": "在上方输入框开始第一段对话。",
     "openChatAria": "打开对话 {{title}}",
     "kinds": {
       "pdf": "PDF",
@@ -112,7 +114,9 @@
     "deleted": "项目已删除",
     "notFoundTitle": "找不到该项目。",
     "notFoundBody": "可能已被删除，或链接有误。",
-    "goToProjects": "前往项目"
+    "goToProjects": "前往项目",
+    "accessDenied": "此工作空间未开放项目",
+    "accessDeniedBody": "工作空间管理员已关闭知识库和项目功能。"
   },
   "create": {
     "title": "新建项目",

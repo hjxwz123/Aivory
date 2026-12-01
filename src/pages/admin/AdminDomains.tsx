@@ -93,7 +93,7 @@ export default function AdminDomains() {
     <section>
       <AdminPageHeader
         title={t('domains.title')}
-        description={t('domains.subtitle')}
+        description={`${t('domains.subtitle')} ${t('domains.scopeHint')}`}
       />
       <AdminListToolbar
         search={search}
@@ -110,7 +110,6 @@ export default function AdminDomains() {
           </Button>
         )}
       />
-      <p className="mt-3 max-w-3xl text-xs leading-5 text-[var(--color-fg-muted)]">{t('domains.scopeHint')}</p>
       {loading ? <PanelFallback /> : error ? (
         <ErrorState size="panel" className="mt-4" description={error} retry={() => void load()} />
       ) : !rows.length ? (

@@ -85,7 +85,7 @@ export function AnnouncementBar() {
           <button
             type="button"
             onClick={dismiss}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
+            aria-label={t('actions.close')}
             className="absolute right-2 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-[7px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg)]/50 hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
           >
             <X size={14} aria-hidden />

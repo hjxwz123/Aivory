@@ -83,6 +83,7 @@ export default function AdminUsage() {
   const [confirmBulk, setConfirmBulk] = useState(false)
   const [busy, setBusy] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
+  const [confirmOneId, setConfirmOneId] = useState<number | null>(null)
   const [selectedRecord, setSelectedRecord] = useState<ApiUsageRecord | null>(null)
 
   // Debounce the free-text user filter so we don't refetch on every keystroke.
@@ -195,6 +196,8 @@ export default function AdminUsage() {
       // Optimistically drop the row; reload to keep the page full + totals fresh.
       setRecords((rs) => rs.filter((r) => r.id !== id))
       setSelectedRecord((record) => record?.id === id ? null : record)
+      setConfirmOneId(null)
+      toast.success(t('usage.deleted', { count: 1 }))
       await load()
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : t('common.failed'))
@@ -239,7 +242,7 @@ export default function AdminUsage() {
       />
 
       {/* Filters: time range · user · model */}
-      <section className="mt-5 grid min-w-0 grid-cols-2 gap-3 rounded-[12px] bg-[var(--color-surface)] p-3 sm:grid-cols-3 lg:grid-cols-5">
+      <section className="mt-6 grid min-w-0 grid-cols-2 gap-3 rounded-[12px] bg-[var(--color-surface)] p-3 sm:grid-cols-3 lg:grid-cols-5">
         <div className="min-w-0">
           <label className="block text-[12px] text-[var(--color-fg-subtle)] mb-1">{t('usage.filters.range', { defaultValue: 'Time range' })}</label>
           <Select value={days} onValueChange={setDays}>
@@ -499,7 +502,7 @@ export default function AdminUsage() {
                     <td data-column="actions" className="py-2 px-4 text-right">
                       <button
                         type="button"
-                        onClick={() => void deleteOne(r.id)}
+                        onClick={() => setConfirmOneId(r.id)}
                         disabled={busy || busyId !== null}
                         aria-busy={busyId === r.id || undefined}
                         aria-label={t('usage.deleteRow', { defaultValue: 'Delete record' })}
@@ -643,6 +646,23 @@ export default function AdminUsage() {
             </Button>
             <Button variant="destructive" loading={busy} onClick={() => void deleteFiltered()}>
               {t('usage.deleteConfirm.action', { defaultValue: 'Delete' })}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmOneId !== null} onOpenChange={(open) => { if (!open && busyId === null) setConfirmOneId(null) }}>
+        <DialogContent size="sm" closeDisabled={busyId !== null}>
+          <DialogHeader>
+            <DialogTitle>{t('usage.deleteOneConfirm.title')}</DialogTitle>
+            <DialogDescription>{t('usage.deleteOneConfirm.body')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirmOneId(null)} disabled={busyId !== null}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="destructive" loading={busyId !== null} onClick={() => { if (confirmOneId !== null) void deleteOne(confirmOneId) }}>
+              {t('usage.deleteConfirm.action')}
             </Button>
           </DialogFooter>
         </DialogContent>

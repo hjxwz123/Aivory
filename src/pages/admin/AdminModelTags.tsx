@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AdminSortableList } from '@/components/admin/AdminSortableList'
 import { toast } from '@/hooks/use-toast'
 import { PanelFallback } from '@/components/ui/panel-fallback'
@@ -36,6 +37,7 @@ export default function AdminModelTags() {
   // Per-row guard: a rename/delete in flight blocks re-entrancy and drives the
   // row's disabled/loading feedback (mirrors `creating` for the create field).
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<ApiModelTag | null>(null)
 
   async function load() {
     setLoading(true)
@@ -104,6 +106,8 @@ export default function AdminModelTags() {
     try {
       await adminApi.removeModelTag(id)
       setTags((ts) => ts.filter((x) => x.id !== id))
+      setRemoving(null)
+      toast.success(t('admin:modelTags.deleted'))
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : t('admin:common.failed'))
     } finally {
@@ -147,7 +151,7 @@ export default function AdminModelTags() {
         description={t('admin:modelTags.lead')}
       />
 
-      <section className="mt-8">
+      <section className="mt-6">
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             value={newName}
@@ -198,7 +202,7 @@ export default function AdminModelTags() {
                   size="icon-sm"
                   loading={busyId === tag.id}
                   disabled={busyId === tag.id}
-                  onClick={() => void remove(tag.id)}
+                  onClick={() => setRemoving(tag)}
                   aria-label={`${t('common:actions.delete', { defaultValue: 'Delete' })}: ${tag.name}`}
                   leadingIcon={<Trash2 size={14} aria-hidden />}
                   className="size-8 rounded-[8px] text-[var(--color-fg-subtle)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] max-md:size-[var(--tap-min)]"
@@ -207,6 +211,21 @@ export default function AdminModelTags() {
           />
         )}
       </section>
+
+      <Dialog open={removing !== null} onOpenChange={(open) => { if (!open && !busyId) setRemoving(null) }}>
+        <DialogContent size="sm" closeDisabled={Boolean(busyId)}>
+          <DialogHeader>
+            <DialogTitle>{t('admin:modelTags.deleteTitle', { name: removing?.name ?? '' })}</DialogTitle>
+            <DialogDescription>{t('admin:modelTags.deleteBody')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" disabled={Boolean(busyId)} onClick={() => setRemoving(null)}>{t('common:actions.cancel')}</Button>
+            <Button variant="destructive" loading={Boolean(busyId)} onClick={() => { if (removing) void remove(removing.id) }}>
+              {t('common:actions.delete')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

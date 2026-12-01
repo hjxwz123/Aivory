@@ -23,6 +23,7 @@
     "submitFailed": "The edit could not be submitted. Your selection is preserved; please try again."
   },
   "greeting": {
+    "format": "{{greeting}}, {{name}}.",
     "morning": "Good morning",
     "afternoon": "Good afternoon",
     "evening": "Good evening",
@@ -45,7 +46,8 @@
     "shuffleSuggestions": "Show other suggestions",
     "continue": "Pick up where you left off",
     "disclaimer": "Aivory can make mistakes. Check anything important.",
-    "drawLead": "Describe what you want to create — your gallery is below."
+    "drawLead": "Describe what you want to create — your gallery is below.",
+    "galleryScrollCue": "Scroll down to see my gallery"
   },
   "composer": {
     "skills": {
@@ -260,7 +262,9 @@
     "voiceInsufficientCredits": "Not enough credits for model speech recognition. You can switch to browser recognition in Settings → Models.",
     "voiceCreditsExhausted": "Your credits ran out, so voice input stopped.",
     "voiceNoMicrophone": "No microphone was found.",
-    "voiceNetwork": "Browser speech recognition needs a network connection. Check your connection and try again."
+    "voiceNetwork": "Browser speech recognition needs a network connection. Check your connection and try again.",
+    "inputLabel": "Type a message",
+    "editInputLabel": "Edit message"
   },
   "imageConversationTitle": "Image conversation",
   "assistant": "Aivory",
@@ -311,7 +315,8 @@
     "openInNew": "Open in new tab",
     "forkFailed": "Could not fork the conversation",
     "viewSubscription": "View subscription",
-    "reportIssue": "Report a problem"
+    "reportIssue": "Report a problem",
+    "download": "Download"
   },
   "issueFeedback": {
     "title": "Report a problem",
@@ -593,7 +598,8 @@
     "starred": "Starred",
     "recents": "Recents",
     "moveToProject": "Move to project",
-    "removeFromProject": "Remove from project"
+    "removeFromProject": "Remove from project",
+    "navAria": "Conversation navigation"
   },
   "topbar": {
     "shareTooltip": "Share",
@@ -687,7 +693,8 @@
     "updateFailed": "Could not change conversation visibility",
     "privateConfirmTitle": "Make this conversation private?",
     "privateConfirmBody": "Other workspace members will no longer be able to view this conversation or its history. Messages they already sent will remain visible to you.",
-    "confirmPrivate": "Make private"
+    "confirmPrivate": "Make private",
+    "privatePermissionRequired": "Your workspace role cannot create private conversations"
   },
   "buckets": {
     "today": "Today",
@@ -891,7 +898,9 @@
     "pptxPrev": "Previous slide",
     "pptxNext": "Next slide",
     "pptxRuns": "Text on this slide",
-    "pptxNoText": "This slide has no editable text."
+    "pptxNoText": "This slide has no editable text.",
+    "editorFailed": "This document couldn't be opened for editing.",
+    "previewFailed": "This document couldn't be previewed."
   },
   "deleteRound": {
     "title": "Delete this exchange?",
@@ -907,7 +916,8 @@
     "heading": "My gallery",
     "empty": "No images yet — draw something above.",
     "loadMore": "Load more",
-    "loadFailed": "Failed to load"
+    "loadFailed": "Failed to load",
+    "scrollHint": "Scroll down to see my gallery"
   },
   "workspace": {
     "groupPermissionCeiling": "These workspace permissions remain subject to each member’s site user group. A denial at either layer blocks the operation, including for resource creators. Workspace admins bypass member switches but still obey group and workspace-wide restrictions.",
@@ -1426,5 +1436,11 @@
     "zoomIn": "Zoom in",
     "fitWidth": "Fit width",
     "previewFailed": "Could not display the PDF preview. You can still save the file."
+  },
+  "untitled": "Untitled chat",
+  "messages": {
+    "error": {
+      "drawingPermission": "Your user group no longer has permission to use drawing models or image-generation tools."
+    }
   }
 }

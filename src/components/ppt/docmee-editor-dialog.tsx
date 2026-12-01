@@ -135,7 +135,7 @@ export function DocmeeEditorDialog({ deck, onClose, onSynced }: DocmeeEditorDial
               <div className="m-auto flex w-full max-w-md shrink-0 flex-col items-center gap-3">
                 <AlertTriangle size={20} aria-hidden className="shrink-0 text-[var(--color-danger)]" />
                 <p className="w-full break-words text-sm text-[var(--color-fg-muted)] [overflow-wrap:anywhere]">{error}</p>
-                <Button variant="outline" size="sm" onClick={() => void mount()}>
+                <Button variant="secondary" size="sm" onClick={() => void mount()}>
                   <RefreshCw size={13} aria-hidden className="mr-1.5" />
                   {t('editor.retry')}
                 </Button>

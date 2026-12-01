@@ -91,7 +91,7 @@ export default function JoinWorkspace() {
                 <Briefcase size={18} aria-hidden />
               </span>
               <div className="min-w-0">
-                <h1 className="truncate font-serif text-xl text-[var(--color-fg)]">{info.name}</h1>
+                <h1 className="truncate text-lg font-semibold text-[var(--color-fg)]">{info.name}</h1>
                 <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--color-fg-subtle)]">
                   <Users size={12} aria-hidden />
                   {t('chat:workspace.invitePreview', {
@@ -109,11 +109,11 @@ export default function JoinWorkspace() {
               })}
             </p>
             <div className="mt-5 flex items-center gap-2">
-              <Button onClick={() => void join()} disabled={busy}>
+              <Button onClick={() => void join()} loading={busy}>
                 {t('chat:workspace.join', { defaultValue: 'Join workspace' })}
               </Button>
               <Button asChild variant="ghost">
-                <Link to="/">{t('common:common.cancel', { defaultValue: 'Cancel' })}</Link>
+                <Link to="/">{t('common:actions.cancel')}</Link>
               </Button>
             </div>
           </div>

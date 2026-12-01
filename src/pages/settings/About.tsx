@@ -81,10 +81,7 @@ export default function About() {
             void desktop.checkUpdates().catch(() => {}).finally(() => setChecking(false))
           }}>{t('about.checkUpdates')}</Button>
         </div> : null}
-        <div className="mt-4 space-y-2.5 text-sm leading-relaxed text-[var(--color-fg-muted)]">
-          <p>{t('about.description')}</p>
-          <p className="text-[13px] text-[var(--color-fg-subtle)]">{t('about.descriptionDetail')}</p>
-        </div>
+        <p className="mt-4 text-sm leading-relaxed text-[var(--color-fg-muted)]">{t('about.description')}</p>
       </div>
 
       <section className="mt-7" aria-labelledby="about-resources-title">

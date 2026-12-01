@@ -168,7 +168,7 @@ export default function AdminPrompts() {
         )}
       />
 
-      <section className="mt-8">
+      <section className="mt-6">
         {loadError && rows.length > 0 ? <ErrorState size="inline" description={loadError} retry={() => void load()} className="mb-4" /> : null}
         {loading && rows.length === 0 ? (
           <PanelFallback />

@@ -744,7 +744,7 @@ export default function AdminChannels() {
                     </Button>
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                       disabled={saving}
                       leadingIcon={<RefreshCw size={14} aria-hidden />}
                       onClick={openUpstreamModels}
@@ -830,7 +830,7 @@ export default function AdminChannels() {
             ) : modelDiscovery.error ? (
               <div className="flex min-h-56 flex-col items-center justify-center gap-4 px-6 text-center">
                 <p role="alert" className="max-w-md text-sm leading-6 text-[var(--color-danger)]">{modelDiscovery.error}</p>
-                <Button variant="outline" leadingIcon={<RefreshCw size={14} aria-hidden />} onClick={() => void discoverModels()}>
+                <Button variant="secondary" leadingIcon={<RefreshCw size={14} aria-hidden />} onClick={() => void discoverModels()}>
                   {t('admin:channels.modelAdd.retry')}
                 </Button>
               </div>

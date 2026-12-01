@@ -23,6 +23,7 @@ import { useSettingsModal } from '@/store/settings-modal'
 import { initAppUpdate, maybeApplyUpdate } from '@/lib/app-update'
 import { initRealtime, setRealtimeEnabled } from '@/lib/realtime'
 import { isChatShellPath } from '@/lib/app-paths'
+import { RouteErrorBoundary } from '@/components/ui/route-error-boundary'
 import { PanelFallback } from '@/components/ui/panel-fallback'
 import { DomainDataDialog } from '@/components/domain/domain-data-dialog'
 import { NotificationCenter } from '@/components/notifications/notification-center'
@@ -242,6 +243,7 @@ function AppContent() {
         <GlobalShortcuts />
         <DomainDataDialog />
         <NotificationCenter />
+        <RouteErrorBoundary resetKey={location.pathname}>
         <Suspense fallback={<PanelFallback scope="screen" />}>
           <Routes>
             <Route path="/welcome" element={<Landing />} />
@@ -355,6 +357,7 @@ function AppContent() {
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
+        </RouteErrorBoundary>
         {/* Portaled dialog floating above whatever the Routes rendered; renders
             nothing while closed (tab chunks stay unloaded until first open). */}
         <SettingsDialog />

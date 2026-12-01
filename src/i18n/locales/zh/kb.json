@@ -1,6 +1,6 @@
 {
   "title": "知识库",
-  "lead": "长期保留的知识库,所有对话都可以检索。文档上传一次,各处都能引用。",
+  "lead": "长期保留的知识库，所有对话都可以检索。文档上传一次，各处都能引用。",
   "new": "新建知识库",
   "emptyTitle": "暂无知识库",
   "emptyBody": "知识库会保存文档，供各个对话使用。先创建一个开始使用。",
@@ -34,7 +34,7 @@
     "noMatchesBody": "请尝试其他文件名或上传用户。",
     "rename": "重命名",
     "delete": "删除知识库",
-    "deleteConfirm": "删除这个知识库及其所有文档?",
+    "deleteConfirm": "删除这个知识库及其所有文档？",
     "uploaded": "文档已上传",
     "uploadFailed": "上传失败",
     "failedReason": "索引失败。可以在修复相关配置后重试。",
@@ -147,5 +147,7 @@
     "noMatchesTitle": "没有匹配的知识库",
     "noMatchesBody": "换个名称或关键词试试。",
     "count": "共 {{count}} 个知识库"
-  }
+  },
+  "workspaceDisabledTitle": "此工作空间未开放知识库",
+  "workspaceDisabledBody": "工作空间管理员已关闭知识库功能。"
 }

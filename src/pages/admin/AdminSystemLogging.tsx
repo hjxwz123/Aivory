@@ -63,7 +63,7 @@ export default function AdminSystemLogging() {
       {loading ? (
         <PanelFallback />
       ) : (
-        <div className="mt-8">
+        <div className="mt-6">
           <SettingsSection>
             <SettingsRow
               label={t('admin:settings.fields.logFullRequests')}
