@@ -7,6 +7,14 @@
  * import this module, so the web build drops work mode entirely.
  */
 
+export type WorkPermission = 'ask' | 'read-only' | 'full'
+export interface WorkApproval {
+  id: string
+  toolName: string
+  details: string
+  truncated: boolean
+}
+
 export type WorkThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
 
 export interface WorkBlock {
@@ -80,6 +88,8 @@ export interface WorkSessionState {
   thinkingLevel: WorkThinkingLevel | null
   thinkingLevels: WorkThinkingLevel[]
   running: boolean
+  permission?: WorkPermission
+  approvals?: WorkApproval[]
   contextUsage: WorkContextUsage | null
 }
 
@@ -87,6 +97,7 @@ export interface WorkSessionView extends WorkSessionState {
   name: string
   path: string
   cwd: string
+  scratch?: boolean
   messages: WorkMessage[]
   stream: WorkStream
   readOnly: boolean
@@ -97,6 +108,7 @@ export interface WorkSessionRow {
   id: string
   path: string
   cwd: string
+  scratch?: boolean
   title: string
   created: string
   modified: string

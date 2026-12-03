@@ -7,15 +7,14 @@
   },
   "home": {
     "title": "Confiez la tâche à l'agent",
-    "lead": "L'agent lit et écrit des fichiers et exécute des commandes dans le dossier choisi, puis rend compte.",
+    "lead": "Décrivez votre tâche et travaillez avec l’agent.",
     "placeholder": "Décrivez la tâche…",
     "chooseWorkspace": "Choisir un dossier",
     "otherWorkspace": "Choisir un autre dossier…",
     "recentWorkspaces": "Récents",
-    "permissionNotice": "Les outils s'exécutent avec vos droits système, sans bac à sable. N'utilisez que des dossiers de confiance.",
     "noModels": "Aucun modèle n'est encore disponible.",
     "configureModels": "Configurer les modèles",
-    "needWorkspace": "Choisissez d'abord un dossier"
+    "noWorkspace": "Sans dossier"
   },
   "sidebar": {
     "newTask": "Nouvelle tâche",
@@ -158,7 +157,8 @@
     "dirty_worktree": "Validez ou remisez les modifications avant de changer de branche.",
     "branch_in_use": "Un autre arbre de travail utilise déjà cette branche.",
     "busy": "Une autre opération Git est en cours.",
-    "nothing_staged": "Indexez au moins une modification avant de valider."
+    "nothing_staged": "Indexez au moins une modification avant de valider.",
+    "approval_expired": "Cette demande n’est plus en attente."
   },
   "workspace": {
     "title": "Espace de travail",
@@ -271,5 +271,27 @@
       "error": "Échec de la connexion. Réessayez.",
       "cancelled": "Connexion annulée"
     }
+  },
+  "permissions": {
+    "title": "Autorisations des outils",
+    "modes": {
+      "ask": {
+        "label": "Demander avant modification",
+        "description": "Lire les fichiers de l’espace, puis demander avant toute modification ou commande."
+      },
+      "read-only": {
+        "label": "Lecture seule",
+        "description": "Lire uniquement les fichiers dans l’espace de travail."
+      },
+      "full": {
+        "label": "Accès complet",
+        "description": "Lire, modifier et exécuter des commandes sans confirmation."
+      }
+    },
+    "request": "Demande d’autorisation d’un outil",
+    "requestTool": "Autoriser l’exécution de l’outil « {{tool}} » ?",
+    "truncated": "Seul le début des arguments de l’outil est affiché.",
+    "deny": "Refuser",
+    "allow": "Autoriser une fois"
   }
 }

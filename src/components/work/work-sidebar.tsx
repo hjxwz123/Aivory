@@ -40,7 +40,10 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
 
   const groups = useMemo(() => {
     const byCwd = new Map<string, WorkSessionRow[]>()
-    for (const session of sessions) byCwd.set(session.cwd, [...(byCwd.get(session.cwd) ?? []), session])
+    for (const session of sessions) {
+      const group = session.scratch ? '' : session.cwd
+      byCwd.set(group, [...(byCwd.get(group) ?? []), session])
+    }
     return [...byCwd.entries()]
   }, [sessions])
 
@@ -80,10 +83,10 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
             <p className="px-[18px] py-2 text-[12.5px] text-[var(--color-fg-subtle)]">{t('sidebar.empty')}</p>
           ) : (
             groups.map(([cwd, rows]) => (
-              <section key={cwd} className="pt-2" aria-label={workspaceName(cwd)}>
+              <section key={cwd} className="pt-2" aria-label={cwd ? workspaceName(cwd) : t('home.noWorkspace')}>
                 <SidebarSectionLabel className="flex items-center gap-1.5">
                   <Folder size={12} aria-hidden className="shrink-0" />
-                  <span className="truncate" title={cwd}>{workspaceName(cwd) || t('sidebar.unknownFolder')}</span>
+                  <span className="truncate" title={cwd}>{cwd ? workspaceName(cwd) : t('home.noWorkspace')}</span>
                 </SidebarSectionLabel>
                 {rows.map((session) => (
                   <SessionRow

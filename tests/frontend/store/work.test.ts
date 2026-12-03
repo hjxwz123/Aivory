@@ -92,9 +92,24 @@ describe('work store', () => {
 
   it('starts a session in a folder and sends the first message', async () => {
     responses.set('sessions.create', [view({ sessionId: 'new' })])
-    const id = await useWork.getState().startSession({ cwd: '/w', text: 'go', provider: 'p', modelId: 'm' })
+    const id = await useWork.getState().startSession({ cwd: '/w', permission: 'ask', text: 'go', provider: 'p', modelId: 'm' })
     expect(id).toBe('new')
     expect(calls.map((call) => call.method)).toEqual(['sessions.create', 'session.prompt'])
-    expect(calls[0].params).toEqual({ cwd: '/w', provider: 'p', modelId: 'm' })
+    expect(calls[0].params).toEqual({ cwd: '/w', permission: 'ask', provider: 'p', modelId: 'm' })
+  })
+
+  it('starts a folderless session and mirrors pending tool decisions from the host', async () => {
+    const approval = { id: 'one', toolName: 'write', details: 'a.txt', truncated: false }
+    responses.set('sessions.create', [view({ scratch: true, permission: 'ask', approvals: [] })])
+    await useWork.getState().startSession({ text: 'start', permission: 'ask' })
+    expect(calls[0].params).toEqual({ permission: 'ask' })
+    expect(useWork.getState().views.s1.scratch).toBe(true)
+
+    emit({ event: 'session.state', data: view({ running: true, permission: 'ask', approvals: [approval] }) })
+    expect(useWork.getState().views.s1.approvals).toEqual([approval])
+    await useWork.getState().respondPermission('s1', 'one', false)
+    expect(calls.at(-1)).toEqual({ method: 'session.respondPermission', params: { sessionId: 's1', id: 'one', allow: false } })
+    emit({ event: 'host.exit', data: { code: 0 } })
+    expect(useWork.getState().views.s1.approvals).toEqual([])
   })
 })

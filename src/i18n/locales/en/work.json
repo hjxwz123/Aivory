@@ -7,15 +7,14 @@
   },
   "home": {
     "title": "Hand it to the agent",
-    "lead": "The agent reads and writes files and runs commands in the folder you choose, then reports back.",
+    "lead": "Describe a task and work with the agent.",
     "placeholder": "Describe the task…",
     "chooseWorkspace": "Choose folder",
     "otherWorkspace": "Choose another folder…",
     "recentWorkspaces": "Recent",
-    "permissionNotice": "Tools run with your system permissions, without a sandbox. Use trusted folders only.",
     "noModels": "No model is available yet.",
     "configureModels": "Set up models",
-    "needWorkspace": "Choose a folder first"
+    "noWorkspace": "No folder"
   },
   "sidebar": {
     "newTask": "New task",
@@ -158,7 +157,8 @@
     "dirty_worktree": "Commit or stash changes before switching branches.",
     "branch_in_use": "Another worktree is already using this branch.",
     "busy": "Another Git action is in progress.",
-    "nothing_staged": "Stage at least one change before committing."
+    "nothing_staged": "Stage at least one change before committing.",
+    "approval_expired": "This tool request is no longer pending."
   },
   "workspace": {
     "title": "Workspace",
@@ -271,5 +271,27 @@
       "error": "Sign-in failed. Try again.",
       "cancelled": "Sign-in cancelled"
     }
+  },
+  "permissions": {
+    "title": "Tool permissions",
+    "modes": {
+      "ask": {
+        "label": "Ask before changes",
+        "description": "Read workspace files, and ask before changes or commands."
+      },
+      "read-only": {
+        "label": "Read only",
+        "description": "Only read files inside the workspace."
+      },
+      "full": {
+        "label": "Full access",
+        "description": "Read, modify and run commands without asking."
+      }
+    },
+    "request": "Tool approval request",
+    "requestTool": "Allow this tool to run: {{tool}}?",
+    "truncated": "Only the beginning of the tool arguments is shown.",
+    "deny": "Deny",
+    "allow": "Allow once"
   }
 }

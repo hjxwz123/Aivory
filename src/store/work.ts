@@ -9,6 +9,7 @@ import {
   type WorkImage,
   type WorkModel,
   type WorkNotice,
+  type WorkPermission,
   type WorkProvider,
   type WorkSessionRow,
   type WorkSessionState,
@@ -49,11 +50,13 @@ interface WorkState {
   pickWorkspace: () => Promise<WorkWorkspace | null>
   forgetWorkspace: (path: string) => Promise<void>
   openSession: (sessionId: string) => Promise<WorkSessionView>
-  startSession: (input: { cwd: string; text: string; images?: WorkImage[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel }) => Promise<string>
+  startSession: (input: { cwd?: string; permission: WorkPermission; text: string; images?: WorkImage[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel }) => Promise<string>
   prompt: (sessionId: string, text: string, images?: WorkImage[]) => Promise<void>
   abort: (sessionId: string) => Promise<void>
   setModel: (sessionId: string, model: Pick<WorkModel, 'provider' | 'id'>) => Promise<void>
   setThinkingLevel: (sessionId: string, level: WorkThinkingLevel) => Promise<void>
+  setPermission: (sessionId: string, permission: WorkPermission) => Promise<void>
+  respondPermission: (sessionId: string, id: string, allow: boolean) => Promise<void>
   rename: (sessionId: string, name: string) => Promise<void>
   remove: (sessionId: string) => Promise<void>
   dismissError: (sessionId: string) => void
@@ -76,6 +79,8 @@ function mergeState(view: WorkSessionView, state: WorkSessionState): WorkSession
     thinkingLevel: state.thinkingLevel,
     thinkingLevels: state.thinkingLevels,
     running: state.running,
+    permission: state.permission ?? view.permission,
+    approvals: state.approvals ?? view.approvals,
     contextUsage: state.contextUsage,
     name: state.name || view.name,
   }
@@ -137,7 +142,7 @@ export const useWork = create<WorkState>((set, get) => {
         // Open sessions are gone from the host; they reopen on the next action.
         set((s) => ({
           hostStopped: true,
-          views: Object.fromEntries(Object.entries(s.views).map(([id, view]) => [id, { ...view, running: false }])),
+          views: Object.fromEntries(Object.entries(s.views).map(([id, view]) => [id, { ...view, running: false, approvals: [] }])),
           streams: {},
         }))
         break
@@ -211,9 +216,10 @@ export const useWork = create<WorkState>((set, get) => {
       return view
     },
 
-    startSession: async ({ cwd, text, images, provider, modelId, thinkingLevel }) => {
+    startSession: async ({ cwd, permission, text, images, provider, modelId, thinkingLevel }) => {
       const view = await agentCall<WorkSessionView>('sessions.create', {
-        cwd,
+        ...(cwd ? { cwd } : {}),
+        permission,
         ...(provider && modelId ? { provider, modelId } : {}),
         ...(thinkingLevel ? { thinkingLevel } : {}),
       })
@@ -260,6 +266,14 @@ export const useWork = create<WorkState>((set, get) => {
 
     setThinkingLevel: async (sessionId, level) => {
       await withSession(sessionId, () => agentCall('session.setThinkingLevel', { sessionId, level }))
+    },
+
+    setPermission: async (sessionId, permission) => {
+      await withSession(sessionId, () => agentCall('session.setPermission', { sessionId, permission }))
+    },
+
+    respondPermission: async (sessionId, id, allow) => {
+      await agentCall('session.respondPermission', { sessionId, id, allow })
     },
 
     rename: async (sessionId, name) => {
