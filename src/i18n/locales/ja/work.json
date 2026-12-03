@@ -6,15 +6,40 @@
     "switchTo": "{{mode}}に切り替え"
   },
   "home": {
-    "title": "エージェントに任せる",
-    "lead": "やりたいことを伝え、エージェントと一緒に進めましょう。",
     "placeholder": "タスクを説明…",
     "chooseWorkspace": "フォルダーを選択",
     "otherWorkspace": "別のフォルダーを選択…",
     "recentWorkspaces": "最近使ったもの",
     "noModels": "利用できるモデルがまだありません。",
     "configureModels": "モデルを設定",
-    "noWorkspace": "フォルダーなし"
+    "noWorkspace": "フォルダーなし",
+    "prompt": "今日はエージェントに何を任せますか？",
+    "placeholderIn": "{{name}} で何をしますか？",
+    "noWorkspaceHint": "専用の一時フォルダーで実行します",
+    "footnote": "エージェントはこのコンピューター上で動作し、選んだ権限の範囲でファイルの読み書きとコマンドの実行を行います。",
+    "recent": "最近のタスク",
+    "suggestions": {
+      "explain": {
+        "title": "プロジェクトを解説",
+        "prompt": "このプロジェクトを読み、構成・主要モジュール・実行方法を説明してください。"
+      },
+      "fix": {
+        "title": "不具合を修正",
+        "prompt": "次の問題を特定して修正してください："
+      },
+      "tests": {
+        "title": "テストを追加",
+        "prompt": "最近変更したコードにテストを追加し、実行して失敗を修正してください。"
+      },
+      "refactor": {
+        "title": "コードを整理",
+        "prompt": "簡素化やリファクタリングできる箇所を見つけて修正し、テストが通ることを確認してください。"
+      },
+      "commit": {
+        "title": "コミットメッセージ",
+        "prompt": "現在の変更を確認し、わかりやすいコミットメッセージを書いてください。"
+      }
+    }
   },
   "sidebar": {
     "newTask": "新しいタスク",
@@ -29,7 +54,12 @@
     "loading": "読み込み中…",
     "failed": "タスクを読み込めません",
     "actions": "タスクの操作",
-    "unknownFolder": "不明なフォルダー"
+    "unknownFolder": "不明なフォルダー",
+    "search": "タスクを検索",
+    "clearSearch": "検索をクリア",
+    "noMatch": "一致するタスクはありません",
+    "newTaskHere": "このフォルダーで新規タスク",
+    "newTaskIn": "{{name}} で新規タスク"
   },
   "session": {
     "untitled": "無題のタスク",
@@ -40,19 +70,15 @@
     "placeholder": "指示を追加…",
     "chooseModel": "モデルを選択",
     "process": {
-      "tools": "ツール呼び出し {{count}} 回",
-      "messages": "途中の返信 {{count}} 件",
       "thinking": "思考済み"
     },
     "tool": {
       "running": "実行中",
       "failed": "失敗",
-      "input": "入力",
-      "output": "出力",
-      "duration": "{{seconds}} 秒"
+      "noOutput": "出力なし"
     },
     "toolNames": {
-      "bash": "ターミナル",
+      "bash": "実行",
       "pwsh": "PowerShell",
       "read": "読み取り",
       "write": "書き込み",
@@ -86,7 +112,23 @@
     "imagePlaceholder": "[画像]",
     "redacted": "思考内容は非表示です",
     "retryRequest": "リクエストを再試行",
-    "editAndSend": "編集して再送信"
+    "editAndSend": "編集して再送信",
+    "log": {
+      "thinking": "考え中…",
+      "done": "{{count}} ステップ完了",
+      "failed": "{{count}} 件失敗",
+      "elapsed": "所要 {{duration}}"
+    },
+    "changes": {
+      "title": "{{count}} 個のファイルを変更",
+      "view": "変更を表示"
+    },
+    "copy": "コピー",
+    "copied": "コピーしました",
+    "imageAlt": "画像 {{index}}",
+    "reasoning": "推論対応",
+    "dismiss": "閉じる",
+    "scrollToBottom": "一番下へ"
   },
   "settings": {
     "title": "作業モードのモデルとキー",
@@ -169,11 +211,8 @@
     "title": "ワークスペース",
     "changes": "変更",
     "history": "履歴",
-    "filesLabel": "ファイル",
-    "terminalLabel": "ターミナル",
     "refresh": "ワークスペースを更新",
     "close": "ワークスペースを閉じる",
-    "closePreview": "プレビューを閉じる",
     "resize": "ワークスペースの幅を調整",
     "loading": "読み込み中…",
     "truncated": "一部の結果が省略されました。",
@@ -181,7 +220,6 @@
     "git": {
       "branch": "ブランチ",
       "detached": "分離 HEAD",
-      "divergence": "↑ {{ahead}}  ↓ {{behind}}",
       "newBranch": "新規ブランチ",
       "branchName": "ブランチ名",
       "createBranch": "作成",
@@ -199,7 +237,21 @@
       "root_required": "コミットやブランチ切り替えにはリポジトリのルートを開いてください。",
       "noHistory": "コミットはまだありません。",
       "more": "さらに表示",
-      "parent": "比較する親コミット"
+      "parent": "比較する親コミット",
+      "stage": "ステージ",
+      "unstage": "ステージ解除",
+      "stageAll": "すべてステージ",
+      "unstageAll": "すべて解除",
+      "filesChanged": "{{count}} 個のファイル",
+      "parentOption": "親コミット {{hash}}",
+      "notRepositoryHint": "ターミナルで git init を実行するか、Git リポジトリを開いてください。",
+      "unavailableHint": "Git をインストールすると、ここで変更の確認とコミットができます。",
+      "cleanHint": "エージェントがファイルを編集すると、変更がここに表示されます。",
+      "switchBranch": "ブランチを切り替え",
+      "checkoutNew": "作成後に切り替える",
+      "stagedCount": "{{count}} 個のファイルをステージ済み",
+      "nothingStaged": "変更をステージするとコミットできます",
+      "messagePlaceholder": "コミットメッセージ（⌘/Ctrl + Enter でコミット）"
     },
     "diff": {
       "title": "ファイルの差分",
@@ -240,7 +292,12 @@
         "untracked": "未追跡",
         "ignored": "無視",
         "conflict": "競合"
-      }
+      },
+      "copyPath": "パスをコピー",
+      "pathCopied": "パスをコピーしました",
+      "saved": "保存しました",
+      "clearSearch": "検索をクリア",
+      "source": "ファイルの内容"
     },
     "terminal": {
       "tabs": "ターミナルタブ",
@@ -248,7 +305,15 @@
       "close": "ターミナル {{index}} を閉じる",
       "new": "新規ターミナル",
       "exited": "シェルが終了しました。終了コードは {{code}} です。",
-      "empty": "ターミナルを開いてこのワークスペースでコマンドを実行できます。"
+      "empty": "ターミナルを開いてこのワークスペースでコマンドを実行できます。",
+      "emptyTitle": "ターミナルはまだありません",
+      "restart": "再起動"
+    },
+    "back": "戻る",
+    "tabs": {
+      "changes": "変更",
+      "files": "ファイル",
+      "terminal": "ターミナル"
     }
   },
   "attachments": {
@@ -294,7 +359,7 @@
       }
     },
     "request": "ツールの承認リクエスト",
-    "requestTool": "「{{tool}}」の実行を許可しますか？",
+    "requestTool": "エージェントのリクエスト：{{tool}}",
     "truncated": "ツールの引数は先頭部分のみ表示しています。",
     "deny": "拒否",
     "allow": "今回のみ許可"

@@ -1,0 +1,118 @@
+/* Desktop work mode only. Imported from the work chunk, so none of this
+   reaches the web build. Surfaces are separated by tone and radius, never by
+   hairlines. */
+
+/* ---- Diff colours (green/red read as add/remove in every accent theme) ---- */
+
+:root {
+  --work-diff-add-bg: oklch(62% 0.15 150 / 0.13);
+  --work-diff-add-fg: oklch(48% 0.13 150);
+  --work-diff-del-bg: oklch(60% 0.2 22 / 0.11);
+  --work-diff-del-fg: oklch(52% 0.19 22);
+}
+
+.dark {
+  --work-diff-add-bg: oklch(70% 0.14 150 / 0.16);
+  --work-diff-add-fg: oklch(78% 0.13 150);
+  --work-diff-del-bg: oklch(68% 0.18 22 / 0.15);
+  --work-diff-del-fg: oklch(76% 0.15 22);
+}
+
+/* ---- Workspace panel: a rounded island beside the conversation ---------- */
+
+.work-panel-frame {
+  --work-panel-width: 440px;
+  width: calc(var(--work-panel-width) + 0.5rem);
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    width 220ms var(--ease-out),
+    opacity 220ms var(--ease-out),
+    transform 220ms var(--ease-out);
+}
+
+.work-panel-frame[data-resizing='true'] {
+  transition: none;
+}
+
+.work-panel-frame[data-state='closed'] {
+  width: 0;
+  opacity: 0;
+  transform: translateX(12px);
+  transition:
+    width 180ms var(--ease-in),
+    opacity 180ms var(--ease-in),
+    transform 180ms var(--ease-in);
+}
+
+.work-panel-island {
+  width: var(--work-panel-width);
+}
+
+/* The resize grip is invisible until the pointer (or focus) finds it. */
+.work-panel-grip > span {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+}
+
+.work-panel-grip:hover > span,
+.work-panel-grip:focus-visible > span,
+.work-panel-grip[data-resizing='true'] > span {
+  opacity: 1;
+}
+
+.work-panel-grip:focus-visible > span,
+.work-panel-grip[data-resizing='true'] > span {
+  background-color: var(--color-accent);
+}
+
+/* ---- Live "working" label ------------------------------------------------ */
+
+.work-shimmer {
+  background: linear-gradient(
+    100deg,
+    var(--color-fg-muted) 0%,
+    var(--color-fg-muted) 38%,
+    var(--color-fg) 50%,
+    var(--color-fg-muted) 62%,
+    var(--color-fg-muted) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: work-shimmer 2.2s linear infinite;
+}
+
+@keyframes work-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+
+/* ---- Terminal ------------------------------------------------------------- */
+
+.work-terminal .xterm {
+  height: 100%;
+}
+
+.work-terminal .xterm-viewport {
+  background-color: transparent !important;
+  scrollbar-width: thin;
+}
+
+.work-terminal .xterm-screen {
+  padding-inline-start: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-panel-frame,
+  .work-panel-frame[data-state='closed'] {
+    transition: none;
+  }
+
+  .work-shimmer {
+    animation: none;
+    background: none;
+    color: var(--color-fg-muted);
+  }
+}

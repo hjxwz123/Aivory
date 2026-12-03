@@ -6,15 +6,40 @@
     "switchTo": "Switch to {{mode}}"
   },
   "home": {
-    "title": "Hand it to the agent",
-    "lead": "Describe a task and work with the agent.",
     "placeholder": "Describe the task…",
     "chooseWorkspace": "Choose folder",
     "otherWorkspace": "Choose another folder…",
     "recentWorkspaces": "Recent",
     "noModels": "No model is available yet.",
     "configureModels": "Set up models",
-    "noWorkspace": "No folder"
+    "noWorkspace": "No folder",
+    "prompt": "What should the agent take on today?",
+    "placeholderIn": "What should happen in {{name}}?",
+    "noWorkspaceHint": "Runs in its own temporary folder",
+    "footnote": "The agent runs on this computer and reads, edits and runs commands within the permissions you choose.",
+    "recent": "Recent tasks",
+    "suggestions": {
+      "explain": {
+        "title": "Explain this project",
+        "prompt": "Read through this project and explain its structure, core modules and how to run it."
+      },
+      "fix": {
+        "title": "Fix a bug",
+        "prompt": "Find and fix this problem: "
+      },
+      "tests": {
+        "title": "Add tests",
+        "prompt": "Add tests for the recently changed code, run them and fix any failures."
+      },
+      "refactor": {
+        "title": "Tidy the code",
+        "prompt": "Find code that could be simplified or refactored, change it, and make sure the tests still pass."
+      },
+      "commit": {
+        "title": "Write a commit message",
+        "prompt": "Look at the current changes and write a clear commit message."
+      }
+    }
   },
   "sidebar": {
     "newTask": "New task",
@@ -29,7 +54,12 @@
     "loading": "Loading…",
     "failed": "Could not load tasks",
     "actions": "Task actions",
-    "unknownFolder": "Unknown folder"
+    "unknownFolder": "Unknown folder",
+    "search": "Search tasks",
+    "clearSearch": "Clear search",
+    "noMatch": "No matching tasks",
+    "newTaskHere": "New task in this folder",
+    "newTaskIn": "New task in {{name}}"
   },
   "session": {
     "untitled": "Untitled task",
@@ -40,21 +70,15 @@
     "placeholder": "Add more instructions…",
     "chooseModel": "Choose model",
     "process": {
-      "tools_one": "{{count}} tool call",
-      "tools_other": "{{count}} tool calls",
-      "messages_one": "{{count}} interim reply",
-      "messages_other": "{{count}} interim replies",
       "thinking": "Thought"
     },
     "tool": {
       "running": "Running",
       "failed": "Failed",
-      "input": "Input",
-      "output": "Output",
-      "duration": "{{seconds}} s"
+      "noOutput": "No output"
     },
     "toolNames": {
-      "bash": "Terminal",
+      "bash": "Run",
       "pwsh": "PowerShell",
       "read": "Read",
       "write": "Write",
@@ -89,7 +113,26 @@
     "imagePlaceholder": "[image]",
     "redacted": "Thinking hidden",
     "retryRequest": "Retry request",
-    "editAndSend": "Edit and resend"
+    "editAndSend": "Edit and resend",
+    "log": {
+      "thinking": "Thinking…",
+      "done_one": "Finished {{count}} step",
+      "done_other": "Finished {{count}} steps",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed",
+      "elapsed": "Took {{duration}}"
+    },
+    "changes": {
+      "title_one": "Changed {{count}} file",
+      "title_other": "Changed {{count}} files",
+      "view": "View changes"
+    },
+    "copy": "Copy",
+    "copied": "Copied",
+    "imageAlt": "Image {{index}}",
+    "reasoning": "Reasoning",
+    "dismiss": "Dismiss",
+    "scrollToBottom": "Scroll to bottom"
   },
   "settings": {
     "title": "Work models and keys",
@@ -172,11 +215,8 @@
     "title": "Workspace",
     "changes": "Changes",
     "history": "History",
-    "filesLabel": "Files",
-    "terminalLabel": "Terminal",
     "refresh": "Refresh workspace",
     "close": "Close workspace",
-    "closePreview": "Close preview",
     "resize": "Resize workspace",
     "loading": "Loading…",
     "truncated": "Some results were omitted.",
@@ -184,7 +224,6 @@
     "git": {
       "branch": "Branch",
       "detached": "Detached HEAD",
-      "divergence": "↑ {{ahead}}  ↓ {{behind}}",
       "newBranch": "New branch",
       "branchName": "Branch name",
       "createBranch": "Create",
@@ -202,7 +241,23 @@
       "root_required": "Open the repository root to commit or switch branches.",
       "noHistory": "No commits yet.",
       "more": "Load more",
-      "parent": "Compare with parent"
+      "parent": "Compare with parent",
+      "stage": "Stage",
+      "unstage": "Unstage",
+      "stageAll": "Stage all",
+      "unstageAll": "Unstage all",
+      "filesChanged_one": "{{count}} file changed",
+      "filesChanged_other": "{{count}} files changed",
+      "parentOption": "Parent {{hash}}",
+      "notRepositoryHint": "Run git init in the terminal, or open a Git repository.",
+      "unavailableHint": "Install Git to review and commit changes here.",
+      "cleanHint": "Changes appear here when the agent edits files.",
+      "switchBranch": "Switch branch",
+      "checkoutNew": "Switch to it after creating",
+      "stagedCount_one": "{{count}} file staged",
+      "stagedCount_other": "{{count}} files staged",
+      "nothingStaged": "Stage changes to commit",
+      "messagePlaceholder": "Commit message (⌘/Ctrl + Enter to commit)"
     },
     "diff": {
       "title": "File diff",
@@ -243,7 +298,12 @@
         "untracked": "Untracked",
         "ignored": "Ignored",
         "conflict": "Conflict"
-      }
+      },
+      "copyPath": "Copy path",
+      "pathCopied": "Path copied",
+      "saved": "Saved",
+      "clearSearch": "Clear search",
+      "source": "File contents"
     },
     "terminal": {
       "tabs": "Terminal tabs",
@@ -251,7 +311,15 @@
       "close": "Close terminal {{index}}",
       "new": "New terminal",
       "exited": "Shell exited with code {{code}}.",
-      "empty": "Open a terminal to run commands in this workspace."
+      "empty": "Open a terminal to run commands in this workspace.",
+      "emptyTitle": "No terminals yet",
+      "restart": "Restart"
+    },
+    "back": "Back",
+    "tabs": {
+      "changes": "Changes",
+      "files": "Files",
+      "terminal": "Terminal"
     }
   },
   "attachments": {
@@ -297,7 +365,7 @@
       }
     },
     "request": "Tool approval request",
-    "requestTool": "Allow this tool to run: {{tool}}?",
+    "requestTool": "Agent request: {{tool}}",
     "truncated": "Only the beginning of the tool arguments is shown.",
     "deny": "Deny",
     "allow": "Allow once"

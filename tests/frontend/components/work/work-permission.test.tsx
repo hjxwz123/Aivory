@@ -47,7 +47,7 @@ vi.mock('@/store/ui', () => ({ useUI: {} }))
 vi.mock('@/store/work', () => {
   const state = {
     init: mocks.init, loadWorkspaces: mocks.loadWorkspaces, loadModels: mocks.loadModels,
-    models: mocks.models, modelsLoaded: true, workspaces: [],
+    models: mocks.models, modelsLoaded: true, workspaces: [], sessions: [],
     views: { task: mocks.view }, streams: {}, notices: {}, errors: {},
     respondPermission: mocks.respondPermission,
   }
@@ -86,23 +86,23 @@ describe('work mode permissions and folder selection', () => {
     </TooltipProvider>))
   }
 
-  it('places the folder picker above the input and the permissions picker below it', async () => {
+  it('keeps the folder and permission chips in the composer toolbar', async () => {
     await render('/work')
     const composer = container.querySelector('[data-work-composer]')!
     const folder = container.querySelector('[aria-label="home.chooseWorkspace"]')!
-    const permission = container.querySelector('[aria-label="permissions.title"]')!
+    const permission = container.querySelector('[aria-label^="permissions.title"]')!
     expect(folder.textContent).toContain('home.noWorkspace')
-    expect(folder.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(composer.compareDocumentPosition(permission) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(composer.contains(permission)).toBe(false)
+    expect(composer.contains(folder)).toBe(true)
+    expect(composer.contains(permission)).toBe(true)
+    expect(folder.compareDocumentPosition(permission) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(container.textContent).not.toContain('home.permissionNotice')
   })
 
-  it('shows a waiting tool below the composer and sends the Allow once decision', async () => {
+  it('docks a waiting tool above the composer and sends the Allow once decision', async () => {
     await render('/work/task')
     const composer = container.querySelector('[data-work-composer]')!
     const request = container.querySelector('[aria-label="permissions.request"]')!
-    expect(composer.compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(request.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(request.textContent).toContain('pwd')
     expect(container.textContent).not.toContain('task-private')
     const allow = [...request.querySelectorAll('button')].find((button) => button.textContent === 'permissions.allow')

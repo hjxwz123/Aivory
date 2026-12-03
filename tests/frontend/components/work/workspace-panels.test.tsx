@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useEffect } from 'react'
+import { act, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -93,10 +93,7 @@ afterEach(async () => {
 async function click(text: string) {
   const button = Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.trim() === text || item.getAttribute('aria-label') === text)
   expect(button, text).toBeDefined()
-  await act(async () => {
-    if (button?.getAttribute('role') === 'tab') button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
-    else button?.click()
-  })
+  await act(async () => button?.click())
 }
 
 const initialStatus = {
@@ -110,17 +107,20 @@ describe('desktop workspace panels', () => {
     mocks.call.mockImplementation(async (_session: string, method: string) => ({
       'git.status': initialStatus,
       'git.control': initialControl,
-      'git.diff': { kind: 'text', patch: '@@ -1 +1 @@\n-old\n+new\n' },
+      'git.diff': { kind: 'text', patch: '@@ -1 +1 @@\n-old\n+new\n@@ -9 +9 @@\n-a\n+b\n' },
       'git.write': { ok: true },
     }[method]))
-    await act(async () => root.render(<GitPanel sessionId="s" revision={0} running={false} />))
+    const render = (running: boolean) => act(async () => root.render(<TooltipProvider><GitPanel sessionId="s" revision={0} running={running} /></TooltipProvider>))
+    await render(false)
+    expect(container.textContent).toContain('↑1 ↓2')
     await click('note.txt')
     expect(container.textContent).toContain('+new')
     await click('workspace.diff.next')
-    expect(container.textContent).toContain('1/1')
-    await click('workspace.git.stageFile note.txt')
+    expect(container.textContent).toContain('1/2')
+    await click('workspace.git.stage')
     expect(mocks.call).toHaveBeenCalledWith('s', 'git.write', { action: 'stage', path: 'note.txt', expected: 'version' })
-    await act(async () => root.render(<GitPanel sessionId="s" revision={0} running />))
+    await click('workspace.back')
+    await render(true)
     expect(container.querySelector<HTMLButtonElement>('[aria-label="workspace.git.stageFile note.txt"]')?.disabled).toBe(true)
   })
 
@@ -132,15 +132,15 @@ describe('desktop workspace panels', () => {
       if (method === 'files.read') return { kind: 'text', path: 'note.txt', text: 'original', version: 'v1', size: 8 }
       throw new AgentError('conflict', 'changed')
     })
-    await act(async () => root.render(<FilesPanel sessionId="s" revision={0} active />))
-    expect(container.textContent).toContain('workspace.files.state.modified')
-    await click('note.txtworkspace.files.state.modified')
+    await act(async () => root.render(<TooltipProvider><FilesPanel sessionId="s" revision={0} active /></TooltipProvider>))
+    expect(container.querySelector('[title="workspace.files.state.modified"]')?.textContent).toBe('M')
+    await click('note.txtM')
     expect(container.textContent).toContain('original')
     await click('workspace.files.edit')
     await vi.waitFor(() => expect(container.querySelector('[data-testid="editor"]')).not.toBeNull())
     await click('settings.save')
     expect(mocks.call).toHaveBeenCalledWith('s', 'files.write', { path: 'note.txt', text: 'edited', version: 'v1' })
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('workspace.files.conflict')
+    expect(container.textContent).toContain('workspace.files.conflict')
     expect(container.querySelector('[data-testid="editor"]')).not.toBeNull()
   })
 
@@ -163,37 +163,45 @@ describe('desktop workspace panels', () => {
     expect(mocks.call).toHaveBeenCalledWith('s', 'terminal.close', { terminalId: 't' })
   })
 
-  it('remembers panel width and tab and refreshes only for events in the selected session', async () => {
+  it('remembers the panel width, switches tabs and refreshes only for events in the selected session', async () => {
     mocks.call.mockImplementation(async (_session: string, method: string) => {
       if (method === 'git.status') return initialStatus
       if (method === 'git.control') return initialControl
       return { entries: [], truncated: false }
     })
-    await act(async () => root.render(<TooltipProvider><WorkspacePanel sessionId="s" open running={false} onClose={() => {}} /></TooltipProvider>))
+    const onTabChange = vi.fn()
+    function Harness() {
+      const [tab, setTab] = useState<'changes' | 'files' | 'terminal'>('changes')
+      return <WorkspacePanel sessionId="s" open running={false} tab={tab} changeCount={1}
+        onTabChange={(next) => { onTabChange(next); setTab(next) }} onClose={() => {}} />
+    }
+    await act(async () => root.render(<TooltipProvider><Harness /></TooltipProvider>))
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
-    await click('workspace.filesLabel')
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('workspace.tabs.changes1')
+    await click('workspace.tabs.files')
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
-    expect(localStorage.getItem('aivory.work.panel.tab')).toBe('files')
+    expect(onTabChange).toHaveBeenCalledWith('files')
     const tab = container.querySelector('[role="tab"][aria-selected="true"]')
-    expect(tab?.textContent).toBe('workspace.filesLabel')
+    expect(tab?.textContent).toBe('workspace.tabs.files')
     const panel = document.getElementById(tab?.getAttribute('aria-controls') ?? '')
     expect(panel?.getAttribute('role')).toBe('tabpanel')
     expect(panel?.hidden).toBe(false)
     const separator = container.querySelector('[role="separator"]')
+    const before = Number(separator?.getAttribute('aria-valuenow'))
     await act(async () => separator?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })))
-    const { useSettings } = await import('@/store/settings')
-    expect(Number(separator?.getAttribute('aria-valuenow'))).toBe(useSettings.getState().artifactPanelWidth)
-    expect(localStorage.getItem('aivory.settings')).toContain('artifactPanelWidth')
+    expect(Number(separator?.getAttribute('aria-valuenow'))).toBe(before + 16)
+    expect(localStorage.getItem('aivory.work.panelWidth')).toBe(String(before + 16))
     mocks.call.mockClear()
     await act(async () => {
       for (const listener of listeners) listener({ event: 'workspace.changed', data: { sessionId: 'different' } })
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      await new Promise((resolve) => setTimeout(resolve, 200))
     })
     expect(mocks.call).not.toHaveBeenCalled()
     await act(async () => {
       for (const listener of listeners) listener({ event: 'workspace.changed', data: { sessionId: 's' } })
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      await new Promise((resolve) => setTimeout(resolve, 200))
     })
     expect(mocks.call).toHaveBeenCalledWith('s', 'files.list', { path: '' })
+    expect(mocks.call).not.toHaveBeenCalledWith('s', 'git.status')
   })
 })
