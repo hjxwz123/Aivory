@@ -6,13 +6,19 @@
 //   host → parent  { type: 'response', id, ok, result | error: { code, message } }
 //                  { type: 'event', event, data }
 //                  { type: 'ready', sdkVersion }
+//                  { type: 'credential', providerId, credential }
 //
-// Credentials never touch disk here: the main process keeps them encrypted
-// and hands them over with providers.setKey / providers.registerCustom.
+// Credentials stay in memory here. The main process encrypts them on disk
+// and restores them before forwarding renderer requests.
 // Sessions, settings and Pi's own files live under AIVORY_AGENT_DIR, separate
 // from any Pi CLI installation in ~/.pi.
 
 import path from 'node:path'
+import { MemoryCredentialStore } from './credential-store.mjs'
+import { ProviderLoginController } from './provider-login.mjs'
+import { TerminalRegistry } from './terminals.mjs'
+import * as files from './workspace-files.mjs'
+import * as git from './workspace-git.mjs'
 import { mkdir, realpath, stat, unlink } from 'node:fs/promises'
 import { partialOutput, projectEntries, projectMessage, projectSessionInfo, sessionTitle, toolSummary, truncate } from './projection.mjs'
 
@@ -49,14 +55,43 @@ async function isDirectory(dir) {
   try { return (await stat(dir)).isDirectory() } catch { return false }
 }
 
+const MAX_IMAGES = 10
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const MAX_IMAGES_BYTES = 20 * 1024 * 1024
+
+export function promptImages(images) {
+  if (images === undefined) return []
+  if (!Array.isArray(images) || images.length > MAX_IMAGES) {
+    throw new HostError('invalid_images', 'Attach up to 10 images')
+  }
+  let totalBytes = 0
+  return images.map((image) => {
+    const { data, mimeType } = image ?? {}
+    if (typeof data !== 'string' || data.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4 ||
+      data.length % 4 !== 0 || /[^a-zA-Z0-9+/=]/.test(data)) {
+      throw new HostError('invalid_images', 'Invalid image data')
+    }
+    const bytes = Buffer.from(data, 'base64')
+    totalBytes += bytes.length
+    if (bytes.length > MAX_IMAGE_BYTES || totalBytes > MAX_IMAGES_BYTES ||
+      bytes.toString('base64') !== data || !bytes.length || typeof mimeType !== 'string' || files.imageType(bytes) !== mimeType) {
+      throw new HostError('invalid_images', 'Unsupported image type or size')
+    }
+    return { type: 'image', data, mimeType }
+  })
+}
+
 const emptyStream = () => ({ message: null, tools: {} })
 
 export class AgentHost {
-  constructor({ sdk, agentDir, emit, now = Date.now, onIdleExit = null, idleExitMs = IDLE_EXIT_MS }) {
+  constructor({ sdk, agentDir, emit, credentialChanged, now = Date.now, onIdleExit = null, idleExitMs = IDLE_EXIT_MS }) {
     this.sdk = sdk
     this.agentDir = agentDir
     this.sessionDir = path.join(agentDir, 'sessions')
     this.emit = emit
+    this.credentials = new MemoryCredentialStore(credentialChanged)
+    this.login = new ProviderLoginController((view) => this.emit('auth.update', view))
+    this.terminals = new TerminalRegistry(emit)
     this.now = now
     this.onIdleExit = onIdleExit
     this.idleExitMs = idleExitMs
@@ -71,7 +106,7 @@ export class AgentHost {
   async init() {
     await mkdir(this.sessionDir, { recursive: true })
     this.modelRuntime = await this.sdk.ModelRuntime.create({
-      authPath: path.join(this.agentDir, 'auth.json'),
+      credentials: this.credentials,
       modelsPath: path.join(this.agentDir, 'models.json'),
     })
     if (this.onIdleExit) {
@@ -81,15 +116,16 @@ export class AgentHost {
   }
 
   checkIdle() {
-    const busy = [...this.runtimes.values()].some((rt) => rt.session.isStreaming)
-    if (busy || this.now() - this.lastActivity < this.idleExitMs) return
-    this.dispose()
-    this.onIdleExit?.()
+    const busy = [...this.runtimes.values()].some((rt) => rt.session.isStreaming || rt.prompting || rt.gitWriting)
+    if (busy || this.terminals.running || this.login.active || this.now() - this.lastActivity < this.idleExitMs) return
+    return this.dispose().finally(() => this.onIdleExit?.())
   }
 
-  dispose() {
+  async dispose() {
     clearInterval(this.idleTimer)
+    this.login.close()
     for (const rt of [...this.runtimes.values()]) this.closeRuntime(rt)
+    await Promise.all([this.terminals.dispose(), this.modelRuntime?.settleCredentialWrites?.()])
   }
 
   touch() {
@@ -103,6 +139,36 @@ export class AgentHost {
         return { sdkVersion: this.sdk.VERSION, openSessions: this.runtimes.size }
       case 'providers.list':
         return this.listProviders()
+      case 'providers.restoreCredentials': {
+        this.credentials.restore(params.entries)
+        const providers = params.entries.map(({ providerId }) => providerId)
+        if (providers.length) await this.modelRuntime.refresh({ providers, allowNetwork: false })
+        return { ok: true }
+      }
+      case 'providers.login': {
+        const providerId = text(params.providerId, 'providerId', { max: 64 })
+        const provider = this.modelRuntime.getProviders().find(({ id }) => id === providerId)
+        if (!provider || !this.loginMethods(provider).includes(params.method)) throw new HostError('invalid_input', 'Unknown login method')
+        return this.login.start(providerId, params.method, async (interaction) => {
+          await this.modelRuntime.login(providerId, params.method, interaction, { agentName: 'Aivory' })
+          await this.modelRuntime.refresh({ providers: [providerId], allowNetwork: false })
+        })
+      }
+      case 'providers.loginActive':
+        return this.login.active
+      case 'providers.loginRespond':
+        return { ok: this.login.respond(params.id, params.value) }
+      case 'providers.loginCancel':
+        return { ok: this.login.cancel(params.id) }
+      case 'providers.logout': {
+        const providerId = text(params.providerId, 'providerId', { max: 64 })
+        if (this.login.active?.providerId === providerId) throw new HostError('login_busy', 'A provider login is in progress')
+        if (await this.credentials.read(providerId)) {
+          await this.modelRuntime.logout(providerId)
+          await this.modelRuntime.refresh({ providers: [providerId], allowNetwork: false })
+        }
+        return { ok: true }
+      }
       case 'providers.setKey':
         await this.modelRuntime.setRuntimeApiKey(text(params.providerId, 'providerId', { max: 64 }), text(params.apiKey, 'apiKey', { max: 4096 }))
         return { ok: true }
@@ -129,7 +195,7 @@ export class AgentHost {
         return this.openSession(text(params.sessionId, 'sessionId'))
       case 'sessions.close': {
         const rt = this.runtimes.get(text(params.sessionId, 'sessionId'))
-        if (rt && !rt.session.isStreaming) this.closeRuntime(rt)
+        if (rt && !rt.session.isStreaming && !rt.prompting && !rt.gitWriting) this.closeRuntime(rt)
         return { ok: true }
       }
       case 'sessions.delete':
@@ -138,8 +204,39 @@ export class AgentHost {
         return this.renameSession(text(params.sessionId, 'sessionId'), text(params.name, 'name', { max: 120 }))
       case 'session.get':
         return this.view(this.require(params.sessionId))
-      case 'session.prompt':
-        return this.prompt(this.require(params.sessionId), text(params.text, 'text', { max: 100_000 }))
+      case 'session.prompt': {
+        const images = promptImages(params.images)
+        return this.prompt(this.require(params.sessionId), text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 }), images)
+      }
+      case 'git.status': return git.gitStatus(this.require(params.sessionId).cwd)
+      case 'git.control': return git.gitControl(this.require(params.sessionId).cwd)
+      case 'git.diff': {
+        const { cwd } = this.require(params.sessionId)
+        return git.gitDiff(cwd, params.path, params.area, { readText: (file) => files.readFile(cwd, file) })
+      }
+      case 'git.history': return git.gitHistory(this.require(params.sessionId).cwd, { limit: params.limit, cursor: params.cursor })
+      case 'git.commit': return git.gitCommit(this.require(params.sessionId).cwd, params.hash, { parentIndex: params.parentIndex })
+      case 'git.commitDiff': return git.gitCommitDiff(this.require(params.sessionId).cwd, params.hash, params.path, { parentIndex: params.parentIndex })
+      case 'git.write': {
+        const rt = this.require(params.sessionId)
+        if (rt.session.isStreaming || rt.prompting) throw new HostError('agent_busy', 'Wait for the agent to finish')
+        if (rt.gitWriting) throw new HostError('busy', 'Another Git operation is in progress')
+        rt.gitWriting = true
+        try { return await git.gitWrite(rt.cwd, params) } finally { rt.gitWriting = false }
+      }
+      case 'files.list': return files.listFiles(this.require(params.sessionId).cwd, params.path ?? '')
+      case 'files.status': return files.fileStatus(this.require(params.sessionId).cwd)
+      case 'files.read': return files.readFile(this.require(params.sessionId).cwd, params.path, params.editor === true ? files.EDITOR_LIMITS : undefined)
+      case 'files.write': return files.writeFile(this.require(params.sessionId).cwd, params.path, params.text, params.version)
+      case 'files.search': return files.searchFiles(this.require(params.sessionId).cwd, params.query, params.mode)
+      case 'terminal.create': return this.terminals.create(params.sessionId, this.require(params.sessionId).cwd, params)
+      case 'terminal.list':
+        this.require(params.sessionId)
+        return this.terminals.list(params.sessionId)
+      case 'terminal.attach': return this.terminals.attach(params.sessionId, params.terminalId)
+      case 'terminal.input': return this.terminals.input(params.sessionId, params.terminalId, params.data)
+      case 'terminal.resize': return this.terminals.resize(params.sessionId, params.terminalId, params.cols, params.rows)
+      case 'terminal.close': return this.terminals.close(params.sessionId, params.terminalId)
       case 'session.abort': {
         const rt = this.require(params.sessionId)
         await rt.session.abort()
@@ -167,7 +264,16 @@ export class AgentHost {
 
   // ---- Providers and models -------------------------------------------------
 
-  listProviders() {
+  loginMethods(provider) {
+    return [
+      ...(provider.auth?.apiKey?.login ? ['api_key'] : []),
+      ...(provider.auth?.oauth ? ['oauth'] : []),
+    ]
+  }
+
+  async listProviders() {
+    const listed = new Set((await this.modelRuntime.listCredentials()).map(({ providerId }) => providerId))
+    const stored = new Set((await this.credentials.list()).map(({ providerId }) => providerId))
     return this.modelRuntime.getProviders().map((provider) => {
       const status = safe(() => this.modelRuntime.getProviderAuthStatus(provider.id), { configured: false })
       return {
@@ -175,6 +281,8 @@ export class AgentHost {
         name: provider.name || provider.id,
         apiKey: Boolean(provider.auth?.apiKey),
         oauth: Boolean(provider.auth?.oauth),
+        methods: this.loginMethods(provider),
+        storedCredential: listed.has(provider.id) && stored.has(provider.id),
         configured: Boolean(status.configured),
         source: typeof status.source === 'string' ? status.source : null,
         custom: this.custom.has(provider.id),
@@ -331,7 +439,7 @@ export class AgentHost {
 
   evict() {
     if (this.runtimes.size <= MAX_OPEN_SESSIONS) return
-    const idle = [...this.runtimes.values()].filter((rt) => !rt.session.isStreaming).sort((a, b) => a.lastUsed - b.lastUsed)
+    const idle = [...this.runtimes.values()].filter((rt) => !rt.session.isStreaming && !rt.prompting && !rt.gitWriting).sort((a, b) => a.lastUsed - b.lastUsed)
     while (this.runtimes.size > MAX_OPEN_SESSIONS && idle.length) this.closeRuntime(idle.shift())
   }
 
@@ -343,6 +451,7 @@ export class AgentHost {
   }
 
   async deleteSession(sessionId) {
+    await this.terminals.closeSession(sessionId)
     const rt = this.runtimes.get(sessionId)
     let file = rt?.session.sessionFile ?? this.known.get(sessionId)?.path
     if (!file) file = (await this.locate(sessionId).catch(() => null))?.path
@@ -375,13 +484,14 @@ export class AgentHost {
     return { ok: true }
   }
 
-  prompt(rt, message) {
-    if (rt.session.isStreaming) throw new HostError('session_busy', 'The agent is still working')
+  prompt(rt, message, images) {
+    if (rt.session.isStreaming || rt.prompting || rt.gitWriting) throw new HostError('session_busy', 'The agent or Git is still working')
     rt.stream = emptyStream()
-    rt.session.prompt(message).catch((error) => {
+    rt.prompting = true
+    Promise.resolve().then(() => rt.session.prompt(message, { images })).catch((error) => {
       this.emit('session.error', { sessionId: rt.session.sessionId, message: truncate(String(error?.message ?? error), 2_000) })
       this.emitState(rt)
-    })
+    }).finally(() => { rt.prompting = false })
     this.emitState(rt, true)
     return { accepted: true }
   }
@@ -491,6 +601,7 @@ export class AgentHost {
         if (typeof event.durationMs === 'number') tool.durationMs = Math.round(event.durationMs)
         rt.stream.tools[event.toolCallId] = tool
         this.scheduleStream(rt, true)
+        this.emit('workspace.changed', { sessionId })
         break
       }
       case 'agent_settled':
@@ -554,11 +665,15 @@ async function main() {
     sdk,
     agentDir,
     emit: (event, data) => transport.send({ type: 'event', event, data }),
+    credentialChanged: (providerId, credential) => transport.send({ type: 'credential', providerId, credential }),
     onIdleExit: () => process.exit(0),
     idleExitMs: Number(process.env.AIVORY_AGENT_IDLE_MS) > 0 ? Number(process.env.AIVORY_AGENT_IDLE_MS) : IDLE_EXIT_MS,
   })
   await host.init()
   transport.onMessage(async (message) => {
+    if (message?.type === 'shutdown') {
+      try { await host.dispose() } finally { process.exit(0) }
+    }
     if (!message || message.type !== 'request') return
     try {
       const result = await host.handle(message.method, message.params ?? {})

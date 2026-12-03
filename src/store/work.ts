@@ -6,6 +6,7 @@ import {
   type WorkCustomApi,
   type WorkCustomProvider,
   type WorkEvent,
+  type WorkImage,
   type WorkModel,
   type WorkNotice,
   type WorkProvider,
@@ -48,8 +49,8 @@ interface WorkState {
   pickWorkspace: () => Promise<WorkWorkspace | null>
   forgetWorkspace: (path: string) => Promise<void>
   openSession: (sessionId: string) => Promise<WorkSessionView>
-  startSession: (input: { cwd: string; text: string; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel }) => Promise<string>
-  prompt: (sessionId: string, text: string) => Promise<void>
+  startSession: (input: { cwd: string; text: string; images?: WorkImage[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel }) => Promise<string>
+  prompt: (sessionId: string, text: string, images?: WorkImage[]) => Promise<void>
   abort: (sessionId: string) => Promise<void>
   setModel: (sessionId: string, model: Pick<WorkModel, 'provider' | 'id'>) => Promise<void>
   setThinkingLevel: (sessionId: string, level: WorkThinkingLevel) => Promise<void>
@@ -210,7 +211,7 @@ export const useWork = create<WorkState>((set, get) => {
       return view
     },
 
-    startSession: async ({ cwd, text, provider, modelId, thinkingLevel }) => {
+    startSession: async ({ cwd, text, images, provider, modelId, thinkingLevel }) => {
       const view = await agentCall<WorkSessionView>('sessions.create', {
         cwd,
         ...(provider && modelId ? { provider, modelId } : {}),
@@ -221,12 +222,15 @@ export const useWork = create<WorkState>((set, get) => {
         views: { ...s.views, [view.sessionId]: view },
         streams: { ...s.streams, [view.sessionId]: EMPTY_STREAM },
       }))
-      await get().prompt(view.sessionId, text)
+      await get().prompt(view.sessionId, text, images)
       return view.sessionId
     },
 
-    prompt: async (sessionId, text) => {
-      const pending = { id: PENDING_ID, role: 'user' as const, timestamp: new Date().toISOString(), blocks: [{ kind: 'text' as const, text }] }
+    prompt: async (sessionId, text, images = []) => {
+      const pending = {
+        id: PENDING_ID, role: 'user' as const, timestamp: new Date().toISOString(),
+        blocks: [{ kind: 'text' as const, text }, ...images.map(({ mimeType }) => ({ kind: 'image' as const, mimeType, text: '' }))],
+      }
       set((s) => {
         const view = s.views[sessionId]
         return {
@@ -236,7 +240,7 @@ export const useWork = create<WorkState>((set, get) => {
         }
       })
       try {
-        await withSession(sessionId, () => agentCall('session.prompt', { sessionId, text }))
+        await withSession(sessionId, () => agentCall('session.prompt', { sessionId, text, images }))
       } catch (error) {
         set((s) => {
           const view = s.views[sessionId]

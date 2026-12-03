@@ -407,13 +407,21 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
   })
-  app.on('before-quit', () => {
+  let agentShutdown
+  let agentStopped = false
+  app.on('before-quit', (event) => {
+    if (agentBridge && !agentStopped) {
+      event.preventDefault()
+      agentShutdown ??= agentBridge.stop().finally(() => {
+        agentStopped = true
+        app.quit()
+      })
+    }
     isQuitting = true
     browserAuth?.cancel()
     clearTimeout(updateStartupTimer)
     clearInterval(updateTimer)
     for (const window of BrowserWindow.getAllWindows()) windowLifecycles.get(window)?.cancel()
-    agentBridge?.stop()
     tray?.destroy()
   })
 }

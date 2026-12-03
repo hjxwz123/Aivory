@@ -42,6 +42,7 @@ export interface WorkMessage {
   toolCallId?: string
   toolName?: string
   isError?: boolean
+  patch?: string
 }
 
 export interface WorkStreamTool {
@@ -109,9 +110,32 @@ export interface WorkProvider {
   name: string
   apiKey: boolean
   oauth: boolean
+  methods: WorkLoginMethod[]
+  storedCredential: boolean
   configured: boolean
   source: string | null
   custom: boolean
+}
+
+export type WorkLoginMethod = 'api_key' | 'oauth'
+export type WorkLoginPrompt =
+  | { type: 'text' | 'secret' | 'manual_code'; message: string; placeholder?: string }
+  | { type: 'select'; message: string; options: readonly { id: string; label: string; description?: string }[] }
+export type WorkLoginAuthorization =
+  | { type: 'auth_url'; url: string; instructions?: string }
+  | { type: 'device_code'; userCode: string; verificationUri: string }
+export interface WorkLoginView {
+  id: string
+  providerId: string
+  method: WorkLoginMethod
+  status: 'running' | 'waiting' | 'done' | 'error' | 'cancelled'
+  prompt?: WorkLoginPrompt
+  authorization?: WorkLoginAuthorization
+  event?: WorkLoginAuthorization | { type: 'info' | 'progress'; message: string }
+}
+export interface WorkImage {
+  data: string
+  mimeType: string
 }
 
 export type WorkCustomApi = 'openai-completions' | 'openai-responses' | 'anthropic-messages'
@@ -145,6 +169,10 @@ export type WorkEvent =
   | { event: 'session.error'; data: { sessionId: string; message: string } }
   | { event: 'session.notice'; data: WorkNotice & { sessionId: string } }
   | { event: 'sessions.changed'; data: Record<string, never> }
+  | { event: 'workspace.changed'; data: { sessionId: string } }
+  | { event: 'auth.update'; data: WorkLoginView }
+  | { event: 'terminal.output'; data: { sessionId: string; terminalId: string; seq: number; data: string } }
+  | { event: 'terminal.exit'; data: { sessionId: string; terminalId: string; exitCode: number; signal?: number } }
   | { event: 'host.exit'; data: { code: number | null } }
 
 export class AgentError extends Error {

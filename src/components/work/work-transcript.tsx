@@ -4,6 +4,7 @@ import { AlertTriangle, Brain, ChevronDown, ChevronRight, CircleCheck, CircleX, 
 import { Markdown } from '@/components/chat/markdown'
 import type { WorkBlock, WorkMessage, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
 import { buildTurns, splitTurn, type WorkTurn } from './work-model'
+import { GitDiffView } from './workspace/git-diff-view'
 import { cn } from '@/lib/utils'
 
 
@@ -205,12 +206,12 @@ function ToolStep({ block, result, live, turnRunning }: {
             <div className="mb-1 text-[12px] font-sans text-[var(--color-fg-subtle)]">{t('session.tool.input')}</div>
             <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-[var(--color-fg)]">{shell && block.summary ? `$ ${block.summary}` : prettyArgs(block.text)}</pre>
           </div>
-          <div className="px-3 py-2">
+          {result?.patch ? <div className="p-2"><GitDiffView value={{ kind: 'text', patch: result.patch }} /></div> : <div className="px-3 py-2">
             <div className="mb-1 text-[12px] font-sans text-[var(--color-fg-subtle)]">{t('session.tool.output')}</div>
             <pre className={cn('max-h-72 overflow-auto whitespace-pre-wrap break-words', status === 'error' ? 'text-[var(--color-danger)]' : 'text-[var(--color-fg)]')}>
               {output || (status === 'running' ? t('session.tool.running') : '—')}
             </pre>
-          </div>
+          </div>}
         </div>
       ) : null}
     </div>

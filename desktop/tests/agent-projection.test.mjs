@@ -63,3 +63,12 @@ test('titles, session rows and partial output', () => {
   assert.equal(toolSummary(null), '')
   assert.equal(truncate('abc', 5), 'abc')
 })
+
+test('edit tool results carry a bounded inline patch', () => {
+  const patch = '@@ -1 +1 @@\n-old\n+' + 'a'.repeat(80_000)
+  const message = { role: 'toolResult', toolName: 'edit', details: { patch }, content: [] }
+  const projected = projectMessage(message, 'result', 0)
+  assert.match(projected.patch, /^@@ -1 \+1 @@/)
+  assert.ok(projected.patch.length < 66_000)
+  assert.equal(projectMessage({ ...message, toolName: 'bash' }, 'other', 0).patch, undefined)
+})

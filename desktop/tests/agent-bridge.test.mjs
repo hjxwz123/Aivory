@@ -157,3 +157,45 @@ test('the IPC handler rejects untrusted senders and returns error codes in an en
   assert.deepEqual(await handle({ trusted: true }, 'sessions.list', {}), { ok: true, result: { method: 'sessions.list' } })
   assert.deepEqual(await handle({ trusted: true }, 'boom', {}), { ok: false, error: { code: 'session_busy', message: 'no' } })
 })
+
+test('OAuth changes are private, encrypted at rest, replayed after a fresh bridge and removed on logout', async () => {
+  const ctx = setup()
+  try {
+    await ctx.bridge.request('providers.list')
+    const providerId = 'openai-codex'
+    const credential = { type: 'oauth', access: 'private-access', refresh: 'private-refresh', expires: 123 }
+    const [first] = ctx.children
+    first.emit('message', { type: 'credential', providerId, credential })
+    await ctx.bridge.credentialWrites
+    assert.deepEqual(ctx.events, [])
+    const file = path.join(ctx.agentDir, 'credentials.json')
+    const saved = readFileSync(file, 'utf8')
+    assert.doesNotMatch(saved, /private-access|private-refresh/)
+    assert.equal(typeof JSON.parse(saved).oauth[providerId], 'string')
+    const { fork, children } = fakeFork()
+    const restarted = new AgentBridge({
+      fork, hostPath: '/app/agent/host.mjs', agentDir: ctx.agentDir, safeStorage: fakeSafeStorage(),
+      send: () => {},
+    })
+    await restarted.request('providers.list')
+    assert.deepEqual(children[0].received[0].params.entries, [{ providerId, credential }])
+    await assert.rejects(restarted.request('providers.restoreCredentials', { entries: [] }), { code: 'unknown_method' })
+    children[0].emit('message', { type: 'credential', providerId, credential: null })
+    await restarted.credentialWrites
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).oauth, {})
+  } finally { ctx.cleanup() }
+})
+
+test('OAuth also survives host restart in memory when safeStorage is unavailable', async () => {
+  const ctx = setup({ safeStorage: fakeSafeStorage({ backend: 'basic_text' }) })
+  try {
+    await ctx.bridge.request('providers.list')
+    const providerId = 'openai-codex'
+    const credential = { type: 'oauth', access: 'access', refresh: 'refresh', expires: 123 }
+    ctx.children[0].emit('message', { type: 'credential', providerId, credential })
+    ctx.children[0].emit('exit', 0)
+    await ctx.bridge.request('providers.list')
+    assert.deepEqual(ctx.children[1].received[0].params.entries, [{ providerId, credential }])
+    assert.throws(() => readFileSync(path.join(ctx.agentDir, 'credentials.json')), { code: 'ENOENT' })
+  } finally { ctx.cleanup() }
+})

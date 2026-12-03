@@ -13,7 +13,7 @@ module.exports = {
   asar: true,
   // Native addons cannot load from inside the archive (the agent SDK ships
   // prebuilt terminal helpers it does not use in work mode, but may probe).
-  asarUnpack: ['**/*.node'],
+  asarUnpack: ['**/*.node', '**/node_modules/node-pty/prebuilds/**', '**/node_modules/node-pty/build/Release/**'],
   npmRebuild: false,
   artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
   icon: 'generated/app/assets/icon.png',

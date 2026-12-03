@@ -112,6 +112,8 @@ export function projectMessage(message, id, timestamp) {
       toolCallId: String(message.toolCallId ?? ''),
       toolName: String(message.toolName ?? ''),
       isError: Boolean(message.isError),
+      ...(message.toolName === 'edit' && typeof message.details?.patch === 'string'
+        ? { patch: truncate(message.details.patch, 64 * 1024) } : {}),
     }
   }
   return null
