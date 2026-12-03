@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GitBranch, Minus, Plus, X } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { AgentError } from '@/lib/desktop-agent'
 import { workErrorMessage } from '../work-errors'
@@ -162,16 +164,15 @@ export default function GitPanel({ sessionId, revision, running, active = true }
         <>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <GitBranch size={15} aria-hidden />
-            <select
-              aria-label={t('workspace.git.branch')}
-              className="max-w-[55%] truncate rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 py-1 text-xs"
-              value={status.branch ?? ''}
-              disabled={blocked || control?.dirty || Boolean(control?.scope)}
-              onChange={(event) => void write({ action: 'switch-branch', branch: event.target.value })}
-            >
-              {!control?.branches.some((item) => item.name === status.branch) && <option value={status.branch ?? ''}>{status.branch ?? t('workspace.git.detached')}</option>}
-              {control?.branches.map((item) => <option key={item.name} value={item.name} disabled={item.occupied}>{item.name}</option>)}
-            </select>
+            <Select value={status.branch ?? ''} disabled={blocked || control?.dirty || Boolean(control?.scope)}
+              onValueChange={(branch) => void write({ action: 'switch-branch', branch })}>
+              <SelectTrigger aria-label={t('workspace.git.branch')} className="h-8 w-auto max-w-[60%] px-2 text-xs">
+                <SelectValue placeholder={status.branch ?? t('workspace.git.detached')} />
+              </SelectTrigger>
+              <SelectContent>
+                {control?.branches.map((item) => <SelectItem key={item.name} value={item.name} disabled={item.occupied}>{item.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
             {status.upstream && <span title={status.upstream} className="text-xs tabular-nums text-[var(--color-fg-muted)]">{t('workspace.git.divergence', { ahead: status.ahead ?? 0, behind: status.behind ?? 0 })}</span>}
             <Button size="xs" variant="ghost" disabled={blocked || !control?.head} onClick={() => setNewBranch(!newBranch)}>{t('workspace.git.newBranch')}</Button>
           </div>
@@ -207,9 +208,9 @@ export default function GitPanel({ sessionId, revision, running, active = true }
             )
           })}
           <form className="flex flex-col items-end gap-2" onSubmit={(event) => { event.preventDefault(); void write({ action: 'commit', message }) }}>
-            <textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={8192}
+            <Textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={8192}
               rows={2} aria-label={t('workspace.git.message')} placeholder={t('workspace.git.message')}
-              className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-xs" />
+              className="min-h-16 p-2 text-xs" />
             {control?.scope && <p className="self-start text-xs text-[var(--color-fg-muted)]">{t('workspace.git.root_required')}</p>}
             <Button size="sm" type="submit" disabled={blocked || !control?.staged || Boolean(control.scope) || !message.trim()}>{t('workspace.git.commit')}</Button>
           </form>
@@ -232,12 +233,13 @@ export default function GitPanel({ sessionId, revision, running, active = true }
             ))}
           </ul>
           {history.nextCursor && <Button size="xs" variant="secondary" disabled={busy} onClick={() => void more()}>{t('workspace.git.more')}</Button>}
-          {hash && <section className="rounded-lg border border-[var(--color-border)] p-2">
+          {hash && <section className="rounded-popup border border-[var(--color-border-subtle)] p-2">
             <div className="flex items-center gap-2">
               <span className="flex-1 truncate font-mono text-xs" title={hash}>{hash.slice(0, 12)}</span>
-              {commit && commit.parents.length > 1 && <select aria-label={t('workspace.git.parent')} value={parentIndex} onChange={(event) => selectCommit(hash, Number(event.target.value))}>
-                {commit.parents.map((parent, index) => <option key={parent} value={index}>{parent.slice(0, 8)}</option>)}
-              </select>}
+              {commit && commit.parents.length > 1 && <Select value={String(parentIndex)} onValueChange={(index) => selectCommit(hash, Number(index))}>
+                <SelectTrigger aria-label={t('workspace.git.parent')} className="h-7 w-auto px-2 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>{commit.parents.map((parent, index) => <SelectItem key={parent} value={String(index)}>{parent.slice(0, 8)}</SelectItem>)}</SelectContent>
+              </Select>}
               <Button size="xs" variant="ghost" aria-label={t('workspace.closePreview')} onClick={() => { setHash(undefined); setCommit(undefined); setDiff(undefined) }}><X size={13} /></Button>
             </div>
             {commitError != null && <p role="alert">{workErrorMessage(t, commitError)}</p>}

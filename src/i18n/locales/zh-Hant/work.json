@@ -83,13 +83,13 @@
     "notFound": "找不到這個任務",
     "backHome": "返回",
     "imagePlaceholder": "[圖片]",
-    "redacted": "思考內容已隱藏"
+    "redacted": "思考內容已隱藏",
+    "retryRequest": "重試請求",
+    "editAndSend": "編輯並重新傳送"
   },
   "settings": {
-    "title": "模型與金鑰",
-    "lead": "工作模式使用你自己的模型帳號。金鑰只儲存在這台電腦上，不會傳送到伺服器。",
-    "persistent": "金鑰以系統鑰匙圈加密儲存。",
-    "memoryOnly": "這台電腦沒有可用的系統鑰匙圈，金鑰只在本次執行期間有效。",
+    "title": "工作模型與金鑰",
+    "persistent": "金鑰儲存在本機。",
     "builtIn": "供應商",
     "search": "搜尋供應商",
     "noMatch": "沒有符合的供應商",
@@ -155,7 +155,9 @@
     "branch_in_use": "另一個工作樹正在使用此分支。",
     "busy": "有另一項 Git 操作正在進行。",
     "nothing_staged": "請至少暫存一項變更再提交。",
-    "approval_expired": "這項工具請求已結束。"
+    "approval_expired": "這項工具請求已結束。",
+    "message_not_found": "找不到這則訊息。",
+    "retry_unavailable": "沒有可重試的中斷請求。"
   },
   "workspace": {
     "title": "工作區",

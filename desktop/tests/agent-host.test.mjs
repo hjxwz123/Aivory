@@ -249,3 +249,76 @@ test('folderless sessions use separate app workspaces and gate a real SDK write 
   assert.equal(existsSync(path.join(readOnly.cwd, target)), false)
   assert.ok(!host.events.some(({ event, data }) => event === 'session.state' && data.sessionId === readOnly.sessionId && data.approvals.length))
 })
+
+test('aborted and failed requests are replayable after reopening, and edited turns stay selectable', { timeout: 20_000 }, async (t) => {
+  let behavior = 'hold'
+  let pending
+  let requestSent = new Promise((resolve) => { pending = resolve })
+  const received = []
+  const server = http.createServer(async (req, res) => {
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    const payload = JSON.parse(raw)
+    received.push(payload)
+    pending()
+    if (behavior === 'hold') return
+    if (behavior === 'error') {
+      res.writeHead(400, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: { message: 'Synthetic upstream error' } }))
+      return
+    }
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.end('data: ' + JSON.stringify({
+      id: 'ok', object: 'chat.completion.chunk',
+      choices: [{ index: 0, delta: { role: 'assistant', content: 'replayed successfully' }, finish_reason: 'stop' }],
+    }) + '\n\ndata: [DONE]\n\n')
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.closeAllConnections())
+  t.after(() => server.close())
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-tree-'))
+  const host = startHost(agentDir)
+  t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'model-1' }],
+  })
+  const { sessionId } = await host.call('sessions.create', {})
+  const snapshot = async (predicate) => (await host.waitFor(({ event, data }) =>
+    event === 'session.view' && data.sessionId === sessionId && !data.running && predicate(data), 6000)).data
+  const users = (view) => view.messages.filter(({ role }) => role === 'user')
+  await host.call('session.prompt', { sessionId, text: 'Original question' })
+  await requestSent
+  await host.call('session.abort', { sessionId })
+  const stopped = await snapshot((view) => view.retry?.status === 'aborted')
+  const original = users(stopped)[0].id
+  assert.equal(stopped.retry.userId, original)
+  await host.call('sessions.close', { sessionId })
+  assert.equal((await host.call('sessions.open', { sessionId })).retry.userId, original)
+
+  behavior = 'success'
+  await host.call('session.retry', { sessionId })
+  const replay = await snapshot((view) => view.retry == null && view.messages.at(-1)?.blocks[0]?.text === 'replayed successfully')
+  const replayId = users(replay)[0].id
+  assert.notEqual(replayId, original)
+  assert.deepEqual(replay.branches[replayId].siblings, [original, replayId])
+  assert.deepEqual(received[0].messages.at(-1).content, received[1].messages.at(-1).content)
+  const selected = await host.call('session.branch', { sessionId, userId: original })
+  assert.equal(users(selected)[0].id, original)
+  assert.equal(selected.retry.status, 'aborted')
+  await host.call('sessions.close', { sessionId })
+  assert.equal(users(await host.call('sessions.open', { sessionId }))[0].id, original)
+
+  behavior = 'error'
+  await host.call('session.editPrompt', { sessionId, userId: original, text: 'Edited question' })
+  const failed = await snapshot((view) => view.retry?.status === 'error')
+  assert.equal(users(failed)[0].blocks[0].text, 'Edited question')
+  assert.equal(failed.branches[users(failed)[0].id].siblings.length, 3)
+  behavior = 'success'
+  requestSent = new Promise((resolve) => { pending = resolve })
+  await host.call('session.retry', { sessionId })
+  await requestSent
+  await snapshot((view) => users(view)[0]?.blocks[0]?.text === 'Edited question' && view.messages.at(-1)?.blocks[0]?.text === 'replayed successfully')
+  assert.deepEqual(received.at(-1).messages.at(-1).content, [{ type: 'text', text: 'Edited question' }])
+})

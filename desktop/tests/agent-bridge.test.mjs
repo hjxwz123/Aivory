@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readFileSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -47,13 +47,13 @@ function fakeFork(responses = {}) {
   return { fork, children }
 }
 
-function setup({ safeStorage = fakeSafeStorage(), responses, picked = null } = {}) {
+function setup({ legacySafeStorage, responses, picked = null } = {}) {
   const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-bridge-'))
   const events = []
   const { fork, children } = fakeFork(responses)
   let pick = picked
   const bridge = new AgentBridge({
-    fork, hostPath: '/app/agent/host.mjs', agentDir, safeStorage,
+    fork, hostPath: '/app/agent/host.mjs', agentDir, legacySafeStorage,
     pickDirectory: async () => pick, send: (event, data) => events.push({ event, data }),
     log: { warn() {} }, requestTimeoutMs: 2_000,
   })
@@ -65,8 +65,11 @@ test('the host starts on first use and receives stored credentials before the fi
   try {
     await ctx.bridge.request('providers.saveKey', { providerId: 'openai', apiKey: ' sk-secret ' })
     assert.equal(ctx.children.length, 0, 'saving a key does not start the agent')
-    const file = readFileSync(path.join(ctx.agentDir, 'credentials.json'), 'utf8')
-    assert.doesNotMatch(file, /sk-secret/, 'keys are never written in plain text')
+    const file = path.join(ctx.agentDir, 'credentials.json')
+    const stored = JSON.parse(readFileSync(file, 'utf8'))
+    assert.equal(stored.keys.openai, 'sk-secret')
+    assert.equal(stored.version, 2)
+    if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600)
 
     await ctx.bridge.request('sessions.list', {})
     assert.equal(ctx.children.length, 1)
@@ -82,16 +85,26 @@ test('the host starts on first use and receives stored credentials before the fi
   } finally { ctx.cleanup() }
 })
 
-test('without a real keychain, keys stay in memory and are still replayed', async () => {
-  const ctx = setup({ safeStorage: fakeSafeStorage({ backend: 'basic_text' }) })
+test('legacy encrypted secrets migrate once, while unavailable legacy entries stay recoverable', async () => {
+  const keychain = fakeSafeStorage()
+  const secrets = { type: 'oauth', refresh: 'r', access: 'a', expires: 1 }
+  const encrypt = (value) => keychain.encryptString(value).toString('base64')
+  const ctx = setup({ legacySafeStorage: keychain })
   try {
-    assert.deepEqual(await ctx.bridge.request('credentials.status', {}), { persistent: false })
-    assert.deepEqual(await ctx.bridge.request('providers.saveKey', { providerId: 'anthropic', apiKey: 'k1' }), { ok: true, persistent: false })
-    let stored = ''
-    try { stored = readFileSync(path.join(ctx.agentDir, 'credentials.json'), 'utf8') } catch { /* nothing persisted */ }
-    assert.doesNotMatch(stored, /k1/)
-    await ctx.bridge.request('models.list', {})
-    assert.deepEqual(ctx.children[0].received[0], { type: 'request', id: 1, method: 'providers.setKey', params: { providerId: 'anthropic', apiKey: 'k1' } })
+    const file = path.join(ctx.agentDir, 'credentials.json')
+    writeFileSync(file, JSON.stringify({
+      version: 1, keys: { anthropic: encrypt('k1'), openai: 'unavailable' },
+      oauth: { codex: encrypt(JSON.stringify(secrets)) },
+      custom: [{ id: 'mine', key: encrypt('custom-key'), models: [] }],
+    }))
+    await ctx.bridge.request('models.list')
+    const stored = JSON.parse(readFileSync(file, 'utf8'))
+    assert.equal(stored.version, 2)
+    assert.deepEqual(stored.keys, { anthropic: 'k1' })
+    assert.deepEqual(stored.oauth.codex, secrets)
+    assert.equal(stored.custom[0].key, 'custom-key')
+    assert.deepEqual(stored.legacy.keys, { openai: 'unavailable' })
+    assert.equal(ctx.children[0].received[0].params.apiKey, 'k1')
   } finally { ctx.cleanup() }
 })
 
@@ -162,7 +175,7 @@ test('the IPC handler rejects untrusted senders and returns error codes in an en
   assert.deepEqual(await handle({ trusted: true }, 'boom', {}), { ok: false, error: { code: 'session_busy', message: 'no' } })
 })
 
-test('OAuth changes are private, encrypted at rest, replayed after a fresh bridge and removed on logout', async () => {
+test('OAuth changes go to the private local file and are replayed after a fresh bridge', async () => {
   const ctx = setup()
   try {
     await ctx.bridge.request('providers.list')
@@ -174,11 +187,10 @@ test('OAuth changes are private, encrypted at rest, replayed after a fresh bridg
     assert.deepEqual(ctx.events, [])
     const file = path.join(ctx.agentDir, 'credentials.json')
     const saved = readFileSync(file, 'utf8')
-    assert.doesNotMatch(saved, /private-access|private-refresh/)
-    assert.equal(typeof JSON.parse(saved).oauth[providerId], 'string')
+    assert.deepEqual(JSON.parse(saved).oauth[providerId], credential)
     const { fork, children } = fakeFork()
     const restarted = new AgentBridge({
-      fork, hostPath: '/app/agent/host.mjs', agentDir: ctx.agentDir, safeStorage: fakeSafeStorage(),
+      fork, hostPath: '/app/agent/host.mjs', agentDir: ctx.agentDir,
       send: () => {},
     })
     await restarted.request('providers.list')
@@ -190,8 +202,8 @@ test('OAuth changes are private, encrypted at rest, replayed after a fresh bridg
   } finally { ctx.cleanup() }
 })
 
-test('OAuth also survives host restart in memory when safeStorage is unavailable', async () => {
-  const ctx = setup({ safeStorage: fakeSafeStorage({ backend: 'basic_text' }) })
+test('OAuth survives a host restart without keychain access', async () => {
+  const ctx = setup()
   try {
     await ctx.bridge.request('providers.list')
     const providerId = 'openai-codex'
@@ -200,6 +212,6 @@ test('OAuth also survives host restart in memory when safeStorage is unavailable
     ctx.children[0].emit('exit', 0)
     await ctx.bridge.request('providers.list')
     assert.deepEqual(ctx.children[1].received[0].params.entries, [{ providerId, credential }])
-    assert.throws(() => readFileSync(path.join(ctx.agentDir, 'credentials.json')), { code: 'ENOENT' })
+    assert.deepEqual(JSON.parse(readFileSync(path.join(ctx.agentDir, 'credentials.json'), 'utf8')).oauth[providerId], credential)
   } finally { ctx.cleanup() }
 })

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
+import { useWorkspaces } from '@/store/workspaces'
 import { isModeSwitch, storedMode, workModeAvailable } from '@/lib/desktop-agent'
 
 /**
@@ -9,7 +10,8 @@ import { isModeSwitch, storedMode, workModeAvailable } from '@/lib/desktop-agent
  */
 export function DesktopHomeGate({ children }: { children: ReactNode }) {
   const location = useLocation()
-  if (workModeAvailable() && storedMode() === 'work' && !isModeSwitch(location.state) && !location.search) {
+  const personal = useWorkspaces((s) => !s.activeId && !s.lockedWorkspaceId)
+  if (personal && workModeAvailable() && storedMode() === 'work' && !isModeSwitch(location.state) && !location.search) {
     return <Navigate to="/work" replace />
   }
   return <>{children}</>

@@ -127,6 +127,7 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
   const calendarDay = useLocalCalendarDay()
   const user = useAuth((s) => s.user)
   const activeWsId = useWorkspaces((s) => s.activeId)
+  const domainLocked = useWorkspaces((s) => __AIVORY_DESKTOP_AGENT__ && Boolean(s.lockedWorkspaceId))
   const activeWorkspacePolicy = useWorkspaces((s) =>
     s.activeId ? s.policies[s.activeId] : undefined,
   )
@@ -159,7 +160,7 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
   const location = useLocation()
   // Desktop build inside the desktop shell only; the literal flag removes all
   // of this from the web build.
-  const workModeEnabled = __AIVORY_DESKTOP_AGENT__ && typeof window !== 'undefined' && Boolean(window.aivoryDesktop?.agent)
+  const workModeEnabled = __AIVORY_DESKTOP_AGENT__ && !activeWsId && !domainLocked && typeof window !== 'undefined' && Boolean(window.aivoryDesktop?.agent)
   const inWorkMode = workModeEnabled && (location.pathname === '/work' || location.pathname.startsWith('/work/'))
   const { t } = useTranslation('chat')
   const { t: tCommon } = useTranslation('common')

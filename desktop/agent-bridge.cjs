@@ -1,11 +1,11 @@
 const path = require('node:path')
 const fsp = require('node:fs/promises')
+const { randomUUID } = require('node:crypto')
 const { getShellEnv } = require('./shell-env.cjs')
 
 // Work mode bridge (main process). The renderer reaches the Pi agent host only
 // through this allowlist. The host is a utility process started on first use;
-// credentials are kept here, encrypted with the OS keychain (safeStorage), and
-// replayed into the host after every start.
+// credentials are stored in a private local file and replayed into the host.
 
 const FORWARDED = new Set([
   'host.status', 'providers.list', 'models.list',
@@ -15,7 +15,7 @@ const FORWARDED = new Set([
   'terminal.create', 'terminal.attach', 'terminal.input', 'terminal.resize', 'terminal.close', 'terminal.list',
   'sessions.list', 'sessions.open', 'sessions.close', 'sessions.delete', 'sessions.rename',
   'session.get', 'session.prompt', 'session.abort', 'session.setModel', 'session.setThinkingLevel',
-  'session.setPermission', 'session.respondPermission',
+  'session.setPermission', 'session.respondPermission', 'session.branch', 'session.editPrompt', 'session.retry',
 ])
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const CUSTOM_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages'])
@@ -46,11 +46,11 @@ function cleanId(value, field = 'id') {
 }
 
 class AgentBridge {
-  constructor({ fork, hostPath, agentDir, safeStorage, pickDirectory, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS }) {
+  constructor({ fork, hostPath, agentDir, legacySafeStorage, pickDirectory, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS }) {
     this.fork = fork
     this.hostPath = hostPath
     this.agentDir = agentDir
-    this.safeStorage = safeStorage
+    this.legacySafeStorage = legacySafeStorage
     this.pickDirectory = pickDirectory
     this.send = send
     this.fs = fs
@@ -61,10 +61,8 @@ class AgentBridge {
     this.hostReady = null
     this.pending = new Map()
     this.nextId = 0
-    this.memoryKeys = new Map()
     this.credentials = null
     this.credentialWrites = Promise.resolve()
-    this.memoryCredentials = new Map()
     this.workspaces = null
   }
 
@@ -76,7 +74,7 @@ class AgentBridge {
       case 'workspaces.list': return this.listWorkspaces()
       case 'workspaces.pick': return this.pickWorkspace()
       case 'workspaces.forget': return this.forgetWorkspace(params.path)
-      case 'credentials.status': return { persistent: this.encryptionAvailable() }
+      case 'credentials.status': return { persistent: true }
       case 'providers.customList': return this.listCustomProviders()
       case 'providers.saveKey': return this.saveKey(cleanId(params.providerId, 'providerId'), cleanKey(params.apiKey))
       case 'providers.deleteKey': return this.deleteKey(cleanId(params.providerId, 'providerId'))
@@ -177,24 +175,13 @@ class AgentBridge {
   async replayCredentials(child) {
     await this.credentialWrites
     const store = await this.loadCredentials()
-    for (const [providerId, key] of this.decryptedKeys(store)) {
+    for (const [providerId, key] of Object.entries(store.keys)) {
       await this.send_(child, 'providers.setKey', { providerId, apiKey: key }).catch((error) => this.log.warn?.(`agent: provider ${providerId} key not applied: ${error.message}`))
     }
     for (const provider of store.custom) {
       await this.send_(child, 'providers.registerCustom', this.customForHost(provider)).catch((error) => this.log.warn?.(`agent: provider ${provider.id} not registered: ${error.message}`))
     }
-    const restored = new Map(this.memoryCredentials)
-    if (this.encryptionAvailable()) {
-      for (const [providerId, encrypted] of Object.entries(store.oauth)) {
-        if (restored.has(providerId)) continue
-        try {
-          const credential = JSON.parse(this.decrypt(encrypted))
-          if (credential) restored.set(providerId, credential)
-        } catch { /* Keychain is no longer accessible. */ }
-      }
-    }
-    const entries = Array.from(restored, ([providerId, credential]) => ({ providerId, credential }))
-      .filter(({ credential }) => credential !== null)
+    const entries = Object.entries(store.oauth).map(([providerId, credential]) => ({ providerId, credential }))
     if (entries.length) await this.send_(child, 'providers.restoreCredentials', { entries })
   }
 
@@ -221,113 +208,121 @@ class AgentBridge {
 
   // ---- Credentials ----------------------------------------------------------------
 
-  encryptionAvailable() {
-    try {
-      if (!this.safeStorage?.isEncryptionAvailable()) return false
-      // Linux without a keyring falls back to an obfuscated plaintext store.
-      if (typeof this.safeStorage.getSelectedStorageBackend === 'function' && this.safeStorage.getSelectedStorageBackend() === 'basic_text') return false
-      return true
-    } catch {
-      return false
-    }
-  }
-
   credentialsPath() { return path.join(this.agentDir, 'credentials.json') }
 
   loadCredentials() {
     this.credentials ??= (async () => {
       let stored = {}
-      try { stored = plainObject(JSON.parse(await this.fs.readFile(this.credentialsPath(), 'utf8'))) } catch { /* First run. */ }
-      return {
-        keys: Object.assign(Object.create(null), plainObject(stored.keys)),
-        oauth: Object.assign(Object.create(null), plainObject(stored.oauth)),
+      try { stored = plainObject(JSON.parse(await this.fs.readFile(this.credentialsPath(), 'utf8'))) }
+      catch (error) { if (error.code !== 'ENOENT') throw error }
+      const store = {
+        keys: Object.assign(Object.create(null), plainObject(stored.version === 2 ? stored.keys : {})),
+        oauth: Object.assign(Object.create(null), plainObject(stored.version === 2 ? stored.oauth : {})),
         custom: Array.isArray(stored.custom) ? stored.custom.filter((item) => item && ID_PATTERN.test(item.id)) : [],
       }
+      const legacy = stored.version === 1 ? {
+        keys: plainObject(stored.keys), oauth: plainObject(stored.oauth),
+        custom: Object.fromEntries(store.custom.filter((item) => item.key).map((item) => [item.id, item.key])),
+      } : plainObject(stored.legacy)
+      if (stored.version === 1) store.custom = store.custom.map((item) => ({ ...item, key: null }))
+      const migrated = this.migrateLegacy(store, legacy)
+      if (stored.version === 1 || migrated) await this.writeCredentials(store)
+      return store
     })()
-    return this.credentials
+    const loading = this.credentials
+    void loading.catch(() => { if (this.credentials === loading) this.credentials = null })
+    return loading
+  }
+
+  migrateLegacy(store, legacy) {
+    const remaining = {}
+    let changed = false
+    const convert = (section, accept) => {
+      for (const [id, value] of Object.entries(plainObject(legacy[section]))) {
+        if (!ID_PATTERN.test(id) || typeof value !== 'string') continue
+        try {
+          const key = this.legacySafeStorage?.decryptString(Buffer.from(value, 'base64'))
+          if (!key) throw new Error('Legacy key unavailable')
+          accept(id, key)
+          changed = true
+        } catch {
+          ;(remaining[section] ??= Object.create(null))[id] = value
+        }
+      }
+    }
+    convert('keys', (id, key) => { store.keys[id] ??= key })
+    convert('oauth', (id, value) => {
+      const credential = JSON.parse(value)
+      if (!['api_key', 'oauth'].includes(credential?.type)) throw new Error('Invalid legacy credential')
+      store.oauth[id] ??= credential
+    })
+    convert('custom', (id, key) => {
+      const provider = store.custom.find((item) => item.id === id)
+      if (provider) provider.key ??= key
+    })
+    if (Object.keys(remaining).length) store.legacy = remaining
+    return changed
   }
 
   queueCredentialWrite(operation) {
     const write = this.credentialWrites.then(operation)
-    this.credentialWrites = write.catch(() => this.log.warn?.('agent: could not save encrypted credentials'))
+    this.credentialWrites = write.catch(() => this.log.warn?.('agent: could not save local credentials'))
     return write
   }
 
-  async writeCredentials() {
-    await this.fs.mkdir(this.agentDir, { recursive: true })
+  async writeCredentials(store) {
+    await this.fs.mkdir(this.agentDir, { recursive: true, mode: 0o700 })
     const file = this.credentialsPath()
-    const store = await this.loadCredentials()
-    await this.fs.writeFile(`${file}.tmp`, JSON.stringify({ version: 1, ...store }, null, 2), { mode: 0o600 })
-    await this.fs.rename(`${file}.tmp`, file)
+    const temp = file + '.tmp-' + randomUUID()
+    try {
+      await this.fs.writeFile(temp, JSON.stringify({ version: 2, ...store }, null, 2), { mode: 0o600, flag: 'wx' })
+      await this.fs.rename(temp, file)
+    } finally {
+      await this.fs.rm(temp, { force: true })
+    }
   }
 
-  saveCredentials() {
-    return this.queueCredentialWrite(() => this.writeCredentials())
+  updateCredentials(update) {
+    return this.queueCredentialWrite(async () => {
+      const previous = await this.loadCredentials()
+      const next = structuredClone(previous)
+      // These maps accept provider identifiers such as "__proto__" only as keys.
+      next.keys = Object.assign(Object.create(null), next.keys)
+      next.oauth = Object.assign(Object.create(null), next.oauth)
+      update(next)
+      await this.writeCredentials(next)
+      this.credentials = Promise.resolve(next)
+    })
   }
 
   storeHostCredential(providerId, credential) {
     if (typeof providerId !== 'string' || !ID_PATTERN.test(providerId) ||
         (credential !== null && !['oauth', 'api_key'].includes(credential?.type))) return
-    this.memoryCredentials.set(providerId, credential)
-    return this.queueCredentialWrite(async () => {
-      const store = await this.loadCredentials()
-      if (credential === null) {
-        if (!Object.hasOwn(store.oauth, providerId)) return
-        delete store.oauth[providerId]
-      } else {
-        if (!this.encryptionAvailable()) return
-        store.oauth[providerId] = this.encrypt(JSON.stringify(credential))
-      }
-      await this.writeCredentials()
+    return this.updateCredentials((store) => {
+      if (credential === null) delete store.oauth[providerId]
+      else store.oauth[providerId] = credential
+      if (store.legacy?.oauth) delete store.legacy.oauth[providerId]
     }).catch(() => {})
   }
 
-  encrypt(key) {
-    return this.safeStorage.encryptString(key).toString('base64')
-  }
-
-  decrypt(value) {
-    try { return this.safeStorage.decryptString(Buffer.from(value, 'base64')) } catch { return null }
-  }
-
-  *decryptedKeys(store) {
-    for (const [providerId, value] of Object.entries(store.keys)) {
-      const key = typeof value === 'string' && this.encryptionAvailable() ? this.decrypt(value) : null
-      if (key) yield [providerId, key]
-    }
-    for (const [providerId, key] of this.memoryKeys) {
-      if (!(providerId in store.keys)) yield [providerId, key]
-    }
-  }
-
-  customKey(provider) {
-    if (this.memoryKeys.has(`custom:${provider.id}`)) return this.memoryKeys.get(`custom:${provider.id}`)
-    return typeof provider.key === 'string' && this.encryptionAvailable() ? this.decrypt(provider.key) : null
-  }
-
-  customForHost(provider) {
-    const key = this.customKey(provider)
-    return { id: provider.id, name: provider.name, baseUrl: provider.baseUrl, api: provider.api, models: provider.models, ...(key ? { apiKey: key } : {}) }
+  customForHost({ id, name, baseUrl, api, models, key }) {
+    return { id, name, baseUrl, api, models, ...(key ? { apiKey: key } : {}) }
   }
 
   async saveKey(providerId, key) {
-    const store = await this.loadCredentials()
-    if (this.encryptionAvailable()) {
-      store.keys[providerId] = this.encrypt(key)
-      this.memoryKeys.delete(providerId)
-      await this.saveCredentials()
-    } else {
-      this.memoryKeys.set(providerId, key)
-    }
+    await this.updateCredentials((store) => {
+      store.keys[providerId] = key
+      if (store.legacy?.keys) delete store.legacy.keys[providerId]
+    })
     if (this.child) await this.hostCall('providers.setKey', { providerId, apiKey: key })
-    return { ok: true, persistent: this.encryptionAvailable() }
+    return { ok: true, persistent: true }
   }
 
   async deleteKey(providerId) {
-    const store = await this.loadCredentials()
-    delete store.keys[providerId]
-    this.memoryKeys.delete(providerId)
-    await this.saveCredentials()
+    await this.updateCredentials((store) => {
+      delete store.keys[providerId]
+      if (store.legacy?.keys) delete store.legacy.keys[providerId]
+    })
     if (this.child) await this.hostCall('providers.removeKey', { providerId })
     return { ok: true }
   }
@@ -336,7 +331,7 @@ class AgentBridge {
     const store = await this.loadCredentials()
     return store.custom.map((provider) => ({
       id: provider.id, name: provider.name, baseUrl: provider.baseUrl, api: provider.api,
-      models: provider.models, hasKey: Boolean(this.customKey(provider)),
+      models: provider.models, hasKey: Boolean(provider.key),
     }))
   }
 
@@ -354,29 +349,29 @@ class AgentBridge {
     if (models.length === 0) throw new BridgeError('invalid_input', 'Add at least one model id')
     const store = await this.loadCredentials()
     const previous = store.custom.find((provider) => provider.id === id)
-    const key = typeof params.apiKey === 'string' && params.apiKey.trim() ? cleanKey(params.apiKey) : (previous ? this.customKey(previous) : null)
+    const key = typeof params.apiKey === 'string' && params.apiKey.trim() ? cleanKey(params.apiKey) : (previous?.key ?? null)
     const next = {
       id,
       name: typeof params.name === 'string' && params.name.trim() ? params.name.trim().slice(0, 100) : id,
       baseUrl: typeof params.baseUrl === 'string' ? params.baseUrl.trim().slice(0, 2048) : '',
       api: params.api,
       models,
-      key: null,
+      key,
     }
     // The host validates the definition (URL, id clashes) before it is stored.
-    await this.hostCall('providers.registerCustom', { ...next, ...(key ? { apiKey: key } : {}) })
-    if (key && this.encryptionAvailable()) next.key = this.encrypt(key)
-    else if (key) this.memoryKeys.set(`custom:${id}`, key)
-    store.custom = [next, ...store.custom.filter((provider) => provider.id !== id)]
-    await this.saveCredentials()
-    return { ok: true, persistent: this.encryptionAvailable() || !key }
+    await this.hostCall('providers.registerCustom', this.customForHost(next))
+    await this.updateCredentials((current) => {
+      current.custom = [next, ...current.custom.filter((provider) => provider.id !== id)]
+      if (next.key && current.legacy?.custom) delete current.legacy.custom[id]
+    })
+    return { ok: true, persistent: true }
   }
 
   async deleteCustom(id) {
-    const store = await this.loadCredentials()
-    store.custom = store.custom.filter((provider) => provider.id !== id)
-    this.memoryKeys.delete(`custom:${id}`)
-    await this.saveCredentials()
+    await this.updateCredentials((store) => {
+      store.custom = store.custom.filter((provider) => provider.id !== id)
+      if (store.legacy?.custom) delete store.legacy.custom[id]
+    })
     if (this.child) await this.hostCall('providers.unregisterCustom', { id })
     return { ok: true }
   }

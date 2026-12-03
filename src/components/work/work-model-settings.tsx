@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import '@/i18n/work-resources'
 import { KeyRound, Plus, Search, ShieldCheck, Trash2 } from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { SettingsSection } from '@/components/settings/settings-section'
+import { useSettingsModal } from '@/store/settings-modal'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -17,13 +19,11 @@ import { workErrorMessage } from './work-errors'
 const APIS: WorkCustomApi[] = ['openai-completions', 'openai-responses', 'anthropic-messages']
 
 /** Models and API keys for work mode. Keys go to the desktop shell, never to the server. */
-export function WorkSettingsDialog() {
+export default function WorkModelSettings() {
   const { t } = useTranslation('work')
-  const open = useWork((s) => s.settingsOpen)
-  const setOpen = useWork((s) => s.setSettingsOpen)
+  const open = useSettingsModal((s) => s.open && s.tab === 'models')
   const providers = useWork((s) => s.providers)
   const customProviders = useWork((s) => s.customProviders)
-  const persistent = useWork((s) => s.credentialsPersistent)
   const [query, setQuery] = useState('')
   const login = useProviderLogin(open)
 
@@ -41,45 +41,36 @@ export function WorkSettingsDialog() {
   }, [providers, query])
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent size="lg" aria-describedby="work-settings-lead">
-        <DialogHeader>
-          <DialogTitle>{t('settings.title')}</DialogTitle>
-          <DialogDescription id="work-settings-lead">{t('settings.lead')}</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="flex flex-col gap-6 pb-5">
-          {persistent !== null ? (
-            <p className="flex items-start gap-2 rounded-[10px] bg-[var(--color-bg-muted)] px-3 py-2 text-[12.5px] leading-5 text-[var(--color-fg-muted)]">
-              <ShieldCheck size={14} aria-hidden className="mt-0.5 shrink-0" />
-              {persistent ? t('settings.persistent') : t('settings.memoryOnly')}
-            </p>
-          ) : null}
+    <SettingsSection title={t('settings.title')}>
+      <div className="flex flex-col gap-4 py-2">
+        <p className="flex items-center gap-2 text-[13px] text-[var(--color-fg-muted)]">
+          <ShieldCheck size={14} aria-hidden />
+          {t('settings.persistent')}
+        </p>
+        {login.view && <WorkProviderLogin key={login.view.id} view={login.view}
+          providerName={providers.find((provider) => provider.id === login.view?.providerId)?.name ?? login.view.providerId} />}
 
-          {login.view && <WorkProviderLogin key={login.view.id} view={login.view}
-            providerName={providers.find((provider) => provider.id === login.view?.providerId)?.name ?? login.view.providerId} />}
-
-          <section aria-labelledby="work-settings-builtin" className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-3">
-              <h3 id="work-settings-builtin" className="text-[14px] font-semibold text-[var(--color-fg)]">{t('settings.builtIn')}</h3>
-              <div className="relative w-48">
-                <Search size={13} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-fg-subtle)]" />
-                <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('settings.search')} aria-label={t('settings.search')} className="h-8 pl-7 text-[13px]" />
-              </div>
+        <section aria-labelledby="work-settings-builtin" className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3">
+            <h3 id="work-settings-builtin" className="text-[14px] font-semibold text-[var(--color-fg)]">{t('settings.builtIn')}</h3>
+            <div className="relative w-48">
+              <Search size={13} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-fg-subtle)]" />
+              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('settings.search')} aria-label={t('settings.search')} className="h-8 pl-7 text-[13px]" />
             </div>
-            <ul className="flex max-h-[22rem] flex-col overflow-y-auto rounded-[12px] border border-[var(--color-border-subtle)]">
-              {builtIn.map((provider) => <ProviderRow key={provider.id} provider={provider} login={login} />)}
-              {builtIn.length === 0 ? <li className="px-3 py-4 text-center text-[13px] text-[var(--color-fg-subtle)]">{t('settings.noMatch')}</li> : null}
-            </ul>
-          </section>
+          </div>
+          <ul className="flex max-h-[22rem] flex-col overflow-y-auto rounded-popup border border-[var(--color-border-subtle)]">
+            {builtIn.map((provider) => <ProviderRow key={provider.id} provider={provider} login={login} />)}
+            {builtIn.length === 0 ? <li className="px-3 py-4 text-center text-[13px] text-[var(--color-fg-subtle)]">{t('settings.noMatch')}</li> : null}
+          </ul>
+        </section>
 
-          <section aria-labelledby="work-settings-custom" className="flex flex-col gap-2">
-            <h3 id="work-settings-custom" className="text-[14px] font-semibold text-[var(--color-fg)]">{t('settings.custom')}</h3>
-            <p className="text-[12.5px] text-[var(--color-fg-muted)]">{t('settings.customLead')}</p>
-            <CustomProviders items={customProviders} />
-          </section>
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
+        <section aria-labelledby="work-settings-custom" className="flex flex-col gap-2">
+          <h3 id="work-settings-custom" className="text-[14px] font-semibold text-[var(--color-fg)]">{t('settings.custom')}</h3>
+          <p className="text-[12.5px] text-[var(--color-fg-muted)]">{t('settings.customLead')}</p>
+          <CustomProviders items={customProviders} />
+        </section>
+      </div>
+    </SettingsSection>
   )
 }
 
@@ -240,7 +231,7 @@ function CustomProviders({ items }: { items: WorkCustomProvider[] }) {
   return (
     <div className="flex flex-col gap-2">
       {items.length > 0 ? (
-        <ul className="flex flex-col rounded-[12px] border border-[var(--color-border-subtle)]">
+        <ul className="flex flex-col rounded-popup border border-[var(--color-border-subtle)]">
           {items.map((provider) => (
             <li key={provider.id} className="flex min-w-0 items-center gap-2 border-b border-[var(--color-border-subtle)] px-3 py-2.5 last:border-b-0">
               <div className="min-w-0 flex-1">
@@ -258,7 +249,7 @@ function CustomProviders({ items }: { items: WorkCustomProvider[] }) {
 
       {draft ? (
         <form
-          className="grid gap-3 rounded-[12px] border border-[var(--color-border-subtle)] p-3 sm:grid-cols-2"
+          className="grid gap-3 rounded-popup border border-[var(--color-border-subtle)] p-3 sm:grid-cols-2"
           onSubmit={(event) => { event.preventDefault(); void save() }}
         >
           <Field label={t('settings.id')} htmlFor="work-custom-id" hint={t('settings.idHint')}>
@@ -300,5 +291,3 @@ function CustomProviders({ items }: { items: WorkCustomProvider[] }) {
     </div>
   )
 }
-
-export default WorkSettingsDialog

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight, File, Folder } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { AgentError } from '@/lib/desktop-agent'
 import type { EditedContent } from '@/components/files/editors/editor-types'
@@ -144,12 +145,17 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
       <div className="mb-2 flex gap-2">
         <Input type="search" value={query} maxLength={200} placeholder={t('workspace.files.search')} aria-label={t('workspace.files.search')}
           onChange={(event) => { setQuery(event.target.value); setSearch(undefined); setSearchError(undefined) }} className="min-w-0" />
-        <select aria-label={t('workspace.files.searchMode')} value={mode}
-          onChange={(event) => { setMode(event.target.value === 'content' ? 'content' : 'name'); setSearch(undefined); setSearchError(undefined) }}
-          className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1 text-xs">
-          <option value="name">{t('workspace.files.name')}</option>
-          <option value="content">{t('workspace.files.content')}</option>
-        </select>
+        <Select value={mode} onValueChange={(value) => {
+          setMode(value === 'content' ? 'content' : 'name')
+          setSearch(undefined)
+          setSearchError(undefined)
+        }}>
+          <SelectTrigger aria-label={t('workspace.files.searchMode')} className="w-auto min-w-24 px-2 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="name">{t('workspace.files.name')}</SelectItem>
+            <SelectItem value="content">{t('workspace.files.content')}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       <div className={path ? 'min-h-0 max-h-[35%] shrink-0 overflow-auto' : 'min-h-0 flex-1 overflow-auto'}>
         {query.trim() ? (
@@ -179,7 +185,7 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
         )}
       </div>
       {path && (
-        <section className="mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[var(--color-border)]">
+        <section className="mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-popup border border-[var(--color-border-subtle)]">
           <div className="flex flex-wrap items-center gap-1 border-b border-[var(--color-border)] px-2 py-1">
             <span title={path} className="min-w-0 flex-1 truncate text-xs font-medium">{path}</span>
             {preview?.kind === 'text' && !editing && <Button size="xs" variant="secondary" onClick={() => setEditing(true)}>{t('workspace.files.edit')}</Button>}

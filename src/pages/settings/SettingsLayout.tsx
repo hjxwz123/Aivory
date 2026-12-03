@@ -201,7 +201,7 @@ export default function SettingsDialog() {
                     const active = def.key === tab
                     // Rail groups: personal → features → data → about. The divider is
                     // decorative; screen readers hear the same flat list as before.
-                    const divider = DIVIDER_BEFORE.has(def.key) ? (
+                    const divider = !__AIVORY_DESKTOP_AGENT__ && DIVIDER_BEFORE.has(def.key) ? (
                       <span
                         key={`divider-${def.key}`}
                         aria-hidden

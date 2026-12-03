@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkSessionView } from '@/lib/desktop-agent'
 
+vi.mock('@/store/workspaces', () => ({ useWorkspaces: { getState: () => ({ activeId: null, lockedWorkspaceId: null }) } }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@/components/chat/markdown', () => ({
   Markdown: ({ content }: { content: string }) => createElement('div', { 'data-markdown': '' }, content),
@@ -43,12 +44,16 @@ describe('work transcript', () => {
     await act(async () => root.render(createElement(WorkTranscript, { view: base, stream: base.stream })))
     expect(container.textContent).toContain('what is in a.txt?')
     expect(container.querySelector('[data-markdown]')?.textContent).toBe('It says hello.')
-    expect(container.querySelector('[data-work-tool]')).toBeNull()
+    expect(container.querySelector('[data-work-tool]')?.closest('[inert]')).not.toBeNull()
     const toggle = container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!
     await act(async () => toggle.click())
     const row = container.querySelector('[data-work-tool="read"]')!
     expect(row.getAttribute('data-state')).toBe('done')
     expect(row.textContent).toContain('a.txt')
+    expect(row.closest('[inert]')).toBeNull()
+    const details = row.querySelector('button')!
+    await act(async () => details.click())
+    expect(details.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('keeps the process open and marks a running tool while the agent works', async () => {
@@ -57,6 +62,25 @@ describe('work transcript', () => {
     await act(async () => root.render(createElement(WorkTranscript, { view: running, stream })))
     expect(container.querySelector('[data-work-tool="read"]')?.getAttribute('data-state')).toBe('running')
   })
+  it('offers sibling navigation and replay without removing the failed response', async () => {
+    const view: WorkSessionView = {
+      ...base,
+      branches: { u: { index: 0, siblings: ['u', 'sibling'] } },
+      retry: { userId: 'u', status: 'error', error: 'provider unavailable' },
+    }
+    const onSwitchBranch = vi.fn()
+    const onRetry = vi.fn()
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: view.stream, onSwitchBranch, onRetry })))
+    const next = container.querySelector<HTMLButtonElement>('[aria-label="chat:actions.nextBranch"]')
+    expect(next).not.toBeNull()
+    await act(async () => next?.click())
+    expect(onSwitchBranch).toHaveBeenCalledWith('sibling')
+    const retry = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'session.retryRequest')
+    await act(async () => retry?.click())
+    expect(onRetry).toHaveBeenCalledOnce()
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('provider unavailable')
+  })
+
 })
 
 describe('work mode gating', () => {

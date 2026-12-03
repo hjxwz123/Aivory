@@ -83,13 +83,13 @@
     "notFound": "找不到这个任务",
     "backHome": "返回",
     "imagePlaceholder": "[图片]",
-    "redacted": "思考内容已隐藏"
+    "redacted": "思考内容已隐藏",
+    "retryRequest": "重试请求",
+    "editAndSend": "编辑并重新发送"
   },
   "settings": {
-    "title": "模型与密钥",
-    "lead": "工作模式使用你自己的模型账号。密钥只保存在这台电脑上，不会发送到服务器。",
-    "persistent": "密钥用系统钥匙串加密保存。",
-    "memoryOnly": "这台电脑没有可用的系统钥匙串，密钥只在本次运行期间有效。",
+    "title": "工作模型与密钥",
+    "persistent": "密钥保存在本地。",
     "builtIn": "提供方",
     "search": "搜索提供方",
     "noMatch": "没有匹配的提供方",
@@ -155,7 +155,9 @@
     "branch_in_use": "另一个工作树正在使用此分支。",
     "busy": "有另一项 Git 操作正在进行。",
     "nothing_staged": "请至少暂存一项改动再提交。",
-    "approval_expired": "这项工具请求已结束。"
+    "approval_expired": "这项工具请求已结束。",
+    "message_not_found": "找不到这条消息。",
+    "retry_unavailable": "没有可重试的中断请求。"
   },
   "workspace": {
     "title": "工作区",

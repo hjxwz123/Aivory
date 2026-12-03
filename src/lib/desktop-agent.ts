@@ -7,6 +7,8 @@
  * import this module, so the web build drops work mode entirely.
  */
 
+import { useWorkspaces } from '@/store/workspaces'
+
 export type WorkPermission = 'ask' | 'read-only' | 'full'
 export interface WorkApproval {
   id: string
@@ -93,12 +95,25 @@ export interface WorkSessionState {
   contextUsage: WorkContextUsage | null
 }
 
+export interface WorkMessageBranches {
+  siblings: string[]
+  index: number
+}
+export interface WorkInterruptedTurn {
+  userId: string
+  status: 'aborted' | 'error'
+  error?: string | null
+  tools?: WorkStreamTool[]
+}
+
 export interface WorkSessionView extends WorkSessionState {
   name: string
   path: string
   cwd: string
   scratch?: boolean
   messages: WorkMessage[]
+  branches?: Record<string, WorkMessageBranches>
+  retry?: WorkInterruptedTurn | null
   stream: WorkStream
   readOnly: boolean
   notice: string | null
@@ -199,7 +214,8 @@ type AgentBridge = NonNullable<NonNullable<Window['aivoryDesktop']>['agent']>
 
 export function agentBridge(): AgentBridge | null {
   if (!__AIVORY_DESKTOP_AGENT__ || typeof window === 'undefined') return null
-  return window.aivoryDesktop?.agent ?? null
+  const { activeId, lockedWorkspaceId } = useWorkspaces.getState()
+  return activeId || lockedWorkspaceId ? null : window.aivoryDesktop?.agent ?? null
 }
 
 /** Work mode is usable: desktop build running inside the desktop shell. */

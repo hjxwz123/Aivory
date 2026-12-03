@@ -107,11 +107,11 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
         event.preventDefault()
         void addFiles(Array.from(event.dataTransfer.files))
       }}
-      className="rounded-[16px] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)] transition-colors focus-within:border-[var(--color-border-strong)]"
+      className="chat-composer-shell relative isolate w-full min-w-0 max-w-full rounded-popup border-0 bg-[var(--color-surface)]"
     >
       {attachments.length > 0 && <ul className="flex flex-wrap gap-2 px-3 pt-3">
         {attachments.map((item) => <li key={item.id} className="relative">
-          <img className="size-14 rounded-lg border border-[var(--color-border)] object-cover" src={`data:${item.mimeType};base64,${item.data}`} alt={item.name} />
+          <img className="size-14 rounded-popup border border-[var(--color-border)] object-cover" src={`data:${item.mimeType};base64,${item.data}`} alt={item.name} />
           <button type="button" disabled={sending} aria-label={t('attachments.remove', { name: item.name })}
             className="absolute -right-1 -top-1 rounded-full bg-[var(--color-surface-raised)] p-0.5 shadow-sm"
             onClick={() => setAttachments((items) => items.filter(({ id }) => id !== item.id))}><X size={13} /></button>
@@ -138,7 +138,7 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
           event.preventDefault()
           void submit()
         }}
-        className="block max-h-60 min-h-[3rem] w-full resize-none bg-transparent px-4 pb-1.5 pt-3.5 text-[15px] leading-6 text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)]"
+        className="block max-h-60 min-h-[3rem] w-full resize-none bg-transparent px-4 pb-1.5 pt-3.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)]"
       />
       <div className="flex items-center gap-2 px-2 pb-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">

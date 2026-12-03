@@ -86,13 +86,13 @@
     "notFound": "Tâche introuvable",
     "backHome": "Retour",
     "imagePlaceholder": "[image]",
-    "redacted": "Réflexion masquée"
+    "redacted": "Réflexion masquée",
+    "retryRequest": "Relancer la requête",
+    "editAndSend": "Modifier et renvoyer"
   },
   "settings": {
-    "title": "Modèles et clés",
-    "lead": "Le mode Travail utilise vos propres comptes de modèles. Les clés restent sur cet ordinateur et ne sont jamais envoyées au serveur.",
-    "persistent": "Les clés sont chiffrées avec le trousseau du système.",
-    "memoryOnly": "Aucun trousseau système n'est disponible : les clés ne durent que jusqu'à la fermeture de l'app.",
+    "title": "Modèles de travail et clés",
+    "persistent": "Les clés sont stockées localement.",
     "builtIn": "Fournisseurs",
     "search": "Rechercher un fournisseur",
     "noMatch": "Aucun fournisseur correspondant",
@@ -158,7 +158,9 @@
     "branch_in_use": "Un autre arbre de travail utilise déjà cette branche.",
     "busy": "Une autre opération Git est en cours.",
     "nothing_staged": "Indexez au moins une modification avant de valider.",
-    "approval_expired": "Cette demande n’est plus en attente."
+    "approval_expired": "Cette demande n’est plus en attente.",
+    "message_not_found": "Ce message est introuvable.",
+    "retry_unavailable": "Aucune requête interrompue à relancer."
   },
   "workspace": {
     "title": "Espace de travail",

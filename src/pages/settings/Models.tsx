@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from '@/components/icons'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
@@ -19,6 +19,8 @@ import { workspaceCapabilitiesForScope } from '@/lib/workspace-permissions'
 import { useWorkspaces } from '@/store/workspaces'
 import { persistUserSettings } from '@/lib/user-settings'
 
+const LocalWorkModels = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-model-settings')) : null
+
 export default function Models() {
   const models = useSettings((s) => s.models)
   const setModels = useSettings((s) => s.setModels)
@@ -32,6 +34,7 @@ export default function Models() {
     state.activeId ? state.policies[state.activeId] : undefined,
   )
   const workspaceId = useWorkspaces((state) => state.activeId)
+  const domainLocked = useWorkspaces((state) => __AIVORY_DESKTOP_AGENT__ && Boolean(state.lockedWorkspaceId))
   const workspacesLoaded = useWorkspaces((state) => state.loaded)
   const workspacePolicyLoading = useWorkspaces((state) =>
     state.activeId ? state.policyLoading[state.activeId] === true : false,
@@ -94,6 +97,9 @@ export default function Models() {
   return (
     <div className="mx-auto max-w-[60rem]">
       <SettingsPageHeader title={t('settings:models.title')} />
+      {__AIVORY_DESKTOP_AGENT__ && LocalWorkModels && !workspaceId && !domainLocked && window.aivoryDesktop?.agent && (
+        <Suspense fallback={null}><LocalWorkModels /></Suspense>
+      )}
 
       <SettingsSection title={t('settings:models.chatTitle')}>
         <SettingsRow label={t('settings:models.defaultModel')} description={t('settings:models.defaultBody')}>

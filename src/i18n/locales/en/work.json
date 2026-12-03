@@ -86,13 +86,13 @@
     "notFound": "Task not found",
     "backHome": "Back",
     "imagePlaceholder": "[image]",
-    "redacted": "Thinking hidden"
+    "redacted": "Thinking hidden",
+    "retryRequest": "Retry request",
+    "editAndSend": "Edit and resend"
   },
   "settings": {
-    "title": "Models & keys",
-    "lead": "Work mode uses your own model accounts. Keys stay on this computer and are never sent to the server.",
-    "persistent": "Keys are encrypted with the system keychain.",
-    "memoryOnly": "No system keychain is available on this computer, so keys last only until the app quits.",
+    "title": "Work models and keys",
+    "persistent": "Keys are stored locally.",
     "builtIn": "Providers",
     "search": "Search providers",
     "noMatch": "No matching providers",
@@ -158,7 +158,9 @@
     "branch_in_use": "Another worktree is already using this branch.",
     "busy": "Another Git action is in progress.",
     "nothing_staged": "Stage at least one change before committing.",
-    "approval_expired": "This tool request is no longer pending."
+    "approval_expired": "This tool request is no longer pending.",
+    "message_not_found": "This message could not be found.",
+    "retry_unavailable": "There is no interrupted request to retry."
   },
   "workspace": {
     "title": "Workspace",

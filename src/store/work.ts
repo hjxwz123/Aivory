@@ -32,17 +32,12 @@ interface WorkState {
   modelsLoaded: boolean
   providers: WorkProvider[]
   customProviders: WorkCustomProvider[]
-  credentialsPersistent: boolean | null
   views: Record<string, WorkSessionView>
   streams: Record<string, WorkStream>
   notices: Record<string, WorkNotice | null>
   errors: Record<string, string | null>
   hostStopped: boolean
-  /** The model and key settings dialog (opened from the sidebar, home and pickers). */
-  settingsOpen: boolean
-
   init: () => void
-  setSettingsOpen: (open: boolean) => void
   loadSessions: () => Promise<void>
   loadWorkspaces: () => Promise<void>
   loadModels: () => Promise<void>
@@ -53,6 +48,9 @@ interface WorkState {
   startSession: (input: { cwd?: string; permission: WorkPermission; text: string; images?: WorkImage[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel }) => Promise<string>
   prompt: (sessionId: string, text: string, images?: WorkImage[]) => Promise<void>
   abort: (sessionId: string) => Promise<void>
+  switchBranch: (sessionId: string, userId: string) => Promise<void>
+  editPrompt: (sessionId: string, userId: string, text: string) => Promise<void>
+  retry: (sessionId: string) => Promise<void>
   setModel: (sessionId: string, model: Pick<WorkModel, 'provider' | 'id'>) => Promise<void>
   setThinkingLevel: (sessionId: string, level: WorkThinkingLevel) => Promise<void>
   setPermission: (sessionId: string, permission: WorkPermission) => Promise<void>
@@ -157,15 +155,11 @@ export const useWork = create<WorkState>((set, get) => {
     modelsLoaded: false,
     providers: [],
     customProviders: [],
-    credentialsPersistent: null,
     views: {},
     streams: {},
     notices: {},
     errors: {},
     hostStopped: false,
-    settingsOpen: false,
-
-    setSettingsOpen: (open) => set({ settingsOpen: open }),
 
     init: () => {
       if (unsubscribe) return
@@ -187,12 +181,11 @@ export const useWork = create<WorkState>((set, get) => {
     },
 
     loadProviders: async () => {
-      const [providers, customProviders, status] = await Promise.all([
+      const [providers, customProviders] = await Promise.all([
         agentCall<WorkProvider[]>('providers.list'),
         agentCall<WorkCustomProvider[]>('providers.customList'),
-        agentCall<{ persistent: boolean }>('credentials.status'),
       ])
-      set({ providers, customProviders, credentialsPersistent: status.persistent })
+      set({ providers, customProviders })
     },
 
     pickWorkspace: async () => {
@@ -258,6 +251,21 @@ export const useWork = create<WorkState>((set, get) => {
 
     abort: async (sessionId) => {
       await withSession(sessionId, () => agentCall('session.abort', { sessionId }))
+    },
+
+    switchBranch: async (sessionId, userId) => {
+      set((s) => ({ errors: { ...s.errors, [sessionId]: null }, notices: { ...s.notices, [sessionId]: null } }))
+      await withSession(sessionId, () => agentCall('session.branch', { sessionId, userId }))
+    },
+
+    editPrompt: async (sessionId, userId, text) => {
+      set((s) => ({ errors: { ...s.errors, [sessionId]: null }, notices: { ...s.notices, [sessionId]: null } }))
+      await withSession(sessionId, () => agentCall('session.editPrompt', { sessionId, userId, text }))
+    },
+
+    retry: async (sessionId) => {
+      set((s) => ({ errors: { ...s.errors, [sessionId]: null }, notices: { ...s.notices, [sessionId]: null } }))
+      await withSession(sessionId, () => agentCall('session.retry', { sessionId }))
     },
 
     setModel: async (sessionId, model) => {

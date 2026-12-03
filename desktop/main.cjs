@@ -1,5 +1,5 @@
 const { app, BrowserWindow, Menu, dialog, shell, session, nativeTheme, screen, Tray, nativeImage, ipcMain, net, Notification, utilityProcess, safeStorage } = require('electron')
-const { readFileSync } = require('node:fs')
+const { mkdirSync, readFileSync } = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
 const { pathToFileURL } = require('node:url')
@@ -16,8 +16,15 @@ const { registerAudioSocketBridge } = require('./audio-socket.cjs')
 const { ApiRequests } = require('./api-requests.cjs')
 const { ReplyNotifications } = require('./reply-notifications.cjs')
 const { AgentBridge, registerAgentBridge } = require('./agent-bridge.cjs')
+const { migrateUserData } = require('./user-data.cjs')
 
 app.setName('Aivory')
+const oldUserData = app.getPath('userData')
+const userData = app.commandLine.hasSwitch('user-data-dir')
+  ? app.commandLine.getSwitchValue('user-data-dir')
+  : path.join(app.getPath('home'), '.aivory')
+mkdirSync(userData, { recursive: true, mode: 0o700 })
+app.setPath('userData', userData)
 let mainWindow
 let serverWindow
 let baseUrl
@@ -137,7 +144,7 @@ function registerDesktopBridge() {
       fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options),
       hostPath: path.join(app.getAppPath(), 'agent', 'host.mjs'),
       agentDir: path.join(app.getPath('userData'), 'agent'),
-      safeStorage,
+      legacySafeStorage: safeStorage,
       pickDirectory: async () => {
         const options = { properties: ['openDirectory', 'createDirectory'] }
         const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
@@ -377,7 +384,10 @@ if (!app.requestSingleInstanceLock()) {
     if (argv.includes('--quit')) app.quit()
     else restoreWindow()
   })
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    if (!app.commandLine.hasSwitch('user-data-dir')) {
+      await migrateUserData(oldUserData, userData).catch((error) => console.warn('Could not import the previous desktop profile:', error.message))
+    }
     messages = getMessages(app.getLocale())
     let config = {}
     try {

@@ -62,7 +62,7 @@ test('empty build URL prepares a generic app with local setup and retina tray as
   const pkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'))
   assert.equal(pkg.dependencies['node-pty'], '1.1.0')
   for (const file of ['shell-env.cjs', 'agent/workspace-files.mjs', 'agent/workspace-git.mjs', 'agent/terminals.mjs',
-    'agent/credential-store.mjs', 'agent/provider-login.mjs', 'agent/tool-permissions.mjs']) assert.ok(existsSync(path.join(dir, file)))
+    'agent/credential-store.mjs', 'agent/provider-login.mjs', 'agent/tool-permissions.mjs', 'agent/session-tree.mjs', 'user-data.cjs']) assert.ok(existsSync(path.join(dir, file)))
   for (const file of ['src', 'scripts', 'deps', 'third_party', 'prebuilds/win32-x64']) assert.equal(existsSync(path.join(pty, file)), false)
   const helper = path.join(pty, 'prebuilds', 'darwin-arm64', 'spawn-helper')
   if (existsSync(helper) && process.platform !== 'win32') accessSync(helper, constants.X_OK)

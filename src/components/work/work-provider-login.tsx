@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/hooks/use-toast'
 import { agentCall, type WorkLoginView } from '@/lib/desktop-agent'
@@ -45,7 +46,7 @@ export function WorkProviderLogin({ view, providerName }: { view: WorkLoginView;
 
   const active = view.status === 'running' || view.status === 'waiting'
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-[var(--color-border)] p-3 text-sm" aria-label={t('auth.title')}>
+    <section className="flex flex-col gap-2 rounded-popup border border-[var(--color-border-subtle)] p-3 text-sm" aria-label={t('auth.title')}>
       <div className="flex flex-wrap items-center gap-2">
         <strong className="flex-1">{providerName}</strong>
         <p role={view.status === 'error' ? 'alert' : 'status'} className="text-xs">{t(`auth.status.${view.status}`)}</p>
@@ -81,11 +82,12 @@ function LoginPrompt({ prompt, busy, submit }: { prompt: NonNullable<WorkLoginVi
       <label className="flex flex-col gap-1 text-xs">
         {prompt.message}
         {prompt.type === 'select' ? (
-          <select value={value} onChange={(event) => setValue(event.target.value)}
-            className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-2">
-            <option value="" disabled>{t('auth.choose')}</option>
-            {prompt.options.map((option) => <option key={option.id} value={option.id} title={option.description}>{option.label}</option>)}
-          </select>
+          <Select value={value} onValueChange={setValue}>
+            <SelectTrigger aria-label={prompt.message}><SelectValue placeholder={t('auth.choose')} /></SelectTrigger>
+            <SelectContent>
+              {prompt.options.map((option) => <SelectItem key={option.id} value={option.id} title={option.description}>{option.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
         ) : <Input type={prompt.type === 'secret' ? 'password' : 'text'} autoComplete="off" value={value}
           maxLength={8192} placeholder={prompt.placeholder} onChange={(event) => setValue(event.target.value)} />}
       </label>

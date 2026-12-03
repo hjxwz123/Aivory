@@ -404,6 +404,7 @@ interface HomeLayoutProps {
  * entering private mode swaps the composer and nothing else.
  */
 export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayoutProps) {
+  const inPersonalSpace = useWorkspaces((s) => __AIVORY_DESKTOP_AGENT__ && !s.activeId && !s.lockedWorkspaceId)
   const { t } = useTranslation('chat')
   const scene = useAccent(s => s.scene)
   const navigate = useNavigate()
@@ -484,7 +485,7 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
       {scene !== 'plain' && <HomeSceneCanvas scene={scene} />}
       {/* Desktop work mode: the chat/work switch sits centered at the top of
           the main area, at the same height as on the work home. */}
-      {__AIVORY_DESKTOP_AGENT__ && variant === 'chat' && DesktopModeSwitch && window.aivoryDesktop?.agent ? (
+      {__AIVORY_DESKTOP_AGENT__ && inPersonalSpace && variant === 'chat' && DesktopModeSwitch && window.aivoryDesktop?.agent ? (
         <div className="absolute left-1/2 top-1.5 z-30 -translate-x-1/2">
           <Suspense fallback={null}><DesktopModeSwitch mode="chat" /></Suspense>
         </div>
