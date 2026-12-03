@@ -51,6 +51,18 @@ function safe(read, fallback) {
   try { return read() ?? fallback } catch { return fallback }
 }
 
+const QUEUE_PREVIEW = 400
+
+/** Messages waiting for the agent, as short previews. */
+function queueOf(session) {
+  const preview = (item) => {
+    const value = String(item)
+    return value.length > QUEUE_PREVIEW ? `${value.slice(0, QUEUE_PREVIEW)}…` : value
+  }
+  const list = (read) => safe(read, []).slice(0, 20).map(preview)
+  return { steering: list(() => session.getSteeringMessages()), followUp: list(() => session.getFollowUpMessages()) }
+}
+
 function modelRef(model) {
   return model ? {
     provider: model.provider, id: model.id, name: model.name || model.id, reasoning: Boolean(model.reasoning),
@@ -222,6 +234,19 @@ export class AgentHost {
         const images = promptImages(params.images)
         return this.prompt(this.require(params.sessionId), text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 }), images)
       }
+      case 'session.steer': {
+        const rt = this.require(params.sessionId)
+        const images = promptImages(params.images)
+        return this.steer(rt, text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 }), images)
+      }
+      case 'session.clearQueue': {
+        const rt = this.require(params.sessionId)
+        const queue = this.clearQueue(rt)
+        this.emitState(rt)
+        return queue
+      }
+      case 'session.compact': return this.compact(this.require(params.sessionId))
+      case 'session.image': return this.userImage(this.require(params.sessionId), text(params.messageId, 'messageId'), params.index)
       case 'git.status': return git.gitStatus(this.require(params.sessionId).cwd)
       case 'git.control': return git.gitControl(this.require(params.sessionId).cwd)
       case 'git.diff': {
@@ -259,8 +284,10 @@ export class AgentHost {
         return this.retry(this.require(params.sessionId))
       case 'session.abort': {
         const rt = this.require(params.sessionId)
+        const queue = this.clearQueue(rt)
         await this.abortRuntime(rt)
-        return { ok: true }
+        this.emitState(rt)
+        return { ok: true, queue }
       }
       case 'session.setPermission': {
         const rt = this.require(params.sessionId)
@@ -603,6 +630,10 @@ export class AgentHost {
   async abortRuntime(rt) {
     const run = rt.pendingRun
     if (run) run.stopped = true
+    if (rt.compacting) {
+      rt.compacting = 'aborted'
+      safe(() => rt.session.abortCompaction(), null)
+    }
     const abort = rt.session.abort()
     rt.permissions.stop()
     await abort
@@ -670,6 +701,7 @@ export class AgentHost {
         rt.prompting = false
         rt.stream = emptyStream()
         this.emit('session.view', this.view(rt))
+        this.emit('session.finished', { sessionId: rt.session.sessionId, runId: run.id, status: run.status ?? (run.stopped ? 'aborted' : run.error ? 'error' : 'done') })
         this.emit('sessions.changed', {})
       }
     })
@@ -678,12 +710,65 @@ export class AgentHost {
     return { accepted: true }
   }
 
+  /**
+   * A message sent while the agent works joins Pi's steering queue: it is
+   * delivered after the current tool calls, before the next model call. When
+   * the turn has already ended it starts a new one instead.
+   */
+  async steer(rt, message, images) {
+    if (!rt.prompting && !rt.session.isStreaming) return this.prompt(rt, message, images)
+    if (!rt.session.isStreaming || rt.pendingRun?.stopped) throw new HostError('session_busy', 'The agent is still starting or stopping')
+    await rt.session.steer(message, images)
+    this.emitState(rt)
+    return { accepted: true, queued: true }
+  }
+
+  clearQueue(rt) {
+    const cleared = safe(() => rt.session.clearQueue(), null)
+    // Returned whole so the composer can restore them; input was already capped.
+    return {
+      steering: Array.isArray(cleared?.steering) ? cleared.steering.map(String) : [],
+      followUp: Array.isArray(cleared?.followUp) ? cleared.followUp.map(String) : [],
+    }
+  }
+
+  async compact(rt) {
+    this.assertIdle(rt)
+    rt.navigating = true
+    rt.compacting = true
+    this.emitState(rt, true)
+    try {
+      await rt.session.compact()
+      return { ok: true }
+    } catch (error) {
+      if (rt.compacting === 'aborted') return { ok: false, aborted: true }
+      throw new HostError('compaction_failed', truncate(String(error?.message ?? error), 400))
+    } finally {
+      rt.navigating = false
+      rt.compacting = false
+      this.emit('session.view', this.view(rt))
+    }
+  }
+
+  /** Image data of a user message, fetched on demand to keep views small. */
+  userImage(rt, messageId, index) {
+    const entry = rt.session.sessionManager.getEntry(messageId)
+    const message = entry?.type === 'message' ? entry.message : null
+    const images = message?.role === 'user' && Array.isArray(message.content) ? message.content.filter((part) => part?.type === 'image') : []
+    const image = Number.isInteger(index) && index >= 0 ? images[index] : undefined
+    if (!image || typeof image.data !== 'string' || typeof image.mimeType !== 'string' || !image.mimeType.startsWith('image/')) {
+      throw new HostError('message_not_found', 'The image no longer exists')
+    }
+    return { mimeType: image.mimeType, data: image.data }
+  }
+
   finishRun(rt, run, request) {
     const manager = rt.session.sessionManager
     const branch = manager.getBranch()
     const entries = branch.slice(branch.findIndex(({ id }) => id === run.id) + 1)
     const assistant = entries.findLast((entry) => entry.type === 'message' && entry.message.role === 'assistant')?.message
     const status = run.stopped ? 'aborted' : run.error ? 'error' : assistant?.stopReason
+    run.status = status === 'aborted' || status === 'error' ? status : 'done'
     if (status === 'aborted' || status === 'error') {
       let userId = entries.find(isUser)?.id
       if (!userId) {
@@ -740,10 +825,11 @@ export class AgentHost {
       model: modelRef(session.model),
       thinkingLevel: session.thinkingLevel ?? null,
       thinkingLevels: safe(() => session.getAvailableThinkingLevels(), ['off']),
-      running: running ?? (Boolean(rt.prompting) || session.isStreaming),
+      running: running ?? (Boolean(rt.prompting) || session.isStreaming || Boolean(rt.compacting)),
       permission: rt.permissions.mode,
       approvals: rt.permissions.requests,
       contextUsage: safe(() => session.getContextUsage(), null),
+      queue: queueOf(session),
     }
   }
 
@@ -857,6 +943,9 @@ export class AgentHost {
           this.emit('session.view', this.view(rt))
           this.emit('sessions.changed', {})
         }
+        break
+      case 'queue_update':
+        this.emitState(rt)
         break
       case 'session_info_changed':
       case 'thinking_level_changed':

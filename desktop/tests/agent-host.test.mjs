@@ -466,3 +466,137 @@ test('aborted and failed requests are replayable after reopening, and edited tur
   await snapshot((view) => users(view)[0]?.blocks[0]?.text === 'Edited question' && view.messages.at(-1)?.blocks[0]?.text === 'replayed successfully')
   assert.deepEqual(received.at(-1).messages.at(-1).content, [{ type: 'text', text: 'Edited question' }])
 })
+
+function queueRuntime() {
+  const queue = { steering: [], followUp: [] }
+  const emitted = []
+  const image = { type: 'image', mimeType: 'image/png', data: Buffer.from('89504e470d0a1a0a', 'hex').toString('base64') }
+  const entries = new Map([
+    ['user-1', { type: 'message', message: { role: 'user', content: [{ type: 'text', text: 'look' }, image] } }],
+    ['reply-1', { type: 'message', message: { role: 'assistant', content: [image] } }],
+  ])
+  const session = {
+    sessionId: 'queue-session',
+    isStreaming: true,
+    model: null,
+    thinkingLevel: 'off',
+    sessionName: 'Queue',
+    getAvailableThinkingLevels: () => ['off'],
+    getContextUsage: () => null,
+    getSteeringMessages: () => queue.steering,
+    getFollowUpMessages: () => queue.followUp,
+    steer: async (text) => { queue.steering.push(text) },
+    clearQueue: () => {
+      const cleared = { steering: [...queue.steering], followUp: [...queue.followUp] }
+      queue.steering = []
+      queue.followUp = []
+      return cleared
+    },
+    abort: async () => {},
+    sessionManager: { getEntry: (id) => entries.get(id) },
+  }
+  const host = new AgentHost({ sdk: {}, agentDir: tmpdir(), emit: (event, data) => emitted.push({ event, data }) })
+  const rt = { session, cwd: tmpdir(), prompting: true, permissions: { mode: 'ask', requests: [], stop() {} } }
+  host.runtimes.set(session.sessionId, rt)
+  return { host, rt, session, queue, emitted, image }
+}
+
+test('messages sent while the agent works join its steering queue and come back on stop', async () => {
+  const { host, queue, emitted } = queueRuntime()
+  const sessionId = 'queue-session'
+  assert.deepEqual(await host.handle('session.steer', { sessionId, text: '  also update the README  ' }), { accepted: true, queued: true })
+  assert.deepEqual(queue.steering, ['also update the README'])
+  const state = emitted.findLast(({ event }) => event === 'session.state').data
+  assert.deepEqual(state.queue, { steering: ['also update the README'], followUp: [] })
+  assert.equal(state.running, true)
+  await assert.rejects(host.handle('session.steer', { sessionId, text: '   ' }), { code: 'invalid_input' })
+
+  queue.followUp.push('x'.repeat(1_000))
+  assert.equal(host.state(host.runtimes.get(sessionId)).queue.followUp[0].length <= 401, true)
+
+  const stopped = await host.handle('session.abort', { sessionId })
+  assert.equal(stopped.ok, true)
+  assert.deepEqual(stopped.queue.steering, ['also update the README'])
+  assert.equal(stopped.queue.followUp[0].length, 1_000)
+  assert.deepEqual(queue, { steering: [], followUp: [] })
+  assert.deepEqual(await host.handle('session.clearQueue', { sessionId }), { steering: [], followUp: [] })
+})
+
+test('a steer that arrives while the agent is still starting or stopping is refused', async () => {
+  const { host, session, rt } = queueRuntime()
+  session.isStreaming = false
+  await assert.rejects(host.handle('session.steer', { sessionId: 'queue-session', text: 'more' }), { code: 'session_busy' })
+  session.isStreaming = true
+  rt.pendingRun = { stopped: true }
+  await assert.rejects(host.handle('session.steer', { sessionId: 'queue-session', text: 'more' }), { code: 'session_busy' })
+})
+
+test('user images are served on demand by message and index only', async () => {
+  const { host, image } = queueRuntime()
+  const sessionId = 'queue-session'
+  assert.deepEqual(await host.handle('session.image', { sessionId, messageId: 'user-1', index: 0 }), { mimeType: image.mimeType, data: image.data })
+  await assert.rejects(host.handle('session.image', { sessionId, messageId: 'user-1', index: 1 }), { code: 'message_not_found' })
+  await assert.rejects(host.handle('session.image', { sessionId, messageId: 'user-1', index: '0' }), { code: 'message_not_found' })
+  await assert.rejects(host.handle('session.image', { sessionId, messageId: 'reply-1', index: 0 }), { code: 'message_not_found' })
+  await assert.rejects(host.handle('session.image', { sessionId, messageId: 'missing', index: 0 }), { code: 'message_not_found' })
+})
+
+test('manual compaction reports running, refreshes the view, and can be stopped', async () => {
+  const { host, session, rt, emitted } = queueRuntime()
+  const sessionId = 'queue-session'
+  host.view = () => ({ sessionId, running: host.state(rt).running })
+  await assert.rejects(host.handle('session.compact', { sessionId }), { code: 'session_busy' })
+
+  rt.prompting = false
+  session.isStreaming = false
+  let finish
+  session.compact = () => new Promise((resolve, reject) => { finish = { resolve, reject } })
+  session.abortCompaction = () => finish.reject(new Error('Compaction cancelled'))
+  const running = host.handle('session.compact', { sessionId })
+  assert.equal(emitted.findLast(({ event }) => event === 'session.state').data.running, true)
+  assert.equal(host.state(rt).running, true)
+  await assert.rejects(host.handle('session.prompt', { sessionId, text: 'now' }), { code: 'session_busy' })
+  await host.handle('session.abort', { sessionId })
+  assert.deepEqual(await running, { ok: false, aborted: true })
+  assert.equal(host.state(rt).running, false)
+  assert.equal(emitted.findLast(({ event }) => event === 'session.view').data.running, false)
+
+  session.compact = async () => { throw new Error('provider down') }
+  await assert.rejects(host.handle('session.compact', { sessionId }), { code: 'compaction_failed', message: 'provider down' })
+  session.compact = async () => ({ summary: 'done' })
+  assert.deepEqual(await host.handle('session.compact', { sessionId }), { ok: true })
+})
+
+test('a message steered during the answer reaches the real SDK as the next turn', { timeout: 20_000 }, async (t) => {
+  const { server, requests } = mockProvider({ replyDelay: 250 })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-steer-'))
+  const workspace = mkdtempSync(path.join(tmpdir(), 'aivory-steer-work-'))
+  writeFileSync(path.join(workspace, 'note.txt'), 'hello\n')
+  const host = startHost(agentDir)
+  t.after(() => {
+    host.child.kill()
+    server.closeAllConnections()
+    server.close()
+    rmSync(agentDir, { recursive: true, force: true })
+    rmSync(workspace, { recursive: true, force: true })
+  })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, apiKey: 'k', models: [{ id: 'mock-1' }],
+  })
+  const { sessionId } = await host.call('sessions.create', { cwd: workspace, provider: 'mock', modelId: 'mock-1', permission: 'full' })
+  await host.call('session.prompt', { sessionId, text: 'What is in note.txt?' })
+  await host.waitFor(({ event, data }) => event === 'session.stream' && data.message?.blocks.some((block) => block.text?.includes('It says')))
+  assert.deepEqual(await host.call('session.steer', { sessionId, text: 'Also mention the file name.' }), { accepted: true, queued: true })
+  await host.waitFor(({ event, data }) => event === 'session.state' && data.queue?.steering[0] === 'Also mention the file name.')
+
+  const finished = await host.waitFor(({ event }) => event === 'session.finished')
+  assert.equal(finished.data.status, 'done')
+  const view = await host.call('session.get', { sessionId })
+  const users = view.messages.filter(({ role }) => role === 'user').map((message) => message.blocks[0].text)
+  assert.deepEqual(users, ['What is in note.txt?', 'Also mention the file name.'])
+  assert.deepEqual(view.queue, { steering: [], followUp: [] })
+  assert.equal(view.running, false)
+  assert.ok(JSON.stringify(requests.at(-1).parsed.messages).includes('Also mention the file name.'))
+})

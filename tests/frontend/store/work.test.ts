@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkEvent, WorkSessionView } from '@/lib/desktop-agent'
 
-const { calls, listeners, responses } = vi.hoisted(() => ({
+const { calls, listeners, responses, notifications } = vi.hoisted(() => ({
   calls: [] as Array<{ method: string; params: Record<string, unknown> }>,
   listeners: [] as Array<(event: WorkEvent) => void>,
   responses: new Map<string, Array<unknown>>(),
+  notifications: { finished: [] as unknown[][], approvals: [] as unknown[][] },
+}))
+
+vi.mock('@/lib/work-notifications', () => ({
+  notifyTaskFinished: (...args: unknown[]) => notifications.finished.push(args),
+  notifyApprovals: (...args: unknown[]) => notifications.approvals.push(args),
 }))
 
 vi.mock('@/lib/desktop-agent', async (importOriginal) => {
@@ -38,6 +44,8 @@ const emit = (event: WorkEvent) => listeners.forEach((listener) => listener(even
 
 beforeEach(() => {
   calls.length = 0
+  notifications.finished.length = 0
+  notifications.approvals.length = 0
   responses.clear()
   useWork.setState({ views: {}, streams: {}, errors: {}, notices: {}, sessions: [], hostStopped: false })
   useWork.getState().init()
@@ -132,5 +140,61 @@ describe('work store', () => {
     expect(calls.at(-1)).toEqual({ method: 'session.respondPermission', params: { sessionId: 's1', id: 'one', allow: false } })
     emit({ event: 'host.exit', data: { code: 0 } })
     expect(useWork.getState().views.s1.approvals).toEqual([])
+  })
+
+  it('queues messages while running, restores them on stop, and mirrors the queue', async () => {
+    responses.set('sessions.open', [view({ running: true })])
+    await useWork.getState().openSession('s1')
+    responses.set('session.steer', [{ accepted: true, queued: true }])
+    await useWork.getState().steer('s1', 'also this')
+    expect(calls.at(-1)).toEqual({ method: 'session.steer', params: { sessionId: 's1', text: 'also this', images: [] } })
+    expect(useWork.getState().views.s1.messages).toEqual([])
+
+    emit({ event: 'session.state', data: { ...view({ running: true }), queue: { steering: ['also this'], followUp: [] } } })
+    expect(useWork.getState().views.s1.queue).toEqual({ steering: ['also this'], followUp: [] })
+    emit({ event: 'session.state', data: view({ running: true }) })
+    expect(useWork.getState().views.s1.queue).toEqual({ steering: ['also this'], followUp: [] })
+
+    responses.set('session.abort', [{ ok: true, queue: { steering: ['also this'], followUp: [] } }])
+    expect(await useWork.getState().abort('s1')).toEqual({ steering: ['also this'], followUp: [] })
+    responses.set('session.abort', [{ ok: true }])
+    expect(await useWork.getState().abort('s1')).toEqual({ steering: [], followUp: [] })
+
+    // A steer that arrives after the turn ended starts a new one.
+    emit({ event: 'session.view', data: view({ running: false }) })
+    responses.set('session.steer', [{ accepted: true }])
+    await useWork.getState().steer('s1', 'late')
+    expect(useWork.getState().views.s1.running).toBe(true)
+  })
+
+  it('compacts, clears the queue, loads images and reveals folders through the host', async () => {
+    responses.set('session.clearQueue', [{ steering: ['a'], followUp: ['b'] }])
+    expect(await useWork.getState().clearQueue('s1')).toEqual({ steering: ['a'], followUp: ['b'] })
+    await useWork.getState().compact('s1')
+    responses.set('session.image', [{ mimeType: 'image/png', data: 'AAAA' }])
+    expect(await useWork.getState().loadImage('s1', 'm1', 2)).toEqual({ mimeType: 'image/png', data: 'AAAA' })
+    await useWork.getState().revealWorkspace('/w')
+    expect(calls.map(({ method, params }) => [method, params])).toEqual([
+      ['session.clearQueue', { sessionId: 's1' }],
+      ['session.compact', { sessionId: 's1' }],
+      ['session.image', { sessionId: 's1', messageId: 'm1', index: 2 }],
+      ['workspaces.reveal', { path: '/w' }],
+    ])
+  })
+
+  it('keeps sent image data on the optimistic message only', async () => {
+    responses.set('sessions.open', [view()])
+    await useWork.getState().openSession('s1')
+    await useWork.getState().prompt('s1', 'see', [{ mimeType: 'image/png', data: 'AAAA' }])
+    expect(useWork.getState().views.s1.messages[0].blocks[1]).toEqual({ kind: 'image', mimeType: 'image/png', data: 'AAAA', text: '' })
+  })
+
+  it('passes finished runs and approval requests to notifications', () => {
+    const approval = { id: 'req-1', toolName: 'bash', details: 'ls', truncated: false }
+    emit({ event: 'session.state', data: view({ running: true, approvals: [approval] }) })
+    emit({ event: 'session.view', data: view({ approvals: [] }) })
+    emit({ event: 'session.finished', data: { sessionId: 's1', runId: 'run-1', status: 'done' } })
+    expect(notifications.approvals).toEqual([['s1', [approval]], ['s1', []]])
+    expect(notifications.finished).toEqual([['s1', 'run-1', 'done']])
   })
 })

@@ -128,7 +128,20 @@
     "imageAlt": "图片 {{index}}",
     "reasoning": "支持推理",
     "dismiss": "关闭",
-    "scrollToBottom": "回到底部"
+    "scrollToBottom": "回到底部",
+    "placeholderRunning": "Agent 正在工作，可以继续补充要求…",
+    "queue": "加入队列",
+    "queueHint": "加入队列：Agent 完成当前步骤后会读到这条消息",
+    "queued": "{{count}} 条消息排队中",
+    "queuedHint": "将在当前步骤完成后发送给 Agent",
+    "queuedMore": "还有 {{count}} 条",
+    "withdraw": "撤回",
+    "compact": "压缩上下文",
+    "compactHint": "总结较早的对话，为后续步骤腾出空间",
+    "contextTokens": "已用 {{used}} / {{total}} tokens",
+    "revealFolder": "在文件管理器中打开",
+    "imageMissing": "图片已无法读取",
+    "queuedIdleHint": "将随下一条消息一起发送"
   },
   "settings": {
     "title": "工作模型与密钥",
@@ -205,7 +218,9 @@
     "nothing_staged": "请至少暂存一项改动再提交。",
     "approval_expired": "这项工具请求已结束。",
     "message_not_found": "找不到这条消息。",
-    "retry_unavailable": "没有可重试的中断请求。"
+    "retry_unavailable": "没有可重试的中断请求。",
+    "compaction_failed": "压缩上下文失败，请稍后重试。",
+    "open_failed": "无法打开这个文件夹。"
   },
   "workspace": {
     "title": "工作区",
@@ -363,5 +378,19 @@
     "truncated": "这里只显示工具参数的开头。",
     "deny": "拒绝",
     "allow": "允许一次"
+  },
+  "notifications": {
+    "done": {
+      "title": "Aivory · 任务已完成",
+      "body": "Agent 已完成任务，点击查看。"
+    },
+    "failed": {
+      "title": "Aivory · 任务未完成",
+      "body": "Agent 运行时出错，点击查看。"
+    },
+    "approval": {
+      "title": "Aivory · 需要你的确认",
+      "body": "Agent 正在等待你允许一项操作。"
+    }
   }
 }

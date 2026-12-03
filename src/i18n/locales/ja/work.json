@@ -128,7 +128,20 @@
     "imageAlt": "画像 {{index}}",
     "reasoning": "推論対応",
     "dismiss": "閉じる",
-    "scrollToBottom": "一番下へ"
+    "scrollToBottom": "一番下へ",
+    "placeholderRunning": "Agent が作業中です。指示を追加できます…",
+    "queue": "キューに追加",
+    "queueHint": "キューに追加：Agent は現在のステップの後にこのメッセージを読みます",
+    "queued": "{{count}} 件のメッセージが待機中",
+    "queuedHint": "現在のステップの完了後に Agent へ送信されます",
+    "queuedMore": "ほか {{count}} 件",
+    "withdraw": "取り消す",
+    "compact": "コンテキストを圧縮",
+    "compactHint": "以前の会話を要約して、次のステップのための空きを作ります",
+    "contextTokens": "{{used}} / {{total}} トークン使用",
+    "revealFolder": "ファイルマネージャーで開く",
+    "imageMissing": "画像を読み込めなくなりました",
+    "queuedIdleHint": "次のメッセージと一緒に送信されます"
   },
   "settings": {
     "title": "作業モードのモデルとキー",
@@ -205,7 +218,9 @@
     "nothing_staged": "コミット前に変更をステージしてください。",
     "approval_expired": "このリクエストはすでに終了しています。",
     "message_not_found": "このメッセージが見つかりません。",
-    "retry_unavailable": "再試行できる中断されたリクエストがありません。"
+    "retry_unavailable": "再試行できる中断されたリクエストがありません。",
+    "compaction_failed": "コンテキストを圧縮できませんでした。しばらくしてから再試行してください。",
+    "open_failed": "このフォルダーを開けませんでした。"
   },
   "workspace": {
     "title": "ワークスペース",
@@ -363,5 +378,19 @@
     "truncated": "ツールの引数は先頭部分のみ表示しています。",
     "deny": "拒否",
     "allow": "今回のみ許可"
+  },
+  "notifications": {
+    "done": {
+      "title": "Aivory · タスク完了",
+      "body": "Agent がタスクを完了しました。クリックして表示します。"
+    },
+    "failed": {
+      "title": "Aivory · タスク未完了",
+      "body": "Agent の実行中にエラーが発生しました。クリックして表示します。"
+    },
+    "approval": {
+      "title": "Aivory · 確認が必要です",
+      "body": "Agent が操作の許可を待っています。"
+    }
   }
 }

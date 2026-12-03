@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Brain, Check, ChevronDown, Folder, FolderOpen, KeyRound, Loader2, Paperclip, Plus, StopCircle } from '@/components/icons'
+import { ArrowUp, Brain, Check, ChevronDown, Clock, Folder, FolderOpen, KeyRound, Loader2, Minimize2, Paperclip, Plus, StopCircle, Undo2 } from '@/components/icons'
 import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
 import { ModelIcon } from '@/components/chat/model-icon'
 import {
@@ -45,16 +45,18 @@ interface WorkComposerProps {
   autoFocus?: boolean
   /** Resolves true when the text was accepted; the draft is kept otherwise. */
   onSubmit: (text: string, images: WorkImage[]) => Promise<boolean>
+  /** While running: sends the draft to the agent's queue; resolves true when accepted. */
+  onQueue?: (text: string, images: WorkImage[]) => Promise<boolean>
   onStop?: () => void
   /** Chips after the attach button (folder, permission). */
   leading?: ReactNode
   /** Controls pinned beside the send button (context, thinking, model). */
   trailing?: ReactNode
-  /** Replaces the draft, e.g. from a suggestion; change `key` to apply again. */
-  prefill?: { text: string; key: number }
+  /** Replaces the draft (or adds to it with `append`), e.g. from a suggestion; change `key` to apply again. */
+  prefill?: { text: string; key: number; append?: boolean }
 }
 
-export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, onSubmit, onStop, leading, trailing, prefill }: WorkComposerProps) {
+export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, onSubmit, onQueue, onStop, leading, trailing, prefill }: WorkComposerProps) {
   const { t } = useTranslation('work')
   const [value, setValue] = useState('')
   const [sending, setSending] = useState(false)
@@ -69,7 +71,7 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
 
   useEffect(() => {
     if (!prefill) return
-    setValue(prefill.text)
+    setValue((current) => prefill.append && current.trim() ? `${prefill.text}\n\n${current}` : prefill.text)
     requestAnimationFrame(() => {
       const node = ref.current
       if (!node) return
@@ -79,7 +81,7 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
   }, [prefill])
 
   const addFiles = async (files: File[]) => {
-    if (disabled || running || sending || readingRef.current || !files.length) return
+    if (disabled || (running && !onQueue) || sending || readingRef.current || !files.length) return
     readingRef.current = true
     setReading(true)
     const accepted: Attachment[] = []
@@ -112,13 +114,16 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
     node.style.height = `${Math.min(node.scrollHeight, 240)}px`
   }, [value])
 
-  const canSend = Boolean(value.trim() || attachments.length) && !disabled && !running && !sending && !reading
+  const queueing = running && Boolean(onQueue)
+  const hasDraft = Boolean(value.trim() || attachments.length)
+  const canSend = hasDraft && !disabled && (!running || queueing) && !sending && !reading
   const submit = async () => {
     const text = value.trim()
-    if (!canSend) return
+    const send = running ? onQueue : onSubmit
+    if (!canSend || !send) return
     setSending(true)
     try {
-      if (await onSubmit(text, attachments.map(({ data, mimeType }) => ({ data, mimeType })))) {
+      if (await send(text, attachments.map(({ data, mimeType }) => ({ data, mimeType })))) {
         setValue('')
         setAttachments([])
       }
@@ -130,13 +135,14 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
 
   const hasFiles = (event: DragEvent<HTMLDivElement>) => event.dataTransfer.types.includes('Files')
   const actionLabel = t(running ? 'session.stop' : 'session.send')
+  const attachDisabled = disabled || (running && !onQueue) || sending || reading || attachments.length >= MAX_IMAGES
 
   return (
     <div
       data-work-composer
       data-drag-over={dragOver ? 'true' : undefined}
       onDragEnter={(event) => {
-        if (!hasFiles(event) || disabled || running) return
+        if (!hasFiles(event) || disabled || (running && !onQueue)) return
         dragDepth.current += 1
         setDragOver(true)
       }}
@@ -196,7 +202,7 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
           <Tooltip content={t('attachments.add')}>
             <button type="button" aria-label={t('attachments.add')}
               className="interactive inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-tool-idle)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:pointer-events-none disabled:opacity-40"
-              disabled={disabled || running || sending || reading || attachments.length >= MAX_IMAGES}
+              disabled={attachDisabled}
               onClick={() => fileInput.current?.click()}>
               {reading ? <Loader2 size={15} aria-hidden className="animate-spin" /> : <Paperclip size={15} aria-hidden />}
             </button>
@@ -205,6 +211,17 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
         </div>
         <div className="flex min-w-0 max-w-[70%] shrink-0 items-center gap-0.5 pl-1">
           {trailing}
+          {queueing && hasDraft && (
+            <Tooltip content={t('session.queueHint')}>
+              <button type="button" aria-label={t('session.queue')} data-work-action="queue"
+                className="interactive inline-flex size-9 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] enabled:hover:opacity-90 disabled:opacity-50 max-sm:size-11"
+                disabled={!canSend} onClick={() => void submit()}>
+                <span className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--color-tool-idle)] text-[var(--color-fg)] animate-[action-swap_160ms_var(--ease-out)]">
+                  {sending ? <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <ArrowUp size={15} aria-hidden />}
+                </span>
+              </button>
+            </Tooltip>
+          )}
           <Tooltip key={running ? 'stop' : 'send'} content={actionLabel}>
             <button type="button" aria-label={actionLabel} data-work-action={running ? 'stop' : 'send'}
               className="interactive inline-flex size-9 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] enabled:hover:opacity-90 max-sm:size-11"
@@ -221,8 +238,17 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
   )
 }
 
-/** How full the model's context is, as a small ring beside the model picker. */
-export function ContextMeter({ percent }: { percent: number | null | undefined }) {
+const compactNumber = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+
+/** How full the model's context is, as a small ring beside the model picker; opens a compaction action. */
+export function ContextMeter({ percent, tokens, contextWindow, onCompact, disabled }: {
+  percent: number | null | undefined
+  tokens?: number | null
+  contextWindow?: number
+  /** Summarizes earlier conversation to free context. */
+  onCompact?: () => void
+  disabled?: boolean
+}) {
   const { t } = useTranslation('work')
   if (typeof percent !== 'number' || !Number.isFinite(percent)) return null
   const value = Math.max(0, Math.min(100, percent))
@@ -230,18 +256,81 @@ export function ContextMeter({ percent }: { percent: number | null | undefined }
   const length = 2 * Math.PI * radius
   const tone = value >= 90 ? 'var(--color-danger)' : value >= 75 ? 'var(--color-warning)' : 'var(--color-fg-muted)'
   const label = t('session.context', { percent: Math.round(value) })
+  const ring = (
+    <>
+      <svg width="17" height="17" viewBox="0 0 17 17" aria-hidden className="-rotate-90">
+        <circle cx="8.5" cy="8.5" r={radius} fill="none" strokeWidth="2" stroke="var(--color-border-strong)" opacity="0.7" />
+        <circle cx="8.5" cy="8.5" r={radius} fill="none" strokeWidth="2" stroke={tone} strokeLinecap="round"
+          strokeDasharray={`${(value / 100) * length} ${length}`} />
+      </svg>
+      <span aria-hidden className="max-sm:hidden">{Math.round(value)}%</span>
+    </>
+  )
+  const meter = 'inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-[8px] px-1.5 text-[11.5px] font-medium tabular-nums text-[var(--color-fg-subtle)] hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]'
+  if (!onCompact) {
+    return (
+      <Tooltip content={label}>
+        <span role="img" aria-label={label} tabIndex={0} className={meter}>{ring}</span>
+      </Tooltip>
+    )
+  }
+  const usage = typeof tokens === 'number' && contextWindow
+    ? t('session.contextTokens', { used: compactNumber.format(tokens), total: compactNumber.format(contextWindow) })
+    : null
   return (
-    <Tooltip content={label}>
-      <span role="img" aria-label={label} tabIndex={0}
-        className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-[8px] px-1.5 text-[11.5px] font-medium tabular-nums text-[var(--color-fg-subtle)] hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
-        <svg width="17" height="17" viewBox="0 0 17 17" aria-hidden className="-rotate-90">
-          <circle cx="8.5" cy="8.5" r={radius} fill="none" strokeWidth="2" stroke="var(--color-border-strong)" opacity="0.7" />
-          <circle cx="8.5" cy="8.5" r={radius} fill="none" strokeWidth="2" stroke={tone} strokeLinecap="round"
-            strokeDasharray={`${(value / 100) * length} ${length}`} />
-        </svg>
-        <span aria-hidden className="max-sm:hidden">{Math.round(value)}%</span>
-      </span>
-    </Tooltip>
+    <DropdownMenu>
+      <Tooltip content={label}>
+        <DropdownMenuTrigger aria-label={label} className={cn(meter, 'interactive data-[state=open]:bg-[var(--color-bg-muted)]')}>{ring}</DropdownMenuTrigger>
+      </Tooltip>
+      <DropdownMenuContent side="top" align="end" collisionPadding={12} className="w-[17rem] max-w-[calc(100vw-2rem)]">
+        <div className="px-2 pb-2 pt-1.5">
+          <p className="text-[13px] font-medium text-[var(--color-fg)]">{label}</p>
+          {usage && <p className="mt-0.5 text-[12px] tabular-nums text-[var(--color-fg-muted)]">{usage}</p>}
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--color-bg-muted)]">
+            <div className="h-full rounded-full" style={{ width: `${value}%`, background: tone }} />
+          </div>
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={disabled} onSelect={onCompact} className="items-start py-2">
+          <Minimize2 size={14} aria-hidden className="mt-0.5 shrink-0 text-[var(--color-fg-muted)]" />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-[13px] font-medium">{t('session.compact')}</span>
+            <span className="text-pretty text-[12px] leading-snug text-[var(--color-fg-muted)]">{t('session.compactHint')}</span>
+          </span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Messages sent while the agent works, docked above the composer until the agent reads them. */
+export function QueuedMessages({ items, idle = false, onWithdraw }: { items: string[]; idle?: boolean; onWithdraw?: () => void }) {
+  const { t } = useTranslation('work')
+  if (!items.length) return null
+  const shown = items.slice(0, 3)
+  return (
+    <section aria-label={t('session.queued', { count: items.length })} data-work-queue
+      className="rounded-[16px] bg-[var(--color-bg-muted)] px-3 py-2">
+      <div className="flex items-center gap-2">
+        <Clock size={13} aria-hidden className="shrink-0 text-[var(--color-fg-muted)]" />
+        <p className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--color-fg-muted)]">
+          <span className="font-medium text-[var(--color-fg)]">{t('session.queued', { count: items.length })}</span>
+          <span className="max-sm:hidden"> · {t(idle ? 'session.queuedIdleHint' : 'session.queuedHint')}</span>
+        </p>
+        {onWithdraw && (
+          <button type="button" onClick={onWithdraw}
+            className="interactive inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-[var(--color-fg-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+            <Undo2 size={12} aria-hidden />{t('session.withdraw')}
+          </button>
+        )}
+      </div>
+      <ul className="mt-1 flex flex-col gap-1 pl-[21px]">
+        {shown.map((item, index) => (
+          <li key={index} className="truncate text-[13px] leading-6 text-[var(--color-fg)]">{item || t('session.imagePlaceholder')}</li>
+        ))}
+        {items.length > shown.length && <li className="text-[12px] text-[var(--color-fg-subtle)]">{t('session.queuedMore', { count: items.length - shown.length })}</li>}
+      </ul>
+    </section>
   )
 }
 

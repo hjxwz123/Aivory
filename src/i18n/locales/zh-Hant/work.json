@@ -128,7 +128,20 @@
     "imageAlt": "圖片 {{index}}",
     "reasoning": "支援推理",
     "dismiss": "關閉",
-    "scrollToBottom": "回到底部"
+    "scrollToBottom": "回到底部",
+    "placeholderRunning": "Agent 正在工作，可以繼續補充要求…",
+    "queue": "加入佇列",
+    "queueHint": "加入佇列：Agent 完成目前步驟後會讀到這則訊息",
+    "queued": "{{count}} 則訊息排隊中",
+    "queuedHint": "將在目前步驟完成後傳送給 Agent",
+    "queuedMore": "還有 {{count}} 則",
+    "withdraw": "撤回",
+    "compact": "壓縮上下文",
+    "compactHint": "總結較早的對話，為後續步驟騰出空間",
+    "contextTokens": "已用 {{used}} / {{total}} tokens",
+    "revealFolder": "在檔案管理器中開啟",
+    "imageMissing": "圖片已無法讀取",
+    "queuedIdleHint": "將隨下一則訊息一起傳送"
   },
   "settings": {
     "title": "工作模型與金鑰",
@@ -205,7 +218,9 @@
     "nothing_staged": "請至少暫存一項變更再提交。",
     "approval_expired": "這項工具請求已結束。",
     "message_not_found": "找不到這則訊息。",
-    "retry_unavailable": "沒有可重試的中斷請求。"
+    "retry_unavailable": "沒有可重試的中斷請求。",
+    "compaction_failed": "壓縮上下文失敗，請稍後重試。",
+    "open_failed": "無法開啟這個資料夾。"
   },
   "workspace": {
     "title": "工作區",
@@ -363,5 +378,19 @@
     "truncated": "這裡只顯示工具參數的開頭。",
     "deny": "拒絕",
     "allow": "允許一次"
+  },
+  "notifications": {
+    "done": {
+      "title": "Aivory · 任務已完成",
+      "body": "Agent 已完成任務，點擊查看。"
+    },
+    "failed": {
+      "title": "Aivory · 任務未完成",
+      "body": "Agent 執行時出錯，點擊查看。"
+    },
+    "approval": {
+      "title": "Aivory · 需要你的確認",
+      "body": "Agent 正在等待你允許一項操作。"
+    }
   }
 }

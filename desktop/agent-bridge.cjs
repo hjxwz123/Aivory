@@ -17,6 +17,7 @@ const FORWARDED = new Set([
   'sessions.list', 'sessions.open', 'sessions.close', 'sessions.delete', 'sessions.rename',
   'session.get', 'session.prompt', 'session.abort', 'session.setModel', 'session.setThinkingLevel',
   'session.setPermission', 'session.respondPermission', 'session.branch', 'session.editPrompt', 'session.retry',
+  'session.steer', 'session.clearQueue', 'session.compact', 'session.image',
 ])
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const MAX_WORKSPACES = 30
@@ -46,12 +47,13 @@ function cleanId(value, field = 'id') {
 }
 
 class AgentBridge {
-  constructor({ fork, hostPath, agentDir, legacySafeStorage, pickDirectory, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS }) {
+  constructor({ fork, hostPath, agentDir, legacySafeStorage, pickDirectory, openPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS }) {
     this.fork = fork
     this.hostPath = hostPath
     this.agentDir = agentDir
     this.legacySafeStorage = legacySafeStorage
     this.pickDirectory = pickDirectory
+    this.openPath = openPath
     this.send = send
     this.fs = fs
     this.shellEnv = shellEnv
@@ -74,6 +76,7 @@ class AgentBridge {
       case 'workspaces.list': return this.listWorkspaces()
       case 'workspaces.pick': return this.pickWorkspace()
       case 'workspaces.forget': return this.forgetWorkspace(params.path)
+      case 'workspaces.reveal': return this.revealWorkspace(params.path)
       case 'credentials.status': return { persistent: true }
       case 'providers.customList': return this.listCustomProviders()
       case 'providers.saveKey': return this.saveKey(cleanId(params.providerId, 'providerId'), cleanKey(params.apiKey))
@@ -420,6 +423,21 @@ class AgentBridge {
     const list = await this.loadWorkspaces()
     this.workspaces = list.filter((item) => item !== dir)
     await this.saveWorkspaces()
+    return { ok: true }
+  }
+
+  /** Opens a folder the user chose earlier in the system file manager. */
+  async revealWorkspace(dir) {
+    if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw new BridgeError('invalid_input', 'Choose a workspace folder')
+    const resolved = path.resolve(dir)
+    const list = await this.loadWorkspaces()
+    if (!list.includes(resolved)) throw new BridgeError('workspace_not_allowed', 'Choose this folder again to use it')
+    let directory = false
+    try { directory = (await this.fs.stat(resolved)).isDirectory() } catch { /* moved or deleted */ }
+    if (!directory) throw new BridgeError('cwd_missing', 'The folder no longer exists')
+    if (!this.openPath) throw new BridgeError('unavailable', 'Opening folders is not available')
+    const failure = await this.openPath(resolved)
+    if (failure) throw new BridgeError('open_failed', String(failure).slice(0, 400))
     return { ok: true }
   }
 

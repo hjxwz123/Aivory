@@ -132,7 +132,21 @@
     "imageAlt": "Image {{index}}",
     "reasoning": "Raisonnement",
     "dismiss": "Fermer",
-    "scrollToBottom": "Aller en bas"
+    "scrollToBottom": "Aller en bas",
+    "placeholderRunning": "L’agent travaille — ajoutez des instructions…",
+    "queue": "Mettre en file",
+    "queueHint": "En file : l’agent lira ce message après l’étape en cours",
+    "queued_one": "{{count}} message en attente",
+    "queued_other": "{{count}} messages en attente",
+    "queuedHint": "envoyé à l’agent après l’étape en cours",
+    "queuedMore": "{{count}} de plus",
+    "withdraw": "Retirer",
+    "compact": "Compacter le contexte",
+    "compactHint": "Résume les échanges précédents pour libérer de la place",
+    "contextTokens": "{{used}} / {{total}} tokens utilisés",
+    "revealFolder": "Afficher dans le gestionnaire de fichiers",
+    "imageMissing": "L’image ne peut plus être lue",
+    "queuedIdleHint": "envoyé avec votre prochain message"
   },
   "settings": {
     "title": "Modèles de travail et clés",
@@ -209,7 +223,9 @@
     "nothing_staged": "Indexez au moins une modification avant de valider.",
     "approval_expired": "Cette demande n’est plus en attente.",
     "message_not_found": "Ce message est introuvable.",
-    "retry_unavailable": "Aucune requête interrompue à relancer."
+    "retry_unavailable": "Aucune requête interrompue à relancer.",
+    "compaction_failed": "Impossible de compacter le contexte. Réessayez plus tard.",
+    "open_failed": "Impossible d’ouvrir ce dossier."
   },
   "workspace": {
     "title": "Espace de travail",
@@ -369,5 +385,19 @@
     "truncated": "Seul le début des arguments de l’outil est affiché.",
     "deny": "Refuser",
     "allow": "Autoriser une fois"
+  },
+  "notifications": {
+    "done": {
+      "title": "Aivory · Tâche terminée",
+      "body": "L’agent a terminé sa tâche. Cliquez pour voir."
+    },
+    "failed": {
+      "title": "Aivory · Tâche interrompue",
+      "body": "L’agent a rencontré une erreur. Cliquez pour voir."
+    },
+    "approval": {
+      "title": "Aivory · Validation requise",
+      "body": "L’agent attend votre accord pour une action."
+    }
   }
 }

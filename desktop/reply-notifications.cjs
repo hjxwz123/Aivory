@@ -51,6 +51,44 @@ class ReplyNotifications {
     }
   }
 
+  /** A work-mode task finished or needs approval; a click opens the task. */
+  showWork(payload) {
+    const window = this.window
+    if (!this.Notification.isSupported() || window.isDestroyed() ||
+      (window.isVisible() && window.isFocused() && !window.isMinimized())) return false
+    if (!payload || typeof payload.sessionId !== 'string' || !/^[A-Za-z0-9_.-]{1,160}$/.test(payload.sessionId) ||
+      !['done', 'failed', 'approval'].includes(payload.kind) || typeof payload.eventId !== 'string' || !validId(payload.eventId) ||
+      typeof payload.title !== 'string' || !payload.title.trim() || payload.title.length > 120 ||
+      typeof payload.body !== 'string' || payload.body.length > 300) return false
+    const { sessionId, kind, eventId, title, body } = payload
+    const key = `work:${sessionId}:${kind}:${eventId}`
+    if (this.active.has(key)) return false
+    try {
+      const notification = new this.Notification({ title, body, icon: this.icon })
+      this.active.set(key, notification)
+      const remove = () => { if (this.active.get(key) === notification) this.active.delete(key) }
+      notification.on('close', remove)
+      notification.on('failed', remove)
+      notification.on('click', () => {
+        if (this.active.get(key) !== notification || window.isDestroyed()) return
+        remove()
+        notification.close()
+        this.activate()
+        window.webContents.send('desktop:work-notification', { sessionId })
+      })
+      if (this.active.size > 32) {
+        const [oldestKey, oldest] = this.active.entries().next().value
+        this.active.delete(oldestKey)
+        oldest.close()
+      }
+      notification.show()
+      return true
+    } catch {
+      this.active.delete(key)
+      return false
+    }
+  }
+
   clear() {
     const notifications = [...this.active.values()]
     this.active.clear()

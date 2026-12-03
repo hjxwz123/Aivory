@@ -28,7 +28,7 @@ export interface WorkBlock {
   error?: string
   redacted?: boolean
   mimeType?: string
-  /** Base64 thumbnail of a user image (small images only). */
+  /** Base64 image data; only on the optimistic copy of a message just sent. */
   data?: string
 }
 
@@ -96,6 +96,13 @@ export interface WorkSessionState {
   permission?: WorkPermission
   approvals?: WorkApproval[]
   contextUsage: WorkContextUsage | null
+  /** Messages sent while the agent works, waiting for the next model call. */
+  queue?: WorkQueue
+}
+
+export interface WorkQueue {
+  steering: string[]
+  followUp: string[]
 }
 
 export interface WorkMessageBranches {
@@ -205,6 +212,7 @@ export type WorkEvent =
   | { event: 'session.error'; data: { sessionId: string; message: string } }
   | { event: 'session.notice'; data: WorkNotice & { sessionId: string } }
   | { event: 'session.noticeCleared'; data: { sessionId: string; kind: 'retry' | 'compacting' } }
+  | { event: 'session.finished'; data: { sessionId: string; runId: string; status: 'done' | 'error' | 'aborted' } }
   | { event: 'sessions.changed'; data: Record<string, never> }
   | { event: 'workspace.changed'; data: { sessionId: string } }
   | { event: 'auth.update'; data: WorkLoginView }
