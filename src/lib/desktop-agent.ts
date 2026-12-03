@@ -17,7 +17,7 @@ export interface WorkApproval {
   truncated: boolean
 }
 
-export type WorkThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
+export type WorkThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 export interface WorkBlock {
   kind: 'text' | 'thinking' | 'toolCall' | 'image'
@@ -74,6 +74,7 @@ export interface WorkModel {
   id: string
   name: string
   reasoning: boolean
+  thinkingLevels?: WorkThinkingLevel[]
   contextWindow: number
 }
 
@@ -165,14 +166,21 @@ export interface WorkImage {
   mimeType: string
 }
 
-export type WorkCustomApi = 'openai-completions' | 'openai-responses' | 'anthropic-messages'
+export type WorkCustomApi = 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai' | 'deepseek'
+
+export interface WorkCustomModel {
+  id: string
+  contextWindow?: number
+  reasoning?: boolean
+  thinkingLevels?: WorkThinkingLevel[]
+}
 
 export interface WorkCustomProvider {
   id: string
   name: string
   baseUrl: string
   api: WorkCustomApi
-  models: Array<{ id: string; contextWindow?: number; reasoning?: boolean }>
+  models: WorkCustomModel[]
   hasKey: boolean
 }
 
@@ -185,7 +193,6 @@ export interface WorkWorkspace {
 export type WorkNotice =
   | { kind: 'retry'; attempt: number; maxAttempts: number; message: string }
   | { kind: 'compacting' }
-  | { kind: 'compacted' }
   | { kind: 'compaction_failed'; message: string }
 
 export type WorkEvent =
@@ -195,6 +202,7 @@ export type WorkEvent =
   | { event: 'session.stream'; data: WorkStream & { sessionId: string } }
   | { event: 'session.error'; data: { sessionId: string; message: string } }
   | { event: 'session.notice'; data: WorkNotice & { sessionId: string } }
+  | { event: 'session.noticeCleared'; data: { sessionId: string; kind: 'retry' | 'compacting' } }
   | { event: 'sessions.changed'; data: Record<string, never> }
   | { event: 'workspace.changed'; data: { sessionId: string } }
   | { event: 'auth.update'; data: WorkLoginView }

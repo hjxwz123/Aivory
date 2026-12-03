@@ -21,6 +21,16 @@ function json(value) {
   try { return JSON.stringify(value ?? {}) } catch { return '{}' }
 }
 
+function assistantIdentity(text) {
+  if (typeof text !== 'string') return text
+  // Old turns can still use the SDK's previous self-introduction. Keep the
+  // stored message intact and leave technical mentions of Pi as written.
+  return text
+    .replace(/^(我是|我是一[个位])运行在\s*pi\s*(?:编码助手环境|编码代理环境|编码助手)?(?:中|里)?的/i, '$1运行在 Aivory 工作模式中的')
+    .replace(/^我是\s*pi(?=\s*(?:[，。！、,.!]|$))/i, '我运行在 Aivory 工作模式')
+    .replace(/^(I am|I'm) (?:an? (?:AI |coding )*assistant running (?:in|inside) )?pi(?=[\s,.!]|$)/i, '$1 an assistant running in Aivory Work Mode')
+}
+
 /** A one-line description of what a tool call does, for collapsed rows. */
 export function toolSummary(args) {
   if (!args || typeof args !== 'object') return ''
@@ -35,13 +45,14 @@ export function toolSummary(args) {
 
 /** Content parts of a Pi message → view blocks. Images become placeholders. */
 export function contentBlocks(content, role) {
-  if (typeof content === 'string') return content ? [{ kind: 'text', text: truncate(content, LIMITS.text) }] : []
+  if (typeof content === 'string') return content ? [{ kind: 'text', text: truncate(role === 'assistant' ? assistantIdentity(content) : content, LIMITS.text) }] : []
   if (!Array.isArray(content)) return []
   const blocks = []
   for (const part of content) {
     if (!part || typeof part !== 'object') continue
     if (part.type === 'text') {
-      blocks.push({ kind: 'text', text: truncate(part.text, role === 'toolResult' ? LIMITS.toolOutput : LIMITS.text) })
+      const text = role === 'assistant' ? assistantIdentity(part.text) : part.text
+      blocks.push({ kind: 'text', text: truncate(text, role === 'toolResult' ? LIMITS.toolOutput : LIMITS.text) })
     } else if (part.type === 'thinking') {
       if (part.redacted) blocks.push({ kind: 'thinking', text: '', redacted: true })
       else if (part.thinking) blocks.push({ kind: 'thinking', text: truncate(part.thinking, LIMITS.thinking) })

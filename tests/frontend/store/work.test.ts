@@ -90,6 +90,27 @@ describe('work store', () => {
     expect(calls.map((call) => call.method)).toEqual(['session.abort', 'sessions.open', 'session.abort'])
   })
 
+  it('removes retry notices on completion, a settled snapshot, or host exit', () => {
+    const sessionId = 's1'
+    const retry = () => emit({ event: 'session.notice', data: { sessionId, kind: 'retry', attempt: 1, maxAttempts: 3, message: 'overloaded' } })
+    const finish = () => emit({ event: 'session.noticeCleared', data: { sessionId, kind: 'retry' } })
+    retry()
+    expect(useWork.getState().notices.s1?.kind).toBe('retry')
+    finish()
+    expect(useWork.getState().notices.s1).toBeNull()
+
+    retry()
+    emit({ event: 'session.view', data: view() })
+    expect(useWork.getState().notices.s1).toBeNull()
+
+    retry()
+    emit({ event: 'session.notice', data: { sessionId, kind: 'compacting' } })
+    finish()
+    expect(useWork.getState().notices.s1?.kind).toBe('compacting')
+    emit({ event: 'host.exit', data: { code: 0 } })
+    expect(useWork.getState().notices).toEqual({})
+  })
+
   it('starts a session in a folder and sends the first message', async () => {
     responses.set('sessions.create', [view({ sessionId: 'new' })])
     const id = await useWork.getState().startSession({ cwd: '/w', permission: 'ask', text: 'go', provider: 'p', modelId: 'm' })

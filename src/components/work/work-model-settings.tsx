@@ -4,19 +4,40 @@ import '@/i18n/work-resources'
 import { KeyRound, Plus, Search, ShieldCheck, Trash2 } from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { SettingsSection } from '@/components/settings/settings-section'
 import { useSettingsModal } from '@/store/settings-modal'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/hooks/use-toast'
-import type { WorkCustomApi, WorkCustomProvider, WorkProvider } from '@/lib/desktop-agent'
+import type { WorkCustomApi, WorkCustomModel, WorkCustomProvider, WorkProvider, WorkThinkingLevel } from '@/lib/desktop-agent'
 import { useWork } from '@/store/work'
 import { WorkProviderLogin } from './work-provider-login'
 import { useProviderLogin } from './use-provider-login'
 import { workErrorMessage } from './work-errors'
 
-const APIS: WorkCustomApi[] = ['openai-completions', 'openai-responses', 'anthropic-messages']
+const APIS: WorkCustomApi[] = ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek']
+const DEFAULT_URLS: Partial<Record<WorkCustomApi, string>> = {
+  'google-generative-ai': 'https://generativelanguage.googleapis.com/v1beta',
+  deepseek: 'https://api.deepseek.com',
+}
+
+function configurableLevels(api: WorkCustomApi, id: string): WorkThinkingLevel[] {
+  if (api === 'deepseek' || (api === 'openai-completions' && /(?:^|[/_-])deepseek(?:[/_-]|$)/i.test(id))) {
+    return /deepseek-(?:v4|flash|pro)(?:[-.]|$)/i.test(id) ? ['off', 'low', 'high', 'max'] : ['off', 'high']
+  }
+  if (api === 'google-generative-ai') {
+    if (/gemini-3-pro/i.test(id)) return ['low', 'high']
+    if (/gemini-3\.1-flash-lite-image/i.test(id)) return ['minimal', 'high']
+    if (/gemini-4-(?:neon|hydrogen)/i.test(id)) return ['low', 'medium', 'high', 'xhigh']
+    if (/gemini-(?:3\.\d+-pro|3\.8-flash|[4-9])/i.test(id)) return ['low', 'medium', 'high']
+    if (/gemini-2\.5-pro/i.test(id)) return ['minimal', 'low', 'medium', 'high']
+    if (/gemini-2\.5/i.test(id)) return ['off', 'minimal', 'low', 'medium', 'high']
+    return ['minimal', 'low', 'medium', 'high']
+  }
+  return ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', ...(api === 'anthropic-messages' ? ['max' as const] : [])]
+}
 
 /** Models and API keys for work mode. Keys go to the desktop shell, never to the server. */
 export default function WorkModelSettings() {
@@ -171,33 +192,81 @@ interface CustomDraft {
   baseUrl: string
   api: WorkCustomApi
   models: string
-  contextWindow: string
+  modelOptions: Record<string, WorkCustomModel>
   apiKey: string
 }
 
-const EMPTY_DRAFT: CustomDraft = { id: '', name: '', baseUrl: '', api: 'openai-completions', models: '', contextWindow: '', apiKey: '' }
+const EMPTY_DRAFT: CustomDraft = { id: '', name: '', baseUrl: '', api: 'openai-completions', models: '', modelOptions: {}, apiKey: '' }
+
+function ModelOptions({ model, api, index, onChange }: {
+  model: WorkCustomModel
+  api: WorkCustomApi
+  index: number
+  onChange: (model: WorkCustomModel) => void
+}) {
+  const { t } = useTranslation('work')
+  const levels = configurableLevels(api, model.id)
+  const selection = model.thinkingLevels
+  const mode = selection ? 'custom' : model.reasoning === false ? 'off' : 'auto'
+  const key = `work-custom-model-${index}`
+  return (
+    <fieldset className="grid min-w-0 gap-2 rounded-popup border border-[var(--color-border-subtle)] p-3 sm:col-span-2 sm:grid-cols-2">
+      <legend className="max-w-full truncate px-1 text-[12px] font-medium text-[var(--color-fg-muted)]">{model.id}</legend>
+      <Field label={t('settings.contextWindow')} htmlFor={`${key}-context`}>
+        <Input id={`${key}-context`} inputMode="numeric" value={model.contextWindow ?? ''} placeholder={t('settings.thinkingAuto')}
+          onChange={(event) => onChange({ ...model, contextWindow: Number.parseInt(event.target.value.replace(/\D/g, ''), 10) || undefined })} />
+      </Field>
+      <Field label={t('session.thinkingLevel')} htmlFor={`${key}-thinking`}>
+        <Select value={mode} onValueChange={(value) => onChange({
+          ...model,
+          reasoning: value === 'off' ? false : undefined,
+          thinkingLevels: value === 'custom' ? levels.filter((level) => level === 'low' || level === 'high') : undefined,
+        })}>
+          <SelectTrigger id={`${key}-thinking`}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto">{t('settings.thinkingAuto')}</SelectItem>
+            <SelectItem value="off">{t('settings.thinkingProviderDefault')}</SelectItem>
+            <SelectItem value="custom">{t('settings.thinkingCustom')}</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+      {selection && (
+        <div role="group" aria-label={t('settings.thinkingCustom')} className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:col-span-2">
+          {levels.map((level) => (
+            <label key={level} className="inline-flex items-center gap-1.5 text-[12px] text-[var(--color-fg-muted)]">
+              <Checkbox checked={selection.includes(level)}
+                onChange={(event) => onChange({ ...model, thinkingLevels: event.target.checked
+                  ? [...selection, level] : selection.filter((item) => item !== level) })} />
+              {t(`session.thinkingLevels.${level}`)}
+            </label>
+          ))}
+        </div>
+      )}
+    </fieldset>
+  )
+}
 
 function CustomProviders({ items }: { items: WorkCustomProvider[] }) {
   const { t } = useTranslation('work')
   const [draft, setDraft] = useState<CustomDraft | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const ids = [...new Set(draft?.models.split(/[,\n]/).map((id) => id.trim()).filter(Boolean))].slice(0, 21)
+  const models = ids.map((id) => draft && Object.hasOwn(draft.modelOptions, id) ? draft.modelOptions[id] : { id })
+  const invalidLevels = models.some((model) => model.thinkingLevels && !model.thinkingLevels.some((level) => level !== 'off'))
 
   const edit = (provider: WorkCustomProvider) => {
     setEditingId(provider.id)
     setDraft({
       id: provider.id, name: provider.name, baseUrl: provider.baseUrl, api: provider.api,
       models: provider.models.map((model) => model.id).join(', '),
-      contextWindow: provider.models[0]?.contextWindow ? String(provider.models[0].contextWindow) : '',
+      modelOptions: Object.fromEntries(provider.models.map((model) => [model.id, model])),
       apiKey: '',
     })
   }
 
   const save = async () => {
     if (!draft) return
-    const contextWindow = Number.parseInt(draft.contextWindow, 10)
-    const models = draft.models.split(/[,\n]/).map((id) => id.trim()).filter(Boolean)
-      .map((id) => ({ id, ...(contextWindow > 0 ? { contextWindow } : {}) }))
     setBusy(true)
     try {
       await useWork.getState().saveCustomProvider({
@@ -227,6 +296,9 @@ function CustomProviders({ items }: { items: WorkCustomProvider[] }) {
   }
 
   const update = (patch: Partial<CustomDraft>) => setDraft((current) => (current ? { ...current, ...patch } : current))
+  const setModelOptions = (model: WorkCustomModel) => setDraft((current) => current && ({
+    ...current, modelOptions: { ...current.modelOptions, [model.id]: model },
+  }))
 
   return (
     <div className="flex flex-col gap-2">
@@ -259,7 +331,8 @@ function CustomProviders({ items }: { items: WorkCustomProvider[] }) {
             <Input id="work-custom-name" value={draft.name} onChange={(event) => update({ name: event.target.value })} placeholder={t('settings.namePlaceholder')} />
           </Field>
           <Field label={t('settings.baseUrl')} htmlFor="work-custom-url" className="sm:col-span-2">
-            <Input id="work-custom-url" value={draft.baseUrl} onChange={(event) => update({ baseUrl: event.target.value })} placeholder="http://127.0.0.1:11434/v1" required />
+            <Input id="work-custom-url" value={draft.baseUrl} onChange={(event) => update({ baseUrl: event.target.value })}
+              placeholder={DEFAULT_URLS[draft.api] ?? 'http://127.0.0.1:11434/v1'} required={!DEFAULT_URLS[draft.api]} />
           </Field>
           <Field label={t('settings.api')} htmlFor="work-custom-api">
             <Select value={draft.api} onValueChange={(api) => update({ api: api as WorkCustomApi })}>
@@ -269,18 +342,18 @@ function CustomProviders({ items }: { items: WorkCustomProvider[] }) {
               </SelectContent>
             </Select>
           </Field>
-          <Field label={t('settings.contextWindow')} htmlFor="work-custom-context">
-            <Input id="work-custom-context" inputMode="numeric" value={draft.contextWindow} onChange={(event) => update({ contextWindow: event.target.value.replace(/\D/g, '') })} placeholder="128000" />
-          </Field>
           <Field label={t('settings.modelIds')} htmlFor="work-custom-models" hint={t('settings.modelIdsHint')} className="sm:col-span-2">
             <Input id="work-custom-models" value={draft.models} onChange={(event) => update({ models: event.target.value })} placeholder="qwen3-coder, llama3.3" required />
           </Field>
+          {models.map((model, index) => (
+            <ModelOptions key={model.id} model={model} api={draft.api} index={index} onChange={setModelOptions} />
+          ))}
           <Field label={t('settings.keyOptional')} htmlFor="work-custom-key" hint={editingId ? t('settings.keepKey') : undefined} className="sm:col-span-2">
             <Input id="work-custom-key" type="password" autoComplete="off" value={draft.apiKey} onChange={(event) => update({ apiKey: event.target.value })} />
           </Field>
           <div className="flex justify-end gap-2 sm:col-span-2">
             <Button type="button" variant="ghost" onClick={() => { setDraft(null); setEditingId(null) }}>{t('settings.cancel')}</Button>
-            <Button type="submit" loading={busy} disabled={!draft.id.trim() || !draft.baseUrl.trim() || !draft.models.trim()}>{t('settings.save')}</Button>
+            <Button type="submit" loading={busy} disabled={!draft.id.trim() || (!draft.baseUrl.trim() && !DEFAULT_URLS[draft.api]) || !models.length || models.length > 20 || invalidLevels}>{t('settings.save')}</Button>
           </div>
         </form>
       ) : (

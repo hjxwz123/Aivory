@@ -3,7 +3,6 @@ import {
   AgentError,
   agentCall,
   subscribeAgent,
-  type WorkCustomApi,
   type WorkCustomProvider,
   type WorkEvent,
   type WorkImage,
@@ -60,7 +59,7 @@ interface WorkState {
   dismissError: (sessionId: string) => void
   saveKey: (providerId: string, apiKey: string) => Promise<void>
   deleteKey: (providerId: string) => Promise<void>
-  saveCustomProvider: (input: { id: string; name: string; baseUrl: string; api: WorkCustomApi; models: Array<{ id: string; contextWindow?: number }>; apiKey?: string }) => Promise<void>
+  saveCustomProvider: (input: Omit<WorkCustomProvider, 'hasKey'> & { apiKey?: string }) => Promise<void>
   deleteCustomProvider: (id: string) => Promise<void>
 }
 
@@ -99,10 +98,16 @@ export const useWork = create<WorkState>((set, get) => {
   function handle(event: WorkEvent) {
     switch (event.event) {
       case 'session.view':
-        set((s) => ({
-          views: { ...s.views, [event.data.sessionId]: event.data },
-          streams: { ...s.streams, [event.data.sessionId]: event.data.stream ?? EMPTY_STREAM },
-        }))
+        set((s) => {
+          const { sessionId, running } = event.data
+          const notice = s.notices[sessionId]
+          return {
+            views: { ...s.views, [sessionId]: event.data },
+            streams: { ...s.streams, [sessionId]: event.data.stream ?? EMPTY_STREAM },
+            ...(!running && (notice?.kind === 'retry' || notice?.kind === 'compacting')
+              ? { notices: { ...s.notices, [sessionId]: null } } : {}),
+          }
+        })
         break
       case 'session.state':
         set((s) => {
@@ -129,7 +134,12 @@ export const useWork = create<WorkState>((set, get) => {
         break
       case 'session.notice': {
         const { sessionId, ...notice } = event.data
-        set((s) => ({ notices: { ...s.notices, [sessionId]: notice as WorkNotice } }))
+        set((s) => ({ notices: { ...s.notices, [sessionId]: notice } }))
+        break
+      }
+      case 'session.noticeCleared': {
+        const { sessionId, kind } = event.data
+        set((s) => s.notices[sessionId]?.kind === kind ? { notices: { ...s.notices, [sessionId]: null } } : {})
         break
       }
       case 'sessions.changed':
@@ -142,6 +152,7 @@ export const useWork = create<WorkState>((set, get) => {
           hostStopped: true,
           views: Object.fromEntries(Object.entries(s.views).map(([id, view]) => [id, { ...view, running: false, approvals: [] }])),
           streams: {},
+          notices: {},
         }))
         break
     }

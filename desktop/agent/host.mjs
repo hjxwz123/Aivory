@@ -14,6 +14,8 @@
 // from any Pi CLI installation in ~/.pi.
 
 import path from 'node:path'
+import { getSupportedThinkingLevels } from '@earendil-works/pi-ai'
+import providerOptions from '../work-providers.cjs'
 import { MemoryCredentialStore } from './credential-store.mjs'
 import { ProviderLoginController } from './provider-login.mjs'
 import { TerminalRegistry } from './terminals.mjs'
@@ -23,12 +25,12 @@ import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
 import { partialOutput, projectEntries, projectMessage, projectSessionInfo, sessionTitle, toolSummary, truncate } from './projection.mjs'
+import { AIVORY_IDENTITY, loadWorkSdk } from './sdk-identity.mjs'
 
 export const STREAM_INTERVAL_MS = 60
 export const MAX_OPEN_SESSIONS = 6
 export const IDLE_EXIT_MS = 20 * 60 * 1000
-const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh'])
-const CUSTOM_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages'])
+const { CUSTOM_APIS, DEFAULT_URLS, THINKING_LEVELS, modelOptions, savedModelOptions } = providerOptions
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 
 export class HostError extends Error {
@@ -50,7 +52,10 @@ function safe(read, fallback) {
 }
 
 function modelRef(model) {
-  return model ? { provider: model.provider, id: model.id, name: model.name || model.id, reasoning: Boolean(model.reasoning), contextWindow: Number(model.contextWindow) || 0 } : null
+  return model ? {
+    provider: model.provider, id: model.id, name: model.name || model.id, reasoning: Boolean(model.reasoning),
+    thinkingLevels: getSupportedThinkingLevels(model), contextWindow: Number(model.contextWindow) || 0,
+  } : null
 }
 
 async function isDirectory(dir) {
@@ -119,7 +124,7 @@ export class AgentHost {
   }
 
   checkIdle() {
-    const busy = [...this.runtimes.values()].some((rt) => rt.session.isStreaming || rt.prompting || rt.navigating || rt.gitWriting)
+    const busy = [...this.runtimes.values()].some((rt) => !rt.session.isIdle || rt.prompting || rt.navigating || rt.gitWriting || rt.titleRequest)
     if (busy || this.terminals.running || this.login.active || this.now() - this.lastActivity < this.idleExitMs) return
     return this.dispose().finally(() => this.onIdleExit?.())
   }
@@ -284,7 +289,7 @@ export class AgentHost {
       }
       case 'session.setThinkingLevel': {
         const rt = this.require(params.sessionId)
-        if (!THINKING_LEVELS.has(params.level)) throw new HostError('invalid_input', 'Unknown thinking level')
+        if (!rt.session.getAvailableThinkingLevels().includes(params.level)) throw new HostError('invalid_input', 'Unsupported thinking level for this model')
         rt.session.setThinkingLevel(params.level)
         this.emitState(rt)
         return this.state(rt)
@@ -337,7 +342,7 @@ export class AgentHost {
     if (!api) throw new HostError('invalid_input', 'Unsupported provider API')
     let baseUrl
     try {
-      const url = new URL(text(params.baseUrl, 'baseUrl', { max: 2048 }))
+      const url = new URL(text(params.baseUrl || DEFAULT_URLS[api], 'baseUrl', { max: 2048 }))
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('bad url')
       baseUrl = url.href.replace(/\/$/, '')
     } catch {
@@ -345,24 +350,26 @@ export class AgentHost {
     }
     const models = Array.isArray(params.models) ? params.models.slice(0, 20) : []
     if (models.length === 0) throw new HostError('invalid_input', 'Add at least one model id')
+    const definitions = models.map((model) => {
+      const id = text(model?.id, 'model id')
+      const name = typeof model?.name === 'string' && model.name.trim() ? model.name.trim().slice(0, 100) : id
+      try {
+        return {
+          id, name, ...modelOptions(api, { id, ...savedModelOptions(model) }, this.modelRuntime, baseUrl),
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        }
+      } catch (error) {
+        throw new HostError('invalid_input', error.message)
+      }
+    })
+    const name = text(params.name || id, 'name', { max: 100 })
     if (this.custom.has(id)) this.modelRuntime.unregisterProvider(id)
     this.modelRuntime.registerProvider(id, {
-      name: text(params.name || id, 'name', { max: 100 }),
+      name,
       baseUrl,
-      api,
+      api: api === 'deepseek' ? 'openai-completions' : api,
       ...(typeof params.apiKey === 'string' && params.apiKey ? { apiKey: params.apiKey } : {}),
-      models: models.map((model) => {
-        const modelId = text(model?.id, 'model id')
-        return {
-          id: modelId,
-          name: typeof model?.name === 'string' && model.name.trim() ? model.name.trim().slice(0, 100) : modelId,
-          reasoning: Boolean(model?.reasoning),
-          input: ['text'],
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-          contextWindow: Number.isInteger(model?.contextWindow) && model.contextWindow > 0 ? model.contextWindow : 128_000,
-          maxTokens: Number.isInteger(model?.maxTokens) && model.maxTokens > 0 ? model.maxTokens : 8_192,
-        }
-      }),
+      models: definitions,
     })
     this.custom.add(id)
     return { ok: true }
@@ -394,7 +401,7 @@ export class AgentHost {
 
   async createSession(params) {
     const model = this.resolveModel(params)
-    const thinkingLevel = THINKING_LEVELS.has(params.thinkingLevel) ? params.thinkingLevel : undefined
+    const thinkingLevel = THINKING_LEVELS.includes(params.thinkingLevel) ? params.thinkingLevel : undefined
     const permission = params.permission ?? DEFAULT_PERMISSION
     if (!isPermission(permission)) throw new HostError('invalid_input', 'Unknown tool permission')
 
@@ -498,6 +505,7 @@ export class AgentHost {
   }
 
   closeRuntime(rt) {
+    rt.titleRequest?.abort()
     rt.permissions.stop()
     clearTimeout(rt.streamTimer)
     safe(() => rt.unsubscribe?.(), null)
@@ -626,7 +634,7 @@ export class AgentHost {
         const model = this.modelRuntime.getModel(request.model.provider, request.model.id)
         if (!model) throw new HostError('model_not_found', 'The model used in this request is unavailable')
         if (rt.session.model?.provider !== model.provider || rt.session.model?.id !== model.id) await rt.session.setModel(model)
-        if (THINKING_LEVELS.has(request.thinkingLevel)) rt.session.setThinkingLevel(request.thinkingLevel)
+        if (THINKING_LEVELS.includes(request.thinkingLevel)) rt.session.setThinkingLevel(request.thinkingLevel)
       }
       await this.navigate(rt, userId)
     } finally {
@@ -686,6 +694,39 @@ export class AgentHost {
       }
       const error = status === 'error' ? run.error ?? truncate(String(assistant?.errorMessage ?? ''), 2_000) : null
       manager.appendCustomEntry(OUTCOME_ENTRY, { userId, status, error, tools: Object.values(run.tools) })
+    } else if ((status === 'stop' || status === 'length') && branch.filter(isUser).length === 1) {
+      void this.summarizeTitle(rt, request.text, assistant)
+    }
+  }
+
+  async summarizeTitle(rt, text, assistant) {
+    const { session } = rt
+    const model = this.modelRuntime.getModel(assistant.provider, assistant.model)
+    if (!model || rt.titleRequest || session.sessionName) return
+    const answer = assistant.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n').trim()
+    if (!text && !answer) return
+    const controller = new AbortController()
+    rt.titleRequest = controller
+    try {
+      const levels = getSupportedThinkingLevels(model)
+      const result = await this.modelRuntime.completeSimple(model, {
+        systemPrompt: 'Write a concise title for this conversation in the user’s language. Use at most 8 words. Return only the title.',
+        messages: [{ role: 'user', timestamp: this.now(), content: JSON.stringify({ request: text.slice(0, 1200), reply: answer.slice(0, 1200) }) }],
+      }, {
+        maxTokens: levels.includes('off') ? 96 : 1024,
+        reasoning: levels[0] === 'off' ? undefined : levels[0],
+        cacheRetention: 'none',
+        identity: AIVORY_IDENTITY,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
+      })
+      if (result.stopReason !== 'stop' || controller.signal.aborted || session.sessionName) return
+      const firstLine = result.content.filter((block) => block.type === 'text').map((block) => block.text).join('').trim().split(/\r?\n/, 1)[0]
+      const title = truncate(firstLine.replace(/^["“「『]+|["”」』]+$/g, '').trim(), 80)
+      if (title) session.setSessionName(title)
+    } catch {
+      // The first user message remains the title if the provider cannot summarize it.
+    } finally {
+      rt.titleRequest = null
     }
   }
 
@@ -825,11 +866,17 @@ export class AgentHost {
       case 'auto_retry_start':
         this.emit('session.notice', { sessionId, kind: 'retry', attempt: event.attempt, maxAttempts: event.maxAttempts, message: truncate(String(event.errorMessage ?? ''), 400) })
         break
+      case 'auto_retry_end':
+        this.emit('session.noticeCleared', { sessionId, kind: 'retry' })
+        break
       case 'compaction_start':
         this.emit('session.notice', { sessionId, kind: 'compacting' })
         break
       case 'compaction_end':
-        this.emit('session.notice', { sessionId, kind: event.errorMessage ? 'compaction_failed' : 'compacted', message: truncate(String(event.errorMessage ?? ''), 400) })
+        this.emit('session.noticeCleared', { sessionId, kind: 'compacting' })
+        if (!event.aborted && event.errorMessage) {
+          this.emit('session.notice', { sessionId, kind: 'compaction_failed', message: truncate(String(event.errorMessage), 400) })
+        }
         break
       default:
         break
@@ -863,7 +910,7 @@ async function main() {
   // No automatic requests to pi.dev; the only traffic is to configured providers.
   process.env.PI_OFFLINE = '1'
   process.on('unhandledRejection', (reason) => console.error('agent host: unhandled rejection', reason))
-  const sdk = await import('@earendil-works/pi-coding-agent')
+  const sdk = await loadWorkSdk()
   const transport = createTransport()
   const host = new AgentHost({
     sdk,

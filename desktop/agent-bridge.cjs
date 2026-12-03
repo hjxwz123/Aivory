@@ -2,6 +2,7 @@ const path = require('node:path')
 const fsp = require('node:fs/promises')
 const { randomUUID } = require('node:crypto')
 const { getShellEnv } = require('./shell-env.cjs')
+const { CUSTOM_APIS, DEFAULT_URLS, savedModelOptions } = require('./work-providers.cjs')
 
 // Work mode bridge (main process). The renderer reaches the Pi agent host only
 // through this allowlist. The host is a utility process started on first use;
@@ -18,7 +19,6 @@ const FORWARDED = new Set([
   'session.setPermission', 'session.respondPermission', 'session.branch', 'session.editPrompt', 'session.retry',
 ])
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
-const CUSTOM_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages'])
 const MAX_WORKSPACES = 30
 const REQUEST_TIMEOUT_MS = 120_000
 
@@ -342,8 +342,7 @@ class AgentBridge {
       .slice(0, 20)
       .map((model) => ({
         id: typeof model?.id === 'string' ? model.id.trim().slice(0, 200) : '',
-        ...(Number.isInteger(model?.contextWindow) && model.contextWindow > 0 ? { contextWindow: model.contextWindow } : {}),
-        ...(model?.reasoning ? { reasoning: true } : {}),
+        ...savedModelOptions(model),
       }))
       .filter((model) => model.id)
     if (models.length === 0) throw new BridgeError('invalid_input', 'Add at least one model id')
@@ -353,7 +352,7 @@ class AgentBridge {
     const next = {
       id,
       name: typeof params.name === 'string' && params.name.trim() ? params.name.trim().slice(0, 100) : id,
-      baseUrl: typeof params.baseUrl === 'string' ? params.baseUrl.trim().slice(0, 2048) : '',
+      baseUrl: (typeof params.baseUrl === 'string' ? params.baseUrl.trim().slice(0, 2048) : '') || DEFAULT_URLS[params.api] || '',
       api: params.api,
       models,
       key,

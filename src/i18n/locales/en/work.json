@@ -72,7 +72,8 @@
       "low": "Low",
       "medium": "Medium",
       "high": "High",
-      "xhigh": "Extra high"
+      "xhigh": "Extra high",
+      "max": "Maximum"
     },
     "context": "{{percent}}% of context used",
     "tokens_one": "{{formatted}} token",
@@ -107,7 +108,7 @@
     "cancel": "Cancel",
     "oauthOnly": "Requires sign-in, not supported yet",
     "custom": "Custom providers",
-    "customLead": "Services with an OpenAI- or Anthropic-compatible API, such as local models.",
+    "customLead": "Services that support OpenAI, Anthropic, Gemini or DeepSeek APIs, including local models.",
     "add": "Add provider",
     "edit": "Edit",
     "id": "ID",
@@ -119,7 +120,9 @@
     "apis": {
       "openai-completions": "OpenAI Chat Completions",
       "openai-responses": "OpenAI Responses",
-      "anthropic-messages": "Anthropic Messages"
+      "anthropic-messages": "Anthropic Messages",
+      "google-generative-ai": "Gemini API",
+      "deepseek": "DeepSeek API"
     },
     "contextWindow": "Context window",
     "modelIds": "Model IDs",
@@ -127,7 +130,10 @@
     "keyOptional": "API key (optional)",
     "keepKey": "Leave empty to keep the current key",
     "saved": "Saved",
-    "removed": "Removed"
+    "removed": "Removed",
+    "thinkingAuto": "Automatic",
+    "thinkingProviderDefault": "Provider default",
+    "thinkingCustom": "Supported levels"
   },
   "errors": {
     "generic": "Something went wrong",

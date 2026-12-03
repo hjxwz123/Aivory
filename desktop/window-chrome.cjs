@@ -7,6 +7,9 @@ const windowChromeCSS = `
   :root[data-aivory-fullscreen] { --aivory-titlebar-height: 0px; }
   body { box-sizing: border-box; padding-top: var(--aivory-titlebar-height) !important; }
   #root { height: calc(min(var(--app-height, 100dvh), 100dvh) - var(--aivory-titlebar-height)) !important; }
+  #root:has(> [data-work-layout]) {
+    top: calc(var(--app-viewport-top, 0px) + var(--aivory-titlebar-height));
+  }
   [data-slot="dialog-content"]:not([data-dialog-presentation="drawer"]) {
     top: calc(50% + var(--aivory-titlebar-height) / 2) !important;
     max-height: calc(100dvh - var(--aivory-titlebar-height) - 32px) !important;
