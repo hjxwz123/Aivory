@@ -1,5 +1,5 @@
 import { useDeferredValue, useId, useMemo, useRef, useState } from 'react'
-import { Eye, EyeOff, Plus, RotateCcw, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
+import { Eye, EyeOff, Plus, RotateCcw, Trash2, ZoomIn, ZoomOut } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { compileFunctionExpression, evaluateFunction } from '@/lib/function-expression'
 import { functionBounds, functionNeedsSeparateScales, functionPath, sampleFunction } from '@/lib/function-plot'

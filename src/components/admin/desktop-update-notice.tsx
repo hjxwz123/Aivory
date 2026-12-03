@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { MonitorUp } from 'lucide-react'
+import { MonitorUp } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { desktopUpdateApi, type DesktopUpdateState } from '@/api/desktop-update'
 import { useForegroundPolling } from '@/hooks/use-foreground-polling'

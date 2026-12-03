@@ -10,7 +10,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Megaphone, X } from 'lucide-react'
+import { Megaphone, X } from '@/components/icons'
 import { authApi } from '@/api'
 import { useAuth } from '@/store/auth'
 import { sanitizeHtml } from '@/lib/markdown'

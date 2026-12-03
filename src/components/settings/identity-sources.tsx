@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Link2, X } from 'lucide-react'
+import { Link2, X } from '@/components/icons'
 import { authApi, ApiError } from '@/api'
 import type { ApiOAuthIdentity, ApiPublicOAuthProvider } from '@/api/types'
 import { useOAuthProviders } from '@/hooks/use-oauth-providers'

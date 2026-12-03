@@ -77,7 +77,13 @@
       "generic": "Couldn't redeem this code."
     },
     "successCredits": "Credits added",
-    "successBodyCredits": "{{count}} credits have been added to your permanent balance."
+    "successBodyCredits": "{{count}} credits have been added to your permanent balance.",
+    "open": "Redeem",
+    "congrats": "Congratulations!",
+    "validUntil": "Active until {{date}}",
+    "activeNow": "Active now",
+    "creditsLabel": "permanent credits",
+    "creditsAdded": "Added to your permanent balance. They never expire."
   },
   "payment": {
     "title": "Choose a payment method",

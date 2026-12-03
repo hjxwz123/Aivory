@@ -1,4 +1,4 @@
-import { FileWarning } from 'lucide-react'
+import { FileWarning } from '@/components/icons'
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   useEffect,

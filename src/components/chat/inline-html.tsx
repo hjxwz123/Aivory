@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw } from '@/components/icons'
 import { buildInlineHTML, inlineHTMLSnapshot } from '@/lib/inline-html-document'
 import { uid } from '@/lib/utils'
 import { MAX_GENERATIVE_SOURCE } from '@/lib/generative-ui'

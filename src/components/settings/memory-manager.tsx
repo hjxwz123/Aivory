@@ -2,10 +2,14 @@
  * MemoryManager — list / add / edit / delete the user's long-term memories.
  * Compact embed used inside the Personalization settings page (replaces the
  * standalone /memory route). Reuses the `memory` i18n namespace.
+ *
+ * Current memories (the ones replies use) come first; memories that conflict
+ * with each other are flagged so the user can keep the right one. Replaced or
+ * outdated memories are folded into a history section.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, Trash2, Pencil } from 'lucide-react'
+import { Plus, Trash2, Pencil, ChevronRight, RotateCcw } from '@/components/icons'
 import { ApiError, memoriesApi } from '@/api'
 import type { ApiMemory } from '@/api/types'
 import { Button } from '@/components/ui/button'
@@ -29,6 +33,7 @@ import { useAuth } from '@/store/auth'
 import { createKeyedResourceCache, resolveOwnedResourceView } from '@/lib/keyed-resource-cache'
 
 const STATUSES: ApiMemory['status'][] = ['ACTIVE', 'STALE', 'UNKNOWN_CURRENT', 'HISTORICAL_ONLY', 'QUERY_DEPENDENT']
+const HISTORY_STATUSES = new Set<ApiMemory['status']>(['STALE', 'HISTORICAL_ONLY'])
 const EMPTY_MEMORIES: ApiMemory[] = []
 const memoriesCache = createKeyedResourceCache<ApiMemory[]>()
 useAuth.subscribe((state, previous) => {
@@ -37,13 +42,10 @@ useAuth.subscribe((state, previous) => {
 
 function badgeVariant(s: ApiMemory['status']) {
   switch (s) {
-    case 'ACTIVE':
-      return 'sage' as const
-    case 'STALE':
-    case 'HISTORICAL_ONLY':
-      return 'neutral' as const
-    default:
+    case 'UNKNOWN_CURRENT':
       return 'accent' as const
+    default:
+      return 'neutral' as const
   }
 }
 
@@ -63,6 +65,8 @@ export function MemoryManager() {
   const savingRef = useRef(false)
   const [deleting, setDeleting] = useState(false)
   const deletingRef = useRef(false)
+  const [statusBusyId, setStatusBusyId] = useState<string | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const requestVersionRef = useRef(0)
 
   const visible = resolveOwnedResourceView({
@@ -123,7 +127,7 @@ export function MemoryManager() {
 
   async function submit() {
     const d = editor.draft
-    if (!d.memory_text) {
+    if (!d.memory_text?.trim()) {
       toast.error(t('memory:fields.text'))
       return
     }
@@ -132,11 +136,16 @@ export function MemoryManager() {
     setSaving(true)
     try {
       if (editor.row) {
-        await memoriesApi.update(editor.row.id, { memory_text: d.memory_text, status: d.status, reason: d.reason })
+        await memoriesApi.update(editor.row.id, {
+          memory_text: d.memory_text,
+          slot: d.slot ?? '',
+          value: d.value ?? '',
+          status: d.status,
+        })
         toast.success(t('memory:updated'))
       } else {
-        await memoriesApi.create({ memory_text: d.memory_text, slot: d.slot, value: d.value })
-        toast.success(t('memory:created'))
+        const saved = await memoriesApi.create({ memory_text: d.memory_text, slot: d.slot, value: d.value })
+        toast.success(saved.already_saved ? t('memory:alreadySaved') : t('memory:created'))
       }
       setEditor({ ...editor, open: false })
       await load()
@@ -145,6 +154,22 @@ export function MemoryManager() {
     } finally {
       savingRef.current = false
       setSaving(false)
+    }
+  }
+
+  // Keeping one side of a conflict (or restoring a past memory) makes it
+  // current; the server moves the conflicting memory to history.
+  async function setStatus(row: ApiMemory, status: ApiMemory['status'], message: string) {
+    if (statusBusyId) return
+    setStatusBusyId(row.id)
+    try {
+      await memoriesApi.update(row.id, { status })
+      toast.success(message)
+      await load()
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : t('common:common.error'))
+    } finally {
+      setStatusBusyId(null)
     }
   }
 
@@ -165,6 +190,71 @@ export function MemoryManager() {
     }
   }
 
+  const currentRows = visibleRows.filter((m) => !HISTORY_STATUSES.has(m.status))
+  const historyRows = visibleRows.filter((m) => HISTORY_STATUSES.has(m.status))
+
+  function renderRow(m: ApiMemory, past: boolean) {
+    const conflicted = m.status === 'UNKNOWN_CURRENT'
+    return (
+      <li key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-start py-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={past ? 'text-sm text-[var(--color-fg-muted)]' : 'text-sm text-[var(--color-fg)]'}>
+              {m.memory_text}
+            </span>
+            {m.status !== 'ACTIVE' && !past ? (
+              <Badge size="xs" variant={badgeVariant(m.status)}>
+                {t(`memory:status.${m.status}`)}
+              </Badge>
+            ) : null}
+          </div>
+          {m.slot ? (
+            <div className="mt-0.5 text-[12px] text-[var(--color-fg-subtle)] font-mono break-all">
+              {m.slot}
+              {m.value ? ` = ${m.value}` : ''}
+            </div>
+          ) : null}
+          {conflicted ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <span className="text-[12px] text-[var(--color-fg-subtle)]">{t('memory:conflict')}</span>
+              <Button
+                variant="secondary"
+                size="xs"
+                loading={statusBusyId === m.id}
+                disabled={Boolean(statusBusyId) && statusBusyId !== m.id}
+                onClick={() => void setStatus(m, 'ACTIVE', t('memory:kept'))}
+              >
+                {t('memory:actions.keep')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+        <div className="flex items-center">
+          {past ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('memory:actions.markActive')}
+              title={t('memory:actions.markActive')}
+              loading={statusBusyId === m.id}
+              disabled={Boolean(statusBusyId) && statusBusyId !== m.id}
+              onClick={() => void setStatus(m, 'ACTIVE', t('memory:restored'))}
+            >
+              <RotateCcw size={13} aria-hidden />
+            </Button>
+          ) : (
+            <Button variant="ghost" size="icon-sm" aria-label={t('memory:actions.edit')} onClick={() => openEdit(m)}>
+              <Pencil size={13} aria-hidden />
+            </Button>
+          )}
+          <Button variant="ghost" size="icon-sm" aria-label={t('memory:actions.delete')} onClick={() => setConfirmDelete(m)}>
+            <Trash2 size={13} aria-hidden />
+          </Button>
+        </div>
+      </li>
+    )
+  }
+
   return (
     <div>
       <div className="flex items-center justify-end mb-3">
@@ -178,32 +268,32 @@ export function MemoryManager() {
       ) : visibleRows.length === 0 ? (
         <EmptyState title={t('memory:empty')} description={t('memory:emptyBody')} />
       ) : (
-        <ul className="flex flex-col">
-          {visibleRows.map((m) => (
-            <li key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 items-center py-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm text-[var(--color-fg)]">{m.memory_text}</span>
-                  <Badge size="xs" variant={badgeVariant(m.status)}>
-                    {t(`memory:status.${m.status}`)}
-                  </Badge>
-                </div>
-                {m.slot ? (
-                  <div className="mt-0.5 text-[12px] text-[var(--color-fg-subtle)] font-mono">
-                    {m.slot}
-                    {m.value ? ` = ${m.value}` : ''}
-                  </div>
-                ) : null}
-              </div>
-              <Button variant="ghost" size="icon-sm" aria-label={t('memory:actions.edit')} onClick={() => openEdit(m)}>
-                <Pencil size={13} aria-hidden />
-              </Button>
-              <Button variant="ghost" size="icon-sm" aria-label={t('memory:actions.delete')} onClick={() => setConfirmDelete(m)}>
-                <Trash2 size={13} aria-hidden />
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <>
+          {currentRows.length > 0 ? (
+            <ul className="flex flex-col">{currentRows.map((m) => renderRow(m, false))}</ul>
+          ) : (
+            <div className="py-3 text-sm text-[var(--color-fg-subtle)]">{t('memory:empty')}</div>
+          )}
+          {historyRows.length > 0 ? (
+            <div className="mt-2 border-t border-[var(--color-border)] pt-2">
+              <button
+                type="button"
+                className="flex items-center gap-1.5 rounded-[6px] py-1.5 text-[13px] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+                aria-expanded={historyOpen}
+                onClick={() => setHistoryOpen((open) => !open)}
+              >
+                <ChevronRight size={14} aria-hidden className={historyOpen ? 'rotate-90 transition-transform' : 'transition-transform'} />
+                {t('memory:history', { count: historyRows.length })}
+              </button>
+              {historyOpen ? (
+                <>
+                  <p className="mt-1 text-[12px] text-[var(--color-fg-subtle)]">{t('memory:historyHint')}</p>
+                  <ul className="flex flex-col">{historyRows.map((m) => renderRow(m, true))}</ul>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+        </>
       )}
 
       <Dialog open={editor.open} onOpenChange={(o) => setEditor({ ...editor, open: o })}>
@@ -240,7 +330,7 @@ export function MemoryManager() {
                 </Field>
               </div>
               {editor.row ? (
-                <Field label={t('memory:status.ACTIVE')} htmlFor="mm-status">
+                <Field label={t('memory:fields.status')} htmlFor="mm-status">
                   <Select
                     value={editor.draft.status ?? 'ACTIVE'}
                     onValueChange={(v) => setEditor({ ...editor, draft: { ...editor.draft, status: v as ApiMemory['status'] } })}

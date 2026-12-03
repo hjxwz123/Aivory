@@ -38,8 +38,8 @@ describe('ParamControls', () => {
 
     expect(html).toContain('aria-label="Deep thinking"')
     expect(html).toContain('aria-label="Quality: High"')
-    expect(html).toContain('lucide-brain')
-    expect(html).toContain('lucide-sparkles')
+    expect(html).toContain('data-icon="brain"')
+    expect(html).toContain('data-icon="sparkles"')
     expect(html).not.toContain('>Deep thinking<')
     expect(html).not.toContain('>Quality<')
   })

@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiCreditPackage } from '@/api/types'
 import { AdminSortableList } from '@/components/admin/AdminSortableList'
@@ -359,210 +359,213 @@ export default function AdminCreditSettings() {
         <PanelFallback />
       ) : (
         <>
-          <SettingsSection
-            title={t('admin:creditSettings.policyTitle', { defaultValue: 'Billing policy' })}
-            description={t('admin:creditSettings.policyLead', {
-              defaultValue: 'These settings apply to every member and every credit-charged model.',
-            })}
-            className="mt-6"
-            bodyClassName="divide-y-0"
-          >
-            <SettingsBlock>
-              <div className="grid gap-5 lg:grid-cols-2">
-                <Field
-                  label={t('admin:settings.fields.settlementCurrency')}
-                  htmlFor="settlement-currency"
-                  hint={t('admin:settings.fields.settlementCurrencyHint')}
-                >
-                  <Input
-                    id="settlement-currency"
-                    value={readString('settlement_currency', packageCurrency).toUpperCase()}
-                    maxLength={3}
-                    autoCapitalize="characters"
-                    spellCheck={false}
-                    className="font-mono uppercase"
-                    onChange={(event) => setSetting('settlement_currency', event.target.value.toUpperCase())}
-                  />
-                </Field>
-                <Field
-                  label={t('admin:groups.creditsRatioLabel')}
-                  htmlFor="credits-per-usd"
-                  hint={t('admin:groups.creditsRatioHint')}
-                >
-                  <Input
-                    id="credits-per-usd"
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={String(readNumber('credits_per_usd'))}
-                    onChange={(event) => setSetting('credits_per_usd', nonNegativeNumber(Number(event.target.value)))}
-                  />
-                </Field>
-              </div>
-            </SettingsBlock>
-          </SettingsSection>
-
-          <SettingsSection
-            title={t('admin:creditSettings.limitsTitle', { defaultValue: 'Platform limits' })}
-            description={t('admin:creditSettings.limitsLead', {
-              defaultValue: 'Per-user limits. Set a numeric limit to 0 to leave that limit unrestricted.',
-            })}
-          >
-            <SettingsBlock>
-              <div className="grid gap-5 sm:grid-cols-2">
-                <Field
-                  label={t('admin:settings.fields.dailyMessageLimit')}
-                  htmlFor="daily-message-limit"
-                  hint={t('admin:creditSettings.zeroUnlimited', { defaultValue: '0 = unlimited.' })}
-                >
-                  <Input
-                    id="daily-message-limit"
-                    type="number"
-                    min={0}
-                    step={1}
-                    value={String(readNumber('daily_message_limit', 200))}
-                    onChange={(event) => setSetting('daily_message_limit', nonNegativeNumber(Number(event.target.value), true))}
-                  />
-                </Field>
-                <Field
-                  label={t('admin:settings.fields.dailyImageLimit')}
-                  htmlFor="daily-image-limit"
-                  hint={t('admin:creditSettings.zeroUnlimited', { defaultValue: '0 = unlimited.' })}
-                >
-                  <Input
-                    id="daily-image-limit"
-                    type="number"
-                    min={0}
-                    step={1}
-                    value={String(readNumber('daily_image_limit', 30))}
-                    onChange={(event) => setSetting('daily_image_limit', nonNegativeNumber(Number(event.target.value), true))}
-                  />
-                </Field>
-                <Field
-                  label={t('admin:creditSettings.dailyTokenLimit', { defaultValue: 'Daily token limit' })}
-                  htmlFor="daily-token-limit"
-                  hint={t('admin:creditSettings.dailyTokenLimitHint', {
-                    defaultValue: 'Maximum input plus output tokens per user per UTC day. 0 = unlimited.',
-                  })}
-                >
-                  <Input
-                    id="daily-token-limit"
-                    type="number"
-                    min={0}
-                    step={1}
-                    value={String(readNumber('daily_token_limit'))}
-                    onChange={(event) => setSetting('daily_token_limit', nonNegativeNumber(Number(event.target.value), true))}
-                  />
-                </Field>
-                <Field
-                  label={t('admin:creditSettings.maxConcurrentGenerations', {
-                    defaultValue: 'Concurrent generations per user',
-                  })}
-                  htmlFor="max-concurrent-generations"
-                  hint={t('admin:creditSettings.maxConcurrentGenerationsHint', {
-                    defaultValue: 'Maximum active response streams per user. 0 = unlimited.',
-                  })}
-                >
-                  <Input
-                    id="max-concurrent-generations"
-                    type="number"
-                    min={0}
-                    step={1}
-                    value={String(readNumber('max_concurrent_generations', 3))}
-                    onChange={(event) => setSetting('max_concurrent_generations', nonNegativeNumber(Number(event.target.value), true))}
-                  />
-                </Field>
-              </div>
-            </SettingsBlock>
-            <SettingsRow
-              label={t('admin:settings.fields.preflightEnabled')}
-              description={t('admin:settings.fields.preflightLead')}
-              htmlFor="credit-preflight"
+          {/* Own wrapper: the sticky save bar ends with this form, before the packages. */}
+          <div className="mb-8">
+            <SettingsSection
+              title={t('admin:creditSettings.policyTitle', { defaultValue: 'Billing policy' })}
+              description={t('admin:creditSettings.policyLead', {
+                defaultValue: 'These settings apply to every member and every credit-charged model.',
+              })}
+              className="mt-6"
+              bodyClassName="divide-y-0"
             >
-              <Switch
-                id="credit-preflight"
-                checked={readBool('credit_preflight_enabled', true)}
-                onCheckedChange={(enabled) => setSetting('credit_preflight_enabled', enabled)}
-              />
-            </SettingsRow>
-            <SettingsBlock>
-              <Field
-                label={t('admin:groups.quotaMsgLabel')}
-                htmlFor="quota-message"
-                hint={t('admin:groups.quotaMsgHint')}
-              >
-                <Textarea
-                  id="quota-message"
-                  rows={3}
-                  value={readString('quota_exceeded_message')}
-                  onChange={(event) => setSetting('quota_exceeded_message', event.target.value)}
-                  placeholder={t('admin:groups.quotaMsgPlaceholder')}
-                />
-              </Field>
-            </SettingsBlock>
-          </SettingsSection>
-
-          <SettingsSection title={t('usage:admin.title')} description={t('usage:admin.description')}>
-            <SettingsBlock>
-              <Field label={t('usage:admin.zone')} htmlFor="system-time-zone" hint={t('usage:admin.zoneHint')}>
-                <Input
-                  id="system-time-zone"
-                  value={readString('system_time_zone', 'UTC')}
-                  placeholder="Asia/Shanghai"
-                  spellCheck={false}
-                  autoCapitalize="none"
-                  maxLength={100}
-                  onChange={(event) => setSetting('system_time_zone', event.target.value)}
-                />
-              </Field>
-            </SettingsBlock>
-            <SettingsRow label={t('usage:admin.enabled')} htmlFor="daily-checkin-enabled">
-              <Switch id="daily-checkin-enabled" checked={checkin.enabled} onCheckedChange={(enabled) => setCheckin((current) => ({ ...current, enabled }))} />
-            </SettingsRow>
-            {checkin.enabled && (
               <SettingsBlock>
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label={t('usage:admin.mode')} htmlFor="daily-checkin-mode">
-                    <Select value={checkin.mode} onValueChange={(mode: CheckinDraft['mode']) => setCheckin((current) => ({ ...current, mode }))}>
-                      <SelectTrigger id="daily-checkin-mode"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="fixed">{t('usage:admin.fixed')}</SelectItem>
-                        <SelectItem value="random">{t('usage:admin.random')}</SelectItem>
-                      </SelectContent>
-                    </Select>
+                <div className="grid gap-5 lg:grid-cols-2">
+                  <Field
+                    label={t('admin:settings.fields.settlementCurrency')}
+                    htmlFor="settlement-currency"
+                    hint={t('admin:settings.fields.settlementCurrencyHint')}
+                  >
+                    <Input
+                      id="settlement-currency"
+                      value={readString('settlement_currency', packageCurrency).toUpperCase()}
+                      maxLength={3}
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      className="font-mono uppercase"
+                      onChange={(event) => setSetting('settlement_currency', event.target.value.toUpperCase())}
+                    />
                   </Field>
-                  <Field label={t('usage:admin.pool')} htmlFor="daily-checkin-pool" hint={t('usage:admin.poolHint')}>
-                    <Select value={checkin.pool} onValueChange={(pool: CheckinDraft['pool']) => setCheckin((current) => ({ ...current, pool }))}>
-                      <SelectTrigger id="daily-checkin-pool"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="permanent">{t('usage:permanentPool')}</SelectItem>
-                        <SelectItem value="timed">{t('usage:timedPool')}</SelectItem>
-                      </SelectContent>
-                    </Select>
+                  <Field
+                    label={t('admin:groups.creditsRatioLabel')}
+                    htmlFor="credits-per-usd"
+                    hint={t('admin:groups.creditsRatioHint')}
+                  >
+                    <Input
+                      id="credits-per-usd"
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={String(readNumber('credits_per_usd'))}
+                      onChange={(event) => setSetting('credits_per_usd', nonNegativeNumber(Number(event.target.value)))}
+                    />
                   </Field>
-                  {(checkin.mode === 'fixed' ? ['fixed'] as const : ['min', 'max'] as const).map((key) => (
-                    <Field key={key} label={t(`usage:admin.${key}Amount`)} htmlFor={`daily-checkin-${key}`}>
-                      <Input
-                        id={`daily-checkin-${key}`}
-                        type="number"
-                        min={0.01}
-                        max={1_000_000}
-                        step={0.01}
-                        value={checkin[key]}
-                        onChange={(event) => setCheckin((current) => ({ ...current, [key]: event.target.value }))}
-                      />
-                    </Field>
-                  ))}
                 </div>
               </SettingsBlock>
-            )}
-          </SettingsSection>
+            </SettingsSection>
 
-          <SettingsActions className="mb-8">
-            <Button loading={savingSettings} onClick={() => void saveSettings()}>
-              {t('common:actions.save')}
-            </Button>
-          </SettingsActions>
+            <SettingsSection
+              title={t('admin:creditSettings.limitsTitle', { defaultValue: 'Platform limits' })}
+              description={t('admin:creditSettings.limitsLead', {
+                defaultValue: 'Per-user limits. Set a numeric limit to 0 to leave that limit unrestricted.',
+              })}
+            >
+              <SettingsBlock>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field
+                    label={t('admin:settings.fields.dailyMessageLimit')}
+                    htmlFor="daily-message-limit"
+                    hint={t('admin:creditSettings.zeroUnlimited', { defaultValue: '0 = unlimited.' })}
+                  >
+                    <Input
+                      id="daily-message-limit"
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={String(readNumber('daily_message_limit', 200))}
+                      onChange={(event) => setSetting('daily_message_limit', nonNegativeNumber(Number(event.target.value), true))}
+                    />
+                  </Field>
+                  <Field
+                    label={t('admin:settings.fields.dailyImageLimit')}
+                    htmlFor="daily-image-limit"
+                    hint={t('admin:creditSettings.zeroUnlimited', { defaultValue: '0 = unlimited.' })}
+                  >
+                    <Input
+                      id="daily-image-limit"
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={String(readNumber('daily_image_limit', 30))}
+                      onChange={(event) => setSetting('daily_image_limit', nonNegativeNumber(Number(event.target.value), true))}
+                    />
+                  </Field>
+                  <Field
+                    label={t('admin:creditSettings.dailyTokenLimit', { defaultValue: 'Daily token limit' })}
+                    htmlFor="daily-token-limit"
+                    hint={t('admin:creditSettings.dailyTokenLimitHint', {
+                      defaultValue: 'Maximum input plus output tokens per user per UTC day. 0 = unlimited.',
+                    })}
+                  >
+                    <Input
+                      id="daily-token-limit"
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={String(readNumber('daily_token_limit'))}
+                      onChange={(event) => setSetting('daily_token_limit', nonNegativeNumber(Number(event.target.value), true))}
+                    />
+                  </Field>
+                  <Field
+                    label={t('admin:creditSettings.maxConcurrentGenerations', {
+                      defaultValue: 'Concurrent generations per user',
+                    })}
+                    htmlFor="max-concurrent-generations"
+                    hint={t('admin:creditSettings.maxConcurrentGenerationsHint', {
+                      defaultValue: 'Maximum active response streams per user. 0 = unlimited.',
+                    })}
+                  >
+                    <Input
+                      id="max-concurrent-generations"
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={String(readNumber('max_concurrent_generations', 3))}
+                      onChange={(event) => setSetting('max_concurrent_generations', nonNegativeNumber(Number(event.target.value), true))}
+                    />
+                  </Field>
+                </div>
+              </SettingsBlock>
+              <SettingsRow
+                label={t('admin:settings.fields.preflightEnabled')}
+                description={t('admin:settings.fields.preflightLead')}
+                htmlFor="credit-preflight"
+              >
+                <Switch
+                  id="credit-preflight"
+                  checked={readBool('credit_preflight_enabled', true)}
+                  onCheckedChange={(enabled) => setSetting('credit_preflight_enabled', enabled)}
+                />
+              </SettingsRow>
+              <SettingsBlock>
+                <Field
+                  label={t('admin:groups.quotaMsgLabel')}
+                  htmlFor="quota-message"
+                  hint={t('admin:groups.quotaMsgHint')}
+                >
+                  <Textarea
+                    id="quota-message"
+                    rows={3}
+                    value={readString('quota_exceeded_message')}
+                    onChange={(event) => setSetting('quota_exceeded_message', event.target.value)}
+                    placeholder={t('admin:groups.quotaMsgPlaceholder')}
+                  />
+                </Field>
+              </SettingsBlock>
+            </SettingsSection>
+
+            <SettingsSection title={t('usage:admin.title')} description={t('usage:admin.description')}>
+              <SettingsBlock>
+                <Field label={t('usage:admin.zone')} htmlFor="system-time-zone" hint={t('usage:admin.zoneHint')}>
+                  <Input
+                    id="system-time-zone"
+                    value={readString('system_time_zone', 'UTC')}
+                    placeholder="Asia/Shanghai"
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    maxLength={100}
+                    onChange={(event) => setSetting('system_time_zone', event.target.value)}
+                  />
+                </Field>
+              </SettingsBlock>
+              <SettingsRow label={t('usage:admin.enabled')} htmlFor="daily-checkin-enabled">
+                <Switch id="daily-checkin-enabled" checked={checkin.enabled} onCheckedChange={(enabled) => setCheckin((current) => ({ ...current, enabled }))} />
+              </SettingsRow>
+              {checkin.enabled && (
+                <SettingsBlock>
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <Field label={t('usage:admin.mode')} htmlFor="daily-checkin-mode">
+                      <Select value={checkin.mode} onValueChange={(mode: CheckinDraft['mode']) => setCheckin((current) => ({ ...current, mode }))}>
+                        <SelectTrigger id="daily-checkin-mode"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="fixed">{t('usage:admin.fixed')}</SelectItem>
+                          <SelectItem value="random">{t('usage:admin.random')}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    <Field label={t('usage:admin.pool')} htmlFor="daily-checkin-pool" hint={t('usage:admin.poolHint')}>
+                      <Select value={checkin.pool} onValueChange={(pool: CheckinDraft['pool']) => setCheckin((current) => ({ ...current, pool }))}>
+                        <SelectTrigger id="daily-checkin-pool"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="permanent">{t('usage:permanentPool')}</SelectItem>
+                          <SelectItem value="timed">{t('usage:timedPool')}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    {(checkin.mode === 'fixed' ? ['fixed'] as const : ['min', 'max'] as const).map((key) => (
+                      <Field key={key} label={t(`usage:admin.${key}Amount`)} htmlFor={`daily-checkin-${key}`}>
+                        <Input
+                          id={`daily-checkin-${key}`}
+                          type="number"
+                          min={0.01}
+                          max={1_000_000}
+                          step={0.01}
+                          value={checkin[key]}
+                          onChange={(event) => setCheckin((current) => ({ ...current, [key]: event.target.value }))}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                </SettingsBlock>
+              )}
+            </SettingsSection>
+
+            <SettingsActions>
+              <Button loading={savingSettings} onClick={() => void saveSettings()}>
+                {t('common:actions.save')}
+              </Button>
+            </SettingsActions>
+          </div>
 
           <section aria-labelledby="credit-packages-title">
             <div className="mb-3 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-between">

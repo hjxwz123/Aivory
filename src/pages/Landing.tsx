@@ -14,8 +14,8 @@ import {
   ArrowUp,
   PenLine,
   Lightbulb,
-  type LucideIcon,
-} from 'lucide-react'
+  type IconComponent,
+} from '@/components/icons'
 import { TracedLogo } from '@/components/brand/logo'
 import { MembershipTiers } from '@/components/landing/membership-tiers'
 import { FlowField } from '@/components/landing/flow-field'
@@ -782,7 +782,7 @@ function SectionHeader({ eyebrow, title, body }: { eyebrow?: string; title: stri
   )
 }
 
-function SafetyRow({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
+function SafetyRow({ icon: Icon, title, body }: { icon: IconComponent; title: string; body: string }) {
   return (
     <li>
       {/* Same spotlight hover as the ledger rows/tiles — the card chrome sits

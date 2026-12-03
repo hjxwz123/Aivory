@@ -6,8 +6,8 @@ import {
   FileImage,
   FileCode,
   Presentation,
-  type LucideIcon,
-} from 'lucide-react'
+  type IconComponent,
+} from '@/components/icons'
 import type { Attachment } from '@/types/chat'
 
 /**
@@ -19,7 +19,7 @@ import type { Attachment } from '@/types/chat'
  * The backend `kind` lumps Office docs into "doc", so we look at the extension
  * to tell Word from PowerPoint.
  */
-export function fileIconFor(name?: string, kind?: string): LucideIcon {
+export function fileIconFor(name?: string, kind?: string): IconComponent {
   const ext = extOf(name)
 
   // Extension first — it's the most specific signal.
@@ -131,7 +131,7 @@ export function fileTypeTileClass(name?: string, mimeType?: string): string {
 }
 
 /** Icon for a browsing-list row: extension first, then the MIME family. */
-export function fileTypeIcon(name?: string, mimeType?: string): LucideIcon {
+export function fileTypeIcon(name?: string, mimeType?: string): IconComponent {
   const ext = extOf(name)
   if (IMAGE_EXTENSIONS.has(ext) || (mimeType ?? '').toLowerCase().startsWith('image/')) return FileImage
   if (CODE_EXTENSIONS.has(ext)) return FileCode

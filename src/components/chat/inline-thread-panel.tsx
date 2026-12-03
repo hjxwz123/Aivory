@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { CornerDownLeft, Quote } from 'lucide-react'
+import { CornerDownLeft, Quote } from '@/components/icons'
 import { ChatSidePanel, ChatSidePanelHeader } from '@/components/chat/chat-side-panel'
 import { Markdown } from '@/components/chat/markdown'
 import { MathText } from '@/components/chat/math-text'

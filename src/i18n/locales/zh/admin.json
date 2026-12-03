@@ -479,7 +479,9 @@
       "moderationModeModelUnavailable": "请先配置审核模型，才能选择模型审核。",
       "imageTimeout": "生成超时(秒)",
       "imageTimeoutHint": "单次图片请求超过该秒数即中断。0 = 不限。",
-      "decisionKind": "决策模型"
+      "decisionKind": "决策模型",
+      "pricePerMillion": "每百万 token",
+      "pricePerImageUnit": "每张图片"
     },
     "editorTitle": "编辑模型",
     "newTitle": "新建模型",
@@ -560,7 +562,12 @@
         "save_memory": "将长期有效的用户信息保存到记忆。"
       }
     },
-    "visibleToggle": "在应用中显示"
+    "visibleToggle": "在应用中显示",
+    "toolModes": {
+      "native": "原生",
+      "prompt": "提示词",
+      "none": "关闭"
+    }
   },
   "skills": {
     "title": "技能",
@@ -2467,10 +2474,10 @@
   },
   "menu": {
     "overview": "总览",
-    "aiModels": "AI 与模型",
+    "aiModels": "模型与渠道",
     "modelPolicy": "模型策略",
     "contextMemory": "上下文与记忆",
-    "capabilities": "能力与集成",
+    "capabilities": "技能与工具",
     "aiPpt": "AI PPT",
     "usersAccess": "用户与访问",
     "registrationPolicy": "注册策略",
@@ -2479,11 +2486,21 @@
     "operations": "数据与运营",
     "logs": "审计与日志",
     "userFeedback": "用户反馈",
-    "platform": "系统",
+    "platform": "系统维护",
     "emailService": "邮件服务",
     "storageUploads": "存储与上传",
     "legalContact": "法律与联系",
-    "loggingPrivacy": "日志与隐私"
+    "loggingPrivacy": "日志与隐私",
+    "assistant": "对话行为",
+    "creative": "创作功能",
+    "site": "站点设置",
+    "sectionIntelligence": "智能",
+    "sectionBusiness": "业务",
+    "sectionSystem": "系统",
+    "search": "搜索功能",
+    "searchEmpty": "没有匹配的功能",
+    "searchResults": "搜索结果",
+    "searchClear": "清除搜索"
   },
   "logs": {
     "result": "结果",
@@ -3258,6 +3275,9 @@
     "usedBy": "用于：{{types}}",
     "unused": "未分配给任何邮件类型",
     "removeHint": "删除前，请先为使用此邮箱的邮件类型选择其他邮箱。",
+    "editing": "编辑邮箱",
+    "usedByCount": "用于 {{count}} 类邮件",
+    "deleteAccount": "删除此邮箱",
     "typesTitle": "邮件类型与发送设置",
     "typesHint": "注册验证和找回密码邮件始终保留发送；欢迎和会员通知可以单独关闭。",
     "sender": "发信邮箱",

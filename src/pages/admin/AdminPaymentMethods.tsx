@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { CreditCard, Pencil, Plus, Trash2 } from 'lucide-react'
+import { CreditCard, Pencil, Plus, Trash2 } from '@/components/icons'
 
 import { adminApi, ApiError } from '@/api'
 import type { ApiPaymentChannel, ApiPaymentMethod, ApiPaymentProvider } from '@/api/types'

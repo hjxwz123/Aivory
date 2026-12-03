@@ -1,5 +1,6 @@
 import * as Icons from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import type { IconComponent } from '@/components/icons'
+import { ICON_BY_LUCIDE_NAME } from '@/components/icons/by-lucide-name'
 
 const ICON_EXPORTS = Icons as unknown as Record<string, unknown>
 
@@ -46,8 +47,13 @@ export function resolveLucideIconName(value?: string): string | null {
   return candidates.find((candidate) => LUCIDE_ICON_NAME_SET.has(candidate)) ?? null
 }
 
-/** Resolve a supported name to its Lucide component. */
-export function resolveLucideIcon(value?: string): LucideIcon | null {
+/**
+ * Resolve a supported name to a component. Names the app already uses render
+ * with the app's own icon set so admin-chosen icons match the rest of the UI;
+ * the rest of the Lucide catalogue stays available for the pickers.
+ */
+export function resolveLucideIcon(value?: string): IconComponent | null {
   const resolved = resolveLucideIconName(value)
-  return resolved ? (ICON_EXPORTS[resolved] as LucideIcon) : null
+  if (!resolved) return null
+  return ICON_BY_LUCIDE_NAME[resolved] ?? (ICON_EXPORTS[resolved] as unknown as IconComponent)
 }

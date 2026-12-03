@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Eraser } from 'lucide-react'
+import { Eraser } from '@/components/icons'
 import type { PythonRunPhase, PythonRunResult, PythonStreamChunk } from '@/lib/pyodide-runner'
 import { cn } from '@/lib/utils'
 

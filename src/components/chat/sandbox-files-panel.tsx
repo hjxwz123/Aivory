@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ChevronRight, Folder, Home, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Folder, Home, RefreshCw } from '@/components/icons'
 import { conversationsApi } from '@/api/endpoints'
 import { ChatSidePanel, ChatSidePanelHeader } from '@/components/chat/chat-side-panel'
 import { Tooltip } from '@/components/ui/tooltip'

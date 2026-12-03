@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle2, Download, Upload, TriangleAlert, FileArchive, Clock3, XCircle, Database, Wrench, Trash2, RefreshCw } from 'lucide-react'
+import { CheckCircle2, Download, Upload, TriangleAlert, FileArchive, Clock3, XCircle, Database, Wrench, Trash2, RefreshCw } from '@/components/icons'
 import {
   adminApi,
   ApiError,

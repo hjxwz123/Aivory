@@ -28,7 +28,7 @@ import {
   RotateCcw,
   Ticket,
   Trash2,
-} from 'lucide-react'
+} from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiRedeemCode, ApiUserGroup } from '@/api/types'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -281,17 +281,6 @@ export default function AdminRedeemCodes() {
       <AdminPageHeader
         title={t('admin:redeemCodes.title')}
         description={t('admin:redeemCodes.lead')}
-      />
-      <AdminListToolbar
-        search={search}
-        onSearchChange={setSearch}
-        placeholder={t('admin:listToolbar.search.redeemCodes')}
-        activeFilterCount={Number(status !== 'all') + Number(!!batchFilter.trim())}
-        onResetFilters={() => { setStatus('all'); setBatchFilter('') }}
-        filters={<>
-          <AdminListFilter label={t('admin:redeemCodes.table.status')} value={status} onValueChange={(value) => setStatus(value as StatusFilter)} options={(['all', 'unused', 'partial', 'used', 'invalid'] as StatusFilter[]).map((value) => ({ value, label: t(`admin:redeemCodes.filters.${value}`) }))} />
-          <Input aria-label={t('admin:redeemCodes.table.batch')} placeholder={t('admin:redeemCodes.table.batch')} value={batchFilter} onChange={(event) => setBatchFilter(event.target.value)} wrapperClassName="h-9 w-36 shrink-0 rounded-[8px] max-sm:h-11" className="min-w-0 text-[13px]" />
-        </>}
         actions={(
           <>
             <Button
@@ -312,6 +301,17 @@ export default function AdminRedeemCodes() {
             </Button>
           </>
         )}
+      />
+      <AdminListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder={t('admin:listToolbar.search.redeemCodes')}
+        activeFilterCount={Number(status !== 'all') + Number(!!batchFilter.trim())}
+        onResetFilters={() => { setStatus('all'); setBatchFilter('') }}
+        filters={<>
+          <AdminListFilter label={t('admin:redeemCodes.table.status')} value={status} onValueChange={(value) => setStatus(value as StatusFilter)} options={(['all', 'unused', 'partial', 'used', 'invalid'] as StatusFilter[]).map((value) => ({ value, label: t(`admin:redeemCodes.filters.${value}`) }))} />
+          <Input aria-label={t('admin:redeemCodes.table.batch')} placeholder={t('admin:redeemCodes.table.batch')} value={batchFilter} onChange={(event) => setBatchFilter(event.target.value)} wrapperClassName="h-9 w-36 shrink-0 rounded-[8px] max-sm:h-11" className="min-w-0 text-[13px]" />
+        </>}
       />
 
       <section className="mt-4">

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Camera, EyeOff, ImagePlus, Menu, Square, X } from 'lucide-react'
+import { ArrowUp, Camera, EyeOff, ImagePlus, Menu, Square, X } from '@/components/icons'
 import { modelsApi } from '@/api'
 import type { ApiModel } from '@/api/types'
 import { streamSSE } from '@/api/client'

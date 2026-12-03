@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Trans, useTranslation } from 'react-i18next'
-import { ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from '@/components/icons'
 import { AuthField } from '@/components/auth/auth-field'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/hooks/use-toast'

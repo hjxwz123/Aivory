@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Loader2, RefreshCw } from '@/components/icons'
 
 import { aipptApi, ApiError } from '@/api'
 import type { ApiAiPPTDeck } from '@/api/types'

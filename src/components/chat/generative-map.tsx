@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type * as Leaflet from 'leaflet'
-import { ExternalLink, LocateFixed, Loader2, MapPin, Minus, Plus, RotateCw } from 'lucide-react'
+import { ExternalLink, LocateFixed, Loader2, MapPin, Minus, Plus, RotateCw } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { apiUrl } from '@/api/client'
 import { apiFetch } from '@/lib/api-fetch'

@@ -479,7 +479,9 @@
       "imageTimeoutHint": "Cut a single image request after this many seconds. 0 = no per-model cap.",
       "decisionKind": "Decision model",
       "fastModel": "Fast model",
-      "fastModelHint": "Serves Fast mode. Hidden from the advanced picker and never shown to users by name; Deep Research is turned off."
+      "fastModelHint": "Serves Fast mode. Hidden from the advanced picker and never shown to users by name; Deep Research is turned off.",
+      "pricePerMillion": "per 1M tokens",
+      "pricePerImageUnit": "per image"
     },
     "editorTitle": "Edit model",
     "newTitle": "New model",
@@ -560,7 +562,12 @@
     },
     "visibleToggle": "Show in app",
     "fastMarked": "Now the fast model",
-    "fastCleared": "No longer the fast model"
+    "fastCleared": "No longer the fast model",
+    "toolModes": {
+      "native": "Native",
+      "prompt": "Prompt-based",
+      "none": "Off"
+    }
   },
   "skills": {
     "title": "Skills",
@@ -2467,10 +2474,10 @@
   },
   "menu": {
     "overview": "Overview",
-    "aiModels": "AI & models",
+    "aiModels": "Models & channels",
     "modelPolicy": "Model policy",
     "contextMemory": "Context & memory",
-    "capabilities": "Capabilities & integrations",
+    "capabilities": "Skills & tools",
     "aiPpt": "AI PPT",
     "usersAccess": "Users & access",
     "registrationPolicy": "Registration policy",
@@ -2479,11 +2486,21 @@
     "operations": "Data & operations",
     "logs": "Audit & logs",
     "userFeedback": "User feedback",
-    "platform": "System",
+    "platform": "System maintenance",
     "emailService": "Email service",
     "storageUploads": "Storage & uploads",
     "legalContact": "Legal & contact",
-    "loggingPrivacy": "Logging & privacy"
+    "loggingPrivacy": "Logging & privacy",
+    "assistant": "Assistant behavior",
+    "creative": "Creative tools",
+    "site": "Site settings",
+    "sectionIntelligence": "AI",
+    "sectionBusiness": "Business",
+    "sectionSystem": "System",
+    "search": "Search settings",
+    "searchEmpty": "No matching pages",
+    "searchResults": "Search results",
+    "searchClear": "Clear search"
   },
   "logs": {
     "result": "Result",
@@ -3260,6 +3277,10 @@
     "usedBy": "Used for: {{types}}",
     "unused": "Not assigned to any email type",
     "removeHint": "Choose another sender for the email types using this account before deleting it.",
+    "editing": "Editing",
+    "usedByCount_one": "Used for {{count}} email type",
+    "usedByCount_other": "Used for {{count}} email types",
+    "deleteAccount": "Delete this account",
     "typesTitle": "Email types and delivery",
     "typesHint": "Registration verification and password recovery emails remain enabled. Welcome and membership notifications can be turned off individually.",
     "sender": "Sending account",

@@ -2,7 +2,7 @@ import type { ApiSharedMessage } from '@/api/types'
 import { ModelIcon } from '@/components/chat/model-icon'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { initials } from '@/components/ui/avatar.utils'
-import { Zap } from 'lucide-react'
+import { Zap } from '@/components/icons'
 
 interface SharedMessageIdentityProps {
   message: ApiSharedMessage

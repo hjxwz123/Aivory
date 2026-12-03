@@ -77,7 +77,13 @@
       "generic": "兌換失敗，請稍後再試。"
     },
     "successCredits": "積分已入帳",
-    "successBodyCredits": "{{count}} 積分已儲入你的永久積分餘額。"
+    "successBodyCredits": "{{count}} 積分已儲入你的永久積分餘額。",
+    "open": "兌換",
+    "congrats": "恭喜，兌換成功！",
+    "validUntil": "已生效，有效期至 {{date}}",
+    "activeNow": "已立即生效",
+    "creditsLabel": "永久積分",
+    "creditsAdded": "已存入永久積分餘額，不會過期。"
   },
   "payment": {
     "title": "選擇付款方式",

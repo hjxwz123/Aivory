@@ -9,19 +9,21 @@
   "fields": {
     "text": "記憶內容",
     "slot": "屬性鍵(可選)",
-    "value": "屬性值(可選)"
+    "value": "屬性值(可選)",
+    "status": "狀態"
   },
   "actions": {
     "edit": "編輯",
     "save": "儲存",
     "delete": "遺忘",
     "markStale": "標為過期",
-    "markActive": "標為有效"
+    "markActive": "標為有效",
+    "keep": "保留這條"
   },
   "status": {
     "ACTIVE": "有效",
     "STALE": "過期",
-    "UNKNOWN_CURRENT": "未知",
+    "UNKNOWN_CURRENT": "待確認",
     "HISTORICAL_ONLY": "僅歷史",
     "QUERY_DEPENDENT": "結合問題判斷"
   },
@@ -33,5 +35,11 @@
     "all": "全部",
     "active": "有效",
     "stale": "過期"
-  }
+  },
+  "conflict": "與另一條記憶衝突",
+  "kept": "已保留，衝突的記憶已移入歷史",
+  "restored": "已恢復為目前記憶",
+  "alreadySaved": "已有相同的記憶，已更新",
+  "history": "歷史（{{count}}）",
+  "historyHint": "被新資訊取代或標記過期的記憶，不會再用於回答。"
 }

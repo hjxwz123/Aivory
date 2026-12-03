@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRightLeft, Download, LockKeyhole } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, Download, LockKeyhole } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { domainDataApi } from '@/api/domains'
 import { Button } from '@/components/ui/button'

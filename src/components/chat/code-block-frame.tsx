@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CodeXml, RotateCcw, WrapText } from 'lucide-react'
+import { CodeXml, RotateCcw, WrapText } from '@/components/icons'
 import { useCodeWrap } from '@/hooks/use-code-wrap'
 import { codeLanguageLabel } from '@/lib/code-language-label'
 import { cn } from '@/lib/utils'

@@ -479,7 +479,9 @@
       "imageTimeoutHint": "Interrompt une requête image après ce nombre de secondes. 0 = aucune limite.",
       "decisionKind": "Modèle de décision",
       "fastModel": "Modèle rapide",
-      "fastModelHint": "Utilisé pour le mode Rapide. Masqué du sélecteur avancé et jamais affiché aux utilisateurs ; la recherche approfondie est désactivée."
+      "fastModelHint": "Utilisé pour le mode Rapide. Masqué du sélecteur avancé et jamais affiché aux utilisateurs ; la recherche approfondie est désactivée.",
+      "pricePerMillion": "par 1M de jetons",
+      "pricePerImageUnit": "par image"
     },
     "editorTitle": "Modifier le modèle",
     "newTitle": "Nouveau modèle",
@@ -560,7 +562,12 @@
     },
     "visibleToggle": "Afficher dans l'application",
     "fastMarked": "Défini comme modèle rapide",
-    "fastCleared": "N'est plus le modèle rapide"
+    "fastCleared": "N'est plus le modèle rapide",
+    "toolModes": {
+      "native": "Natif",
+      "prompt": "Par prompt",
+      "none": "Désactivé"
+    }
   },
   "skills": {
     "title": "Compétences",
@@ -2467,10 +2474,10 @@
   },
   "menu": {
     "overview": "Vue d’ensemble",
-    "aiModels": "IA et modèles",
+    "aiModels": "Modèles et canaux",
     "modelPolicy": "Politique des modèles",
     "contextMemory": "Contexte et mémoire",
-    "capabilities": "Capacités et intégrations",
+    "capabilities": "Compétences et outils",
     "aiPpt": "AI PPT",
     "usersAccess": "Utilisateurs et accès",
     "registrationPolicy": "Politique d’inscription",
@@ -2479,11 +2486,21 @@
     "operations": "Données et opérations",
     "logs": "Audit et journaux",
     "userFeedback": "Retours utilisateurs",
-    "platform": "Système",
+    "platform": "Maintenance du système",
     "emailService": "Service e-mail",
     "storageUploads": "Stockage et téléversements",
     "legalContact": "Mentions et contact",
-    "loggingPrivacy": "Journaux et confidentialité"
+    "loggingPrivacy": "Journaux et confidentialité",
+    "assistant": "Comportement de l'assistant",
+    "creative": "Outils de création",
+    "site": "Paramètres du site",
+    "sectionIntelligence": "IA",
+    "sectionBusiness": "Activité",
+    "sectionSystem": "Système",
+    "search": "Rechercher une fonction",
+    "searchEmpty": "Aucune page correspondante",
+    "searchResults": "Résultats de recherche",
+    "searchClear": "Effacer la recherche"
   },
   "logs": {
     "result": "Résultat",
@@ -3260,6 +3277,10 @@
     "usedBy": "Utilisé pour : {{types}}",
     "unused": "Aucun type d’e-mail attribué",
     "removeHint": "Choisissez un autre expéditeur pour les e-mails utilisant ce compte avant de le supprimer.",
+    "editing": "Modification",
+    "usedByCount_one": "Utilisé pour {{count}} type d’e-mail",
+    "usedByCount_other": "Utilisé pour {{count}} types d’e-mail",
+    "deleteAccount": "Supprimer ce compte",
     "typesTitle": "Types d’e-mails et envoi",
     "typesHint": "La vérification d’inscription et la récupération du mot de passe restent actives. Les messages de bienvenue et d’abonnement peuvent être désactivés séparément.",
     "sender": "Compte d’envoi",

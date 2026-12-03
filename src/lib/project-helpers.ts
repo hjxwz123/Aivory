@@ -1,4 +1,4 @@
-import { FileText, FileCode2, Image as ImageIcon, Link as LinkIcon, FileSpreadsheet, FileType, FileQuestion } from 'lucide-react'
+import { FileText, FileCode2, Image as ImageIcon, Link as LinkIcon, FileSpreadsheet, FileType, FileQuestion } from '@/components/icons'
 import type { ProjectAccent, ProjectFileKind } from '@/types/project'
 
 /**

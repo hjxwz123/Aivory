@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ReceiptText, Check, CircleX, Copy, RefreshCw, Search, ShieldAlert, Trash2, X } from 'lucide-react'
+import { ReceiptText, Check, CircleX, Copy, RefreshCw, Search, ShieldAlert, Trash2, X } from '@/components/icons'
 
 import { adminApi, ApiError } from '@/api'
 import type {

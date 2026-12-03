@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from '@/components/icons'
 import { PptxNativePreview } from '@/components/files/pptx-native-preview'
 import { Skeleton } from '@/components/ui/skeleton'
 import { decodeXml, encodeXml, loadOoxmlArchive, type OoxmlArchive } from '@/lib/ooxml/archive'

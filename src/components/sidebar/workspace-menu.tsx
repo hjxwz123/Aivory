@@ -5,7 +5,7 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowLeftRight, BarChart3, Briefcase, Check, Copy, FileClock, Home, LockKeyhole, KeyRound, LogOut, Megaphone, Plus, RefreshCw, Settings2, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, UserX, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, BarChart3, Briefcase, Check, Copy, FileClock, Home, LockKeyhole, KeyRound, LogOut, Megaphone, Plus, RefreshCw, Settings2, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, UserX, Users } from '@/components/icons'
 import { workspacesApi } from '@/api'
 import { publicServerUrl } from '@/lib/server-url'
 import type { ApiAnnouncement } from '@/api/endpoints'

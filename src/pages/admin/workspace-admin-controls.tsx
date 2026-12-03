@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus } from 'lucide-react'
+import { Plus } from '@/components/icons'
 import { adminApi, workspacesApi } from '@/api'
 import type { ApiUser, ApiWorkspaceMember } from '@/api/types'
 import { Button } from '@/components/ui/button'

@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, Pencil, Search, Trash2, UserRound } from 'lucide-react'
+import { Plus, Pencil, Search, Trash2, UserRound } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type {
   ApiResourceAccessMode,
@@ -637,11 +637,6 @@ export default function AdminUserGroups() {
       <AdminPageHeader
         title={t('admin:groups.title')}
         description={t('admin:groups.lead')}
-      />
-      <AdminListToolbar
-        search={search}
-        onSearchChange={setSearch}
-        placeholder={t('admin:listToolbar.search.groups')}
         actions={(
           <Button
             size="sm"
@@ -651,6 +646,11 @@ export default function AdminUserGroups() {
             {t('admin:groups.new')}
           </Button>
         )}
+      />
+      <AdminListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder={t('admin:listToolbar.search.groups')}
       />
 
       <section className="mt-4">

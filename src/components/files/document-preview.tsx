@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, FileQuestion, RefreshCw } from 'lucide-react'
+import { AlertTriangle, FileQuestion, RefreshCw } from '@/components/icons'
 import { DocxNativePreview } from '@/components/files/docx-native-preview'
 import { PdfNativePreview } from '@/components/files/pdf-native-preview'
 import { PptxNativePreview } from '@/components/files/pptx-native-preview'

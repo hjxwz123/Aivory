@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, MessageSquare, Trash2 } from 'lucide-react'
+import { ChevronRight, MessageSquare, Trash2 } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiConversation, ApiUser } from '@/api/types'
 import { AdminDetailHeader } from '@/components/admin/admin-detail-header'

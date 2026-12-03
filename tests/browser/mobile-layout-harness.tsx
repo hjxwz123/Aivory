@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { X } from 'lucide-react'
+import { X } from '@/components/icons'
 import '@fontsource-variable/fraunces'
 import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'

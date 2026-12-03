@@ -77,7 +77,13 @@
       "generic": "Impossible d’utiliser ce code."
     },
     "successCredits": "Crédits ajoutés",
-    "successBodyCredits": "{{count}} crédits ont été ajoutés à votre solde permanent."
+    "successBodyCredits": "{{count}} crédits ont été ajoutés à votre solde permanent.",
+    "open": "Utiliser un code",
+    "congrats": "Félicitations !",
+    "validUntil": "Actif jusqu’au {{date}}",
+    "activeNow": "Actif dès maintenant",
+    "creditsLabel": "crédits permanents",
+    "creditsAdded": "Ajoutés à votre solde permanent. Ils n’expirent jamais."
   },
   "payment": {
     "title": "Choisir un moyen de paiement",

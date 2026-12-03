@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Monitor, Smartphone, MapPin, X } from 'lucide-react'
+import { Monitor, Smartphone, MapPin, X } from '@/components/icons'
 import { authApi, ApiError } from '@/api'
 import type { ApiSession } from '@/api/types'
 import { useLanguage } from '@/store/language'

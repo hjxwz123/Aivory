@@ -8,8 +8,13 @@ export default function AdminSiteSettings() {
   const { t } = useTranslation('admin')
   return (
     <div>
-      <AdminPageHeader title={t('siteAccess.groupTitle')} />
-      <div className="mt-6 space-y-10 divide-y divide-[var(--color-border)] [&>section:not(:first-child)]:pt-10">
+      {/* The tab row already names this page; keep the h1 for assistive tech
+          and let the three parts' own headings lead visually. */}
+      <AdminPageHeader title={t('siteAccess.groupTitle')} className="sr-only" />
+      {/* Each part ends with its own save row. Padding (not margins) on both
+          sides keeps every divider centred between two parts instead of
+          sitting flush under the previous part's save button. */}
+      <div className="mt-1 divide-y divide-[var(--color-border-subtle)] [&>section]:py-10 [&>section:first-child]:pt-0 [&>section:last-child]:pb-0">
         <section aria-label={t('siteAccess.title')}><AdminSiteAccess embedded /></section>
         <section aria-label={t('announcement.title')}><AdminAnnouncement embedded /></section>
         <section aria-label={t('notifications.title')}><AdminNotifications embedded /></section>

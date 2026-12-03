@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CreditCard } from 'lucide-react'
+import { CreditCard } from '@/components/icons'
 
 import { LucideGlyph } from '@/components/ui/lucide-icon'
 import { resolvePaymentMethodIcon } from '@/lib/payment-method-icons'

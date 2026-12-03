@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownAZ, ArrowUpAZ, ChevronDown, Filter, Image as ImageIcon, ImageOff } from 'lucide-react'
+import { ArrowDownAZ, ArrowUpAZ, ChevronDown, Filter, Image as ImageIcon, ImageOff } from '@/components/icons'
 import { PresetChart, Heatmap, Gauge } from './generative-charts'
 import { Calculator, Checklist, Quiz } from './generative-interactions'
 import { GenerativeCards } from './generative-cards'

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileText, Pencil, Plus, Trash2 } from 'lucide-react'
+import { FileText, Pencil, Plus, Trash2 } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiPrompt } from '@/api/types'
 import { EmptyState } from '@/components/ui/empty-state'

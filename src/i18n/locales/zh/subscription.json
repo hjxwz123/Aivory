@@ -77,7 +77,13 @@
       "generic": "兑换失败，请稍后再试。"
     },
     "successCredits": "积分已到账",
-    "successBodyCredits": "{{count}} 积分已充入你的永久积分余额。"
+    "successBodyCredits": "{{count}} 积分已充入你的永久积分余额。",
+    "open": "兑换",
+    "congrats": "恭喜，兑换成功！",
+    "validUntil": "已生效，有效期至 {{date}}",
+    "activeNow": "已立即生效",
+    "creditsLabel": "永久积分",
+    "creditsAdded": "已充入永久积分余额，不会过期。"
   },
   "payment": {
     "title": "选择支付方式",

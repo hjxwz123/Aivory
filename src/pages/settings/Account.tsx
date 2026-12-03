@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Mail, User, Lock, AlertTriangle, ShieldCheck, Copy, Check, Upload } from 'lucide-react'
+import { Mail, User, Lock, AlertTriangle, ShieldCheck, Copy, Check, Upload } from '@/components/icons'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
 import { SettingsActions, SettingsPageHeader } from '@/components/settings/settings-section'
 import { ActiveSessions } from '@/components/settings/active-sessions'

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Check, Copy, ExternalLink, Link2, MessageSquare } from 'lucide-react'
+import { Check, Copy, ExternalLink, Link2, MessageSquare } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiAdminConversationShare, ApiAdminConversationSharePage } from '@/api/types'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'

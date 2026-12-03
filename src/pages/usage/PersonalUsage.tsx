@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { Clock, RefreshCw, Wallet } from 'lucide-react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { Activity, Clock, HardDrive, RefreshCw, Wallet } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { ApiError, authApi } from '@/api'
 import type { ApiDailyUsage, ApiPersonalUsage } from '@/api/types'
@@ -7,11 +8,15 @@ import { ContentHeader } from '@/components/layout/content-header'
 import { Button } from '@/components/ui/button'
 import { PanelFallback } from '@/components/ui/panel-fallback'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Skeleton } from '@/components/ui/skeleton'
+import { toast } from '@/hooks/use-toast'
+import { formatBytes } from '@/lib/utils'
 import { useAuth } from '@/store/auth'
 import { CheckinCalendar } from './CheckinCalendar'
+import { UsageRecords } from './UsageRecords'
 import './personal-usage.css'
 
-const surface = 'min-w-0 rounded-popup border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4 sm:p-6'
+const surface = 'min-w-0 rounded-popup border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4 sm:p-5'
 const calendarSteps: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }
 const levels = ['var(--color-surface-sunken)', ...[24, 44, 68, 100].map(
   (weight) => `color-mix(in oklch, var(--color-accent) ${weight}%, var(--color-surface-sunken))`,
@@ -56,9 +61,12 @@ function UsageCalendar({ days, showCredits }: { days: ApiDailyUsage[]; showCredi
   return (
     <section className={surface} aria-labelledby="daily-usage-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="daily-usage-heading" className="text-base font-semibold">{t('activity')}</h2>
-          <p className="mt-1 text-sm text-[var(--color-fg-muted)]">{t('total', { amount: amountLabel(total) })}</p>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="usage-card-icon" aria-hidden><Activity size={16} /></span>
+          <div className="min-w-0">
+            <h2 id="daily-usage-heading" className="text-[15px] font-semibold leading-tight">{t('activity')}</h2>
+            <p className="mt-0.5 text-xs text-[var(--color-fg-muted)]">{t('total', { amount: amountLabel(total) })}</p>
+          </div>
         </div>
         {showCredits && (
           <SegmentedControl<'credits' | 'tokens'>
@@ -125,14 +133,85 @@ function UsageCalendar({ days, showCredits }: { days: ApiDailyUsage[]; showCredi
   )
 }
 
+function MetricCard({ id, icon, title, value, suffix, children }: {
+  id: string
+  icon: ReactNode
+  title: string
+  value: string
+  suffix?: string
+  children?: ReactNode
+}) {
+  return (
+    <section className={`${surface} flex flex-col`} aria-labelledby={id}>
+      <h2 id={id} className="flex items-center gap-2.5 text-[13px] font-medium text-[var(--color-fg-muted)]">
+        <span className="usage-card-icon" aria-hidden>{icon}</span>
+        {title}
+      </h2>
+      <p className="mt-3 flex min-w-0 flex-wrap items-baseline gap-x-1.5 break-words">
+        <span className="text-[1.75rem] font-semibold leading-tight tracking-tight tabular-nums">{value}</span>
+        {suffix ? <span className="text-sm text-[var(--color-fg-muted)] tabular-nums">{suffix}</span> : null}
+      </p>
+      <div className="mt-auto pt-2 text-xs text-[var(--color-fg-muted)]">{children}</div>
+    </section>
+  )
+}
+
+type StorageMeter = { used_bytes: number; quota_bytes: number }
+
+function StorageCard({ storage }: { storage: StorageMeter | null | undefined }) {
+  const { t } = useTranslation('usage')
+  if (storage === undefined) {
+    return (
+      <section className={`${surface} flex flex-col gap-3`} aria-busy>
+        <Skeleton shape="line" className="h-4 w-24" />
+        <Skeleton shape="line" className="h-7 w-32" />
+        <Skeleton shape="line" className="h-1.5 w-full" />
+      </section>
+    )
+  }
+  if (storage === null) return null
+  const { used_bytes: used, quota_bytes: quota } = storage
+  const percent = quota > 0 ? Math.min(100, (used / quota) * 100) : 0
+  const nearFull = quota > 0 && percent >= 90
+  return (
+    <MetricCard
+      id="storage-heading"
+      icon={<HardDrive size={16} />}
+      title={t('storage')}
+      value={formatBytes(used)}
+      suffix={quota > 0 ? t('storageOf', { quota: formatBytes(quota) }) : undefined}
+    >
+      {quota > 0 ? (
+        <div
+          className="usage-meter mb-2"
+          data-tone={nearFull ? 'danger' : undefined}
+          role="progressbar"
+          aria-label={t('storage')}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(percent)}
+        >
+          <span style={{ width: `${Math.max(percent, used > 0 ? 2 : 0)}%` }} />
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className={nearFull ? 'font-medium text-[var(--color-danger)]' : undefined}>
+          {nearFull ? t('storageNearFull') : quota > 0 ? t('storagePercent', { percent: Math.round(percent) }) : t('storageUnlimited')}
+        </span>
+        <Link to="/files" className="font-medium text-[var(--color-accent)] hover:underline">{t('manageFiles')}</Link>
+      </div>
+    </MetricCard>
+  )
+}
+
 function UsageContent() {
   const { t, i18n } = useTranslation(['usage', 'common'])
   const [data, setData] = useState<ApiPersonalUsage>()
   const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
   const [submitting, setSubmitting] = useState(false)
-  const [claimError, setClaimError] = useState(false)
   const [celebrate, setCelebrate] = useState(false)
+  const [storage, setStorage] = useState<StorageMeter | null>()
   const claimRequest = useRef<AbortController | null>(null)
   const claimRevision = useRef(0)
 
@@ -151,10 +230,17 @@ function UsageContent() {
   useEffect(() => () => claimRequest.current?.abort(), [])
 
   useEffect(() => {
-    if (!celebrate) return
-    const timer = window.setTimeout(() => setCelebrate(false), 800)
-    return () => window.clearTimeout(timer)
-  }, [celebrate])
+    let active = true
+    authApi.myStorage().then((meter) => {
+      if (active) setStorage(meter)
+    }).catch(() => {
+      // Accounts without a personal storage meter (e.g. domain-locked) skip the card.
+      if (active) setStorage(null)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const nextDay = data?.next_day_at
   const nextRefresh = Math.min(...[nextDay, data?.credits.timed?.resets_at, data?.credits.timed?.checkin_expires_at]
@@ -162,7 +248,6 @@ function UsageContent() {
   useEffect(() => {
     if (!Number.isFinite(nextRefresh)) return
     const timer = window.setTimeout(() => {
-      if (nextRefresh === nextDay) setCelebrate(false)
       setReload((value) => value + 1)
     }, Math.max(1500, nextRefresh * 1000 - Date.now() + 1000))
     return () => window.clearTimeout(timer)
@@ -174,7 +259,6 @@ function UsageContent() {
     const controller = new AbortController()
     claimRequest.current = controller
     setSubmitting(true)
-    setClaimError(false)
     try {
       const result = await authApi.dailyCheckin(today, controller.signal)
       if (controller.signal.aborted) return
@@ -184,11 +268,9 @@ function UsageContent() {
       if (result.checkin.date !== today) setReload((value) => value + 1)
     } catch (err) {
       if (controller.signal.aborted) return
-      setClaimError(true)
-      if (err instanceof ApiError && err.status === 409) {
-        if (err.message === 'daily_checkin_day_changed') setClaimError(false)
-        setReload((value) => value + 1)
-      }
+      const dayChanged = err instanceof ApiError && err.status === 409 && err.message === 'daily_checkin_day_changed'
+      if (!dayChanged) toast.error(t('usage:claimError'))
+      if (err instanceof ApiError && err.status === 409) setReload((value) => value + 1)
     } finally {
       if (!controller.signal.aborted) {
         claimRequest.current = null
@@ -208,6 +290,7 @@ function UsageContent() {
   const membershipRemaining = Math.max(0, (timed?.remaining ?? 0) - checkinRemaining)
   const resetsAt = timed?.resets_at ?? 0
   const expiresAt = timed?.checkin_expires_at ?? 0
+  const showCheckin = Boolean(today && (data?.checkin_enabled || data?.first_checkin_date || data?.checkin))
   const progress = timed?.allowance
     ? Math.max(0, Math.min(100, membershipRemaining / timed.allowance * 100))
     : 0
@@ -228,42 +311,46 @@ function UsageContent() {
           {!data && !error && <PanelFallback />}
           {data && (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 sm:gap-5">
-                <section className={surface} aria-labelledby="timed-credit-heading">
-                  <h2 id="timed-credit-heading" className="flex items-center gap-2 text-sm font-medium text-[var(--color-fg-muted)]"><Clock size={16} aria-hidden />{t('usage:timedBalance')}</h2>
-                  <p className="my-3 break-words text-3xl font-semibold tracking-tight tabular-nums">{number.format(timed?.remaining ?? 0)}</p>
-                  {resetsAt > 0 && (
-                    <>
-                      <div className="mb-2 h-1 w-full overflow-hidden rounded-full bg-[var(--color-accent-soft)]" aria-hidden><div className="h-full rounded-full bg-[var(--color-accent)]" style={{ width: `${progress}%` }} /></div>
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--color-fg-muted)]">
-                        <span className="font-medium">{t('usage:groupCreditDetail', { value: number.format(membershipRemaining), allowance: number.format(timed?.allowance ?? 0) })}</span>
-                        <span>{t('usage:refreshes', { time: formatTime(resetsAt) })}</span>
-                      </div>
-                    </>
+              <div className={showCheckin ? 'grid items-stretch gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]' : undefined}>
+                <div className={showCheckin ? 'grid gap-4 sm:grid-cols-2 sm:gap-5 lg:auto-rows-fr lg:grid-cols-1' : 'grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3'}>
+                  <MetricCard id="timed-credit-heading" icon={<Clock size={16} />} title={t('usage:timedBalance')} value={number.format(timed?.remaining ?? 0)}>
+                    {resetsAt > 0 && (
+                      <>
+                        <div className="usage-meter mb-2" aria-hidden><span style={{ width: `${progress}%` }} /></div>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <span className="font-medium">{t('usage:groupCreditDetail', { value: number.format(membershipRemaining), allowance: number.format(timed?.allowance ?? 0) })}</span>
+                          <span>{t('usage:refreshes', { time: formatTime(resetsAt) })}</span>
+                        </div>
+                      </>
+                    )}
+                    {expiresAt > 0 && <p className="mt-1">{t('usage:timedRewardExpiry', { value: number.format(checkinRemaining), time: formatTime(expiresAt) })}</p>}
+                    {!resetsAt && !expiresAt && <p>{t('usage:timedEmpty')}</p>}
+                  </MetricCard>
+                  <MetricCard id="permanent-credit-heading" icon={<Wallet size={16} />} title={t('usage:permanentBalance')} value={number.format(data.credits.permanent)}>
+                    <p>{t('usage:permanentHint')}</p>
+                  </MetricCard>
+                  {storage !== null && (
+                    <div className="grid sm:col-span-2 lg:col-span-1">
+                      <StorageCard storage={storage} />
+                    </div>
                   )}
-                  {expiresAt > 0 && <p className="mt-1 text-xs text-[var(--color-fg-muted)]">{t('usage:timedRewardExpiry', { value: number.format(checkinRemaining), time: formatTime(expiresAt) })}</p>}
-                  {!resetsAt && !expiresAt && <p className="text-xs text-[var(--color-fg-muted)]">{t('usage:timedEmpty')}</p>}
-                </section>
-                <section className={surface} aria-labelledby="permanent-credit-heading">
-                  <h2 id="permanent-credit-heading" className="flex items-center gap-2 text-sm font-medium text-[var(--color-fg-muted)]"><Wallet size={16} aria-hidden />{t('usage:permanentBalance')}</h2>
-                  <p className="my-3 break-words text-3xl font-semibold tracking-tight tabular-nums">{number.format(data.credits.permanent)}</p>
-                  <p className="text-xs text-[var(--color-fg-muted)]">{t('usage:permanentHint')}</p>
-                </section>
+                </div>
+                {showCheckin && today && (
+                  <CheckinCalendar
+                    today={today}
+                    firstDate={data.first_checkin_date}
+                    enabled={data.checkin_enabled}
+                    claim={data.checkin}
+                    pending={submitting}
+                    celebrate={celebrate}
+                    onCelebrateClose={() => setCelebrate(false)}
+                    onClaim={() => void claim()}
+                    className={surface}
+                  />
+                )}
               </div>
-              {today && (data.checkin_enabled || data.first_checkin_date || data.checkin) && (
-                <CheckinCalendar
-                  today={today}
-                  firstDate={data.first_checkin_date}
-                  enabled={data.checkin_enabled}
-                  claim={data.checkin}
-                  pending={submitting}
-                  celebrate={celebrate}
-                  claimError={claimError}
-                  onClaim={() => void claim()}
-                  className={surface}
-                />
-              )}
               <UsageCalendar days={data.days} showCredits={data.credits.enabled || data.days.some((day) => day.credits > 0)} />
+              <UsageRecords className={surface} timeZone={data.time_zone} />
             </>
           )}
         </main>

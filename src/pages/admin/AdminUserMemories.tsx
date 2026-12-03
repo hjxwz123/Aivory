@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
-import { Brain } from 'lucide-react'
+import { Brain } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiMemory, ApiUser } from '@/api/types'
 import { AdminDetailHeader } from '@/components/admin/admin-detail-header'

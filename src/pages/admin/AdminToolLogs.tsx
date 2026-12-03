@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ScrollText, RotateCw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { ScrollText, RotateCw, Search, SlidersHorizontal, Trash2, X } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { adminApi, ApiError } from '@/api'
 import type { ApiToolCallLog, ApiToolLogFilters } from '@/api/types'

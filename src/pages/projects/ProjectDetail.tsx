@@ -12,7 +12,7 @@ import {
   Save,
   Upload,
   X,
-} from 'lucide-react'
+} from '@/components/icons'
 import type { Attachment, Conversation } from '@/types/chat'
 import type { ToolMode } from '@/lib/tool-mode'
 import { useProjects } from '@/store/projects'

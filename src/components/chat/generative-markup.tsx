@@ -1,5 +1,5 @@
 import { createElement, Fragment, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowUpDown, ImageOff, Loader2, Star } from 'lucide-react'
+import { ArrowUpDown, ImageOff, Loader2, Star } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { blockMarkdownToHtml, inlineMarkdownToHtml, type CiteRef } from '@/lib/markdown'
 import { dedentMarkupProse, evaluateMarkupExpression, hasBlockMarkupProse, mapMarkupExpressions, markupAttribute, markupBinding, markupElements, markupReply, markupText, spaceMarkupEmphasis, type MarkupDocument, type MarkupElement, type MarkupNode, type MarkupValue } from '@/lib/generative-markup'
@@ -11,6 +11,7 @@ import { useGenerativeReply } from './generative-reply-context'
 import { Tooltip, TooltipProvider } from '@/components/ui/tooltip'
 import { GenerativeSVG } from './generative-svg'
 import { GenerativeMap } from './generative-map'
+import { continuousRadius } from '@/lib/continuous-corners'
 
 const safeURL = (value: unknown) => {
   if (typeof value !== 'string') return undefined
@@ -34,7 +35,7 @@ function layoutStyle(node: MarkupElement, state: Record<string, MarkupValue>): C
   style.alignItems = ({ start: 'flex-start', end: 'flex-end', center: 'center', stretch: 'stretch', baseline: 'baseline' } as const)[align]
   style.justifyContent = ({ start: 'flex-start', end: 'flex-end', center: 'center', between: 'space-between', around: 'space-around', evenly: 'space-evenly' } as const)[justify]
   const radius = a('radius')
-  if (radius !== undefined) style.borderRadius = ({ none: 0, sm: 4, md: 8, lg: 12, xl: 16, full: 999 } as Record<string, number>)[String(radius)] ?? bounded(radius, 0, 16, 8)
+  if (radius !== undefined) Object.assign(style, continuousRadius(({ none: 0, sm: 4, md: 8, lg: 12, xl: 16, full: 999 } as Record<string, number>)[String(radius)] ?? bounded(radius, 0, 16, 8)))
   const cols = a('columns') ?? a('cols')
   if (node.tag === 'grid') Object.assign(style, { '--gui-columns': bounded(Number(cols), 1, 6, 2), '--gui-min-column': length(a('minwidth')) ?? '210px' })
   const size = scalar(a('size'))

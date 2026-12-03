@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Megaphone, Upload, X } from 'lucide-react'
+import { Megaphone, Upload, X } from '@/components/icons'
 import { serverOrigin } from '@/lib/server-url'
 import { adminApi, ApiError, invalidateAnnouncementCache } from '@/api'
 import { Button } from '@/components/ui/button'
@@ -261,6 +261,37 @@ export default function AdminAnnouncement({ embedded = false }: { embedded?: boo
                   placeholder={t('admin:announcement.bodyPlaceholder')}
                 />
               </Field>
+                  {/* Live preview of the popup, beside the fields that drive it. */}
+              {enabled && (title.trim() || body.trim() || imageUrl.trim()) ? (
+                <div>
+                  <p className="mb-2 text-[12px] font-medium text-[var(--color-fg-subtle)]">
+                    {t('admin:announcement.preview')}
+                  </p>
+                  <div className="flex flex-col overflow-hidden rounded-popup bg-[var(--color-surface)] shadow-[var(--shadow-md)] sm:flex-row">
+                    {imageUrl.trim() ? (
+                      <div className="aspect-[16/7] w-full shrink-0 bg-[var(--color-bg-muted)] sm:aspect-auto sm:w-2/5">
+                        <img src={imageUrl} alt="" className="size-full object-cover" />
+                      </div>
+                    ) : null}
+                    <div className="min-w-0 flex-1 space-y-2 p-4 sm:p-5">
+                      {title.trim() ? (
+                        <h3 className="break-words text-lg font-semibold leading-6 text-[var(--color-fg)]">
+                          {title.trim()}
+                        </h3>
+                      ) : null}
+                      {body.trim() ? (
+                        <div
+                          className="break-words text-[14px] leading-relaxed text-[var(--color-fg)] [&_a]:text-[var(--color-accent)] [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                          dangerouslySetInnerHTML={{ __html: sanitizeHtml(body) }}
+                        />
+                      ) : title.trim() ? null : (
+                        <div className="text-[14px] text-[var(--color-fg-subtle)]">{t('admin:announcement.bodyPlaceholder')}</div>
+                      )}
+                      <div className="flex justify-end pt-3"><Button size="sm" type="button">{buttonText.trim() || t('common:actions.close')}</Button></div>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
             </SettingsBlock>
           </SettingsSection>
 
@@ -310,38 +341,6 @@ export default function AdminAnnouncement({ embedded = false }: { embedded?: boo
               ) : null}
             </SettingsBlock>
           </SettingsSection>
-
-          {/* Live preview */}
-          {enabled && (title.trim() || body.trim() || imageUrl.trim()) ? (
-            <div className="mb-8">
-              <p className="mb-2 text-[12px] font-medium text-[var(--color-fg-subtle)]">
-                {t('admin:announcement.preview')}
-              </p>
-              <div className="flex flex-col overflow-hidden rounded-popup bg-[var(--color-surface)] shadow-[var(--shadow-md)] sm:flex-row">
-                {imageUrl.trim() ? (
-                  <div className="aspect-[16/7] w-full shrink-0 bg-[var(--color-bg-muted)] sm:aspect-auto sm:w-2/5">
-                    <img src={imageUrl} alt="" className="size-full object-cover" />
-                  </div>
-                ) : null}
-                <div className="min-w-0 flex-1 space-y-2 p-4 sm:p-5">
-                  {title.trim() ? (
-                    <h3 className="break-words text-lg font-semibold leading-6 text-[var(--color-fg)]">
-                      {title.trim()}
-                    </h3>
-                  ) : null}
-                  {body.trim() ? (
-                    <div
-                      className="break-words text-[14px] leading-relaxed text-[var(--color-fg)] [&_a]:text-[var(--color-accent)] [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-                      dangerouslySetInnerHTML={{ __html: sanitizeHtml(body) }}
-                    />
-                  ) : title.trim() ? null : (
-                    <div className="text-[14px] text-[var(--color-fg-subtle)]">{t('admin:announcement.bodyPlaceholder')}</div>
-                  )}
-                  <div className="flex justify-end pt-3"><Button size="sm" type="button">{buttonText.trim() || t('common:actions.close')}</Button></div>
-                </div>
-              </div>
-            </div>
-          ) : null}
 
           <SettingsActions>
             <Button onClick={() => void save()} loading={saving}>

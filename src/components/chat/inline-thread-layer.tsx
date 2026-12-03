@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MessageCircleQuestion, CornerDownLeft } from 'lucide-react'
+import { MessageCircleQuestion, CornerDownLeft } from '@/components/icons'
 import { resolveArmedTurnFlags, useConversations } from '@/store/conversations'
 import { useComposerPrefs } from '@/store/composer-prefs'
 import { useInlineThreadDrawer } from '@/store/inline-thread'

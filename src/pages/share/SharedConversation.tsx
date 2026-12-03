@@ -19,7 +19,7 @@ import { toast } from '@/hooks/use-toast'
 import { useAuth } from '@/store/auth'
 import { useConversations } from '@/store/conversations'
 import { SharedMessageIdentity } from './shared-message-identity'
-import { AlertCircle, Copy, FileText, Ghost, Link2, Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, Copy, FileText, Ghost, Link2, Loader2, RefreshCw } from '@/components/icons'
 
 function messageText(blocks: ApiBlock[]): string {
   return blocks

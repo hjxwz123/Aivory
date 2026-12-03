@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, ChevronRight, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, ThumbsDown, ThumbsUp, X } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type {
   ApiAdminMessageFeedbackItem,

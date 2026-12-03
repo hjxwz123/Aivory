@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowUpRight, Image as ImageIcon, ImageOff } from 'lucide-react'
+import { ArrowUpRight, Image as ImageIcon, ImageOff } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import type { UIBlock, UICard } from '@/lib/generative-ui'
 import { visualFocus } from './generative-shared'

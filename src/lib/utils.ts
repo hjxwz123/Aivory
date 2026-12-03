@@ -85,9 +85,18 @@ function uiLocale(): string | undefined {
  * Absolute date + time (localized, e.g. "2026/06/15 10:42"). For precise
  * timestamps like a user's last-seen, where a relative "Today" hides the detail.
  */
+/**
+ * Locale for dates and numbers: the app's chosen language (the language store
+ * mirrors it onto <html lang>), not the browser's, so a Chinese UI never shows
+ * "12/03/2026, 02:23 AM" on an English OS.
+ */
+export function appLocale(): string | undefined {
+  return typeof document !== 'undefined' && document.documentElement.lang ? document.documentElement.lang : undefined
+}
+
 export function formatDateTime(date: Date | string | number): string {
   const d = typeof date === 'number' || typeof date === 'string' ? new Date(date) : date
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString(appLocale(), {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -103,7 +112,7 @@ export function formatDateTime(date: Date | string | number): string {
  */
 export function formatAbsoluteDate(date: Date | string | number): string {
   const d = typeof date === 'number' || typeof date === 'string' ? new Date(date) : date
-  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+  return d.toLocaleDateString(appLocale(), { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
 /**

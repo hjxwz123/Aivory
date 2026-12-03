@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Bug, ChevronRight, Image as ImageIcon, X } from 'lucide-react'
+import { Bug, ChevronRight, Image as ImageIcon, X } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiAdminUserFeedback, ApiAdminUserFeedbackPage } from '@/api/types'
 import { EmptyState } from '@/components/ui/empty-state'

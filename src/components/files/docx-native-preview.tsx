@@ -1,4 +1,4 @@
-import { FileWarning } from 'lucide-react'
+import { FileWarning } from '@/components/icons'
 import { useEffect, useRef, useState } from 'react'
 
 import { Skeleton } from '@/components/ui/skeleton'

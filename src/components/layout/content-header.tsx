@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Menu } from 'lucide-react'
+import { ArrowLeft, Menu } from '@/components/icons'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { useUI } from '@/store/ui'
 import { cn } from '@/lib/utils'

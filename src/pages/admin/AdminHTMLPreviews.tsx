@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Check, Copy, ExternalLink, Link2, Trash2 } from 'lucide-react'
+import { AlertCircle, Check, Copy, ExternalLink, Link2, Trash2 } from '@/components/icons'
 
 import { adminApi, apiUrl, ApiError } from '@/api'
 import type { ApiAdminHTMLPreviewShare, ApiAdminHTMLPreviewSharePage } from '@/api/types'

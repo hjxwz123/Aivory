@@ -479,7 +479,9 @@
       "imageTimeoutHint": "1回の画像リクエストがこの秒数を超えたら中断。0 = 制限なし。",
       "decisionKind": "判定モデル",
       "fastModel": "高速モデル",
-      "fastModelHint": "「高速」モードで使用します。詳細ピッカーには表示されず、ユーザーに名前は表示されません。ディープリサーチはオフになります。"
+      "fastModelHint": "「高速」モードで使用します。詳細ピッカーには表示されず、ユーザーに名前は表示されません。ディープリサーチはオフになります。",
+      "pricePerMillion": "100万トークンあたり",
+      "pricePerImageUnit": "1枚あたり"
     },
     "editorTitle": "モデルを編集",
     "newTitle": "新規モデル",
@@ -560,7 +562,12 @@
     },
     "visibleToggle": "アプリに表示",
     "fastMarked": "高速モデルに設定しました",
-    "fastCleared": "高速モデルの設定を解除しました"
+    "fastCleared": "高速モデルの設定を解除しました",
+    "toolModes": {
+      "native": "ネイティブ",
+      "prompt": "プロンプト",
+      "none": "オフ"
+    }
   },
   "skills": {
     "title": "スキル",
@@ -2467,10 +2474,10 @@
   },
   "menu": {
     "overview": "概要",
-    "aiModels": "AI とモデル",
+    "aiModels": "モデルとチャネル",
     "modelPolicy": "モデルポリシー",
     "contextMemory": "コンテキストとメモリ",
-    "capabilities": "機能と連携",
+    "capabilities": "スキルとツール",
     "aiPpt": "AI PPT",
     "usersAccess": "ユーザーとアクセス",
     "registrationPolicy": "登録ポリシー",
@@ -2479,11 +2486,21 @@
     "operations": "データと運用",
     "logs": "監査とログ",
     "userFeedback": "ユーザーフィードバック",
-    "platform": "システム",
+    "platform": "システム保守",
     "emailService": "メールサービス",
     "storageUploads": "ストレージとアップロード",
     "legalContact": "法務と連絡先",
-    "loggingPrivacy": "ログとプライバシー"
+    "loggingPrivacy": "ログとプライバシー",
+    "assistant": "アシスタントの動作",
+    "creative": "クリエイティブ機能",
+    "site": "サイト設定",
+    "sectionIntelligence": "AI",
+    "sectionBusiness": "ビジネス",
+    "sectionSystem": "システム",
+    "search": "機能を検索",
+    "searchEmpty": "一致する機能がありません",
+    "searchResults": "検索結果",
+    "searchClear": "検索をクリア"
   },
   "logs": {
     "result": "結果",
@@ -3258,6 +3275,9 @@
     "usedBy": "使用先：{{types}}",
     "unused": "どのメールにも割り当てられていません",
     "removeHint": "削除する前に、このアカウントを使用するメールの送信元を変更してください。",
+    "editing": "編集中",
+    "usedByCount": "{{count}} 種類のメールで使用",
+    "deleteAccount": "このアカウントを削除",
     "typesTitle": "メールの種類と送信設定",
     "typesHint": "登録確認とパスワード再設定メールは常に有効です。ウェルカムメールとメンバーシップ通知は個別に無効にできます。",
     "sender": "送信元アカウント",

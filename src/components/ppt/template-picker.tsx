@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ImageOff, Loader2, Pencil, Trash2, Upload } from 'lucide-react'
+import { Check, ImageOff, Loader2, Pencil, Trash2, Upload } from '@/components/icons'
 
 import { aipptApi, ApiError } from '@/api'
 import type { ApiAiPPTTemplate } from '@/api/types'

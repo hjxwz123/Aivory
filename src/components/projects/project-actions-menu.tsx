@@ -10,7 +10,7 @@ import {
   Sparkles,
   Trash2,
   Unlock,
-} from 'lucide-react'
+} from '@/components/icons'
 import type { Project, ProjectAccent } from '@/types/project'
 import { useProjects } from '@/store/projects'
 import { useConversations } from '@/store/conversations'

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ShieldCheck, ShieldAlert, ChevronRight } from 'lucide-react'
+import { ShieldCheck, ShieldAlert, ChevronRight } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import type { VerifyFinding, VerifyResult } from '@/types/chat'
 

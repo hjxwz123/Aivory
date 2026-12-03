@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
 import { SettingsPageHeader } from '@/components/settings/settings-section'
 import { Button } from '@/components/ui/button'
-import { Archive, Download, Link2, Trash2, Upload } from 'lucide-react'
+import { Archive, Download, Link2, Trash2, Upload } from '@/components/icons'
 import { parseConversationExport } from '@/lib/conversation-import'
 import {
   Dialog,

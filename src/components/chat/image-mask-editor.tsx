@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useId, type PointerEvent, type KeyboardEvent } from 'react'
-import { Brush, Eraser, Undo2, Redo2, Trash2, Send, RefreshCw, Eye, EyeOff, ImageIcon, Scan, X, CircleAlert } from 'lucide-react'
+import { Brush, Eraser, Undo2, Redo2, Trash2, Send, RefreshCw, Eye, EyeOff, ImageIcon, Scan, X, CircleAlert } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'

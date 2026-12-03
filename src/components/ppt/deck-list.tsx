@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Presentation, Trash2 } from 'lucide-react'
+import { ArrowRight, Presentation, Trash2 } from '@/components/icons'
 
 import { aipptApi, ApiError } from '@/api'
 import type { ApiAiPPTDeck, ApiAiPPTDeckStatus } from '@/api/types'

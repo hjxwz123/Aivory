@@ -9,7 +9,7 @@
  */
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, KeyRound, X } from 'lucide-react'
+import { ExternalLink, KeyRound, X } from '@/components/icons'
 import { authApi, ApiError } from '@/api'
 import type { ApiPasskey } from '@/api/types'
 import { PasskeyError, createPasskeyCredential, isPasskeyAvailable } from '@/lib/passkey'

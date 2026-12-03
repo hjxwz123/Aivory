@@ -1,4 +1,4 @@
-import { WifiOff } from 'lucide-react'
+import { WifiOff } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { useNetworkOnlineStatus } from '@/hooks/use-network-status'
 

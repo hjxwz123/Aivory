@@ -21,7 +21,7 @@ import {
   RefreshCw,
   Search,
   X,
-} from 'lucide-react'
+} from '@/components/icons'
 import { adminApi, ApiError, type AdminAnalyticsParams } from '@/api'
 import type {
   ApiAnalytics,

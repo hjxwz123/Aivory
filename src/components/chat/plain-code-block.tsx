@@ -1,4 +1,4 @@
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { useCopy } from '@/hooks/use-clipboard'
 import { CodeAction } from './code-action'

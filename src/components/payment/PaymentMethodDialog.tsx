@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowRight, CreditCard, KeyRound } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CreditCard, KeyRound } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { paymentsApi, ApiError } from '@/api'
 import type { ApiPublicPaymentMethod } from '@/api/types'

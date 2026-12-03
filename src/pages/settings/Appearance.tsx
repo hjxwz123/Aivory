@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { Check } from 'lucide-react'
+import { Check } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { toast } from '@/hooks/use-toast'
 import { persistUserSettings } from '@/lib/user-settings'

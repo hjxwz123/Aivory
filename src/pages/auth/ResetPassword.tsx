@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Check, KeyRound, Link2Off } from 'lucide-react'
+import { ArrowLeft, Check, KeyRound, Link2Off } from '@/components/icons'
 import { AuthField } from '@/components/auth/auth-field'
 import { Button } from '@/components/ui/button'
 import { authApi, ApiError } from '@/api'

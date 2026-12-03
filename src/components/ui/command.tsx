@@ -1,5 +1,5 @@
 import { Command as CommandPrimitive } from 'cmdk'
-import { Search, X } from 'lucide-react'
+import { Search, X } from '@/components/icons'
 import { forwardRef, type ComponentPropsWithoutRef, type ElementRef, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 

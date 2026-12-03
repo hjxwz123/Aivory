@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Mail, ShieldBan } from 'lucide-react'
+import { ArrowLeft, Mail, ShieldBan } from '@/components/icons'
 import { authApi } from '@/api'
 import { TracedLogo } from '@/components/brand/logo'
 import { Button } from '@/components/ui/button'

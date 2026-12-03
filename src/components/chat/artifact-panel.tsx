@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Check, Download, ExternalLink, Eye, Link2, LoaderCircle, Maximize2, Minimize2, Pencil, RotateCw, Save } from 'lucide-react'
+import { Check, Download, ExternalLink, Eye, Link2, LoaderCircle, Maximize2, Minimize2, Pencil, RotateCw, Save } from '@/components/icons'
 import { ChatSidePanel, ChatSidePanelHeader } from '@/components/chat/chat-side-panel'
 import { DocumentPreview } from '@/components/files/document-preview'
 import { DocumentEditor } from '@/components/files/editors/document-editor'

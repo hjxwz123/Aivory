@@ -22,7 +22,7 @@
  */
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Upload, X } from 'lucide-react'
+import { Upload, X } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'

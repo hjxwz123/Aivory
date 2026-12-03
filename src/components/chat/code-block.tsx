@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Check, Play, Square, AppWindow, Link2, LoaderCircle } from 'lucide-react'
+import { Copy, Check, Play, Square, AppWindow, Link2, LoaderCircle } from '@/components/icons'
 import { useCopy } from '@/hooks/use-clipboard'
 import { useHTMLPreviewShare } from '@/hooks/use-html-preview-share'
 import { useCodeHighlight } from '@/lib/syntax/use-code-highlight'

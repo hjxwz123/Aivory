@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@/components/icons'
 import styles from './user-message-content.module.css'
 
 /** Limit long questions by their rendered height, including Markdown and math. */

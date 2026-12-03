@@ -8,7 +8,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Check, Copy, MoreHorizontal, Pencil, RefreshCw, Square } from 'lucide-react'
+import { AlertTriangle, Check, Copy, MoreHorizontal, Pencil, RefreshCw, Square } from '@/components/icons'
 import type { ApiModel } from '@/api/types'
 import { ModelIcon } from '@/components/chat/model-icon'
 import { PrivateMarkdown } from '@/components/chat/private-markdown'

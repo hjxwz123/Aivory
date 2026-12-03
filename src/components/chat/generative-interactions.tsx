@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react'
-import { Check, RotateCcw } from 'lucide-react'
+import { Check, RotateCcw } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import type { UIBlock, UINumericControl } from '@/lib/generative-ui'
 import { compileExpression, evaluateFunction } from '@/lib/function-expression'

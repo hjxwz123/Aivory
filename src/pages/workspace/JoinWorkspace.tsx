@@ -6,14 +6,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Briefcase, Users } from 'lucide-react'
+import { Briefcase, Users } from '@/components/icons'
 import { workspacesApi, ApiError } from '@/api'
 import { useAuth } from '@/store/auth'
 import { useWorkspaces } from '@/store/workspaces'
 import { TracedLogo } from '@/components/brand/logo'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Ghost } from 'lucide-react'
+import { Ghost } from '@/components/icons'
 
 export default function JoinWorkspace() {
   const { token = '' } = useParams<{ token: string }>()

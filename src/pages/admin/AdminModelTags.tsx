@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, Trash2, Tag } from 'lucide-react'
+import { Plus, Trash2, Tag } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiModelTag } from '@/api/types'
 import { AdminDetailHeader } from '@/components/admin/admin-detail-header'

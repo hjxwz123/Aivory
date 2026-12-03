@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Megaphone, Upload, X } from 'lucide-react'
+import { Megaphone, Upload, X } from '@/components/icons'
 import type { ApiAnnouncement } from '@/api/endpoints'
 import { ApiError } from '@/api'
 import { Button } from '@/components/ui/button'

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, Outlet } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Monitor, Moon, Sun } from 'lucide-react'
+import { Monitor, Moon, Sun } from '@/components/icons'
 import { LoginHero } from '@/components/auth/login-hero'
 import { TracedLogo } from '@/components/brand/logo'
 import { LanguageToggle } from '@/components/ui/language-toggle'

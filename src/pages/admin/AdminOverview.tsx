@@ -12,7 +12,7 @@ import {
   MessageSquareText,
   Network,
   Users,
-} from 'lucide-react'
+} from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiAdminOverview } from '@/api/types'
 import { PanelFallback } from '@/components/ui/panel-fallback'

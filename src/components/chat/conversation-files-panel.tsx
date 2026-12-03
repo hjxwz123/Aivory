@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, Folder as FolderIcon, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Folder as FolderIcon, Plus, Trash2 } from '@/components/icons'
 import { ChatSidePanel, ChatSidePanelHeader } from '@/components/chat/chat-side-panel'
 import { ProgressRing } from '@/components/ui/progress-ring'
 import { useConversationFiles } from '@/store/conversation-files'

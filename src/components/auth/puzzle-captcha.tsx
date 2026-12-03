@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronsRight, RefreshCw, Check, X, Loader2 } from 'lucide-react'
+import { ChevronsRight, RefreshCw, Check, X, Loader2 } from '@/components/icons'
 import { cn } from '@/lib/utils'
 
 /** The slider-puzzle challenge returned by GET /api/public/captcha. */

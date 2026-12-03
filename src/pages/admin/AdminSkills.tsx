@@ -3,7 +3,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Sparkles, Plus, Pencil, Trash2, Upload, X, FileText, FileArchive } from 'lucide-react'
+import { Sparkles, Plus, Pencil, Trash2, Upload, X, FileText, FileArchive } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiSkill, ApiSkillImportPreview } from '@/api/types'
 import { EmptyState } from '@/components/ui/empty-state'

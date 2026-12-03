@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Network, Plus, Pencil, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { Network, Plus, Pencil, RefreshCw, Search, Trash2 } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiChannel, ApiChannelHealth, ApiChannelModel, ApiChannelModelCandidate, ApiChannelModelHealth } from '@/api/types'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -487,16 +487,6 @@ export default function AdminChannels() {
       <AdminPageHeader
         title={t('admin:channels.title')}
         description={t('admin:channels.lead')}
-      />
-      <AdminListToolbar
-        search={search}
-        onSearchChange={setSearch}
-        placeholder={t('admin:listToolbar.search.channels')}
-        activeFilterCount={Number(statusFilter !== 'all')}
-        onResetFilters={() => { setStatusFilter('all') }}
-        filters={<>
-          <AdminListFilter label={t('admin:common.status')} value={statusFilter} onValueChange={setStatusFilter} options={['all', 'enabled', 'disabled'].map((value) => ({ value, label: t(`admin:listToolbar.${value === 'all' ? 'allStatuses' : value}`) }))} />
-        </>}
         actions={(
           <Button
             data-admin-tour="channels-create"
@@ -507,6 +497,16 @@ export default function AdminChannels() {
             {t('admin:channels.new')}
           </Button>
         )}
+      />
+      <AdminListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder={t('admin:listToolbar.search.channels')}
+        activeFilterCount={Number(statusFilter !== 'all')}
+        onResetFilters={() => { setStatusFilter('all') }}
+        filters={<>
+          <AdminListFilter label={t('admin:common.status')} value={statusFilter} onValueChange={setStatusFilter} options={['all', 'enabled', 'disabled'].map((value) => ({ value, label: t(`admin:listToolbar.${value === 'all' ? 'allStatuses' : value}`) }))} />
+        </>}
       />
 
       <section className="mt-4">

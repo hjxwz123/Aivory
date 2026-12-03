@@ -9,19 +9,21 @@
   "fields": {
     "text": "メモリー",
     "slot": "スロット（任意）",
-    "value": "値（任意）"
+    "value": "値（任意）",
+    "status": "状態"
   },
   "actions": {
     "edit": "編集",
     "save": "保存",
     "delete": "忘れる",
     "markStale": "古い情報にする",
-    "markActive": "有効にする"
+    "markActive": "有効にする",
+    "keep": "これを残す"
   },
   "status": {
     "ACTIVE": "有効",
     "STALE": "古い情報",
-    "UNKNOWN_CURRENT": "不確か",
+    "UNKNOWN_CURRENT": "未確認",
     "HISTORICAL_ONLY": "過去の情報",
     "QUERY_DEPENDENT": "文脈依存"
   },
@@ -33,5 +35,11 @@
     "all": "すべて",
     "active": "有効",
     "stale": "古い情報"
-  }
+  },
+  "conflict": "別の記憶と矛盾しています",
+  "kept": "残しました。矛盾する記憶は履歴に移動しました。",
+  "restored": "現在の記憶に戻しました",
+  "alreadySaved": "同じ記憶がすでにあるため、更新しました。",
+  "history": "履歴（{{count}}）",
+  "historyHint": "新しい情報に置き換えられた、または古くなった記憶です。回答には使われません。"
 }

@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, Trash2, Palette } from 'lucide-react'
+import { Plus, Trash2, Palette } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiImageStyle, ApiModel } from '@/api/types'
 import { EmptyState } from '@/components/ui/empty-state'

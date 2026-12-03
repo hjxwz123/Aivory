@@ -1617,6 +1617,20 @@ export interface ApiDailyCheckin {
   expires_at: number
 }
 
+/** One of the caller's own calls (GET /me/usage/records). Read from the admin
+ * diagnostic log, so rows can disappear when an administrator prunes it. */
+export interface ApiPersonalUsageRecord {
+  id: number
+  created_at: number
+  purpose: string
+  /** Display label for chat, image, speech and AI PPT calls; empty for every background call and for removed models. */
+  model_name: string
+  model_hidden?: boolean
+  conversation_title: string
+  conversation_state?: '' | 'private' | 'deleted'
+  credits: number
+}
+
 export interface ApiPersonalUsage {
   credits: ApiCredits
   days: ApiDailyUsage[]

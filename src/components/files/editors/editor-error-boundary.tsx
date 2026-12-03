@@ -1,5 +1,5 @@
 import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react'
-import { FileWarning, RefreshCw } from 'lucide-react'
+import { FileWarning, RefreshCw } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 
 interface EditorErrorBoundaryProps {

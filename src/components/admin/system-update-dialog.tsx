@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileText, RefreshCw, ServerCog } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileText, RefreshCw, ServerCog } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { systemUpdateApi, type SystemUpdateRelease, type SystemUpdateState } from '@/api/system-update'
 import { Markdown } from '@/components/chat/markdown'

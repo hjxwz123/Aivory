@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check } from 'lucide-react'
+import { Check } from '@/components/icons'
 import { ReplyWaitAnimation } from '@/components/chat/reply-wait-animation'
 import { DEFAULT_REPLY_ANIMATION, REPLY_ANIMATION_PRESETS, type ReplyAnimationPref } from '@/types/settings'
 import styles from './reply-animation-picker.module.css'

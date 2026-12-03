@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react'
+import { ArrowDown, ArrowUp, GripVertical } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 
 import { Tooltip } from '@/components/ui/tooltip'

@@ -1,8 +1,8 @@
-import { Sparkles, type LucideProps } from 'lucide-react'
+import { Sparkles, type IconProps } from '@/components/icons'
 import { LucideGlyph } from '@/components/ui/lucide-icon'
 import { resolveLucideIconName } from '@/lib/lucide-icons'
 
-interface SkillIconProps extends Omit<LucideProps, 'name' | 'ref'> {
+interface SkillIconProps extends Omit<IconProps, 'name' | 'ref'> {
   name?: string
 }
 

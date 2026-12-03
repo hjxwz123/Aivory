@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, Search, FolderKanban } from 'lucide-react'
+import { Plus, Search, FolderKanban } from '@/components/icons'
 import { useProjects } from '@/store/projects'
 import { useConversations } from '@/store/conversations'
 import { ContentHeader } from '@/components/layout/content-header'

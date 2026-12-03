@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Plus, Trash2, Upload, FileText, AlertTriangle, MoreHorizontal, RefreshCw, Search, Share2, Eye, UserPlus, UserMinus, Users, Pencil, Lock, Unlock, Loader2 } from 'lucide-react'
+import { Plus, Trash2, Upload, FileText, AlertTriangle, MoreHorizontal, RefreshCw, Search, Share2, Eye, UserPlus, UserMinus, Users, Pencil, Lock, Unlock, Loader2 } from '@/components/icons'
 import { ApiError, kbsApi } from '@/api'
 import type { ApiDocument, ApiKnowledgeBase, ApiKnowledgeBaseShare, ApiKnowledgeBaseUploader, ApiWorkspaceKnowledgeBaseMemberPermission } from '@/api/types'
 import { apiUpload, apiUrl } from '@/api/client'

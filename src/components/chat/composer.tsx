@@ -45,7 +45,7 @@ import {
   Clock3,
   ListPlus,
   Undo2,
-} from 'lucide-react'
+} from '@/components/icons'
 import type { Attachment } from '@/types/chat'
 import {
   modelAllowsToolModeSelection,

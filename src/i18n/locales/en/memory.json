@@ -9,19 +9,21 @@
   "fields": {
     "text": "Memory",
     "slot": "Slot (optional)",
-    "value": "Value (optional)"
+    "value": "Value (optional)",
+    "status": "Status"
   },
   "actions": {
     "edit": "Edit",
     "save": "Save",
     "delete": "Forget",
     "markStale": "Mark stale",
-    "markActive": "Mark active"
+    "markActive": "Mark active",
+    "keep": "Keep this one"
   },
   "status": {
     "ACTIVE": "Active",
     "STALE": "Stale",
-    "UNKNOWN_CURRENT": "Unsure",
+    "UNKNOWN_CURRENT": "Unconfirmed",
     "HISTORICAL_ONLY": "Historical",
     "QUERY_DEPENDENT": "Context-dependent"
   },
@@ -33,5 +35,11 @@
     "all": "All",
     "active": "Active",
     "stale": "Stale"
-  }
+  },
+  "conflict": "Conflicts with another memory",
+  "kept": "Kept. The conflicting memory moved to history.",
+  "restored": "Restored to current memories",
+  "alreadySaved": "You already have this memory. It was refreshed.",
+  "history": "History ({{count}})",
+  "historyHint": "Replaced or outdated memories. They are no longer used in replies."
 }

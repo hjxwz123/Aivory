@@ -9,19 +9,21 @@
   "fields": {
     "text": "Mémoire",
     "slot": "Champ (facultatif)",
-    "value": "Valeur (facultative)"
+    "value": "Valeur (facultative)",
+    "status": "Statut"
   },
   "actions": {
     "edit": "Modifier",
     "save": "Enregistrer",
     "delete": "Oublier",
     "markStale": "Marquer comme obsolète",
-    "markActive": "Marquer comme active"
+    "markActive": "Marquer comme active",
+    "keep": "Garder celle-ci"
   },
   "status": {
     "ACTIVE": "Active",
     "STALE": "Obsolète",
-    "UNKNOWN_CURRENT": "Incertaine",
+    "UNKNOWN_CURRENT": "À confirmer",
     "HISTORICAL_ONLY": "Historique",
     "QUERY_DEPENDENT": "Selon le contexte"
   },
@@ -33,5 +35,11 @@
     "all": "Toutes",
     "active": "Actives",
     "stale": "Obsolètes"
-  }
+  },
+  "conflict": "Contredit un autre souvenir",
+  "kept": "Conservé. Le souvenir contradictoire est passé dans l’historique.",
+  "restored": "Remis dans les souvenirs actuels",
+  "alreadySaved": "Ce souvenir existe déjà. Il a été mis à jour.",
+  "history": "Historique ({{count}})",
+  "historyHint": "Souvenirs remplacés ou périmés. Ils ne servent plus dans les réponses."
 }

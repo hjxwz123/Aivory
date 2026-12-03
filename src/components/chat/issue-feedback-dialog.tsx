@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ImageOff, Loader2, RefreshCw, Trash2 } from 'lucide-react'
+import { ImageOff, Loader2, RefreshCw, Trash2 } from '@/components/icons'
 import { issueFeedbackApi } from '@/api'
 import { Button } from '@/components/ui/button'
 import {

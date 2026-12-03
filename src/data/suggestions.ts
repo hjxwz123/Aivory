@@ -1,9 +1,9 @@
-import type { LucideIcon } from 'lucide-react'
-import { Pen, FlaskConical, Code2, Library, Compass, Sparkles, BookOpen, Lightbulb } from 'lucide-react'
+import type { IconComponent } from '@/components/icons'
+import { Pen, FlaskConical, Code2, Library, Compass, Sparkles, BookOpen, Lightbulb } from '@/components/icons'
 
 export interface Suggestion {
   id: string
-  icon: LucideIcon
+  icon: IconComponent
   /** i18n key relative to `chat:suggestions.<id>.title` */
   titleKey: string
   /** i18n key relative to `chat:suggestions.<id>.prompt` */

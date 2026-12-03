@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Monitor, Check } from 'lucide-react'
+import { Monitor, Check } from '@/components/icons'
 import { api, ApiError } from '@/api'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/store/auth'

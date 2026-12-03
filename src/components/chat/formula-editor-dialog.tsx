@@ -1,6 +1,6 @@
 import 'mathlive/fonts.css'
 import katex from 'katex'
-import { Sigma } from 'lucide-react'
+import { Sigma } from '@/components/icons'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MathfieldElement } from 'mathlive'

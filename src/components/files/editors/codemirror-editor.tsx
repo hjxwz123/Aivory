@@ -25,6 +25,7 @@ import { html } from '@codemirror/lang-html'
 import { markdown } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
 import { extensionOf } from '@/lib/file-preview-kind'
+import { continuousRadius } from '@/lib/continuous-corners'
 import type { DocumentEditorProps } from '@/components/files/editors/editor-types'
 
 /**
@@ -81,7 +82,7 @@ const editorTheme = EditorView.theme({
     backgroundColor: 'var(--color-bg)',
     color: 'var(--color-fg)',
     border: '1px solid var(--color-border)',
-    borderRadius: '8px',
+    ...continuousRadius(8),
     padding: '2px 8px',
   },
   '.cm-searchMatch': { backgroundColor: 'var(--color-warning-soft)' },

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Plus, Search } from 'lucide-react'
+import { Check, Plus, Search } from '@/components/icons'
 import type { ApiPublicSkill, ApiUserSkill } from '@/api/types'
 import { SkillIcon } from '@/components/ui/skill-icon'
 import { skillDisplayDescription } from '@/lib/skill-description'

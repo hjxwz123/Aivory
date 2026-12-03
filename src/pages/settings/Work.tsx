@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LogOut } from 'lucide-react'
+import { LogOut } from '@/components/icons'
 import { useNavigate } from 'react-router-dom'
 import type { ApiWorkspace } from '@/api/types'
 import { useWorkspaces } from '@/store/workspaces'

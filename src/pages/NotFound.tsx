@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight } from '@/components/icons'
 import { TracedLogo } from '@/components/brand/logo'
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/store/theme'

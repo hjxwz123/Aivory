@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { RefreshCw, Wrench } from 'lucide-react'
+import { RefreshCw, Wrench } from '@/components/icons'
 import { TracedLogo } from '@/components/brand/logo'
 import { LanguageToggle } from '@/components/ui/language-toggle'
 import { Button } from '@/components/ui/button'

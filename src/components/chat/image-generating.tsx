@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Brush, Clock3, ImageIcon, SlidersHorizontal } from 'lucide-react'
+import { Brush, Clock3, ImageIcon, SlidersHorizontal } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import styles from './image-generating.module.css'

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ChartNoAxesCombined, LoaderCircle, Trash2, X } from 'lucide-react'
+import { ChartNoAxesCombined, LoaderCircle, Trash2, X } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiUsageRecord } from '@/api/types'
 import { EmptyState } from '@/components/ui/empty-state'

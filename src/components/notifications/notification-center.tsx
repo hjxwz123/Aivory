@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Bell } from 'lucide-react'
+import { ArrowLeft, Bell } from '@/components/icons'
 import { notificationsApi, type SiteNotification } from '@/api/notifications'
 import { useAuth } from '@/store/auth'
 import { useNotificationCenter } from '@/store/notification-center'

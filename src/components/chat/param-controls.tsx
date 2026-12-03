@@ -26,7 +26,7 @@
  * - Both toggle and select show their icon (lucide-react) when set.
  */
 import { useEffect, useMemo, useRef } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from '@/components/icons'
 import {
   Select,
   SelectContent,

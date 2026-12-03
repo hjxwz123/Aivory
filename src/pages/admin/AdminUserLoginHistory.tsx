@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
-import { History, Monitor, Smartphone } from 'lucide-react'
+import { History, Monitor, Smartphone } from '@/components/icons'
 
 import { adminApi, ApiError } from '@/api'
 import type { ApiAdminLoginHistoryEntry, ApiUser } from '@/api/types'

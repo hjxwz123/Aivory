@@ -7,7 +7,7 @@ import {
   Copy,
   Link2,
   Trash2,
-} from 'lucide-react'
+} from '@/components/icons'
 import { conversationsApi, ApiError } from '@/api'
 import type { ApiShareInfo } from '@/api/types'
 import { useCopy } from '@/hooks/use-clipboard'

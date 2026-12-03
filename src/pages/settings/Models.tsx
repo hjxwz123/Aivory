@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Lock } from 'lucide-react'
+import { Lock } from '@/components/icons'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
 import { SettingsPageHeader } from '@/components/settings/settings-section'
 import { useSettings } from '@/store/settings'

@@ -33,8 +33,8 @@ import {
   Download,
   PackageCheck,
   Presentation,
-  type LucideIcon,
-} from 'lucide-react'
+  type IconComponent,
+} from '@/components/icons'
 import { LogoMark, TracedLogo } from '@/components/brand/logo'
 import { useWorkspaces } from '@/store/workspaces'
 import {
@@ -1008,7 +1008,7 @@ function SidebarSectionLabel({ children, className }: { children: ReactNode; cla
 }
 
 interface SidebarNavItemProps {
-  icon: LucideIcon
+  icon: IconComponent
   label: string
   collapsed: boolean
   active?: boolean

@@ -132,7 +132,7 @@ describe('ReasoningTrace tool layout', () => {
     )
 
     expect(html).toContain('Thought for 3 seconds')
-    expect(html).toContain('lucide-lightbulb')
+    expect(html).toContain('data-icon="lightbulb"')
     expect(html).toContain('text-[var(--color-fg-muted)]')
     expect(html).not.toContain('text-[var(--color-secondary)]')
     expect(html).not.toContain('thinking-shimmer')

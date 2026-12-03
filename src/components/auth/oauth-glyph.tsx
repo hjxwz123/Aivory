@@ -6,7 +6,7 @@
  * Shared by the login buttons and the admin "Login methods" page so both render
  * the same mark.
  */
-import { Building2, LogIn } from 'lucide-react'
+import { Building2, LogIn } from '@/components/icons'
 import type { OAuthKind } from '@/api/types'
 
 export function OAuthBrandGlyph({

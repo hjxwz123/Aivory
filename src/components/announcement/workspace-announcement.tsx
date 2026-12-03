@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Clock3, Megaphone, X } from 'lucide-react'
+import { Clock3, Megaphone, X } from '@/components/icons'
 import { workspacesApi } from '@/api'
 import { useAuth } from '@/store/auth'
 import { useWorkspaces } from '@/store/workspaces'

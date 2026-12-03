@@ -14,7 +14,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Clock3 } from 'lucide-react'
+import { Clock3 } from '@/components/icons'
 import { serverOrigin } from '@/lib/server-url'
 import { authApi } from '@/api'
 import { useAuth } from '@/store/auth'

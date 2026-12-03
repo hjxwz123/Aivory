@@ -479,7 +479,9 @@
       "imageTimeoutHint": "單次圖片請求超過該秒數即中斷。0 = 不限。",
       "decisionKind": "決策模型",
       "fastModel": "快速模型",
-      "fastModelHint": "用於「快速」模式。不會出現在進階選擇器中，也不會向使用者顯示名稱；深度研究會被關閉。"
+      "fastModelHint": "用於「快速」模式。不會出現在進階選擇器中，也不會向使用者顯示名稱；深度研究會被關閉。",
+      "pricePerMillion": "每百萬 token",
+      "pricePerImageUnit": "每張圖片"
     },
     "editorTitle": "編輯模型",
     "newTitle": "新建模型",
@@ -560,7 +562,12 @@
     },
     "visibleToggle": "在應用程式中顯示",
     "fastMarked": "已設為快速模型",
-    "fastCleared": "已取消快速模型"
+    "fastCleared": "已取消快速模型",
+    "toolModes": {
+      "native": "原生",
+      "prompt": "提示詞",
+      "none": "關閉"
+    }
   },
   "skills": {
     "title": "技能",
@@ -2467,10 +2474,10 @@
   },
   "menu": {
     "overview": "總覽",
-    "aiModels": "AI 與模型",
+    "aiModels": "模型與渠道",
     "modelPolicy": "模型策略",
     "contextMemory": "上下文與記憶",
-    "capabilities": "能力與整合",
+    "capabilities": "技能與工具",
     "aiPpt": "AI PPT",
     "usersAccess": "使用者與存取",
     "registrationPolicy": "註冊策略",
@@ -2479,11 +2486,21 @@
     "operations": "資料與營運",
     "logs": "稽核與日誌",
     "userFeedback": "使用者回饋",
-    "platform": "系統",
+    "platform": "系統維護",
     "emailService": "郵件服務",
     "storageUploads": "儲存與上傳",
     "legalContact": "法律與聯絡",
-    "loggingPrivacy": "日誌與隱私"
+    "loggingPrivacy": "日誌與隱私",
+    "assistant": "對話行為",
+    "creative": "創作功能",
+    "site": "網站設定",
+    "sectionIntelligence": "智慧",
+    "sectionBusiness": "業務",
+    "sectionSystem": "系統",
+    "search": "搜尋功能",
+    "searchEmpty": "沒有符合的功能",
+    "searchResults": "搜尋結果",
+    "searchClear": "清除搜尋"
   },
   "logs": {
     "result": "結果",
@@ -3258,6 +3275,9 @@
     "usedBy": "用於：{{types}}",
     "unused": "尚未分配給任何郵件類型",
     "removeHint": "刪除前，請先為使用此信箱的郵件類型選擇其他信箱。",
+    "editing": "編輯信箱",
+    "usedByCount": "用於 {{count}} 類郵件",
+    "deleteAccount": "刪除此信箱",
     "typesTitle": "郵件類型與傳送設定",
     "typesHint": "註冊驗證與找回密碼郵件一律保留傳送；歡迎與會員通知可個別關閉。",
     "sender": "寄件信箱",

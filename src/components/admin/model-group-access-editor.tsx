@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw } from '@/components/icons'
 import { adminApi } from '@/api'
 import type { ApiUserGroup } from '@/api/types'
 import { Button } from '@/components/ui/button'

@@ -74,6 +74,7 @@ import type {
   ApiCredits,
   ApiDailyCheckin,
   ApiPersonalUsage,
+  ApiPersonalUsageRecord,
   ApiDocument,
   ApiKnowledgeBase,
   ApiAdminKnowledgeBase,
@@ -293,6 +294,10 @@ export const authApi = {
   dailyCheckin: (date: string, signal?: AbortSignal) => api<{ checkin: ApiDailyCheckin; awarded: boolean; credits: ApiCredits }>(
     '/me/checkin?' + new URLSearchParams({ date }), { method: 'POST', signal },
   ),
+  usageRecords: (limit: number, offset: number, signal?: AbortSignal) =>
+    api<{ records: ApiPersonalUsageRecord[]; total: number }>(
+      '/me/usage/records?' + new URLSearchParams({ limit: String(limit), offset: String(offset) }), { signal },
+    ),
   checkinHistory: (month: string, signal?: AbortSignal) => api<ApiDailyCheckin[]>('/me/checkin/history?' + new URLSearchParams({ month }), { signal }),
   /** Atomically claim the oldest permanent-credit adjustment notice. */
   claimCreditAdjustmentNotification: () =>
@@ -1134,9 +1139,10 @@ export const kbsApi = {
 export const memoriesApi = {
   list: (status?: string) =>
     api<ApiMemory[]>(`/me/memories${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  /** Saving text that matches a current memory refreshes it (`already_saved`). */
   create: (body: { memory_text: string; slot?: string; value?: string }) =>
-    api<ApiMemory>('/me/memories', { method: 'POST', body }),
-  update: (id: string, body: { memory_text?: string; status?: string; reason?: string }) =>
+    api<ApiMemory & { already_saved?: boolean }>('/me/memories', { method: 'POST', body }),
+  update: (id: string, body: { memory_text?: string; slot?: string; value?: string; status?: string; reason?: string }) =>
     api<ApiMemory>(`/me/memories/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   remove: (id: string) => api<{ ok: true }>(`/me/memories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }

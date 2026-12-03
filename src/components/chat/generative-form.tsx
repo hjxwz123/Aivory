@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { Check, Loader2, Send } from 'lucide-react'
+import { Check, Loader2, Send } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import type { UIBlock } from '@/lib/generative-ui'
 import { useGenerativeReply } from './generative-reply-context'

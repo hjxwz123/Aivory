@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { RefreshCw, Save } from 'lucide-react'
+import { RefreshCw, Save } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { adminApi, ApiError } from '@/api'
 import { DESKTOP_PLATFORMS, desktopUpdateApi, notifyDesktopDownloadChanged, notifyDesktopUpdateChanged, type DesktopDownloadConfig, type DesktopUpdateConfig, type DesktopUpdateState } from '@/api/desktop-update'

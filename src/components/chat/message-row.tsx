@@ -28,7 +28,7 @@ import {
   Zap,
   Sigma,
   Square,
-} from 'lucide-react'
+} from '@/components/icons'
 import { Link } from 'react-router-dom'
 import { visibleRagInjection } from '@/lib/rag-injection'
 import {

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { CircleAlert, ChevronDown, RefreshCw, Zap } from 'lucide-react'
+import { CircleAlert, ChevronDown, RefreshCw, Zap } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { useModels } from '@/store/models'
 import {

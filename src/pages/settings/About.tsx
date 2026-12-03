@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, BookOpen, FileText, Github, Mail, Scale, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, BookOpen, FileText, Github, Mail, Scale, ShieldCheck } from '@/components/icons'
 import { TracedLogo } from '@/components/brand/logo'
 import { useLegalConfig } from '@/hooks/use-legal-config'
 import { Button } from '@/components/ui/button'

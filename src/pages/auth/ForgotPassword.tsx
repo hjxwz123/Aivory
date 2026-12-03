@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Trans, useTranslation } from 'react-i18next'
-import { ArrowLeft, Mail } from 'lucide-react'
+import { ArrowLeft, Mail } from '@/components/icons'
 import { AuthField } from '@/components/auth/auth-field'
 import { Button } from '@/components/ui/button'
 import { authApi, ApiError } from '@/api'

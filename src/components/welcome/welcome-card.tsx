@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Pencil, BookOpen, ShieldCheck, Check } from 'lucide-react'
+import { Pencil, BookOpen, ShieldCheck, Check } from '@/components/icons'
 import { authApi } from '@/api'
 import { useAuth } from '@/store/auth'
 import { useLanguage } from '@/store/language'

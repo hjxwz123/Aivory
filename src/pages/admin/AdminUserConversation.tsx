@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { FileText, HardDrive, RefreshCw, Trash2, ExternalLink, ChevronDown } from 'lucide-react'
+import { FileText, HardDrive, RefreshCw, Trash2, ExternalLink, ChevronDown } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { AdminDetailHeader } from '@/components/admin/admin-detail-header'
 import { AdminTable } from '@/components/admin/AdminTable'

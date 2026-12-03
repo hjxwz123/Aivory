@@ -13,7 +13,7 @@ import {
   Search,
   Trash2,
   X,
-} from 'lucide-react'
+} from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiAdminFile } from '@/api/types'
 import { DocumentPreview } from '@/components/files/document-preview'

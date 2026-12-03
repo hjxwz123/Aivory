@@ -103,7 +103,16 @@ export function SettingsBlock({ className, children }: { className?: string; chi
   return <div className={cn('py-3', className)}>{children}</div>
 }
 
-/** Right-aligned save/submit row that closes a settings page. */
+/**
+ * Right-aligned save/submit row that closes a settings form. In the admin
+ * console it becomes a sticky bar (see admin-forms.css) so long forms can be
+ * saved without scrolling to the end; the inner element carries the layout so
+ * the bar can restyle itself only while it is stuck.
+ */
 export function SettingsActions({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('mt-6 flex flex-wrap items-center justify-end gap-2', className)}>{children}</div>
+  return (
+    <div className={cn('settings-actions mt-6', className)}>
+      <div className="settings-actions-bar flex flex-wrap items-center justify-end gap-2">{children}</div>
+    </div>
+  )
 }

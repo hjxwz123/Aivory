@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef, type ComponentType } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
-import { User, Briefcase, Wand2, Palette, Bell, Sparkles, ShieldCheck, Keyboard, Info, X } from 'lucide-react'
+import { User, Briefcase, Wand2, Palette, Bell, Sparkles, ShieldCheck, Keyboard, Info, X } from '@/components/icons'
 import { DialogOverlay, DialogTitle } from '@/components/ui/dialog'
 import { useSettingsModal, type SettingsTab } from '@/store/settings-modal'
 import { useWorkspaces } from '@/store/workspaces'

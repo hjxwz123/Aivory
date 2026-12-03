@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ZoomIn, ZoomOut, RotateCcw, Maximize2, Download, X } from 'lucide-react'
+import { ZoomIn, ZoomOut, RotateCcw, Maximize2, Download, X } from '@/components/icons'
 import { useTheme } from '@/store/theme'
 import {
   Dialog,

@@ -14,7 +14,7 @@ import {
   Share2,
   UserRound,
   X,
-} from 'lucide-react'
+} from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type {
   ApiAdminGeneratedImagePage,

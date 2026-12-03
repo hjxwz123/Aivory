@@ -1,0 +1,127 @@
+/* Shared "congratulations" dialog: redeem success, daily check-in. */
+
+.celebration-hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 9.5rem;
+  overflow: hidden;
+  background:
+    radial-gradient(9rem 6rem at 16% 28%, color-mix(in oklch, var(--color-project-amber-bar) 26%, transparent), transparent 72%),
+    radial-gradient(10rem 7rem at 86% 22%, color-mix(in oklch, var(--color-project-rose-bar) 22%, transparent), transparent 72%),
+    radial-gradient(12rem 7rem at 50% 115%, color-mix(in oklch, var(--color-accent) 24%, transparent), transparent 72%),
+    radial-gradient(8rem 6rem at 6% 100%, color-mix(in oklch, var(--color-project-teal-bar) 20%, transparent), transparent 72%),
+    radial-gradient(8rem 6rem at 96% 96%, color-mix(in oklch, var(--color-warning) 18%, transparent), transparent 72%);
+}
+
+/* Static confetti that stays as decoration once the burst has settled. */
+.celebration-deco {
+  position: absolute;
+  width: var(--w, 6px);
+  height: var(--h, 6px);
+  border-radius: var(--radius, 2px);
+  background: var(--c);
+  opacity: .55;
+  rotate: var(--rot, 0deg);
+}
+
+.celebration-medallion {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  animation: celebration-pop 560ms var(--ease-out) both;
+}
+
+.celebration-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg,
+    var(--color-accent), var(--color-project-rose-bar), var(--color-project-amber-bar),
+    var(--color-project-teal-bar), var(--color-info), var(--color-accent));
+  animation: celebration-spin 2.4s var(--ease-out) both;
+}
+
+.celebration-core {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-accent) 12%, transparent);
+}
+
+.celebration-spark {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: var(--c, var(--color-warning));
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: celebration-twinkle 1.8s var(--delay, 0ms) ease-in-out infinite;
+}
+
+.celebration-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}
+
+.celebration-piece {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--w);
+  height: var(--h);
+  border-radius: var(--radius);
+  background: var(--c);
+  opacity: 0;
+  animation: celebration-confetti var(--dur) var(--delay) cubic-bezier(.22, .7, .3, 1) both;
+}
+
+.celebration-highlight {
+  animation: celebration-rise 520ms 140ms var(--ease-out) both;
+}
+
+@keyframes celebration-pop {
+  0% { opacity: 0; scale: .4; }
+  60% { opacity: 1; scale: 1.12; }
+  100% { opacity: 1; scale: 1; }
+}
+
+@keyframes celebration-spin {
+  from { rotate: -140deg; }
+  to { rotate: 0deg; }
+}
+
+@keyframes celebration-twinkle {
+  0%, 100% { opacity: .25; scale: .6; }
+  50% { opacity: 1; scale: 1.1; }
+}
+
+@keyframes celebration-rise {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+/* Up and out along the fan, then drift down while spinning and fading. */
+@keyframes celebration-confetti {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(.4); }
+  12% { opacity: 1; }
+  45% { opacity: 1; transform: translate(var(--tx), var(--ty)) rotate(calc(var(--spin) * .5)) scale(1); }
+  100% { opacity: 0; transform: translate(calc(var(--tx) * 1.25), calc(var(--ty) + var(--fall))) rotate(var(--spin)) scale(.8); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celebration-medallion,
+  .celebration-ring,
+  .celebration-highlight { animation: none; }
+  .celebration-spark { animation: none; opacity: .8; }
+  .celebration-burst { display: none; }
+}

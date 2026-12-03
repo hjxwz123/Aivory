@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, ImageOff } from 'lucide-react'
+import { ExternalLink, ImageOff } from '@/components/icons'
 import type { Citation } from '@/types/chat'
 import { isDocumentCitation, safeSearchImageUrl } from '@/lib/citations'
 import { cn } from '@/lib/utils'

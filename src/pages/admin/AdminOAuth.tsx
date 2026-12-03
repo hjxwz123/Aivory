@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KeyRound, Plus, Pencil, Trash2, Copy, Check, RefreshCw } from 'lucide-react'
+import { KeyRound, Plus, Pencil, Trash2, Copy, Check, RefreshCw } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiOAuthProvider, OAuthKind } from '@/api/types'
 import { EmptyState } from '@/components/ui/empty-state'

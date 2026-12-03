@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Pin } from 'lucide-react'
+import { Pin } from '@/components/icons'
 import type { Project } from '@/types/project'
 import { accentClasses } from '@/lib/project-helpers'
 import { cn, formatRelativeDate, truncate } from '@/lib/utils'

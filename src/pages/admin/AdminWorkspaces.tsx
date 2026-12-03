@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Briefcase, ChevronLeft, ChevronRight, CircleAlert, FileText, Trash2, Users, X } from 'lucide-react'
+import { Briefcase, ChevronLeft, ChevronRight, CircleAlert, FileText, Trash2, Users, X } from '@/components/icons'
 import { adminApi, ApiError, workspacesApi } from '@/api'
 import type {
   ApiAdminKnowledgeBaseResourceDetail,
@@ -117,8 +117,9 @@ export default function AdminWorkspaces() {
       <AdminPageHeader
         title={t('workspaces.title', { defaultValue: 'Workspaces' })}
         description={t('workspaces.subtitle', { defaultValue: 'Every collaborative space, its owner and member count.' })}
+        actions={<WorkspaceAdminControls onSaved={() => void load()} />}
       />
-      <AdminListToolbar search={search} onSearchChange={setSearch} placeholder={t('listToolbar.search.workspaces')} actions={<WorkspaceAdminControls onSaved={() => void load()} />} />
+      <AdminListToolbar search={search} onSearchChange={setSearch} placeholder={t('listToolbar.search.workspaces')} />
       {loadError && rows.length > 0 ? <ErrorState size="inline" className="mt-4" description={loadError} retry={() => void load()} /> : null}
       {loading && rows.length === 0 ? (
         <PanelFallback />

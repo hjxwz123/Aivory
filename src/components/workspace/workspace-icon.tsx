@@ -1,4 +1,4 @@
-import { Briefcase } from 'lucide-react'
+import { Briefcase } from '@/components/icons'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 
 export function WorkspaceIcon({ icon, size = 20 }: { icon?: string; size?: number }) {

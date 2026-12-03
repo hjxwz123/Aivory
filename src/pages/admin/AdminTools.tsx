@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, RefreshCw, Settings2 } from 'lucide-react'
+import { AlertTriangle, RefreshCw, Settings2 } from '@/components/icons'
 import { adminApi, ApiError, type ApiMCPServer } from '@/api'
 import type { ApiBuiltinTool } from '@/api/types'
 import { LucideGlyph } from '@/components/ui/lucide-icon'

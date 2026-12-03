@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {} from '@amap/amap-jsapi-types'
-import { LocateFixed, Loader2, MapPin, Minus, Plus, RotateCw } from 'lucide-react'
+import { LocateFixed, Loader2, MapPin, Minus, Plus, RotateCw } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { apiUrl } from '@/api/client'
 import type { MapLocation, MapPoint } from '@/lib/generative-map'

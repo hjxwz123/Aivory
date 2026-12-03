@@ -7,7 +7,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { FolderClosed, Library, ChevronDown, ImageIcon } from 'lucide-react'
+import { FolderClosed, Library, ChevronDown, ImageIcon } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiProject, ApiAdminKnowledgeBase, ApiDocument, ApiUser, ApiAdminImage } from '@/api/types'
 import { AdminDetailHeader } from '@/components/admin/admin-detail-header'

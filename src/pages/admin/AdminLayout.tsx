@@ -2,23 +2,37 @@
  * AdminLayout keeps broad task areas in the rail and exposes the current area's
  * destinations as a route-aware tab row above the page.
  */
-import { Suspense, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react'
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   BarChart3,
+  Blocks,
   Compass,
   Cpu,
   CreditCard,
+  Globe,
   LayoutDashboard,
   Menu,
+  MessageSquareText,
+  Palette,
   ScrollText,
-  Settings2,
-  Sparkles,
+  Search,
+  ServerCog,
   Users,
   X,
-} from 'lucide-react'
+  type IconComponent,
+} from '@/components/icons'
 import { useAuth } from '@/store/auth'
 import { useSettings } from '@/store/settings'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
@@ -33,10 +47,12 @@ import type { ApiAdminOnboarding } from '@/api/types'
 import { acquireStartupDialog } from '@/lib/startup-dialog-queue'
 import {
   ADMIN_NAV_GROUPS,
+  ADMIN_NAV_SECTIONS,
   ADMIN_OVERVIEW,
   adminNavGroupActive,
   adminNavGroupForPath,
   adminNavItemActive,
+  searchAdminNav,
   underAdminPath,
   type AdminNavGroupKey,
 } from '@/lib/admin-navigation'
@@ -52,22 +68,35 @@ const MOBILE_SHEET_EXIT_MS = 180
 
 const GROUP_ICONS = {
   ai: Cpu,
-  capabilities: Sparkles,
+  assistant: MessageSquareText,
+  capabilities: Blocks,
+  creative: Palette,
   access: Users,
   billing: CreditCard,
   operations: BarChart3,
+  site: Globe,
+  platform: ServerCog,
   logs: ScrollText,
-  platform: Settings2,
-} satisfies Record<AdminNavGroupKey, typeof Cpu>
+} satisfies Record<AdminNavGroupKey, IconComponent>
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+}
 
 export default function AdminLayout() {
   const location = useLocation()
+  const navigate = useNavigate()
   const user = useAuth((s) => s.user)
   const status = useAuth((s) => s.status)
   const authPolicy = useAuth((s) => s.authPolicy)
   const authPolicyLoaded = useAuth((s) => s.authPolicyLoaded)
   const { t } = useTranslation(['admin', 'nav', 'common'])
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [navQuery, setNavQuery] = useState('')
+  const [navActiveIndex, setNavActiveIndex] = useState(0)
+  const desktopSearchRef = useRef<HTMLInputElement>(null)
+  const searchResultsId = useId()
   const [navigationTarget, setNavigationTarget] = useState<string | null>(null)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [onboardingRefreshKey, setOnboardingRefreshKey] = useState(0)
@@ -87,6 +116,21 @@ export default function AdminLayout() {
   const navigationWatchdogRef = useRef<number | null>(null)
   const requestActivity = useRequestActivity()
   const sidebarWidth = useSettings((s) => s.sidebarWidth)
+
+  // "/" jumps to the rail search, like most consoles; ignored while typing.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return
+      if (isEditableTarget(event.target)) return
+      const input = desktopSearchRef.current
+      if (!input || input.offsetParent === null) return
+      event.preventDefault()
+      input.focus()
+      input.select()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const handleOnboardingSnapshot = useCallback((snapshot: ApiAdminOnboarding) => {
     // Manual replays refresh the live checklist as well. Keeping the newest
@@ -356,10 +400,164 @@ export default function AdminLayout() {
     )
   }
 
+  const navResults = navQuery.trim()
+    ? searchAdminNav(navQuery, (key, defaultValue) => t(key, { defaultValue }))
+    : null
+  const navResultIndex = navResults ? Math.min(navActiveIndex, Math.max(navResults.length - 1, 0)) : 0
+
+  function resetNavSearch() {
+    setNavQuery('')
+    setNavActiveIndex(0)
+  }
+
+  function openSearchResult(to: string) {
+    resetNavSearch()
+    setMobileOpen(false)
+    const current = `${location.pathname}${location.search}`
+    if (current === to) return
+    beginNavigationActivity(to)
+    navigate(to)
+  }
+
+  function handleNavSearchKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return
+    const count = navResults?.length ?? 0
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (count === 0) return
+      event.preventDefault()
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setNavActiveIndex((navResultIndex + step + count) % count)
+    } else if (event.key === 'Enter') {
+      const result = navResults?.[navResultIndex]
+      if (!result) return
+      event.preventDefault()
+      event.currentTarget.blur()
+      openSearchResult(result.item.to)
+    } else if (event.key === 'Escape') {
+      if (navQuery) {
+        // Clear first; a second Escape leaves the field (or closes the sheet).
+        event.preventDefault()
+        event.stopPropagation()
+        resetNavSearch()
+      } else {
+        event.currentTarget.blur()
+      }
+    }
+  }
+
+  function renderNavSearch(variant: 'desktop' | 'sheet') {
+    const optionId = (index: number) => `${searchResultsId}-${variant}-${index}`
+    return (
+      <div className="shrink-0 px-2 pb-2">
+        <div className="relative">
+          <Search
+            size={14}
+            aria-hidden
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-fg-subtle)]"
+          />
+          <input
+            ref={variant === 'desktop' ? desktopSearchRef : undefined}
+            type="text"
+            role="combobox"
+            inputMode="search"
+            enterKeyHint="go"
+            autoComplete="off"
+            spellCheck={false}
+            value={navQuery}
+            onChange={(event) => {
+              setNavQuery(event.target.value)
+              setNavActiveIndex(0)
+            }}
+            onKeyDown={handleNavSearchKeyDown}
+            placeholder={t('admin:menu.search')}
+            aria-label={t('admin:menu.search')}
+            aria-expanded={navResults !== null}
+            aria-controls={`${searchResultsId}-${variant}`}
+            aria-autocomplete="list"
+            aria-activedescendant={navResults?.length ? optionId(navResultIndex) : undefined}
+            className={cn(
+              'h-8 w-full rounded-[8px] border border-transparent bg-[var(--color-sidebar-hover)] pl-8 pr-8 text-[13px] text-[var(--color-fg)]',
+              'placeholder:text-[var(--color-fg-subtle)] transition-colors max-lg:h-[var(--tap-min)] max-sm:!h-9',
+              'hover:border-[var(--color-border-subtle)] focus:border-[var(--color-border)] focus:bg-[var(--color-surface)] focus:outline-none',
+            )}
+          />
+          {navQuery ? (
+            <button
+              type="button"
+              onClick={() => {
+                resetNavSearch()
+                if (variant === 'desktop') desktopSearchRef.current?.focus()
+              }}
+              aria-label={t('admin:menu.searchClear')}
+              className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--color-fg-subtle)] interactive hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+            >
+              <X size={13} aria-hidden />
+            </button>
+          ) : variant === 'desktop' ? (
+            <kbd
+              aria-hidden
+              className="pointer-events-none absolute right-2 top-1/2 inline-flex h-5 min-w-5 -translate-y-1/2 items-center justify-center rounded-[6px] border border-[var(--color-border-subtle)] px-1 font-sans text-[12px] leading-none text-[var(--color-fg-subtle)]"
+            >
+              /
+            </kbd>
+          ) : null}
+        </div>
+      </div>
+    )
+  }
+
+  function renderSearchResults(variant: 'desktop' | 'sheet') {
+    if (!navResults) return null
+    if (navResults.length === 0) {
+      return (
+        <p id={`${searchResultsId}-${variant}`} role="status" className="px-2.5 py-6 text-center text-[13px] text-[var(--color-fg-subtle)]">
+          {t('admin:menu.searchEmpty')}
+        </p>
+      )
+    }
+    return (
+      <ul id={`${searchResultsId}-${variant}`} role="listbox" aria-label={t('admin:menu.searchResults')} className="flex flex-col gap-0.5">
+        {navResults.map((result, index) => {
+          const selected = index === navResultIndex
+          const GroupIcon = result.group ? GROUP_ICONS[result.group.key] : LayoutDashboard
+          return (
+            <li key={result.item.to} id={`${searchResultsId}-${variant}-${index}`} role="option" aria-selected={selected}>
+              <Link
+                to={result.item.to}
+                tabIndex={-1}
+                onClick={() => {
+                  resetNavSearch()
+                  setMobileOpen(false)
+                }}
+                onMouseMove={() => {
+                  if (!selected) setNavActiveIndex(index)
+                }}
+                className={cn(
+                  'flex min-h-8 w-full items-center gap-3 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] interactive max-lg:min-h-[var(--tap-min)]',
+                  selected
+                    ? 'bg-[var(--color-sidebar-active)] text-[var(--color-fg)] shadow-[var(--shadow-xs)]'
+                    : 'text-[var(--color-fg-muted)]',
+                )}
+              >
+                <GroupIcon size={15} aria-hidden className="shrink-0" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium">{result.label}</span>
+                  {result.groupLabel ? (
+                    <span className="truncate text-[12px] text-[var(--color-fg-subtle)]">{result.groupLabel}</span>
+                  ) : null}
+                </span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    )
+  }
+
   function renderNavItems() {
     const overviewActive = adminNavItemActive(path, ADMIN_OVERVIEW)
     return (
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-0.5">
         <Link
           to="/"
           onClick={() => setMobileOpen(false)}
@@ -368,8 +566,6 @@ export default function AdminLayout() {
           <ArrowLeft size={15} aria-hidden className="shrink-0" />
           <span className="min-w-0 flex-1 truncate text-left">{t('admin:backToChat')}</span>
         </Link>
-
-        <div aria-hidden className="h-3 shrink-0" />
 
         <Link
           to={ADMIN_OVERVIEW.to}
@@ -385,24 +581,34 @@ export default function AdminLayout() {
           {navigationSpinner(ADMIN_OVERVIEW.to)}
         </Link>
 
-        {ADMIN_NAV_GROUPS.map((group) => {
-          const active = adminNavGroupActive(path, group)
-          const Icon = GROUP_ICONS[group.key]
+        {ADMIN_NAV_SECTIONS.map((section) => {
+          const headingId = `${searchResultsId}-section-${section.key}`
           return (
-            <Link
-              key={group.key}
-              to={group.to}
-              aria-current={active ? 'location' : undefined}
-              aria-busy={navigationTarget === group.to || undefined}
-              onClick={() => setMobileOpen(false)}
-              className={navRowClass(active)}
-            >
-              <Icon size={15} aria-hidden className="shrink-0" />
-              <span className="min-w-0 flex-1 truncate text-left">
-                {t(group.labelKey, { defaultValue: group.defaultLabel })}
-              </span>
-              {navigationSpinner(group.to)}
-            </Link>
+            <div key={section.key} role="group" aria-labelledby={headingId} className="flex flex-col gap-0.5">
+              <p id={headingId} className="px-2.5 pb-1 pt-4 text-[12px] font-medium text-[var(--color-fg-subtle)]">
+                {t(section.labelKey, { defaultValue: section.defaultLabel })}
+              </p>
+              {ADMIN_NAV_GROUPS.filter((group) => group.section === section.key).map((group) => {
+                const active = adminNavGroupActive(path, group)
+                const Icon = GROUP_ICONS[group.key]
+                return (
+                  <Link
+                    key={group.key}
+                    to={group.to}
+                    aria-current={active ? 'location' : undefined}
+                    aria-busy={navigationTarget === group.to || undefined}
+                    onClick={() => setMobileOpen(false)}
+                    className={navRowClass(active)}
+                  >
+                    <Icon size={15} aria-hidden className="shrink-0" />
+                    <span className="min-w-0 flex-1 truncate text-left">
+                      {t(group.labelKey, { defaultValue: group.defaultLabel })}
+                    </span>
+                    {navigationSpinner(group.to)}
+                  </Link>
+                )
+              })}
+            </div>
           )
         })}
       </div>
@@ -434,11 +640,12 @@ export default function AdminLayout() {
             </button>
           ) : null}
         </div>
+        {renderNavSearch(variant)}
         <nav
           aria-label={t('admin:title')}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 scrollbar-thin"
         >
-          {renderNavItems()}
+          {navResults ? renderSearchResults(variant) : renderNavItems()}
         </nav>
         <div className="mt-auto shrink-0 p-1">
           <UserMenu />
@@ -596,7 +803,7 @@ export default function AdminLayout() {
               ref={contentScrollRef}
               className="relative min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain scrollbar-thin"
             >
-              <div className="mx-auto w-full min-w-0 max-w-[var(--layout-content-max-w)] px-4 pb-[max(1.5rem,var(--safe-bottom))] pt-3 sm:px-8 sm:pb-12 sm:pt-4">
+              <div className="admin-content mx-auto w-full min-w-0 max-w-[var(--layout-content-max-w)] px-4 pb-[max(1.5rem,var(--safe-bottom))] pt-3 sm:px-8 sm:pb-12 sm:pt-4">
                 <RouteErrorBoundary resetKey={location.pathname}>
                   <Suspense fallback={<PanelFallback />}>
                     <Outlet />

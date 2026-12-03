@@ -35,7 +35,7 @@ import {
   Square,
   Wand2,
   X,
-} from 'lucide-react'
+} from '@/components/icons'
 
 import { ApiError, aipptApi, authApi, streamSSE } from '@/api'
 import type { ApiAiPPTDeck, ApiAiPPTStreamEvent, ApiAiPPTTemplate } from '@/api/types'

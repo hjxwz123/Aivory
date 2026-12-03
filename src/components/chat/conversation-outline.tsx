@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GitBranch, X, ZoomIn, ZoomOut, GripHorizontal, Maximize2, Zap } from 'lucide-react'
+import { GitBranch, X, ZoomIn, ZoomOut, GripHorizontal, Maximize2, Zap } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { mediaQuery } from '@/lib/design-tokens'

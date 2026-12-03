@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Presentation } from 'lucide-react'
+import { Presentation } from '@/components/icons'
 import { aipptApi } from '@/api'
 import type { ApiAiPPTTemplate } from '@/api/types'
 

@@ -77,7 +77,13 @@
       "generic": "このコードを引き換えられませんでした。"
     },
     "successCredits": "クレジットを追加しました",
-    "successBodyCredits": "{{count}} クレジットが永久残高に追加されました。"
+    "successBodyCredits": "{{count}} クレジットが永久残高に追加されました。",
+    "open": "引き換え",
+    "congrats": "おめでとうございます！",
+    "validUntil": "{{date}} まで有効です",
+    "activeNow": "すぐに有効になりました",
+    "creditsLabel": "永久クレジット",
+    "creditsAdded": "永久クレジット残高に追加されました。有効期限はありません。"
   },
   "payment": {
     "title": "お支払い方法を選択",

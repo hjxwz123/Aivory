@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Menu } from 'lucide-react'
+import { Menu } from '@/components/icons'
 import { Sidebar } from '@/components/sidebar/sidebar'
 import { ArtifactPanel } from '@/components/chat/artifact-panel'
 import { InlineThreadPanel } from '@/components/chat/inline-thread-panel'

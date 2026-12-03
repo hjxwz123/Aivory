@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArchiveRestore, ChevronLeft, ChevronRight, Copy, ExternalLink, Trash2, Unlink } from 'lucide-react'
+import { ArchiveRestore, ChevronLeft, ChevronRight, Copy, ExternalLink, Trash2, Unlink } from '@/components/icons'
 import { apiUrl, conversationsApi } from '@/api'
 import { userLinksApi } from '@/api/user-links'
 import { useAuth } from '@/store/auth'

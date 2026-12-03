@@ -34,3 +34,58 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/*
+ * Settings forms keep their save row in reach. The row stays in normal flow
+ * (nothing shifts) and sticks to the bottom of the admin scroll area until the
+ * end of its own form scrolls into view, so a page with several forms gets one
+ * bar per form. While stuck it turns into a frosted bar; at rest it is just a
+ * right-aligned button row with no rule above it.
+ */
+.admin-content .settings-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin-top: 0;
+  margin-inline: -1rem;
+  padding: 0.75rem 1rem max(1rem, var(--safe-bottom, 0px));
+  pointer-events: none;
+}
+
+/* A section's bottom margin already separates the form from its save row. */
+.admin-content section + .settings-actions {
+  margin-top: -0.75rem;
+}
+
+.admin-content .settings-actions-bar {
+  pointer-events: auto;
+  margin: -0.5rem -0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 14px;
+  transition: background-color 160ms var(--ease-out, ease), box-shadow 160ms var(--ease-out, ease);
+}
+
+/* Without scroll-state queries the bar is always frosted so it never floats
+   bare over the fields scrolling beneath it. */
+@supports not (container-type: scroll-state) {
+  .admin-content .settings-actions-bar {
+    background: color-mix(in oklab, var(--color-bg) 82%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.3);
+    backdrop-filter: blur(14px) saturate(1.3);
+  }
+}
+
+@supports (container-type: scroll-state) {
+  .admin-content .settings-actions {
+    container-type: scroll-state;
+  }
+
+  @container scroll-state(stuck: bottom) {
+    .admin-content .settings-actions-bar {
+      background: color-mix(in oklab, var(--color-surface-raised) 86%, transparent);
+      -webkit-backdrop-filter: blur(14px) saturate(1.3);
+      backdrop-filter: blur(14px) saturate(1.3);
+      box-shadow: 0 0 0 1px var(--color-border-subtle), var(--shadow-md);
+    }
+  }
+}

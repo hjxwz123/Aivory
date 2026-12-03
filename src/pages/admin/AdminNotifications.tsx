@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, Trash2, X } from 'lucide-react'
+import { Plus, Trash2, X } from '@/components/icons'
 import { notificationsApi, type NotificationDraft, type SiteNotification } from '@/api/notifications'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { AdminListToolbar } from '@/components/admin/admin-list-toolbar'
@@ -95,8 +95,8 @@ export default function AdminNotifications({ embedded = false }: { embedded?: bo
   const date = (value: number) => new Date(value * 1000).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
 
   return <div>
-    <AdminPageHeader headingLevel={embedded ? 2 : 1} title={t('notifications.title')} description={t('notifications.lead')} />
-    <AdminListToolbar search={search} onSearchChange={setSearch} placeholder={t('notifications.search')} actions={<Button size="sm" leadingIcon={<Plus size={14} aria-hidden />} onClick={() => edit()}>{t('notifications.create')}</Button>} />
+    <AdminPageHeader headingLevel={embedded ? 2 : 1} title={t('notifications.title')} description={t('notifications.lead')} actions={<Button size="sm" leadingIcon={<Plus size={14} aria-hidden />} onClick={() => edit()}>{t('notifications.create')}</Button>} />
+    <AdminListToolbar search={search} onSearchChange={setSearch} placeholder={t('notifications.search')} />
     {loading ? <PanelFallback /> : error ? <div role="alert" className="py-8 text-sm"><p>{t('common.failed')}</p><Button variant="secondary" size="sm" className="mt-3" onClick={refresh}>{t('common:actions.tryAgain')}</Button></div> : <>
       <AdminTable items={items} rowKey={(item) => item.id} label={t('notifications.title')} className="mt-4" emptyMessage={t('notifications.empty')} columns={[
         { id: 'title', header: t('notifications.subject'), width: 340, render: (item) => <Button variant="ghost" size="sm" className="h-auto max-w-full justify-start whitespace-normal py-1 text-left" onClick={() => edit(item)}>{item.title}</Button> },

@@ -5,12 +5,13 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Coins,
+  Crown,
   Loader2,
   ReceiptText,
   RefreshCw,
-  Sparkles,
   Ticket,
-} from 'lucide-react'
+} from '@/components/icons'
 import { authApi, creditPackagesApi, groupsApi, paymentsApi, redeemApi, ApiError } from '@/api'
 import type { ApiCreditPackage, ApiUserGroup, ApiUserPaymentOrder } from '@/api/types'
 import { useAuth } from '@/store/auth'
@@ -19,6 +20,7 @@ import { PaymentMethodDialog } from '@/components/payment/PaymentMethodDialog'
 import { UserGroupTierCard } from '@/components/subscription/user-group-tier-card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { CelebrationDialog } from '@/components/ui/celebration-dialog'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
@@ -83,7 +85,9 @@ export default function Subscription() {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly')
   const [purchaseTarget, setPurchaseTarget] = useState<PurchaseTarget | null>(null)
   const [upgrade, setUpgrade] = useState<ApiUserGroup | null>(null)
+  const [redeemOpen, setRedeemOpen] = useState(false)
   const [redeemCode, setRedeemCode] = useState('')
+  const [redeemError, setRedeemError] = useState('')
   const [redeeming, setRedeeming] = useState(false)
   const [redeemSuccess, setRedeemSuccess] = useState<
     { kind: 'group'; group: string; date: string } | { kind: 'credits'; credits: number } | null
@@ -356,11 +360,13 @@ export default function Subscription() {
 
   async function applyRedeem(code: string, confirm: boolean) {
     setRedeeming(true)
+    setRedeemError('')
     try {
       const response = await redeemApi.redeem(code, confirm)
       const date =
         (response.expires_at ?? 0) > 0 ? formatAbsoluteDate((response.expires_at ?? 0) * 1000) : ''
       if (response.requires_confirmation) {
+        setRedeemOpen(false)
         setConfirmOverride({
           code,
           current: response.current_group_name || '',
@@ -372,6 +378,7 @@ export default function Subscription() {
       if (response.user) setUser(response.user)
       groupsApi.list().then(setGroups).catch(() => undefined)
       setRedeemCode('')
+      setRedeemOpen(false)
       setConfirmOverride(null)
       setRedeemSuccess(
         response.kind === 'credits'
@@ -379,7 +386,10 @@ export default function Subscription() {
           : { kind: 'group', group: response.group_name || '', date },
       )
     } catch (error) {
-      toast.error(redeemErrorMessage(error))
+      // Inside the redeem dialog the error sits under the field; the override
+      // confirmation has no field, so it falls back to a toast.
+      if (confirm) toast.error(redeemErrorMessage(error))
+      else setRedeemError(redeemErrorMessage(error))
     } finally {
       setRedeeming(false)
     }
@@ -388,10 +398,15 @@ export default function Subscription() {
   function submitRedeem() {
     const code = redeemCode.trim()
     if (!code) {
-      toast.error(t('subscription:redeem.errors.empty'))
+      setRedeemError(t('subscription:redeem.errors.empty'))
       return
     }
     void applyRedeem(code, false)
+  }
+
+  function openRedeem() {
+    setRedeemError('')
+    setRedeemOpen(true)
   }
 
   function resumePaymentErrorMessage(error: unknown): string {
@@ -495,30 +510,50 @@ export default function Subscription() {
         <main className="mx-auto w-full max-w-[var(--layout-content-max-w)] px-5 pb-24 pt-5 sm:px-8 sm:pt-6">
           {groupsLoading ? (
             <AccountSkeleton t={t} />
-          ) : hasCurrentGroup ? (
-            <section className="overflow-hidden rounded-[10px] bg-[var(--color-surface)]">
-              <div className="min-w-0 p-3.5 sm:p-4">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--color-fg-muted)]">
-                  <span className="size-1.5 rounded-full bg-[var(--color-secondary)]" aria-hidden />
-                  {t('subscription:currentPlan')}
+          ) : hasCurrentGroup || purchaseAllowed ? (
+            <section className="relative overflow-hidden rounded-[12px] border border-[var(--color-border-subtle)] bg-[linear-gradient(110deg,color-mix(in_oklch,var(--color-accent-soft)_80%,var(--color-surface))_0%,var(--color-surface)_60%)]">
+              <div className="relative flex min-w-0 flex-wrap items-center gap-3 p-4 sm:flex-nowrap sm:gap-4 sm:px-5">
+                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-surface)] text-[var(--color-accent)] shadow-[0_0_0_1px_var(--color-border-subtle)]">
+                  {hasCurrentGroup ? <Crown size={18} aria-hidden /> : <Ticket size={18} aria-hidden />}
                 </span>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <h2 className="min-w-0 break-words text-[1.125rem] font-semibold leading-tight text-[var(--color-fg)] [overflow-wrap:anywhere]">{currentGroupName}</h2>
-                  {current?.is_default ? (
-                    <Badge size="sm" variant="neutral">
-                      {t('subscription:free')}
-                    </Badge>
-                  ) : null}
-                  {expiresLabel ? (
-                    <Badge size="sm" variant="sage">
-                      {expiresLabel}
-                    </Badge>
-                  ) : null}
-                </div>
-                {current?.description ? (
-                  <p className="mt-1 max-w-prose break-words text-[11.5px] leading-snug text-[var(--color-fg-muted)] [overflow-wrap:anywhere]">
-                    {current.description}
-                  </p>
+                {hasCurrentGroup ? (
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[11px] font-medium text-[var(--color-fg-muted)]">{t('subscription:currentPlan')}</span>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <h2 className="min-w-0 break-words text-[1.125rem] font-semibold leading-tight text-[var(--color-fg)] [overflow-wrap:anywhere]">{currentGroupName}</h2>
+                      {current?.is_default ? (
+                        <Badge size="sm" variant="neutral">
+                          {t('subscription:free')}
+                        </Badge>
+                      ) : null}
+                      {expiresLabel ? (
+                        <Badge size="sm" variant="sage">
+                          {expiresLabel}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    {current?.description ? (
+                      <p className="mt-1 max-w-prose break-words text-[12px] leading-snug text-[var(--color-fg-muted)] [overflow-wrap:anywhere]">
+                        {current.description}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[1rem] font-semibold text-[var(--color-fg)]">{t('subscription:redeem.title')}</h2>
+                    <p className="mt-0.5 text-[12px] leading-snug text-[var(--color-fg-muted)]">{t('subscription:redeem.subtitle')}</p>
+                  </div>
+                )}
+                {purchaseAllowed ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="shrink-0 bg-[var(--color-surface)] max-sm:min-h-11 max-sm:w-full"
+                    leadingIcon={<Ticket size={14} aria-hidden />}
+                    onClick={openRedeem}
+                  >
+                    {t('subscription:redeem.open')}
+                  </Button>
                 ) : null}
               </div>
             </section>
@@ -645,54 +680,6 @@ export default function Subscription() {
                 </div>
               </section>
 
-              <section className="mt-6" aria-labelledby="redeem-heading">
-                <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between xl:gap-6">
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]">
-                      <Ticket size={16} aria-hidden />
-                    </span>
-                    <div className="min-w-0">
-                      <h2 id="redeem-heading" className="text-[1rem] font-semibold text-[var(--color-fg)]">
-                        {t('subscription:redeem.title')}
-                      </h2>
-                      <p className="mt-0.5 max-w-[60ch] text-[12px] leading-snug text-[var(--color-fg-muted)]">
-                        {t('subscription:redeem.subtitle')}
-                      </p>
-                    </div>
-                  </div>
-                  <form
-                    className="flex min-w-0 items-center gap-2 sm:max-w-[30rem] xl:w-[26rem] xl:shrink-0"
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      submitRedeem()
-                    }}
-                  >
-                    <label className="sr-only" htmlFor="redeem-code">
-                      {t('subscription:redeem.inputLabel')}
-                    </label>
-                    <Input
-                      id="redeem-code"
-                      value={redeemCode}
-                      onChange={(event) => setRedeemCode(event.target.value.toUpperCase())}
-                      placeholder={t('subscription:redeem.inputPlaceholder')}
-                      autoComplete="off"
-                      spellCheck={false}
-                      wrapperClassName="h-11 min-w-0 flex-1 sm:h-9"
-                      className="min-w-0 font-sans tracking-normal"
-                    />
-                    <Button
-                      className="min-h-11 shrink-0 px-4 sm:min-h-9"
-                      type="submit"
-                      size="sm"
-                      loading={redeeming}
-                      disabled={!redeemCode.trim() || redeeming}
-                    >
-                      {redeeming ? t('subscription:redeem.redeeming') : t('subscription:redeem.submit')}
-                    </Button>
-                  </form>
-                </div>
-              </section>
-
               <PaymentHistory
                 orders={paymentOrders}
                 total={paymentHistoryTotal}
@@ -780,37 +767,82 @@ export default function Subscription() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={purchaseAllowed && Boolean(redeemSuccess)} onOpenChange={(open) => !open && setRedeemSuccess(null)}>
+      <Dialog open={purchaseAllowed && redeemOpen} onOpenChange={(open) => !open && !redeeming && setRedeemOpen(false)}>
         <DialogContent size="sm" className="font-sans">
-          <DialogHeader>
-            <div className="mx-auto mb-1 inline-flex size-12 items-center justify-center rounded-full bg-[var(--color-secondary-soft)] text-[var(--color-secondary)]">
-              <Sparkles size={22} aria-hidden />
-            </div>
-            <DialogTitle className="text-center">
-              {redeemSuccess?.kind === 'credits'
-                ? t('subscription:redeem.successCredits')
-                : t('subscription:redeem.success')}
-            </DialogTitle>
-            <DialogDescription className="text-center">
-              {redeemSuccess
-                ? redeemSuccess.kind === 'credits'
-                  ? t('subscription:redeem.successBodyCredits', { count: redeemSuccess.credits })
-                  : redeemSuccess.date
-                    ? t('subscription:redeem.successBodyUntil', {
-                        group: redeemSuccess.group,
-                        date: redeemSuccess.date,
-                      })
-                    : t('subscription:redeem.successBody', { group: redeemSuccess.group })
-                : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button className="w-full" onClick={() => setRedeemSuccess(null)}>
-              {t('common:actions.gotIt')}
-            </Button>
-          </DialogFooter>
+          <form
+            className="flex min-h-0 flex-col"
+            onSubmit={(event) => {
+              event.preventDefault()
+              submitRedeem()
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{t('subscription:redeem.title')}</DialogTitle>
+              <DialogDescription className="mt-1 text-[13px]">{t('subscription:redeem.subtitle')}</DialogDescription>
+            </DialogHeader>
+            <DialogBody className="px-6 pb-5">
+              <label className="sr-only" htmlFor="redeem-code">
+                {t('subscription:redeem.inputLabel')}
+              </label>
+              <Input
+                id="redeem-code"
+                autoFocus
+                value={redeemCode}
+                onChange={(event) => {
+                  setRedeemCode(event.target.value.toUpperCase())
+                  if (redeemError) setRedeemError('')
+                }}
+                placeholder={t('subscription:redeem.inputPlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+                invalid={Boolean(redeemError)}
+                aria-describedby={redeemError ? 'redeem-code-error' : undefined}
+                leadingIcon={<Ticket size={15} aria-hidden />}
+                wrapperClassName="h-11 sm:h-10"
+                className="font-sans tracking-[0.06em]"
+              />
+              {redeemError ? (
+                <p id="redeem-code-error" role="alert" className="mt-2 text-[12px] text-[var(--color-danger)]">
+                  {redeemError}
+                </p>
+              ) : null}
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="ghost" disabled={redeeming} onClick={() => setRedeemOpen(false)}>
+                {t('common:actions.cancel')}
+              </Button>
+              <Button type="submit" loading={redeeming} disabled={!redeemCode.trim() || redeeming}>
+                {redeeming ? t('subscription:redeem.redeeming') : t('subscription:redeem.submit')}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
+
+      <CelebrationDialog
+        open={purchaseAllowed && Boolean(redeemSuccess)}
+        onOpenChange={(open) => !open && setRedeemSuccess(null)}
+        icon={redeemSuccess?.kind === 'credits' ? <Coins aria-hidden /> : <Crown aria-hidden />}
+        title={t('subscription:redeem.congrats')}
+        highlight={
+          redeemSuccess
+            ? redeemSuccess.kind === 'credits'
+              ? `+${formatCredits(redeemSuccess.credits, i18n.resolvedLanguage)}`
+              : redeemSuccess.group
+            : ''
+        }
+        highlightLabel={redeemSuccess?.kind === 'credits' ? t('subscription:redeem.creditsLabel') : undefined}
+        description={
+          redeemSuccess
+            ? redeemSuccess.kind === 'credits'
+              ? t('subscription:redeem.creditsAdded')
+              : redeemSuccess.date
+                ? t('subscription:redeem.validUntil', { date: redeemSuccess.date })
+                : t('subscription:redeem.activeNow')
+            : ''
+        }
+        actionLabel={t('common:actions.awesome')}
+      />
 
       <Dialog
         open={purchaseAllowed && Boolean(confirmOverride)}

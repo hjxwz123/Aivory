@@ -29,7 +29,7 @@ import {
   SquareTerminal,
   Trash2,
   Wrench,
-} from 'lucide-react'
+} from '@/components/icons'
 import { adminApi, ApiError, type ApiMCPServer } from '@/api'
 import type {
   ApiBuiltinTool,
@@ -1124,7 +1124,7 @@ export default function AdminModelEdit() {
                               <SelectContent>
                                 {TOOL_MODES.map((tm) => (
                                   <SelectItem key={tm} value={tm}>
-                                    {tm}
+                                    {t(`admin:models.toolModes.${tm}`, { defaultValue: tm })}
                                   </SelectItem>
                                 ))}
                               </SelectContent>

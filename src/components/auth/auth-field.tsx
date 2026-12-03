@@ -1,6 +1,6 @@
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff } from '@/components/icons'
 import { cn } from '@/lib/utils'
 
 interface AuthFieldProps extends InputHTMLAttributes<HTMLInputElement> {

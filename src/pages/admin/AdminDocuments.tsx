@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiModel } from '@/api/types'
 import { Button } from '@/components/ui/button'

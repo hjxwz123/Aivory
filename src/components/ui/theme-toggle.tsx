@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Monitor, Moon, Sun } from 'lucide-react'
+import { Monitor, Moon, Sun } from '@/components/icons'
 import { useTheme } from '@/store/theme'
 import { Tooltip } from './tooltip'
 import { cn } from '@/lib/utils'

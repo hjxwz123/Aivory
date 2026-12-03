@@ -18,7 +18,7 @@ describe('PaymentMethodIcon', () => {
   it('keeps existing Lucide icon values compatible', () => {
     const html = renderToStaticMarkup(createElement(PaymentMethodIcon, { icon: 'CreditCard' }))
 
-    expect(html).toContain('lucide-credit-card')
+    expect(html).toContain('data-icon="credit-card"')
   })
 
   it('rejects unsafe or unknown values and uses the payment fallback', () => {
@@ -26,6 +26,6 @@ describe('PaymentMethodIcon', () => {
     expect(resolvePaymentMethodIcon('/not-an-icon.png')).toEqual({ kind: 'fallback' })
 
     const html = renderToStaticMarkup(createElement(PaymentMethodIcon, { icon: 'not-a-real-icon' }))
-    expect(html).toContain('lucide-credit-card')
+    expect(html).toContain('data-icon="credit-card"')
   })
 })

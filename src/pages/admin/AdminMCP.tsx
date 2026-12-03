@@ -12,7 +12,7 @@ import {
   Search,
   Trash2,
   X,
-} from 'lucide-react'
+} from '@/components/icons'
 import { adminApi, ApiError, type ApiMCPServer, type ApiMCPServerInput } from '@/api'
 import { IconPicker } from '@/components/admin/icon-picker'
 import { EmptyState } from '@/components/ui/empty-state'

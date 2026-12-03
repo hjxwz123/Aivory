@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Loader2, X } from 'lucide-react'
+import { AlertTriangle, Loader2, X } from '@/components/icons'
 import type { Attachment } from '@/types/chat'
 import { ProgressRing } from '@/components/ui/progress-ring'
 import { DOCUMENT_PARSER_NOT_CONFIGURED } from '@/lib/document-errors'

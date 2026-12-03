@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Globe, ImageOff, Loader2, Trash2, Upload } from 'lucide-react'
+import { Globe, ImageOff, Loader2, Trash2, Upload } from '@/components/icons'
 
 import { adminApi, aipptApi, ApiError } from '@/api'
 import type { ApiAiPPTTemplate } from '@/api/types'

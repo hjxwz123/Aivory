@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Brain, Check, CircleAlert, Compass, Database, Mail, Search, Terminal, Waypoints, Wrench, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Brain, Check, CircleAlert, Compass, Database, Mail, Search, Terminal, Waypoints, Wrench, X } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiAdminOnboarding, ApiAdminOnboardingStep } from '@/api/types'
 import { Button } from '@/components/ui/button'

@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Telescope, Globe, Check, Circle, ChevronRight, AlertTriangle } from 'lucide-react'
+import { Telescope, Globe, Check, Circle, ChevronRight, AlertTriangle } from '@/components/icons'
 import type { ResearchPhase, ResearchSource, ResearchState } from '@/types/chat'
 import { cn, safeHref } from '@/lib/utils'
 

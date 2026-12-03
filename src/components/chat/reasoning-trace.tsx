@@ -12,7 +12,7 @@ import {
   Check,
   Download,
   AlertTriangle,
-} from 'lucide-react'
+} from '@/components/icons'
 import type { ReasoningItem, ToolCall } from '@/types/chat'
 import { normalizeThinkingMarkdown } from '@/lib/markdown'
 import { Markdown } from './markdown'

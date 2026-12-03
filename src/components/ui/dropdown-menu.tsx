@@ -1,5 +1,5 @@
 import * as DropdownPrimitive from '@radix-ui/react-dropdown-menu'
-import { ArrowLeft, Check, ChevronRight } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight } from '@/components/icons'
 import { createContext, forwardRef, useCallback, useContext, useRef, useState, type ComponentPropsWithoutRef, type ElementRef, type HTMLAttributes, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'

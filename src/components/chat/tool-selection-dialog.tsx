@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, Search, Wrench } from 'lucide-react'
+import { RefreshCw, Search, Wrench } from '@/components/icons'
 import { toolsApi } from '@/api'
 import { useWorkspaces } from '@/store/workspaces'
 import {

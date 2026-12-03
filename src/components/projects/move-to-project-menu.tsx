@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Check, FolderKanban, FolderMinus } from 'lucide-react'
+import { Check, FolderKanban, FolderMinus } from '@/components/icons'
 import { useProjects } from '@/store/projects'
 import { useConversations } from '@/store/conversations'
 import { accentClasses } from '@/lib/project-helpers'

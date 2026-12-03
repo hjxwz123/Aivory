@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LoaderCircle, RefreshCw } from 'lucide-react'
+import { LoaderCircle, RefreshCw } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiModel } from '@/api/types'
 import { Button } from '@/components/ui/button'

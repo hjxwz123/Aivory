@@ -8,7 +8,7 @@
  * external-link and download affordances for the original bytes. Source URL +
  * alt are the only required inputs.
  */
-import { Download, ExternalLink, Pencil, X } from 'lucide-react'
+import { Download, ExternalLink, Pencil, X } from '@/components/icons'
 import { useState, type HTMLAttributeReferrerPolicy } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog, DialogClose, DialogOverlay, DialogPortal } from '@/components/ui/dialog'

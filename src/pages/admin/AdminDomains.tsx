@@ -2,7 +2,7 @@ import { useWorkspaces } from '@/store/workspaces'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, Globe, LockKeyhole, Pencil, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, Globe, LockKeyhole, Pencil, Plus, Search, Trash2, UserPlus, Users } from '@/components/icons'
 import { adminApi, workspacesApi } from '@/api'
 import { domainsApi, type DomainUser, type DomainUserCandidate, type RegistrationDomain } from '@/api/domains'
 import type { ApiUserGroup, ApiWorkspace } from '@/api/types'
@@ -94,11 +94,6 @@ export default function AdminDomains() {
       <AdminPageHeader
         title={t('domains.title')}
         description={`${t('domains.subtitle')} ${t('domains.scopeHint')}`}
-      />
-      <AdminListToolbar
-        search={search}
-        onSearchChange={setSearch}
-        placeholder={t('listToolbar.search.domains')}
         actions={(
           <Button
             size="sm"
@@ -109,6 +104,11 @@ export default function AdminDomains() {
             {t('domains.add')}
           </Button>
         )}
+      />
+      <AdminListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder={t('listToolbar.search.domains')}
       />
       {loading ? <PanelFallback /> : error ? (
         <ErrorState size="panel" className="mt-4" description={error} retry={() => void load()} />

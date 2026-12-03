@@ -9,19 +9,21 @@
   "fields": {
     "text": "记忆内容",
     "slot": "属性键(可选)",
-    "value": "属性值(可选)"
+    "value": "属性值(可选)",
+    "status": "状态"
   },
   "actions": {
     "edit": "编辑",
     "save": "保存",
     "delete": "遗忘",
     "markStale": "标为过期",
-    "markActive": "标为有效"
+    "markActive": "标为有效",
+    "keep": "保留这条"
   },
   "status": {
     "ACTIVE": "有效",
     "STALE": "过期",
-    "UNKNOWN_CURRENT": "未知",
+    "UNKNOWN_CURRENT": "待确认",
     "HISTORICAL_ONLY": "仅历史",
     "QUERY_DEPENDENT": "结合问题判断"
   },
@@ -33,5 +35,11 @@
     "all": "全部",
     "active": "有效",
     "stale": "过期"
-  }
+  },
+  "conflict": "与另一条记忆冲突",
+  "kept": "已保留，冲突的记忆已移入历史",
+  "restored": "已恢复为当前记忆",
+  "alreadySaved": "已有相同的记忆，已更新",
+  "history": "历史（{{count}}）",
+  "historyHint": "被新信息取代或标记过期的记忆，不会再用于回答。"
 }

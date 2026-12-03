@@ -63,12 +63,13 @@
   height: 60px;
   padding: 8px 12px;
   vertical-align: middle;
-  background: var(--color-bg);
+  --admin-row-bg: var(--color-bg);
+  background: var(--admin-row-bg);
   overflow-wrap: anywhere;
 }
 
 .admin-data-table tbody tr:nth-child(even) td {
-  background: color-mix(in oklch, var(--color-bg-muted) 42%, var(--color-bg));
+  --admin-row-bg: color-mix(in oklch, var(--color-bg-muted) 42%, var(--color-bg));
 }
 
 .admin-data-table td:first-child {
@@ -81,7 +82,7 @@
 
 .admin-data-table tbody tr:hover td,
 .admin-data-table tbody tr:focus-within td {
-  background: var(--color-bg-muted);
+  --admin-row-bg: var(--color-bg-muted);
 }
 
 .admin-table-cell {
@@ -111,7 +112,7 @@
 }
 
 .admin-data-table tr[data-active='true'] td {
-  background: var(--color-accent-soft);
+  --admin-row-bg: var(--color-accent-soft);
 }
 
 .admin-data-table [data-align='center'],
@@ -156,6 +157,48 @@
 
 .admin-data-table th[data-column='actions'] {
   z-index: 3;
+}
+
+/*
+ * While a wide table still has columns hidden under the sticky actions column,
+ * fade them out at its edge instead of letting a sliver of text peek through.
+ * The fade follows the scroll position, so it disappears at the end of the
+ * scroll and never shows on tables that fit. Without scroll timelines it stays
+ * hidden, which is the previous look.
+ */
+.admin-data-table td[data-column='actions']::before,
+.admin-data-table th[data-column='actions']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 100%;
+  width: 20px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to right, transparent, var(--admin-row-bg, var(--color-bg)));
+}
+
+.admin-data-table th[data-column='actions']::before {
+  background: linear-gradient(to right, transparent, var(--color-bg-muted));
+}
+
+@supports (animation-timeline: scroll()) {
+  .admin-data-table td[data-column='actions']::before,
+  .admin-data-table th[data-column='actions']::before {
+    animation: admin-table-edge-fade linear both;
+    animation-timeline: scroll(nearest inline);
+  }
+}
+
+@keyframes admin-table-edge-fade {
+  0%,
+  92% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
 }
 
 .admin-table-drag-overlay .admin-data-table td {

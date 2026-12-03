@@ -16,7 +16,7 @@ import {
   Languages,
   FolderKanban,
   TextSearch,
-} from 'lucide-react'
+} from '@/components/icons'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import {
   Command,

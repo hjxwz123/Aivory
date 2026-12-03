@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from '@/components/icons'
 import { authApi, ApiError } from '@/api'
 import { useAuth } from '@/store/auth'
 import { toast } from '@/hooks/use-toast'

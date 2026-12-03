@@ -6,7 +6,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Brain, History, MessageSquare, Plus, Pencil, Trash2, Info, Ban, ShieldCheck, MoreHorizontal, X } from 'lucide-react'
+import { Brain, History, MessageSquare, Plus, Pencil, Trash2, Info, Ban, ShieldCheck, MoreHorizontal, X } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import type { ApiUser, ApiUserGroup } from '@/api/types'
 import { AdminSortableList } from '@/components/admin/AdminSortableList'

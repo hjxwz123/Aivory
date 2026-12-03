@@ -12,7 +12,7 @@
  * or "✨" both render correctly without us having to enumerate every emoji.
  */
 import { useEffect, useState } from 'react'
-import { Sparkles } from 'lucide-react'
+import { Sparkles } from '@/components/icons'
 import { cachedIconSrc, ensureIconCached } from '@/lib/icon-cache'
 import { cn } from '@/lib/utils'
 

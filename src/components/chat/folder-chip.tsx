@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronDown, FolderUp, Loader2, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, FolderUp, Loader2, X } from '@/components/icons'
 import { ProgressRing } from '@/components/ui/progress-ring'
 import { attachmentTileClass, fileIconFor } from '@/lib/file-icon'
 import { folderGroupSize, pathWithinFolder } from '@/lib/folder-attachments'

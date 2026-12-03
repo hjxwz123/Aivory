@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Box, Plus, RefreshCw, Search, Settings as SettingsIcon, Trash2, Tags as TagsIcon } from 'lucide-react'
+import { Box, Plus, RefreshCw, Search, Settings as SettingsIcon, Trash2, Tags as TagsIcon } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import { embeddingGuardErrorText } from '@/lib/admin-embedding-errors'
 import type { ApiChannel, ApiChannelModelCandidate, ApiModel } from '@/api/types'
@@ -397,25 +397,13 @@ export default function AdminModels() {
       <AdminPageHeader
         title={t('admin:models.title')}
         description={t('admin:models.lead')}
-      />
-      <AdminListToolbar
-        search={search}
-        onSearchChange={setSearch}
-        placeholder={t('admin:listToolbar.search.models')}
-        activeFilterCount={Number(channelFilter !== 'all') + Number(kindFilter !== 'all') + Number(statusFilter !== 'all')}
-        onResetFilters={() => { setChannelFilter('all'); setKindFilter('all'); setStatusFilter('all') }}
-        filters={<>
-          <AdminListFilter label={t('admin:models.fields.channel')} value={channelFilter} onValueChange={setChannelFilter} options={[{ value: 'all', label: t('admin:listToolbar.allChannels') }, ...channels.map((channel) => ({ value: channel.id, label: channel.name }))]} />
-          <AdminListFilter label={t('admin:models.fields.kind')} value={kindFilter} onValueChange={setKindFilter} options={[{ value: 'all', label: t('admin:listToolbar.allTypes') }, ...KINDS.map((kind) => ({ value: kind, label: t(`admin:models.kinds.${kind}`) }))]} />
-          <AdminListFilter label={t('admin:common.status')} value={statusFilter} onValueChange={setStatusFilter} options={['all', 'enabled', 'disabled'].map((value) => ({ value, label: t(`admin:listToolbar.${value === 'all' ? 'allStatuses' : value}`) }))} />
-        </>}
         actions={(
           <>
             <Tooltip content={t('admin:modelTags.manage', { defaultValue: 'Manage tags' })}>
               <Button
                 size="icon-sm"
                 variant="secondary"
-                className="size-8 max-sm:size-[var(--tap-min)]"
+                className="size-9 max-sm:size-11"
                 aria-label={t('admin:modelTags.manage', { defaultValue: 'Manage tags' })}
                 onClick={() => navigate('/admin/model-tags')}
               >
@@ -426,7 +414,7 @@ export default function AdminModels() {
               <Button
                 size="icon-sm"
                 variant="secondary"
-                className="size-8 max-sm:size-[var(--tap-min)]"
+                className="size-9 max-sm:size-11"
                 aria-label={t('admin:models.pull.action')}
                 onClick={openPullModels}
               >
@@ -443,6 +431,18 @@ export default function AdminModels() {
             </Button>
           </>
         )}
+      />
+      <AdminListToolbar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder={t('admin:listToolbar.search.models')}
+        activeFilterCount={Number(channelFilter !== 'all') + Number(kindFilter !== 'all') + Number(statusFilter !== 'all')}
+        onResetFilters={() => { setChannelFilter('all'); setKindFilter('all'); setStatusFilter('all') }}
+        filters={<>
+          <AdminListFilter label={t('admin:models.fields.channel')} value={channelFilter} onValueChange={setChannelFilter} options={[{ value: 'all', label: t('admin:listToolbar.allChannels') }, ...channels.map((channel) => ({ value: channel.id, label: channel.name }))]} />
+          <AdminListFilter label={t('admin:models.fields.kind')} value={kindFilter} onValueChange={setKindFilter} options={[{ value: 'all', label: t('admin:listToolbar.allTypes') }, ...KINDS.map((kind) => ({ value: kind, label: t(`admin:models.kinds.${kind}`) }))]} />
+          <AdminListFilter label={t('admin:common.status')} value={statusFilter} onValueChange={setStatusFilter} options={['all', 'enabled', 'disabled'].map((value) => ({ value, label: t(`admin:listToolbar.${value === 'all' ? 'allStatuses' : value}`) }))} />
+        </>}
       />
 
       <section className="mt-4">
@@ -464,8 +464,8 @@ export default function AdminModels() {
             moveDownLabel={t('admin:common.moveDown')}
             tableLabel={t('admin:models.title')}
             columns={[
-              { id: 'model', header: t('admin:models.fields.label'), width: 260, render: (m) => (
-                <div className="flex min-w-0 items-center gap-2.5">
+              { id: 'model', header: t('admin:models.fields.label'), width: 228, render: (m) => (
+                <div className={`flex min-w-0 items-center gap-2.5 transition-opacity${m.enabled ? '' : ' opacity-55'}`}>
                   <span className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-[var(--color-bg-muted)]"><ModelIcon icon={m.icon} size={20} /></span>
                   <div className="min-w-0">
                     <span className="block truncate font-medium" title={m.label}>{m.label}</span>
@@ -473,23 +473,40 @@ export default function AdminModels() {
                   </div>
                 </div>
               ) },
-              { id: 'channel', header: t('admin:models.fields.channel'), width: 180, render: (m) => {
+              { id: 'channel', header: t('admin:models.fields.channel'), width: 148, render: (m) => {
                 const regular = (m.channel_bindings ?? []).filter((binding) => binding.role === 'regular')
                 const primaryName = regular[0]?.channel_name ?? channels.find((c) => c.id === m.channel_id)?.name ?? '—'
                 return <div className="flex min-w-0 items-center gap-1.5"><span className="block min-w-0 truncate" title={regular.map((binding) => binding.channel_name).filter(Boolean).join(', ') || primaryName}>{primaryName}</span>{regular.length > 1 ? <Badge size="xs">+{regular.length - 1}</Badge> : null}</div>
               } },
-              { id: 'kind', header: t('admin:models.fields.kind'), width: 100, render: (m) => <Badge size="xs">{t(`admin:models.kinds.${m.kind}`)}</Badge> },
-              { id: 'protocol', header: t('admin:models.protocol.label'), width: 230, render: (m) => <span className="text-xs">{modelProtocolLabel(m, channels.find((channel) => channel.id === m.channel_id))}</span> },
-              { id: 'toolMode', header: t('admin:models.fields.toolMode'), width: 100, render: (m) => <Badge size="xs">{m.tool_mode}</Badge> },
-              { id: 'pricing', header: t('admin:common.pricing'), width: 170, render: (m) => (
+              { id: 'kind', header: t('admin:models.fields.kind'), width: 72, render: (m) => <Badge size="xs">{t(`admin:models.kinds.${m.kind}`)}</Badge> },
+              { id: 'protocol', header: t('admin:models.protocol.label'), width: 180, render: (m) => <span className="text-xs">{modelProtocolLabel(m, channels.find((channel) => channel.id === m.channel_id))}</span> },
+              { id: 'toolMode', header: t('admin:models.fields.toolMode'), width: 80, render: (m) => <Badge size="xs">{t(`admin:models.toolModes.${m.tool_mode}`, { defaultValue: m.tool_mode })}</Badge> },
+              { id: 'pricing', header: t('admin:common.pricing'), width: 148, render: (m) => (
                 <div className="text-[12px] tabular-nums text-[var(--color-fg-muted)]">
-                  {m.kind === 'chat' ? <><div>{t('admin:models.fields.priceIn')}: ${m.price_input}</div><div>{t('admin:models.fields.priceOut')}: ${m.price_output}</div></> : null}
-                  {m.kind === 'image' ? `$${m.price_per_image}/img` : null}
-                  {m.kind === 'embedding' ? `${t('admin:models.fields.dim')}: ${m.dim}` : null}
-                  {m.kind === 'decision' ? '—' : null}
+                  {m.kind === 'chat' ? (
+                    <Tooltip content={`${t('admin:models.fields.priceIn')}: $${m.price_input} · ${t('admin:models.fields.priceOut')}: $${m.price_output}`}>
+                      <span className="inline-flex flex-col leading-5">
+                        <span className="text-[13px] text-[var(--color-fg)]">${m.price_input}<span className="px-1 text-[var(--color-fg-subtle)]">/</span>${m.price_output}</span>
+                        <span className="text-[12px] text-[var(--color-fg-subtle)]">{t('admin:models.fields.pricePerMillion')}</span>
+                      </span>
+                    </Tooltip>
+                  ) : null}
+                  {m.kind === 'image' ? (
+                    <span className="inline-flex flex-col leading-5">
+                      <span className="text-[13px] text-[var(--color-fg)]">{m.price_per_image == null ? '—' : `$${m.price_per_image}`}</span>
+                      <span className="text-[12px] text-[var(--color-fg-subtle)]">{t('admin:models.fields.pricePerImageUnit')}</span>
+                    </span>
+                  ) : null}
+                  {m.kind === 'embedding' ? (
+                    <span className="inline-flex flex-col leading-5">
+                      <span className="text-[13px] text-[var(--color-fg)]">{m.dim || '—'}</span>
+                      <span className="text-[12px] text-[var(--color-fg-subtle)]">{t('admin:models.fields.dim')}</span>
+                    </span>
+                  ) : null}
+                  {m.kind === 'decision' ? <span className="text-[var(--color-fg-subtle)]">—</span> : null}
                 </div>
               ) },
-              { id: 'enabled', header: t('admin:common.status'), width: 80, align: 'center', render: (m) => (
+              { id: 'enabled', header: t('admin:common.status'), width: 72, align: 'center', render: (m) => (
                   <Tooltip content={t('admin:models.visibleToggle', { defaultValue: m.enabled ? 'Visible to users' : 'Hidden from users' })}>
                     <span className="inline-flex">
                       <Switch

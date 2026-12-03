@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ImageIcon } from 'lucide-react'
+import { ChevronDown, ImageIcon } from '@/components/icons'
 import { imageApi } from '@/api/endpoints'
 import { ApiError } from '@/api'
 import type { ApiAdminImage } from '@/api/types'

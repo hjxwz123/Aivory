@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Inbox, Search } from 'lucide-react'
+import { Inbox, Search } from '@/components/icons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { cn } from '@/lib/utils'
 
@@ -70,15 +70,17 @@ export function AdminTable<T>({ items, columns, rowKey, label, className, emptyM
   }, [items, columns, hideHeader])
 
   const columnWidth = (column: AdminTableColumn<T>) => column.id === 'actions' ? actionsWidth ?? column.width ?? 240 : column.width ?? 240
-  const fixedWidth = columns.reduce((total, column) => total + (isControlColumn(column) ? columnWidth(column) : 0), 0)
   const flexibleWidth = columns.reduce((total, column) => total + (!isControlColumn(column) ? columnWidth(column) : 0), 0)
   const table = (
     <table ref={tableRef} className="admin-data-table" aria-label={label} style={{ minWidth: columns.reduce((total, column) => total + columnWidth(column), 0) }}>
       <colgroup>{columns.map((column) => {
         // Keep controls compact; distribute surplus space among the data columns.
+        // Plain percentages, not calc(% - px): fixed-layout tables treat a mixed
+        // calc() column as auto, which flattened every data column to one width.
+        // Engines give px columns their width first and split the rest by percent.
         const flexible = hasControls && !isControlColumn(column)
         const share = flexibleWidth > 0 ? columnWidth(column) / flexibleWidth : 0
-        const width = !hasControls ? column.width : flexible ? `calc(${share * 100}% - ${share * fixedWidth}px)` : columnWidth(column)
+        const width = !hasControls ? column.width : flexible ? `${share * 100}%` : columnWidth(column)
         return <col key={column.id} style={{ width }} />
       })}</colgroup>
       {!hideHeader ? (

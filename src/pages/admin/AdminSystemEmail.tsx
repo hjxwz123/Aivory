@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Eye, LockKeyhole, Mail, Plus, Trash2 } from 'lucide-react'
+import { Eye, LockKeyhole, Mail, Plus, Trash2 } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,7 +22,7 @@ export default function AdminSystemEmail() {
   const [loadFailed, setLoadFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [expandedAccount, setExpandedAccount] = useState('')
+  const [selectedAccount, setSelectedAccount] = useState('')
   const [previewPurpose, setPreviewPurpose] = useState<EmailPurpose | null>(null)
 
   async function load() {
@@ -33,7 +33,7 @@ export default function AdminSystemEmail() {
       if (settings.email_delivery_invalid) throw new Error('invalid configuration')
       const config = emailDeliveryFromSettings(settings)
       setDraft(config)
-      setExpandedAccount(config.accounts[0]?.id ?? '')
+      setSelectedAccount(config.accounts[0]?.id ?? '')
     } catch {
       setLoadFailed(true)
     } finally {
@@ -57,7 +57,7 @@ export default function AdminSystemEmail() {
         ...current.rules[purpose], account_id: current.rules[purpose].account_id || id,
       }])) as EmailDeliveryConfig['rules'],
     }))
-    setExpandedAccount(id)
+    setSelectedAccount(id)
     setError('')
   }
 
@@ -66,10 +66,20 @@ export default function AdminSystemEmail() {
     setDraft((current) => ({ ...current, rules: { ...current.rules, [purpose]: { ...current.rules[purpose], ...patch, ...(isRequiredEmail(purpose) ? { enabled: true } : {}) } } }))
   }
 
+  function removeAccount(id: string) {
+    const index = draft.accounts.findIndex((a) => a.id === id)
+    const accounts = draft.accounts.filter((a) => a.id !== id)
+    setDraft((current) => ({ ...current, accounts: current.accounts.filter((a) => a.id !== id) }))
+    setSelectedAccount(accounts[Math.min(index, accounts.length - 1)]?.id ?? '')
+  }
+
   async function save() {
     if (saving) return
-    if (!draft.accounts.length || draft.accounts.some((a) => !a.name.trim() || !a.host.trim() || !(/^\d+$/.test(a.port) && Number(a.port) >= 1 && Number(a.port) <= 65535) || !(a.from.trim() || a.user.trim())) ||
+    const invalidAccount = draft.accounts.find((a) => !a.name.trim() || !a.host.trim() || !(/^\d+$/.test(a.port) && Number(a.port) >= 1 && Number(a.port) <= 65535) || !(a.from.trim() || a.user.trim()))
+    if (!draft.accounts.length || invalidAccount ||
       EMAIL_PURPOSES.some((purpose) => !draft.accounts.some((a) => a.id === draft.rules[purpose].account_id))) {
+      // Only one account is open at a time: jump to the one that needs fixing.
+      if (invalidAccount) setSelectedAccount(invalidAccount.id)
       setError(t('admin:emailDelivery.invalid'))
       return
     }
@@ -97,28 +107,60 @@ export default function AdminSystemEmail() {
       ) : (
         <div className="mt-6">
           <SettingsSection id="email-accounts-title" title={t('admin:emailDelivery.accounts')} description={t('admin:emailDelivery.accountsHint')}
-            actions={<Button variant="secondary" disabled={saving || draft.accounts.length >= 20} onClick={addAccount}><Plus size={15} aria-hidden />{t('admin:emailDelivery.addAccount')}</Button>}>
+            actions={<Button variant="secondary" size="sm" disabled={saving || draft.accounts.length >= 20} leadingIcon={<Plus size={14} aria-hidden />} onClick={addAccount}>{t('admin:emailDelivery.addAccount')}</Button>}>
             {draft.accounts.length === 0 ? (
               <p className="py-5 text-sm text-[var(--color-fg-muted)]">{t('admin:emailDelivery.empty')}</p>
-            ) : draft.accounts.map((account, index) => {
-              const usedBy = EMAIL_PURPOSES.filter((purpose) => draft.rules[purpose].account_id === account.id)
+            ) : (() => {
+              const index = Math.max(0, draft.accounts.findIndex((a) => a.id === selectedAccount))
+              const account = draft.accounts[index]
+              const accountName = (a: SMTPAccount, i: number) => a.name.trim() || t('admin:emailDelivery.untitled', { number: i + 1 })
+              const accountUsage = (a: SMTPAccount) => EMAIL_PURPOSES.filter((purpose) => draft.rules[purpose].account_id === a.id)
+              const usedBy = accountUsage(account)
               return (
-                <div key={account.id} className="border-b border-[var(--color-border-subtle)] last:border-b-0" data-email-account={account.id}>
-                  <button type="button" aria-expanded={expandedAccount === account.id} aria-controls={`email-account-${account.id}`} onClick={() => setExpandedAccount(expandedAccount === account.id ? '' : account.id)}
-                    className="flex w-full min-w-0 items-center gap-3 rounded-lg py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
-                    <Mail size={18} className="shrink-0 text-[var(--color-fg-muted)]" aria-hidden />
-                    <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium">{account.name || t('admin:emailDelivery.untitled', { number: index + 1 })}</span>
-                      <span className="mt-0.5 block break-all text-xs text-[var(--color-fg-muted)]">{account.from || account.user || t('admin:emailDelivery.notConfigured')}</span></span>
-                    <ChevronDown size={16} aria-hidden className={`shrink-0 text-[var(--color-fg-muted)] transition-transform ${expandedAccount === account.id ? 'rotate-180' : ''}`} />
-                  </button>
-                  <div id={`email-account-${account.id}`} hidden={expandedAccount !== account.id}>
-                    <SettingsBlock className="flex flex-col gap-5 pb-5">
+                <div data-email-account={account.id}>
+                  {/* One account is edited at a time; the picker chooses which. */}
+                  <SettingsBlock className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:gap-4">
+                    <label htmlFor="email-account-picker" className="shrink-0 text-sm font-medium sm:w-24">{t('admin:emailDelivery.editing')}</label>
+                    <Select value={account.id} disabled={saving} onValueChange={(id) => { setSelectedAccount(id); setError('') }}>
+                      <SelectTrigger id="email-account-picker" className="h-auto min-h-12 py-2 sm:max-w-md">
+                        <SelectValue>
+                          <span className="flex min-w-0 items-center gap-3">
+                            <Mail size={16} aria-hidden className="shrink-0 text-[var(--color-fg-muted)]" />
+                            <span className="flex min-w-0 flex-col text-left">
+                              <span className="truncate text-sm font-medium text-[var(--color-fg)]">{accountName(account, index)}</span>
+                              <span className="truncate text-xs text-[var(--color-fg-muted)]">{account.from || account.user || t('admin:emailDelivery.notConfigured')}</span>
+                            </span>
+                          </span>
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent className="w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]">
+                        {draft.accounts.map((item, i) => {
+                          const count = accountUsage(item).length
+                          return (
+                            <SelectItem key={item.id} value={item.id} className="py-2">
+                              <span className="block font-medium">{accountName(item, i)}</span>
+                              <span className="mt-0.5 block text-xs text-[var(--color-fg-muted)]">
+                                {item.from || item.user || t('admin:emailDelivery.notConfigured')}
+                                {' · '}
+                                {count ? t('admin:emailDelivery.usedByCount', { count }) : t('admin:emailDelivery.unused')}
+                              </span>
+                            </SelectItem>
+                          )
+                        })}
+                      </SelectContent>
+                    </Select>
+                    {draft.accounts.length > 1 ? (
+                      <span className="text-xs tabular-nums text-[var(--color-fg-subtle)]">{index + 1} / {draft.accounts.length}</span>
+                    ) : null}
+                  </SettingsBlock>
+                  <div id={`email-account-${account.id}`} className="mt-1 border-t border-[var(--color-border-subtle)] pt-2">
+                    <SettingsBlock className="flex flex-col gap-5 pb-2">
                       <Field label={t('admin:emailDelivery.accountName')} htmlFor={`name-${account.id}`}>
                         <Input id={`name-${account.id}`} value={account.name} maxLength={100} disabled={saving} placeholder={t('admin:emailDelivery.namePlaceholder')} onChange={(e) => updateAccount(account.id, { name: e.target.value })} />
                       </Field>
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <Field label={t('admin:settings.fields.smtpHost')} htmlFor={`host-${account.id}`} className="sm:col-span-2">
-                          <Input id={`host-${account.id}`} data-admin-tour={index === 0 ? 'email-smtp-host' : undefined} value={account.host} disabled={saving} placeholder="smtp.example.com" onChange={(e) => updateAccount(account.id, { host: e.target.value })} />
+                          <Input id={`host-${account.id}`} data-admin-tour="email-smtp-host" value={account.host} disabled={saving} placeholder="smtp.example.com" onChange={(e) => updateAccount(account.id, { host: e.target.value })} />
                         </Field>
                         <Field label={t('admin:settings.fields.smtpPort')} htmlFor={`port-${account.id}`} hint={t('admin:settings.fields.smtpPortHint')}>
                           <Input id={`port-${account.id}`} inputMode="numeric" value={account.port} disabled={saving} onChange={(e) => updateAccount(account.id, { port: e.target.value })} />
@@ -135,21 +177,23 @@ export default function AdminSystemEmail() {
                       <Field label={t('admin:settings.fields.smtpFrom')} htmlFor={`from-${account.id}`} hint={t('admin:settings.fields.smtpFromHint')}>
                         <Input id={`from-${account.id}`} value={account.from} disabled={saving} placeholder="Aivory <noreply@example.com>" onChange={(e) => updateAccount(account.id, { from: e.target.value })} />
                       </Field>
-                      <SettingsRow label={t('admin:settings.fields.smtpTls')} description={t('admin:settings.fields.smtpTlsHint')} htmlFor={`tls-${account.id}`}>
-                        <Switch id={`tls-${account.id}`} checked={account.tls} disabled={saving} onCheckedChange={(tls) => updateAccount(account.id, { tls })} />
-                      </SettingsRow>
-                      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-xs text-[var(--color-fg-muted)]">{usedBy.length ? t('admin:emailDelivery.usedBy', { types: usedBy.map((purpose) => t(`admin:emailDelivery.types.${purpose}.title`)).join(' · ') }) : t('admin:emailDelivery.unused')}</p>
-                        <Button variant="ghost" disabled={saving || usedBy.length > 0} onClick={() => setDraft((current) => ({ ...current, accounts: current.accounts.filter((a) => a.id !== account.id) }))}>
-                          <Trash2 size={14} aria-hidden />{t('common:actions.delete')}
-                        </Button>
-                      </div>
-                      {usedBy.length ? <p className="text-xs text-[var(--color-fg-muted)]">{t('admin:emailDelivery.removeHint')}</p> : null}
                     </SettingsBlock>
+                    <SettingsRow label={t('admin:settings.fields.smtpTls')} description={t('admin:settings.fields.smtpTlsHint')} htmlFor={`tls-${account.id}`}>
+                      <Switch id={`tls-${account.id}`} checked={account.tls} disabled={saving} onCheckedChange={(tls) => updateAccount(account.id, { tls })} />
+                    </SettingsRow>
+                    <div className="flex flex-col items-start gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs leading-5 text-[var(--color-fg-muted)]">
+                        {usedBy.length ? t('admin:emailDelivery.usedBy', { types: usedBy.map((purpose) => t(`admin:emailDelivery.types.${purpose}.title`)).join(' · ') }) : t('admin:emailDelivery.unused')}
+                        {usedBy.length ? <span className="block">{t('admin:emailDelivery.removeHint')}</span> : null}
+                      </p>
+                      <Button variant="ghost" size="sm" className="shrink-0 text-[var(--color-danger)]" disabled={saving || usedBy.length > 0} leadingIcon={<Trash2 size={14} aria-hidden />} onClick={() => removeAccount(account.id)}>
+                        {t('admin:emailDelivery.deleteAccount')}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               )
-            })}
+            })()}
           </SettingsSection>
 
           <SettingsSection id="email-types-title" title={t('admin:emailDelivery.typesTitle')} description={t('admin:emailDelivery.typesHint')}>
@@ -164,7 +208,7 @@ export default function AdminSystemEmail() {
                       {required ? <span className="inline-flex items-center gap-1 text-xs text-[var(--color-fg-muted)]"><LockKeyhole size={12} aria-hidden />{t('admin:emailDelivery.required')}</span> : null}
                     </div>
                     <p className="mt-1 max-w-xl text-xs leading-relaxed text-[var(--color-fg-muted)]">{t(`admin:emailDelivery.types.${purpose}.description`)}</p>
-                    <Button variant="ghost" size="sm" className="mt-2" onClick={() => setPreviewPurpose(purpose)}><Eye size={14} aria-hidden />{t('admin:emailDelivery.preview')}</Button>
+                    <Button variant="ghost" size="sm" className="-ml-2 mt-2" leadingIcon={<Eye size={14} aria-hidden />} onClick={() => setPreviewPurpose(purpose)}>{t('admin:emailDelivery.preview')}</Button>
                   </div>
                   <div className="flex w-full flex-col gap-3 lg:w-72 lg:shrink-0">
                     <Field label={t('admin:emailDelivery.sender')} htmlFor={`sender-${purpose}`}>
