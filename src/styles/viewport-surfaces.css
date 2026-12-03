@@ -30,13 +30,17 @@
 }
 
 .viewport-dialog[data-dialog-presentation='fullscreen'] {
-  left: var(--surface-viewport-left);
+  /* Edge-to-edge; safe-area insets are padding (see mobile-components.css). */
+  left: var(--app-viewport-left);
   right: auto;
-  top: var(--surface-viewport-top);
-  width: var(--surface-viewport-width);
-  max-width: var(--surface-viewport-width);
-  height: var(--surface-viewport-height);
-  max-height: var(--surface-viewport-height);
+  top: var(--app-viewport-top);
+  width: var(--app-viewport-width);
+  max-width: var(--app-viewport-width);
+  height: var(--app-viewport-height);
+  max-height: var(--app-viewport-height);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
   translate: none;
   border: 0;
   border-radius: 0;
@@ -111,7 +115,15 @@
 }
 
 .viewport-sheet[data-side='bottom'] {
-  bottom: calc(100dvh - var(--surface-viewport-top) - var(--surface-viewport-height));
+  left: var(--app-viewport-left);
+  width: var(--app-viewport-width);
+  bottom: calc(100dvh - var(--app-viewport-top) - var(--app-viewport-height));
+  /* Edge-to-edge surface; the inset is padding inside it, and content scrolls
+     when the sheet is taller than the visible area. */
+  max-height: min(85dvh, var(--app-viewport-height));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Navigation backgrounds reach the screen edges; insets belong inside the

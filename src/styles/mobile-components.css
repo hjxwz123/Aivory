@@ -1,15 +1,23 @@
 /* Dedicated mobile form surfaces. Geometry follows visualViewport, including
    keyboards and safe areas; no offscreen content is hidden to mask overflow. */
+/* Panels paint to the visual viewport edges (no strip of overlay showing at the
+   home indicator or notch). Insets are applied as padding so the content stays
+   clear of them. */
 [data-mobile-panel] {
   position: fixed;
-  left: var(--surface-viewport-left);
+  left: var(--app-viewport-left);
   right: auto;
-  top: var(--surface-viewport-top);
+  top: var(--app-viewport-top);
   bottom: auto;
-  width: var(--surface-viewport-width);
-  max-width: var(--surface-viewport-width);
-  height: var(--surface-viewport-height);
-  max-height: var(--surface-viewport-height);
+  width: var(--app-viewport-width);
+  max-width: var(--app-viewport-width);
+  height: var(--app-viewport-height);
+  max-height: var(--app-viewport-height);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  box-sizing: border-box;
   min-width: 0;
   min-height: 0;
   translate: none;
@@ -22,18 +30,24 @@
 
 [data-mobile-panel='sheet'] {
   top: auto;
-  bottom: calc(100dvh - var(--surface-viewport-top) - var(--surface-viewport-height));
+  bottom: calc(100dvh - var(--app-viewport-top) - var(--app-viewport-height));
   height: auto;
-  max-height: min(42rem, var(--surface-viewport-height));
+  max-height: min(42rem, var(--app-viewport-height));
   border-radius: 16px 16px 0 0;
+  /* The sheet's own bottom padding clears the home indicator; the surface
+     extends behind it. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .viewport-dialog[data-mobile-panel='sheet'] {
   top: auto;
-  bottom: calc(100dvh - var(--surface-viewport-top) - var(--surface-viewport-height));
+  bottom: calc(100dvh - var(--app-viewport-top) - var(--app-viewport-height));
   height: auto;
-  max-height: min(42rem, var(--surface-viewport-height));
+  max-height: min(42rem, var(--app-viewport-height));
   border-radius: 16px 16px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 [data-mobile-panel][data-state='open'] {

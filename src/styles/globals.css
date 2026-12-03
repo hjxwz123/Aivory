@@ -291,7 +291,14 @@
 }
 
 /* Shells own the viewport; only their content panes grow and scroll. */
+/* The shell follows the visual viewport, not the layout viewport: on iOS the
+   page scrolls under an open keyboard, and a shell anchored at layout y=0 would
+   push the composer above the visible area. */
 #root {
+  position: fixed;
+  top: var(--app-viewport-top, 0px);
+  left: var(--app-viewport-left, 0px);
+  width: var(--app-viewport-width, 100vw);
   height: min(var(--app-height, 100dvh), 100dvh);
   min-height: 0;
 }
