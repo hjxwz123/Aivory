@@ -7,6 +7,7 @@ import type { WorkSessionView } from '@/lib/desktop-agent'
 
 const mocks = vi.hoisted(() => ({
   init: vi.fn(),
+  activeId: null as string | null,
   loadWorkspaces: vi.fn(async () => {}),
   loadModels: vi.fn(async () => {}),
   get view(): WorkSessionView {
@@ -27,7 +28,14 @@ vi.mock('react-i18next', async (load) => ({
 }))
 vi.mock('@/i18n/work-resources', () => ({}))
 vi.mock('@/components/work/mode-switch', () => ({ ModeSwitch: () => null }))
-vi.mock('@/components/work/work-settings-dialog', () => ({ WorkSettingsDialog: () => null }))
+vi.mock('@/hooks/use-open-settings', () => ({ useOpenSettings: () => () => {} }))
+vi.mock('@/store/workspaces', () => ({
+  useWorkspaces: Object.assign(
+    (select: (state: { activeId: string | null; lockedWorkspaceId: string | null }) => unknown) =>
+      select({ activeId: mocks.activeId, lockedWorkspaceId: null }),
+    { getState: () => ({ activeId: mocks.activeId, lockedWorkspaceId: null }) },
+  ),
+}))
 vi.mock('@/components/work/work-transcript', () => ({ WorkTranscript: () => null }))
 vi.mock('@/lib/desktop-agent', async (load) => ({
   ...await load<typeof import('@/lib/desktop-agent')>(),
@@ -55,6 +63,8 @@ describe('work mode permissions and folder selection', () => {
   let root: ReturnType<typeof createRoot>
 
   beforeEach(() => {
+    mocks.activeId = null
+    vi.clearAllMocks()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
     container = document.createElement('div')
@@ -69,7 +79,7 @@ describe('work mode permissions and folder selection', () => {
 
   async function render(url: string) {
     await act(async () => root.render(<MemoryRouter initialEntries={[url]}>
-      <Routes><Route path="/work/:sessionId?" element={<WorkRoute />} /></Routes>
+      <Routes><Route path="/work/:sessionId?" element={<WorkRoute />} /><Route path="/" element={<div data-personal-redirect />} /></Routes>
     </MemoryRouter>))
   }
 
@@ -96,4 +106,12 @@ describe('work mode permissions and folder selection', () => {
     await act(async () => allow?.click())
     expect(mocks.respondPermission).toHaveBeenCalledWith('task', 'request', true)
   })
+  it('redirects a direct work URL when an organization workspace is selected', async () => {
+    mocks.activeId = 'team'
+    await render('/work/task')
+    expect(container.querySelector('[data-personal-redirect]')).not.toBeNull()
+    expect(container.querySelector('[data-work-session]')).toBeNull()
+    expect(mocks.init).not.toHaveBeenCalled()
+  })
+
 })

@@ -52,10 +52,10 @@ export default function ChatLayout() {
   // Desktop work mode remembers the last mode, so startup returns to it. The
   // home route is neutral: it is where both a switch and a restore land.
   useEffect(() => {
-    if (!__AIVORY_DESKTOP_AGENT__ || !window.aivoryDesktop?.agent) return
+    if (!__AIVORY_DESKTOP_AGENT__ || activeWsId || domainLocked || !window.aivoryDesktop?.agent) return
     if (pathname === '/work' || pathname.startsWith('/work/')) rememberMode('work')
     else if (pathname !== '/') rememberMode('chat')
-  }, [pathname])
+  }, [activeWsId, domainLocked, pathname])
   const privateChat = pathname === '/private-chat'
   // Home ('/') and the chat thread ('/chat', '/chat/:id') are one section so
   // creating a conversation (/ → /chat/:id) doesn't flash a transition.

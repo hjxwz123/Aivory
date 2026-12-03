@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
 import { AlertTriangle, ChevronDown, Folder, FolderOpen, Files, Loader2, Menu, X } from '@/components/icons'
@@ -10,11 +10,12 @@ import { ModelPicker, ThinkingPicker, WorkComposer } from '@/components/work/wor
 import { DEFAULT_THINKING_LEVELS, modelKey } from '@/components/work/work-model'
 import { workErrorMessage } from '@/components/work/work-errors'
 import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
-import { WorkSettingsDialog } from '@/components/work/work-settings-dialog'
 import { WorkTranscript } from '@/components/work/work-transcript'
 import { toast } from '@/hooks/use-toast'
 import { AgentError, rememberMode, workModeAvailable, workspaceName, type WorkImage, type WorkModel, type WorkPermission, type WorkThinkingLevel } from '@/lib/desktop-agent'
 import { cn } from '@/lib/utils'
+import { useOpenSettings } from '@/hooks/use-open-settings'
+import { useWorkspaces } from '@/store/workspaces'
 import { useUI } from '@/store/ui'
 import { rememberModel, rememberedModel, useWork } from '@/store/work'
 
@@ -26,13 +27,16 @@ const EMPTY_STREAM = { message: null, tools: [] }
 export default function WorkRoute() {
   const { sessionId } = useParams()
   const { t } = useTranslation('work')
-  const available = workModeAvailable()
+  const personal = useWorkspaces((s) => !s.activeId && !s.lockedWorkspaceId)
+  const available = personal && workModeAvailable()
 
   useEffect(() => {
     if (!available) return
     rememberMode('work')
     useWork.getState().init()
   }, [available])
+
+  if (!personal) return <Navigate to="/" replace />
 
   if (!available) {
     return (
@@ -41,12 +45,7 @@ export default function WorkRoute() {
       </div>
     )
   }
-  return (
-    <>
-      {sessionId ? <WorkSessionPage key={sessionId} sessionId={sessionId} /> : <WorkHome />}
-      <WorkSettingsDialog />
-    </>
-  )
+  return sessionId ? <WorkSessionPage key={sessionId} sessionId={sessionId} /> : <WorkHome />
 }
 
 function MenuButton() {
@@ -80,6 +79,7 @@ function useModelChoice(models: WorkModel[]) {
 function WorkHome() {
   const { t } = useTranslation('work')
   const navigate = useNavigate()
+  const openSettings = useOpenSettings()
   const workspaces = useWork((s) => s.workspaces)
   const models = useWork((s) => s.models)
   const modelsLoaded = useWork((s) => s.modelsLoaded)
@@ -153,7 +153,7 @@ function WorkHome() {
             onSubmit={submit}
             accessories={(
               <>
-                <ModelPicker models={models} value={model} onChange={chooseModel} onConfigure={() => useWork.getState().setSettingsOpen(true)} />
+                <ModelPicker models={models} value={model} onChange={chooseModel} onConfigure={() => openSettings('models')} />
                 {model?.reasoning ? <ThinkingPicker levels={DEFAULT_THINKING_LEVELS} value={thinking} onChange={setThinking} /> : null}
               </>
             )}
@@ -164,7 +164,7 @@ function WorkHome() {
           {modelsLoaded && models.length === 0 ? (
             <p className="mt-4 text-center text-[13px] text-[var(--color-fg-muted)]">
               {t('home.noModels')}{' '}
-              <button type="button" className="font-medium text-[var(--color-accent)] hover:underline" onClick={() => useWork.getState().setSettingsOpen(true)}>
+              <button type="button" className="font-medium text-[var(--color-accent)] hover:underline" onClick={() => openSettings('models')}>
                 {t('home.configureModels')}
               </button>
             </p>
@@ -224,6 +224,7 @@ function WorkspacePicker({ current, workspaces, onSelect, onPick }: {
 function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation('work')
   const navigate = useNavigate()
+  const openSettings = useOpenSettings()
   const view = useWork((s) => s.views[sessionId])
   const stream = useWork((s) => s.streams[sessionId]) ?? EMPTY_STREAM
   const notice = useWork((s) => s.notices[sessionId])
@@ -271,7 +272,16 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
       return false
     }
   }
-  const run = (task: () => Promise<void>) => { void task().catch((failure) => toast.error(workErrorMessage(t, failure))) }
+  const perform = async (task: () => Promise<void>) => {
+    try {
+      await task()
+      return true
+    } catch (failure) {
+      toast.error(workErrorMessage(t, failure))
+      return false
+    }
+  }
+  const run = (task: () => Promise<void>) => { void perform(task) }
   const percent = view.contextUsage?.percent
 
   return (
@@ -302,7 +312,10 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
           <div className="mx-auto w-full max-w-[var(--layout-message-max-w)] px-[var(--layout-gutter-mobile)] py-6 sm:px-8">
             {view.readOnly ? <Banner>{t('session.readOnly')}</Banner> : null}
             {view.notice ? <Banner>{view.notice}</Banner> : null}
-            <WorkTranscript view={view} stream={stream} />
+            <WorkTranscript view={view} stream={stream}
+              onSwitchBranch={(userId) => run(() => useWork.getState().switchBranch(sessionId, userId))}
+              onEdit={(userId, text) => perform(() => useWork.getState().editPrompt(sessionId, userId, text))}
+              onRetry={() => run(() => useWork.getState().retry(sessionId))} />
             {notice ? (
               <p className="mt-4 inline-flex items-center gap-2 text-[12.5px] text-[var(--color-fg-muted)]">
                 {notice.kind === 'retry' || notice.kind === 'compacting' ? <Loader2 size={12} aria-hidden className="animate-spin" /> : null}
@@ -337,7 +350,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
                   value={view.model}
                   disabled={view.running}
                   onChange={(model) => run(() => useWork.getState().setModel(sessionId, model))}
-                  onConfigure={() => useWork.getState().setSettingsOpen(true)}
+                  onConfigure={() => openSettings('models')}
                 />
                 <ThinkingPicker
                   levels={view.thinkingLevels}

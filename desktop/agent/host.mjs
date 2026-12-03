@@ -18,6 +18,7 @@ import { MemoryCredentialStore } from './credential-store.mjs'
 import { ProviderLoginController } from './provider-login.mjs'
 import { TerminalRegistry } from './terminals.mjs'
 import { DEFAULT_PERMISSION, isPermission, ToolPermissions } from './tool-permissions.mjs'
+import { interruptedTurn, isUser, latestDescendant, OUTCOME_ENTRY, REQUEST_ENTRY, requestForUser, SELECTION_ENTRY, userBranches } from './session-tree.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
@@ -118,7 +119,7 @@ export class AgentHost {
   }
 
   checkIdle() {
-    const busy = [...this.runtimes.values()].some((rt) => rt.session.isStreaming || rt.prompting || rt.gitWriting)
+    const busy = [...this.runtimes.values()].some((rt) => rt.session.isStreaming || rt.prompting || rt.navigating || rt.gitWriting)
     if (busy || this.terminals.running || this.login.active || this.now() - this.lastActivity < this.idleExitMs) return
     return this.dispose().finally(() => this.onIdleExit?.())
   }
@@ -126,8 +127,14 @@ export class AgentHost {
   async dispose() {
     clearInterval(this.idleTimer)
     this.login.close()
-    for (const rt of [...this.runtimes.values()]) this.closeRuntime(rt)
-    await Promise.all([this.terminals.dispose(), this.modelRuntime?.settleCredentialWrites?.()])
+    await Promise.all([
+      ...[...this.runtimes.values()].map(async (rt) => {
+        try { if (rt.pendingRun || rt.session.isStreaming) await this.abortRuntime(rt) }
+        finally { this.closeRuntime(rt) }
+      }),
+      this.terminals.dispose(),
+      this.modelRuntime?.settleCredentialWrites?.(),
+    ])
   }
 
   touch() {
@@ -197,7 +204,7 @@ export class AgentHost {
         return this.openSession(text(params.sessionId, 'sessionId'))
       case 'sessions.close': {
         const rt = this.runtimes.get(text(params.sessionId, 'sessionId'))
-        if (rt && !rt.session.isStreaming && !rt.prompting && !rt.gitWriting) this.closeRuntime(rt)
+        if (rt && !rt.session.isStreaming && !rt.prompting && !rt.navigating && !rt.gitWriting) this.closeRuntime(rt)
         return { ok: true }
       }
       case 'sessions.delete':
@@ -239,11 +246,15 @@ export class AgentHost {
       case 'terminal.input': return this.terminals.input(params.sessionId, params.terminalId, params.data)
       case 'terminal.resize': return this.terminals.resize(params.sessionId, params.terminalId, params.cols, params.rows)
       case 'terminal.close': return this.terminals.close(params.sessionId, params.terminalId)
+      case 'session.branch':
+        return this.branch(this.require(params.sessionId), text(params.userId, 'userId'))
+      case 'session.editPrompt':
+        return this.editPrompt(this.require(params.sessionId), text(params.userId, 'userId'), text(params.text, 'text', { min: 0, max: 100_000 }))
+      case 'session.retry':
+        return this.retry(this.require(params.sessionId))
       case 'session.abort': {
         const rt = this.require(params.sessionId)
-        const abort = rt.session.abort()
-        rt.permissions.stop()
-        await abort
+        await this.abortRuntime(rt)
         return { ok: true }
       }
       case 'session.setPermission': {
@@ -496,7 +507,7 @@ export class AgentHost {
 
   evict() {
     if (this.runtimes.size <= MAX_OPEN_SESSIONS) return
-    const idle = [...this.runtimes.values()].filter((rt) => !rt.session.isStreaming && !rt.prompting && !rt.gitWriting).sort((a, b) => a.lastUsed - b.lastUsed)
+    const idle = [...this.runtimes.values()].filter((rt) => !rt.session.isStreaming && !rt.prompting && !rt.navigating && !rt.gitWriting).sort((a, b) => a.lastUsed - b.lastUsed)
     while (this.runtimes.size > MAX_OPEN_SESSIONS && idle.length) this.closeRuntime(idle.shift())
   }
 
@@ -513,11 +524,7 @@ export class AgentHost {
     let file = rt?.session.sessionFile ?? this.known.get(sessionId)?.path
     if (!file) file = (await this.locate(sessionId).catch(() => null))?.path
     if (rt) {
-      if (rt.session.isStreaming || rt.prompting) {
-        const abort = safe(() => rt.session.abort(), Promise.resolve())
-        rt.permissions.stop()
-        await abort
-      }
+      if (rt.session.isStreaming || rt.prompting) await this.abortRuntime(rt)
       this.closeRuntime(rt)
     }
     if (file) {
@@ -545,17 +552,141 @@ export class AgentHost {
     return { ok: true }
   }
 
-  prompt(rt, message, images) {
-    if (rt.session.isStreaming || rt.prompting || rt.gitWriting) throw new HostError('session_busy', 'The agent or Git is still working')
+  assertIdle(rt) {
+    if (rt.session.isStreaming || rt.prompting || rt.navigating || rt.gitWriting) {
+      throw new HostError('session_busy', 'The agent or Git is still working')
+    }
+  }
+
+  async navigate(rt, entryId, { keepUser = false } = {}) {
+    const manager = rt.session.sessionManager
+    if (keepUser && isUser(manager.getEntry(entryId))) {
+      // Pi navigates to the parent of user entries for edit-and-resend. Add a
+      // marker when retaining a user message at the end of an interrupted branch.
+      const oldLeaf = manager.getLeafId()
+      manager.branch(entryId)
+      entryId = manager.appendCustomEntry(SELECTION_ENTRY)
+      if (oldLeaf) manager.branch(oldLeaf)
+      else manager.resetLeaf()
+    }
+    const result = await rt.session.navigateTree(entryId)
+    if (result.cancelled) throw new HostError('navigation_cancelled', 'Session navigation was cancelled')
+    this.applyToolPermissions(rt)
+    rt.stream = emptyStream()
+  }
+
+  async branch(rt, userId) {
+    this.assertIdle(rt)
+    const manager = rt.session.sessionManager
+    if (!isUser(manager.getEntry(userId))) throw new HostError('message_not_found', 'The message no longer exists')
+    rt.navigating = true
+    try {
+      await this.navigate(rt, latestDescendant(manager, userId).id, { keepUser: true })
+      // Persist the active leaf in Pi's append-only log, including after reload.
+      manager.appendCustomEntry(SELECTION_ENTRY)
+      const view = this.view(rt)
+      this.emit('session.view', view)
+      return view
+    } finally {
+      rt.navigating = false
+    }
+  }
+
+  async abortRuntime(rt) {
+    const run = rt.pendingRun
+    if (run) run.stopped = true
+    const abort = rt.session.abort()
+    rt.permissions.stop()
+    await abort
+    await run?.done
+  }
+
+  async editPrompt(rt, userId, message) {
+    return this.replay(rt, userId, { editedText: message })
+  }
+
+  async retry(rt) {
+    this.assertIdle(rt)
+    const interrupted = interruptedTurn(rt.session.sessionManager.getBranch())
+    if (!interrupted) throw new HostError('retry_unavailable', 'There is no interrupted request to retry')
+    return this.replay(rt, interrupted.userId)
+  }
+
+  async replay(rt, userId, { editedText } = {}) {
+    this.assertIdle(rt)
+    const manager = rt.session.sessionManager
+    const request = requestForUser(manager, manager.getEntry(userId))
+    if (!request) throw new HostError('message_not_found', 'The message no longer exists')
+    const message = editedText ?? request.text
+    if (!message && !request.images.length) throw new HostError('invalid_input', 'Send a message or attach an image')
+
+    rt.navigating = true
+    try {
+      if (editedText === undefined && request.model) {
+        const model = this.modelRuntime.getModel(request.model.provider, request.model.id)
+        if (!model) throw new HostError('model_not_found', 'The model used in this request is unavailable')
+        if (rt.session.model?.provider !== model.provider || rt.session.model?.id !== model.id) await rt.session.setModel(model)
+        if (THINKING_LEVELS.has(request.thinkingLevel)) rt.session.setThinkingLevel(request.thinkingLevel)
+      }
+      await this.navigate(rt, userId)
+    } finally {
+      rt.navigating = false
+    }
+    const reply = this.prompt(rt, message, request.images, { replaceView: true })
+    return { ...reply, view: this.view(rt) }
+  }
+
+  prompt(rt, message, images, { replaceView = false } = {}) {
+    this.assertIdle(rt)
+    const manager = rt.session.sessionManager
+    const request = { text: message, images, model: modelRef(rt.session.model), thinkingLevel: rt.session.thinkingLevel }
+    const run = { id: manager.appendCustomEntry(REQUEST_ENTRY, request), stopped: false, tools: {}, error: null }
+    rt.pendingRun = run
     rt.stream = emptyStream()
     rt.permissions.beginTurn()
     rt.prompting = true
-    Promise.resolve().then(() => rt.session.prompt(message, { images })).catch((error) => {
-      this.emit('session.error', { sessionId: rt.session.sessionId, message: truncate(String(error?.message ?? error), 2_000) })
-      this.emitState(rt)
-    }).finally(() => { rt.prompting = false })
-    this.emitState(rt, true)
+    run.done = Promise.resolve().then(() => rt.session.prompt(message, {
+      images,
+      preflightResult: (status) => {
+        if (status === 'started' && run.stopped) void rt.session.abort()
+      },
+    })).catch((error) => {
+      run.error = truncate(String(error?.message ?? error), 2_000)
+    }).finally(() => {
+      try {
+        this.finishRun(rt, run, request)
+      } catch (error) {
+        this.emit('session.error', { sessionId: rt.session.sessionId, message: truncate(String(error?.message ?? error), 2_000) })
+      } finally {
+        rt.pendingRun = null
+        rt.prompting = false
+        rt.stream = emptyStream()
+        this.emit('session.view', this.view(rt))
+        this.emit('sessions.changed', {})
+      }
+    })
+    if (replaceView) this.emit('session.view', this.view(rt))
+    else this.emitState(rt, true)
     return { accepted: true }
+  }
+
+  finishRun(rt, run, request) {
+    const manager = rt.session.sessionManager
+    const branch = manager.getBranch()
+    const entries = branch.slice(branch.findIndex(({ id }) => id === run.id) + 1)
+    const assistant = entries.findLast((entry) => entry.type === 'message' && entry.message.role === 'assistant')?.message
+    const status = run.stopped ? 'aborted' : run.error ? 'error' : assistant?.stopReason
+    if (status === 'aborted' || status === 'error') {
+      let userId = entries.find(isUser)?.id
+      if (!userId) {
+        // Pi's preflight can fail before it appends a user message.
+        userId = manager.appendMessage({ role: 'user', timestamp: this.now(), content: [
+          ...(request.text ? [{ type: 'text', text: request.text }] : []), ...request.images,
+        ] })
+      }
+      const error = status === 'error' ? run.error ?? truncate(String(assistant?.errorMessage ?? ''), 2_000) : null
+      manager.appendCustomEntry(OUTCOME_ENTRY, { userId, status, error, tools: Object.values(run.tools) })
+    }
   }
 
   // ---- Views and events ---------------------------------------------------------
@@ -568,7 +699,7 @@ export class AgentHost {
       model: modelRef(session.model),
       thinkingLevel: session.thinkingLevel ?? null,
       thinkingLevels: safe(() => session.getAvailableThinkingLevels(), ['off']),
-      running: running ?? session.isStreaming,
+      running: running ?? (Boolean(rt.prompting) || session.isStreaming),
       permission: rt.permissions.mode,
       approvals: rt.permissions.requests,
       contextUsage: safe(() => session.getContextUsage(), null),
@@ -577,7 +708,9 @@ export class AgentHost {
 
   view(rt) {
     const session = rt.session
-    const messages = projectEntries(session.sessionManager.getBranch())
+    const manager = session.sessionManager
+    const branch = manager.getBranch()
+    const messages = projectEntries(branch)
     return {
       ...this.state(rt),
       name: sessionTitle(session.sessionName, messages),
@@ -585,6 +718,8 @@ export class AgentHost {
       cwd: rt.cwd,
       scratch: rt.scratch,
       messages,
+      branches: userBranches(manager, branch),
+      retry: rt.prompting ? null : interruptedTurn(branch),
       stream: this.streamPayload(rt),
       readOnly: false,
       notice: rt.notice,
@@ -656,6 +791,7 @@ export class AgentHost {
         const tool = rt.stream.tools[event.toolCallId]
         if (tool) {
           tool.output = partialOutput(event.partialResult)
+          if (rt.pendingRun) rt.pendingRun.tools[event.toolCallId] = { ...tool }
           this.scheduleStream(rt)
         }
         break
@@ -665,6 +801,7 @@ export class AgentHost {
         tool.status = event.isError ? 'error' : 'done'
         if (typeof event.durationMs === 'number') tool.durationMs = Math.round(event.durationMs)
         rt.stream.tools[event.toolCallId] = tool
+        if (rt.pendingRun) rt.pendingRun.tools[event.toolCallId] = { ...tool }
         this.scheduleStream(rt, true)
         this.emit('workspace.changed', { sessionId })
         break
@@ -675,8 +812,10 @@ export class AgentHost {
         rt.stream = emptyStream()
         // A full snapshot reconciles anything the live events approximated
         // (entry ids, retried attempts removed from the branch).
-        this.emit('session.view', this.view(rt))
-        this.emit('sessions.changed', {})
+        if (!rt.pendingRun) {
+          this.emit('session.view', this.view(rt))
+          this.emit('sessions.changed', {})
+        }
         break
       case 'session_info_changed':
       case 'thinking_level_changed':

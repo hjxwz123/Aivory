@@ -31,8 +31,8 @@ export function GitDiffView({ path, value, onClose }: { path?: string; value: Gi
   }
 
   return (
-    <div className="min-h-0 overflow-hidden rounded-lg border border-[var(--color-border)]">
-      <div className="flex min-h-8 items-center gap-1 border-b border-[var(--color-border)] px-2 font-sans text-xs">
+    <div className="min-h-0 overflow-hidden rounded-popup border border-[var(--color-border-subtle)]">
+      <div className="flex min-h-8 items-center gap-1 border-b border-[var(--color-border-subtle)] px-2 font-sans text-xs">
         <span className="min-w-0 flex-1 truncate font-medium" title={path}>{path || t('workspace.diff.title')}</span>
         {value.kind === 'text' && <>
           <span className="font-mono text-emerald-700 dark:text-emerald-300">+{lines.filter(({ kind }) => kind === 'add').length}</span>

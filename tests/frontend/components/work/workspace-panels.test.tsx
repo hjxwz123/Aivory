@@ -2,6 +2,7 @@
 import { act, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { WorkEvent } from '@/lib/desktop-agent'
 
 const mocks = vi.hoisted(() => ({
@@ -69,8 +70,12 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
   })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('min-width'), addEventListener() {}, removeEventListener() {},
+  }))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   container = document.createElement('div')
   document.body.append(container)
@@ -161,14 +166,16 @@ describe('desktop workspace panels', () => {
       if (method === 'git.control') return initialControl
       return { entries: [], truncated: false }
     })
-    await act(async () => root.render(<WorkspacePanel sessionId="s" open running={false} onClose={() => {}} />))
+    await act(async () => root.render(<TooltipProvider><WorkspacePanel sessionId="s" open running={false} onClose={() => {}} /></TooltipProvider>))
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
     await click('workspace.filesLabel')
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
     expect(localStorage.getItem('aivory.work.panel.tab')).toBe('files')
     const separator = container.querySelector('[role="separator"]')
     await act(async () => separator?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })))
-    expect(localStorage.getItem('aivory.work.panel.width')).toBe('484')
+    const { useSettings } = await import('@/store/settings')
+    expect(Number(separator?.getAttribute('aria-valuenow'))).toBe(useSettings.getState().artifactPanelWidth)
+    expect(localStorage.getItem('aivory.settings')).toContain('artifactPanelWidth')
     mocks.call.mockClear()
     await act(async () => {
       for (const listener of listeners) listener({ event: 'workspace.changed', data: { sessionId: 'different' } })

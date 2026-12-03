@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
-import { Folder, KeyRound, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from '@/components/icons'
+import { Folder, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from '@/components/icons'
 import { SidebarNavItem, SidebarSectionLabel } from '@/components/sidebar/sidebar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -62,12 +62,7 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
           to="/work"
           onClick={onClose}
         />
-        <SidebarNavItem
-          icon={KeyRound}
-          label={t('sidebar.models')}
-          collapsed={collapsed}
-          onClick={() => useWork.getState().setSettingsOpen(true)}
-        />
+
       </div>
 
       {!collapsed ? (
