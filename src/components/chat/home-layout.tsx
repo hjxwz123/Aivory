@@ -1,4 +1,4 @@
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useMemo, useRef, useState } from 'react'
+import { type PointerEvent as ReactPointerEvent, type ReactNode, Suspense, lazy, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -384,6 +384,9 @@ function HomeRecentConversations() {
   )
 }
 
+// Desktop work mode chunk (absent from the web build).
+const DesktopModeSwitch = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/mode-switch')) : null
+
 interface HomeLayoutProps {
   /** `private` renders the same screen with the private toggle engaged. */
   variant: 'chat' | 'draw' | 'private'
@@ -479,6 +482,13 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
       className="relative min-h-0 flex-1 flex flex-col overflow-y-auto overflow-x-hidden"
     >
       {scene !== 'plain' && <HomeSceneCanvas scene={scene} />}
+      {/* Desktop work mode: the chat/work switch sits centered at the top of
+          the main area, at the same height as on the work home. */}
+      {__AIVORY_DESKTOP_AGENT__ && variant === 'chat' && DesktopModeSwitch && window.aivoryDesktop?.agent ? (
+        <div className="absolute left-1/2 top-1.5 z-30 -translate-x-1/2">
+          <Suspense fallback={null}><DesktopModeSwitch mode="chat" /></Suspense>
+        </div>
+      ) : null}
       <div className="absolute inset-x-3 top-1 z-20 flex items-center justify-between gap-2 max-sm:inset-x-2">
         <div className="flex min-w-0 items-center gap-1">
           {/* Mobile home: a compact, direct way to reach the navigation drawer. */}

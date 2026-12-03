@@ -9,8 +9,11 @@ module.exports = {
     app: 'generated/app',
     output: 'release',
   },
-  files: ['package.json', '*.cjs', 'offline.*', 'server.*', 'config.json', 'assets/**/*', 'web/**/*'],
+  files: ['package.json', '*.cjs', 'offline.*', 'server.*', 'config.json', 'assets/**/*', 'web/**/*', 'agent/**/*'],
   asar: true,
+  // Native addons cannot load from inside the archive (the agent SDK ships
+  // prebuilt terminal helpers it does not use in work mode, but may probe).
+  asarUnpack: ['**/*.node'],
   npmRebuild: false,
   artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
   icon: 'generated/app/assets/icon.png',

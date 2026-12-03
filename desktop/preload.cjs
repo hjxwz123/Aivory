@@ -38,6 +38,15 @@ if (runtime) contextBridge.exposeInMainWorld('aivoryDesktop', Object.freeze({
   connectAudioSocket,
   startApiRequest: (id) => ipcRenderer.send('desktop:api-start', id),
   abortApiRequest: (id) => ipcRenderer.send('desktop:api-abort', id),
+  // Work mode (local Pi agent). Replies are { ok, result } or { ok: false, error: { code, message } }.
+  agent: Object.freeze({
+    call: (method, params) => ipcRenderer.invoke('desktop:agent-call', method, params),
+    subscribe: (listener) => {
+      const handler = (_event, message) => listener(message)
+      ipcRenderer.on('desktop:agent-event', handler)
+      return () => ipcRenderer.removeListener('desktop:agent-event', handler)
+    },
+  }),
 }))
 
 ipcRenderer.on('desktop:connection-restored', () => {

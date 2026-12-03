@@ -6,6 +6,10 @@ import dotenv from 'dotenv'
 import { Resvg } from '@resvg/resvg-js'
 import { WifiOff, RefreshCw, ExternalLink, ArrowRight } from 'lucide'
 import policy from './policy.cjs'
+import { copyDependencyClosure } from './dependency-closure.mjs'
+
+// Work mode embeds the Pi coding agent SDK in a utility process (agent/host.mjs).
+export const AGENT_SDK = '@earendil-works/pi-coding-agent'
 
 export const desktopDir = fileURLToPath(new URL('.', import.meta.url))
 export const appDir = path.join(desktopDir, 'generated', 'app')
@@ -19,8 +23,13 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
   await mkdir(path.join(outputDir, 'assets'), { recursive: true })
   for (const file of ['main.cjs', 'policy.cjs', 'locales.cjs', 'connection.cjs',
     'preload.cjs', 'offline-preload.cjs', 'offline.html', 'offline.css', 'offline.js', 'updates.cjs', 'browser-auth.cjs',
-    'server-config.cjs', 'server-preload.cjs', 'server.html', 'server.css', 'server.js', 'window-chrome.cjs', 'window-lifecycle.cjs', 'local-web.cjs', 'audio-socket.cjs', 'api-requests.cjs', 'reply-notifications.cjs']) {
+    'server-config.cjs', 'server-preload.cjs', 'server.html', 'server.css', 'server.js', 'window-chrome.cjs', 'window-lifecycle.cjs', 'local-web.cjs', 'audio-socket.cjs', 'api-requests.cjs', 'reply-notifications.cjs', 'agent-bridge.cjs']) {
     await copyFile(path.join(desktopDir, file), path.join(outputDir, file))
+  }
+  await rm(path.join(outputDir, 'agent'), { recursive: true, force: true })
+  await mkdir(path.join(outputDir, 'agent'), { recursive: true })
+  for (const file of ['host.mjs', 'projection.mjs']) {
+    await copyFile(path.join(desktopDir, 'agent', file), path.join(outputDir, 'agent', file))
   }
   // Installers always carry the frontend. Never fall back to a server website.
   await readFile(path.join(webDir, 'index.html'))
@@ -42,11 +51,15 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
   }
   const require = createRequire(import.meta.url)
   const dependencies = {}
+  // Rebuilt every time so packages dropped from the closure never linger.
+  await rm(path.join(outputDir, 'node_modules'), { recursive: true, force: true })
   for (const name of ['semver', 'ws']) {
     const directory = path.dirname(require.resolve(`${name}/package.json`))
     await cp(directory, path.join(outputDir, 'node_modules', name), { recursive: true })
     dependencies[name] = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8')).version
   }
+  await copyDependencyClosure([AGENT_SDK], desktopDir, outputDir)
+  dependencies[AGENT_SDK] = JSON.parse(await readFile(path.join(desktopDir, 'node_modules', ...AGENT_SDK.split('/'), 'package.json'), 'utf8')).version
   await writeFile(path.join(outputDir, 'config.json'), JSON.stringify({ baseUrl }, null, 2) + '\n')
   await writeFile(path.join(outputDir, 'package.json'), JSON.stringify({
     name: 'aivory-desktop',

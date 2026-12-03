@@ -1,0 +1,159 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { mkdtempSync, readFileSync, mkdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const { AgentBridge, registerAgentBridge } = require('../agent-bridge.cjs')
+
+function fakeSafeStorage({ backend = 'gnome_libsecret', available = true } = {}) {
+  return {
+    isEncryptionAvailable: () => available,
+    getSelectedStorageBackend: () => backend,
+    encryptString: (value) => Buffer.from(`enc:${[...value].reverse().join('')}`),
+    decryptString: (buffer) => {
+      const text = buffer.toString()
+      if (!text.startsWith('enc:')) throw new Error('bad')
+      return [...text.slice(4)].reverse().join('')
+    },
+  }
+}
+
+// A fake utility process that answers like the host and records traffic.
+function fakeFork(responses = {}) {
+  const children = []
+  const fork = (modulePath, args, options) => {
+    const child = Object.assign(new EventEmitter(), {
+      modulePath, options, received: [], killed: false,
+      postMessage(message) {
+        child.received.push(message)
+        const respond = responses[message.method]
+        setImmediate(() => {
+          if (typeof respond === 'function') {
+            try { child.emit('message', { type: 'response', id: message.id, ok: true, result: respond(message.params) }) }
+            catch (error) { child.emit('message', { type: 'response', id: message.id, ok: false, error: { code: error.code ?? 'host_error', message: error.message } }) }
+          } else child.emit('message', { type: 'response', id: message.id, ok: true, result: { ok: true } })
+        })
+      },
+      kill() { child.killed = true; child.emit('exit', 0) },
+    })
+    children.push(child)
+    setImmediate(() => child.emit('message', { type: 'ready', sdkVersion: '1.7.0' }))
+    return child
+  }
+  return { fork, children }
+}
+
+function setup({ safeStorage = fakeSafeStorage(), responses, picked = null } = {}) {
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-bridge-'))
+  const events = []
+  const { fork, children } = fakeFork(responses)
+  let pick = picked
+  const bridge = new AgentBridge({
+    fork, hostPath: '/app/agent/host.mjs', agentDir, safeStorage,
+    pickDirectory: async () => pick, send: (event, data) => events.push({ event, data }),
+    log: { warn() {} }, requestTimeoutMs: 2_000,
+  })
+  return { bridge, agentDir, events, children, setPick: (value) => { pick = value }, cleanup: () => rmSync(agentDir, { recursive: true, force: true }) }
+}
+
+test('the host starts on first use and receives stored credentials before the first request', async () => {
+  const ctx = setup()
+  try {
+    await ctx.bridge.request('providers.saveKey', { providerId: 'openai', apiKey: ' sk-secret ' })
+    assert.equal(ctx.children.length, 0, 'saving a key does not start the agent')
+    const file = readFileSync(path.join(ctx.agentDir, 'credentials.json'), 'utf8')
+    assert.doesNotMatch(file, /sk-secret/, 'keys are never written in plain text')
+
+    await ctx.bridge.request('sessions.list', {})
+    assert.equal(ctx.children.length, 1)
+    const [child] = ctx.children
+    assert.equal(child.options.env.AIVORY_AGENT_DIR, ctx.agentDir)
+    assert.equal(child.options.env.AIVORY_AGENT_HOST, '1')
+    assert.deepEqual(child.received.map((message) => message.method), ['providers.setKey', 'sessions.list'])
+    assert.deepEqual(child.received[0].params, { providerId: 'openai', apiKey: 'sk-secret' })
+
+    child.emit('message', { type: 'event', event: 'session.stream', data: { sessionId: 's' } })
+    assert.deepEqual(ctx.events, [{ event: 'session.stream', data: { sessionId: 's' } }])
+    await assert.rejects(ctx.bridge.request('providers.setKey', { providerId: 'x', apiKey: 'y' }), { code: 'unknown_method' })
+  } finally { ctx.cleanup() }
+})
+
+test('without a real keychain, keys stay in memory and are still replayed', async () => {
+  const ctx = setup({ safeStorage: fakeSafeStorage({ backend: 'basic_text' }) })
+  try {
+    assert.deepEqual(await ctx.bridge.request('credentials.status', {}), { persistent: false })
+    assert.deepEqual(await ctx.bridge.request('providers.saveKey', { providerId: 'anthropic', apiKey: 'k1' }), { ok: true, persistent: false })
+    let stored = ''
+    try { stored = readFileSync(path.join(ctx.agentDir, 'credentials.json'), 'utf8') } catch { /* nothing persisted */ }
+    assert.doesNotMatch(stored, /k1/)
+    await ctx.bridge.request('models.list', {})
+    assert.deepEqual(ctx.children[0].received[0], { type: 'request', id: 1, method: 'providers.setKey', params: { providerId: 'anthropic', apiKey: 'k1' } })
+  } finally { ctx.cleanup() }
+})
+
+test('custom providers are validated by the host before they are stored, and keep their key on edit', async () => {
+  const ctx = setup({ responses: { 'providers.registerCustom': (params) => { if (params.id === 'openai') throw Object.assign(new Error('taken'), { code: 'provider_exists' }); return { ok: true } } } })
+  try {
+    await assert.rejects(ctx.bridge.request('providers.saveCustom', { id: 'openai', api: 'openai-completions', baseUrl: 'https://x.test/v1', models: [{ id: 'm' }] }), { code: 'provider_exists' })
+    assert.deepEqual(await ctx.bridge.request('providers.customList', {}), [])
+    await ctx.bridge.request('providers.saveCustom', { id: 'local', name: 'Local', api: 'openai-completions', baseUrl: 'http://127.0.0.1:8080/v1', models: [{ id: 'qwen', contextWindow: 32768 }], apiKey: 'lk' })
+    await ctx.bridge.request('providers.saveCustom', { id: 'local', name: 'Local 2', api: 'openai-completions', baseUrl: 'http://127.0.0.1:8080/v1', models: [{ id: 'qwen' }] })
+    const list = await ctx.bridge.request('providers.customList', {})
+    assert.deepEqual(list, [{ id: 'local', name: 'Local 2', baseUrl: 'http://127.0.0.1:8080/v1', api: 'openai-completions', models: [{ id: 'qwen' }], hasKey: true }])
+    const sent = ctx.children[0].received.filter((message) => message.method === 'providers.registerCustom').at(-1)
+    assert.equal(sent.params.apiKey, 'lk')
+    await ctx.bridge.request('providers.deleteCustom', { id: 'local' })
+    assert.deepEqual(await ctx.bridge.request('providers.customList', {}), [])
+    assert.equal(ctx.children[0].received.at(-1).method, 'providers.unregisterCustom')
+  } finally { ctx.cleanup() }
+})
+
+test('new sessions may only start in a folder picked in the native dialog', async () => {
+  const ctx = setup()
+  try {
+    const dir = path.join(ctx.agentDir, 'project')
+    mkdirSync(dir)
+    await assert.rejects(ctx.bridge.request('sessions.create', { cwd: dir }), { code: 'workspace_not_allowed' })
+    await assert.rejects(ctx.bridge.request('sessions.create', { cwd: 'relative/path' }), { code: 'invalid_input' })
+    assert.equal(await ctx.bridge.request('workspaces.pick', {}), null, 'a cancelled dialog changes nothing')
+    ctx.setPick(dir)
+    assert.deepEqual(await ctx.bridge.request('workspaces.pick', {}), { path: dir, name: 'project', exists: true })
+    await ctx.bridge.request('sessions.create', { cwd: dir, provider: 'mock', modelId: 'm' })
+    const create = ctx.children[0].received.find((message) => message.method === 'sessions.create')
+    assert.deepEqual(create.params, { cwd: dir, provider: 'mock', modelId: 'm' })
+    assert.deepEqual(await ctx.bridge.request('workspaces.list', {}), [{ path: dir, name: 'project', exists: true }])
+    await ctx.bridge.request('workspaces.forget', { path: dir })
+    assert.deepEqual(await ctx.bridge.request('workspaces.list', {}), [])
+  } finally { ctx.cleanup() }
+})
+
+test('a host exit fails pending requests, notifies the renderer, and the next request restarts it', async () => {
+  const ctx = setup({ responses: { 'session.abort': () => new Promise(() => {}) } })
+  try {
+    await ctx.bridge.request('sessions.list', {})
+    const first = ctx.children[0]
+    first.postMessage = (message) => { first.received.push(message) } // never answers
+    const pending = ctx.bridge.request('session.get', { sessionId: 's' })
+    await new Promise((resolve) => setImmediate(resolve))
+    first.emit('exit', 1)
+    await assert.rejects(pending, { code: 'host_exited' })
+    assert.deepEqual(ctx.events.at(-1), { event: 'host.exit', data: { code: 1 } })
+    await ctx.bridge.request('sessions.list', {})
+    assert.equal(ctx.children.length, 2)
+  } finally { ctx.cleanup() }
+})
+
+test('the IPC handler rejects untrusted senders and returns error codes in an envelope', async () => {
+  const handlers = new Map()
+  const ipcMain = { handle: (channel, handler) => handlers.set(channel, handler) }
+  const bridge = { request: async (method) => { if (method === 'boom') throw Object.assign(new Error('no'), { code: 'session_busy' }); return { method } } }
+  registerAgentBridge(ipcMain, (event) => event.trusted, () => bridge)
+  const handle = handlers.get('desktop:agent-call')
+  assert.deepEqual(await handle({ trusted: false }, 'sessions.list', {}), { ok: false, error: { code: 'untrusted', message: 'Untrusted desktop request' } })
+  assert.deepEqual(await handle({ trusted: true }, 'sessions.list', {}), { ok: true, result: { method: 'sessions.list' } })
+  assert.deepEqual(await handle({ trusted: true }, 'boom', {}), { ok: false, error: { code: 'session_busy', message: 'no' } })
+})

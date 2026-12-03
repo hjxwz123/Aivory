@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, shell, session, nativeTheme, screen, Tray, nativeImage, ipcMain, net, Notification } = require('electron')
+const { app, BrowserWindow, Menu, dialog, shell, session, nativeTheme, screen, Tray, nativeImage, ipcMain, net, Notification, utilityProcess, safeStorage } = require('electron')
 const { readFileSync } = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
@@ -15,6 +15,7 @@ const { APP_URL, localAppUrl, createLocalHandler } = require('./local-web.cjs')
 const { registerAudioSocketBridge } = require('./audio-socket.cjs')
 const { ApiRequests } = require('./api-requests.cjs')
 const { ReplyNotifications } = require('./reply-notifications.cjs')
+const { AgentBridge, registerAgentBridge } = require('./agent-bridge.cjs')
 
 app.setName('Aivory')
 let mainWindow
@@ -30,6 +31,7 @@ let updateChecker
 let updateTimer
 let updateStartupTimer
 let replyNotifications
+let agentBridge
 const windowLifecycles = new WeakMap()
 const configuredSessions = new WeakSet()
 const paymentContents = new WeakSet()
@@ -129,6 +131,24 @@ function registerDesktopBridge() {
   const localTransport = (event) => event.sender.session === desktopSession
     && event.senderFrame === event.sender.mainFrame && localFrontend(event.senderFrame?.url)
   registerAudioSocketBridge(ipcMain, trusted, () => ({ baseUrl, session: desktopSession }))
+  // Work mode: the Pi agent host starts on first use, in a utility process.
+  registerAgentBridge(ipcMain, trusted, () => {
+    agentBridge ??= new AgentBridge({
+      fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options),
+      hostPath: path.join(app.getAppPath(), 'agent', 'host.mjs'),
+      agentDir: path.join(app.getPath('userData'), 'agent'),
+      safeStorage,
+      pickDirectory: async () => {
+        const options = { properties: ['openDirectory', 'createDirectory'] }
+        const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+        return result.canceled ? null : result.filePaths[0] ?? null
+      },
+      send: (event, data) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:agent-event', { event, data })
+      },
+    })
+    return agentBridge
+  })
   ipcMain.on('desktop:api-start', (event, id) => { if (localTransport(event)) apiRequests.start(id, event.sender) })
   ipcMain.on('desktop:api-abort', (event, id) => { if (localTransport(event)) apiRequests.abort(id, event.sender) })
   ipcMain.on('desktop:runtime', (event) => {
@@ -393,6 +413,7 @@ if (!app.requestSingleInstanceLock()) {
     clearTimeout(updateStartupTimer)
     clearInterval(updateTimer)
     for (const window of BrowserWindow.getAllWindows()) windowLifecycles.get(window)?.cancel()
+    agentBridge?.stop()
     tray?.destroy()
   })
 }

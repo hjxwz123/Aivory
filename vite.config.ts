@@ -59,6 +59,9 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __RELEASE_VERSION__: JSON.stringify(releaseVersion),
+    // Desktop-only work mode (local Pi agent). A literal `false` in the web
+    // build, so the bundler removes every work-mode branch and chunk.
+    __AIVORY_DESKTOP_AGENT__: JSON.stringify(process.env.VITE_AIVORY_DESKTOP === 'true'),
   },
   plugins: [
     react(),

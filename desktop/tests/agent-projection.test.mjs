@@ -1,0 +1,65 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { LIMITS, contentBlocks, partialOutput, projectEntries, projectMessage, projectSessionInfo, sessionTitle, toolSummary, truncate } from '../agent/projection.mjs'
+
+test('bookkeeping entries and system prompts are left out of the transcript', () => {
+  const entries = [
+    { type: 'model_change', id: 'a' },
+    { type: 'thinking_level_change', id: 'b' },
+    { type: 'message', id: 'c', timestamp: '2026-12-03T00:00:00.000Z', message: { role: 'system', content: 'secret prompt' } },
+    { type: 'message', id: 'd', timestamp: '2026-12-03T00:00:01.000Z', message: { role: 'user', content: 'hi', timestamp: 1 } },
+    { type: 'compaction', id: 'e', timestamp: '2026-12-03T00:00:02.000Z' },
+    { type: 'custom', id: 'f', customType: 'x', data: {} },
+    { type: 'custom_message', id: 'g', display: false, content: 'hidden' },
+  ]
+  const view = projectEntries(entries)
+  assert.deepEqual(view.map((message) => [message.id, message.role]), [['d', 'user'], ['e', 'notice']])
+  assert.equal(view[1].kind, 'compaction')
+})
+
+test('assistant messages carry text, thinking, tool calls, usage and errors', () => {
+  const message = projectMessage({
+    role: 'assistant', provider: 'mock', model: 'm1', stopReason: 'error', errorMessage: 'rate limited',
+    usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { total: 0.001 } },
+    content: [
+      { type: 'thinking', thinking: 'consider' },
+      { type: 'thinking', thinking: '', redacted: true, thinkingSignature: 'opaque' },
+      { type: 'text', text: 'Done.' },
+      { type: 'toolCall', id: 't1', name: 'bash', arguments: { command: 'ls   -la\n src' } },
+    ],
+  }, 'id-1', 1_700_000_000_000)
+  assert.equal(message.model, 'mock/m1')
+  assert.equal(message.error, 'rate limited')
+  assert.deepEqual(message.usage, { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: 0.001 })
+  assert.deepEqual(message.blocks.map((block) => block.kind), ['thinking', 'thinking', 'text', 'toolCall'])
+  assert.equal(message.blocks[1].redacted, true)
+  assert.equal(message.blocks[3].summary, 'ls -la src')
+  assert.equal(message.timestamp, new Date(1_700_000_000_000).toISOString())
+})
+
+test('large tool payloads are truncated and images never travel as data', () => {
+  const huge = 'x'.repeat(LIMITS.toolOutput + 50)
+  const result = projectMessage({ role: 'toolResult', toolCallId: 't1', toolName: 'read', isError: false, content: [
+    { type: 'text', text: huge }, { type: 'image', data: 'AAAA'.repeat(1000), mimeType: 'image/png' },
+  ] }, 'r1')
+  assert.equal(result.role, 'tool')
+  assert.ok(result.blocks[0].text.length < huge.length)
+  assert.match(result.blocks[0].text, /50 more characters/)
+  assert.deepEqual(result.blocks[1], { kind: 'image', text: '', mimeType: 'image/png' })
+  const write = contentBlocks([{ type: 'toolCall', id: 'w', name: 'write', arguments: { path: 'a.txt', content: 'y'.repeat(10_000) } }], 'assistant')
+  assert.ok(write[0].text.length <= LIMITS.toolArgs + 40)
+  assert.equal(write[0].summary, 'a.txt')
+})
+
+test('titles, session rows and partial output', () => {
+  assert.equal(sessionTitle('  Named  ', []), 'Named')
+  assert.equal(sessionTitle('', [{ role: 'user', blocks: [{ kind: 'text', text: 'first\nline' }] }]), 'first line')
+  assert.equal(sessionTitle(undefined, []), '')
+  const row = projectSessionInfo({ id: 's', path: '/x/s.jsonl', cwd: '/w', created: new Date(0), modified: new Date(1000), messageCount: 3, firstMessage: 'hello' }, { open: true, running: false })
+  assert.deepEqual(row, { id: 's', path: '/x/s.jsonl', cwd: '/w', title: 'hello', created: new Date(0).toISOString(), modified: new Date(1000).toISOString(), messageCount: 3, open: true, running: false })
+  assert.equal(partialOutput({ content: [{ type: 'text', text: 'a' }, { type: 'image' }, { type: 'text', text: 'b' }] }), 'ab')
+  assert.equal(partialOutput(null), '')
+  assert.equal(toolSummary({ query: 'find me' }), 'find me')
+  assert.equal(toolSummary(null), '')
+  assert.equal(truncate('abc', 5), 'abc')
+})

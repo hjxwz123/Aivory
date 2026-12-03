@@ -1,0 +1,178 @@
+// Projects Pi SDK session entries and messages into the compact view sent to
+// the renderer. Pure functions only: no SDK import, so this is unit-tested on
+// its own. Payload limits keep IPC and renderer memory bounded — the complete
+// transcript always stays in the session file.
+
+export const LIMITS = Object.freeze({
+  text: 60_000, // assistant/user text per block
+  thinking: 24_000,
+  toolArgs: 4_000, // JSON of a tool call's arguments (write/edit carry whole files)
+  toolOutput: 12_000, // per tool-result block
+  summary: 240,
+})
+
+export function truncate(value, max) {
+  if (typeof value !== 'string') return ''
+  if (value.length <= max) return value
+  return `${value.slice(0, max)}\n… [${value.length - max} more characters]`
+}
+
+function json(value) {
+  try { return JSON.stringify(value ?? {}) } catch { return '{}' }
+}
+
+/** A one-line description of what a tool call does, for collapsed rows. */
+export function toolSummary(args) {
+  if (!args || typeof args !== 'object') return ''
+  for (const key of ['command', 'path', 'file_path', 'pattern', 'url', 'query']) {
+    const value = args[key]
+    if (typeof value === 'string' && value.trim()) {
+      return truncate(value.replace(/\s+/g, ' ').trim(), LIMITS.summary)
+    }
+  }
+  return ''
+}
+
+/** Content parts of a Pi message → view blocks. Images become placeholders. */
+export function contentBlocks(content, role) {
+  if (typeof content === 'string') return content ? [{ kind: 'text', text: truncate(content, LIMITS.text) }] : []
+  if (!Array.isArray(content)) return []
+  const blocks = []
+  for (const part of content) {
+    if (!part || typeof part !== 'object') continue
+    if (part.type === 'text') {
+      blocks.push({ kind: 'text', text: truncate(part.text, role === 'toolResult' ? LIMITS.toolOutput : LIMITS.text) })
+    } else if (part.type === 'thinking') {
+      if (part.redacted) blocks.push({ kind: 'thinking', text: '', redacted: true })
+      else if (part.thinking) blocks.push({ kind: 'thinking', text: truncate(part.thinking, LIMITS.thinking) })
+    } else if (part.type === 'toolCall') {
+      blocks.push({
+        kind: 'toolCall',
+        toolCallId: String(part.id ?? ''),
+        toolName: String(part.name ?? ''),
+        text: truncate(json(part.arguments), LIMITS.toolArgs),
+        summary: toolSummary(part.arguments),
+        ...(part.argumentsError ? { error: truncate(String(part.argumentsError), LIMITS.summary) } : {}),
+      })
+    } else if (part.type === 'image') {
+      blocks.push({ kind: 'image', text: '', mimeType: typeof part.mimeType === 'string' ? part.mimeType : '' })
+    }
+  }
+  return blocks
+}
+
+function usageOf(usage) {
+  if (!usage || typeof usage !== 'object') return undefined
+  const cost = usage.cost && typeof usage.cost === 'object' ? Number(usage.cost.total) || 0 : 0
+  return {
+    input: Number(usage.input) || 0,
+    output: Number(usage.output) || 0,
+    cacheRead: Number(usage.cacheRead) || 0,
+    cacheWrite: Number(usage.cacheWrite) || 0,
+    totalTokens: Number(usage.totalTokens) || 0,
+    cost,
+  }
+}
+
+function isoTime(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return new Date(value).toISOString()
+  if (typeof value === 'string' && value) return value
+  return new Date(0).toISOString()
+}
+
+/**
+ * One Pi message → a view message, or null for messages the transcript does
+ * not show (system prompts and unknown roles).
+ */
+export function projectMessage(message, id, timestamp) {
+  if (!message || typeof message !== 'object') return null
+  const time = isoTime(timestamp ?? message.timestamp)
+  if (message.role === 'user') {
+    return { id, role: 'user', timestamp: time, blocks: contentBlocks(message.content, 'user') }
+  }
+  if (message.role === 'assistant') {
+    const view = {
+      id,
+      role: 'assistant',
+      timestamp: time,
+      blocks: contentBlocks(message.content, 'assistant'),
+      model: message.provider && message.model ? `${message.provider}/${message.model}` : undefined,
+      stopReason: typeof message.stopReason === 'string' ? message.stopReason : undefined,
+      usage: usageOf(message.usage),
+    }
+    if (message.stopReason === 'error' && message.errorMessage) view.error = truncate(String(message.errorMessage), 2_000)
+    return view
+  }
+  if (message.role === 'toolResult') {
+    return {
+      id,
+      role: 'tool',
+      timestamp: time,
+      blocks: contentBlocks(message.content, 'toolResult'),
+      toolCallId: String(message.toolCallId ?? ''),
+      toolName: String(message.toolName ?? ''),
+      isError: Boolean(message.isError),
+    }
+  }
+  return null
+}
+
+/** One session entry → a view message (or null for bookkeeping entries). */
+export function projectEntry(entry) {
+  if (!entry || typeof entry !== 'object') return null
+  if (entry.type === 'message') return projectMessage(entry.message, entry.id, entry.timestamp)
+  if (entry.type === 'compaction') {
+    return { id: entry.id, role: 'notice', timestamp: isoTime(entry.timestamp), kind: 'compaction', blocks: [] }
+  }
+  if (entry.type === 'custom_message' && entry.display) {
+    return { id: entry.id, role: 'notice', timestamp: isoTime(entry.timestamp), kind: 'custom', blocks: contentBlocks(entry.content, 'user') }
+  }
+  return null
+}
+
+export function projectEntries(entries) {
+  const out = []
+  for (const entry of entries ?? []) {
+    const view = projectEntry(entry)
+    if (view) out.push(view)
+  }
+  return out
+}
+
+/** The session's display title: its explicit name, else the first user text. */
+export function sessionTitle(name, messages) {
+  const explicit = typeof name === 'string' ? name.trim() : ''
+  if (explicit) return truncate(explicit, 120)
+  for (const message of messages ?? []) {
+    if (message.role !== 'user') continue
+    const text = message.blocks.filter((block) => block.kind === 'text').map((block) => block.text).join(' ')
+    const line = text.replace(/\s+/g, ' ').trim()
+    if (line) return line.length > 80 ? `${line.slice(0, 80)}…` : line
+  }
+  return ''
+}
+
+/** A session list row from the SDK's SessionInfo. */
+export function projectSessionInfo(info, live) {
+  const first = typeof info.firstMessage === 'string' ? info.firstMessage.replace(/\s+/g, ' ').trim() : ''
+  const name = typeof info.name === 'string' ? info.name.trim() : ''
+  return {
+    id: String(info.id),
+    path: String(info.path),
+    cwd: typeof info.cwd === 'string' ? info.cwd : '',
+    title: name || (first.length > 80 ? `${first.slice(0, 80)}…` : first),
+    created: isoTime(info.created instanceof Date ? info.created.getTime() : info.created),
+    modified: isoTime(info.modified instanceof Date ? info.modified.getTime() : info.modified),
+    messageCount: Number(info.messageCount) || 0,
+    open: Boolean(live?.open),
+    running: Boolean(live?.running),
+  }
+}
+
+/** Text of a tool's partial result, for the live output of a running tool. */
+export function partialOutput(partialResult) {
+  if (!partialResult || typeof partialResult !== 'object') return ''
+  const content = Array.isArray(partialResult.content) ? partialResult.content : []
+  const text = content.filter((part) => part?.type === 'text').map((part) => part.text).join('')
+  return truncate(text, LIMITS.toolOutput)
+}

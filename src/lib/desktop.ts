@@ -19,6 +19,14 @@ declare global {
       replyNotificationsSupported?: () => Promise<boolean>
       showReplyNotification?: (payload: import('./reply-notifications').ReplyNotificationTarget & { messageId: string; title: string; body: string }) => Promise<boolean>
       clearReplyNotifications?: () => Promise<void>
+      /** Work mode bridge to the local Pi agent (desktop build only). */
+      agent?: {
+        call: (method: string, params?: unknown) => Promise<
+          | { ok: true; result: unknown }
+          | { ok: false; error: { code: string; message: string } }
+        >
+        subscribe: (listener: (message: { event: string; data: unknown }) => void) => () => void
+      }
     }
   }
 }
