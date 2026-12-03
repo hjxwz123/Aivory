@@ -11,8 +11,8 @@ import { workErrorMessage } from '../work-errors'
 import { workspaceCall, type TerminalSnapshot, type TerminalView, type WorkspacePanelProps } from './workspace-api'
 
 const themes = {
-  dark: { background: '#171719', foreground: '#e4e4e7', cursor: '#e4e4e7', selectionBackground: '#454552' },
-  light: { background: '#ffffff', foreground: '#202023', cursor: '#202023', selectionBackground: '#cbd8ef',
+  dark: { background: '#00000000', foreground: '#e4e4e7', cursor: '#e4e4e7', selectionBackground: '#454552' },
+  light: { background: '#00000000', foreground: '#202023', cursor: '#202023', selectionBackground: '#cbd8ef',
     black: '#202023', white: '#575761', brightBlack: '#646471', brightWhite: '#42424b', yellow: '#855604' },
 }
 
@@ -49,11 +49,15 @@ function getClient(sessionId: string, { id, cols, rows }: TerminalView) {
   const existing = clients.get(id)
   if (existing) return existing
   ensureWatching()
-  const terminal = new Terminal({ cols, rows, scrollback: 3000, fontSize: 13, theme: themes[useTheme.getState().resolved] })
+  const fontFamily = getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim()
+  const terminal = new Terminal({
+    cols, rows, scrollback: 3000, fontSize: 13, fontFamily: fontFamily || 'monospace',
+    allowTransparency: true, theme: themes[useTheme.getState().resolved],
+  })
   const fit = new FitAddon()
   terminal.loadAddon(fit)
   const node = document.createElement('div')
-  node.className = 'h-full w-full overflow-hidden'
+  node.className = 'h-full w-full overflow-hidden [&_.xterm-viewport]:!bg-transparent'
   let replaying = true
   let seq = 0
   const buffered: { seq: number; data: string }[] = []
@@ -179,22 +183,22 @@ export default function TerminalPanel({ sessionId, revision }: WorkspacePanelPro
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" style={{ background: themes[theme].background }}>
-      <div className="flex items-center gap-1 border-b border-[var(--color-border)] p-1">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col px-4 pb-4 pt-2">
+      <div className="mb-2 flex items-center gap-1">
         <div role="group" aria-label={t('workspace.terminal.tabs')} className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
           {terminals.map((item, index) => (
-            <div key={item.id} className={`flex shrink-0 items-center rounded ${currentId === item.id ? 'bg-[var(--color-bg-muted)]' : ''}`}>
+            <div key={item.id} className={`flex shrink-0 items-center rounded-[8px] ${currentId === item.id ? 'bg-[var(--color-bg-muted)]' : ''}`}>
               <Button size="xs" variant="ghost" aria-pressed={currentId === item.id} onClick={() => choose(item.id)}>{t('workspace.terminal.label', { index: index + 1 })}</Button>
-              <Button size="xs" variant="ghost" disabled={busy} aria-label={t('workspace.terminal.close', { index: index + 1 })} onClick={() => void close(item.id)}><X size={12} /></Button>
+              <Button size="xs" variant="ghost" disabled={busy} aria-label={t('workspace.terminal.close', { index: index + 1 })} onClick={() => void close(item.id)}><X size={12} aria-hidden /></Button>
             </div>
           ))}
         </div>
-        <Button size="xs" variant="ghost" aria-label={t('workspace.terminal.new')} title={t('workspace.terminal.new')} disabled={busy || terminals.length >= 8} onClick={() => void create()}><Plus size={15} /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label={t('workspace.terminal.new')} title={t('workspace.terminal.new')} disabled={busy || terminals.length >= 8} onClick={() => void create()}><Plus size={15} aria-hidden /></Button>
       </div>
       {error != null && <p role="alert" className="px-2 py-1 text-xs text-[var(--color-danger)]">{workErrorMessage(t, error)}</p>}
       {current?.exit && <p role="status" className="px-2 py-1 text-xs">{t('workspace.terminal.exited', { code: current.exit.exitCode })}</p>}
       {!current && error == null && <p className="p-3 text-sm text-[var(--color-fg-muted)]">{t('workspace.terminal.empty')}</p>}
-      <div ref={surface} className="min-h-0 min-w-0 flex-1 overflow-hidden p-2" />
+      <div ref={surface} hidden={!current} className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px] bg-[var(--color-code-bg)] p-2" />
     </div>
   )
 }

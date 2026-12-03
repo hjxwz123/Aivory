@@ -296,7 +296,8 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
             <Folder size={12} aria-hidden className="shrink-0" />
             <span className="truncate">{view.scratch ? t('home.noWorkspace') : workspaceName(view.cwd)}</span>
           </span>
-          {!view.readOnly && <Button size="icon" variant={workspaceOpen ? 'secondary' : 'ghost'}
+          {!view.readOnly && <Button size="icon-sm" variant="ghost"
+            className="text-[var(--color-fg-muted)] aria-expanded:bg-[var(--color-bg-muted)] aria-expanded:text-[var(--color-fg)]"
             aria-label={t('workspace.title')} title={t('workspace.title')} aria-expanded={workspaceOpen}
             onClick={() => { setWorkspaceVisited(true); setWorkspaceOpen(!workspaceOpen) }}>
             <Files size={16} aria-hidden />

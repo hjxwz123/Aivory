@@ -56,12 +56,12 @@ export function WorkApprovalRequest({ request, onRespond }: {
     try { await onRespond(request.id, allow) } finally { setBusy(false) }
   }
   return (
-    <section aria-label={t('permissions.request')} className="rounded-popup border border-[var(--color-border-subtle)] p-2.5">
+    <section aria-label={t('permissions.request')} className="rounded-popup bg-[var(--color-bg-muted)] px-3 py-2.5">
       <p role="status" className="flex items-center gap-1.5 text-xs font-medium">
         <ShieldCheck size={14} aria-hidden />
         {t('permissions.requestTool', { tool: t(`session.toolNames.${request.toolName}`, { defaultValue: request.toolName }) })}
       </p>
-      {request.details && <pre className="my-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-popup bg-[var(--color-bg-muted)] px-2 py-1.5 text-xs">{request.details}</pre>}
+      {request.details && <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere] text-[var(--color-fg-muted)]">{request.details}</pre>}
       {request.truncated && <p className="text-xs text-[var(--color-fg-muted)]">{t('permissions.truncated')}</p>}
       <div className="mt-2 flex justify-end gap-2">
         <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => void respond(false)}>{t('permissions.deny')}</Button>

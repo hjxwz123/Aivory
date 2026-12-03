@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { WorkSessionView } from '@/lib/desktop-agent'
 
 const mocks = vi.hoisted(() => ({
@@ -78,9 +79,11 @@ describe('work mode permissions and folder selection', () => {
   })
 
   async function render(url: string) {
-    await act(async () => root.render(<MemoryRouter initialEntries={[url]}>
-      <Routes><Route path="/work/:sessionId?" element={<WorkRoute />} /><Route path="/" element={<div data-personal-redirect />} /></Routes>
-    </MemoryRouter>))
+    await act(async () => root.render(<TooltipProvider>
+      <MemoryRouter initialEntries={[url]}>
+        <Routes><Route path="/work/:sessionId?" element={<WorkRoute />} /><Route path="/" element={<div data-personal-redirect />} /></Routes>
+      </MemoryRouter>
+    </TooltipProvider>))
   }
 
   it('places the folder picker above the input and the permissions picker below it', async () => {

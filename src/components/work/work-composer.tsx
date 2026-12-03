@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Brain, Cpu, KeyRound, Paperclip, Square, X } from '@/components/icons'
-import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ArrowUp, Brain, ChevronDown, KeyRound, Loader2, Paperclip, StopCircle } from '@/components/icons'
+import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
+import { ModelIcon } from '@/components/chat/model-icon'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Tooltip } from '@/components/ui/tooltip'
 import type { WorkImage, WorkModel, WorkThinkingLevel } from '@/lib/desktop-agent'
 import { modelKey } from './work-model'
 import { toast } from '@/hooks/use-toast'
@@ -24,7 +26,11 @@ function readImage(file: File): Promise<string> {
   })
 }
 
-const PILL = 'h-8 w-auto max-w-[16rem] gap-1.5 rounded-[8px] border-transparent bg-transparent px-2.5 text-[12.5px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus:bg-[var(--color-bg-muted)]'
+const PICKER = cn(
+  'inline-flex h-8 w-auto min-w-0 max-w-full shrink items-center gap-1.5 rounded-[8px] px-2.5',
+  'text-[13px] font-medium text-[var(--color-fg-muted)] interactive hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)]',
+  'focus-visible:outline-none focus-visible:bg-[var(--color-bg-muted)] focus-visible:text-[var(--color-fg)] disabled:pointer-events-none disabled:opacity-70',
+)
 
 interface WorkComposerProps {
   placeholder: string
@@ -109,14 +115,14 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
       }}
       className="chat-composer-shell relative isolate w-full min-w-0 max-w-full rounded-popup border-0 bg-[var(--color-surface)]"
     >
-      {attachments.length > 0 && <ul className="flex flex-wrap gap-2 px-3 pt-3">
-        {attachments.map((item) => <li key={item.id} className="relative">
-          <img className="size-14 rounded-popup border border-[var(--color-border)] object-cover" src={`data:${item.mimeType};base64,${item.data}`} alt={item.name} />
-          <button type="button" disabled={sending} aria-label={t('attachments.remove', { name: item.name })}
-            className="absolute -right-1 -top-1 rounded-full bg-[var(--color-surface-raised)] p-0.5 shadow-sm"
-            onClick={() => setAttachments((items) => items.filter(({ id }) => id !== item.id))}><X size={13} /></button>
-        </li>)}
-      </ul>}
+      {attachments.length > 0 && <div className="flex items-stretch gap-1.5 overflow-x-auto px-3 pb-1 pt-2.5 scrollbar-none">
+        {attachments.map((item) => <AttachmentChip key={item.id}
+          attachment={{ id: item.id, name: item.name, size: item.size, kind: 'image', previewUrl: `data:${item.mimeType};base64,${item.data}` }}
+          manyAttachments={attachments.length > 4}
+          onRemove={(removed) => { if (!sending) setAttachments((items) => items.filter(({ id }) => id !== removed)) }}
+          onRetryIngest={() => {}}
+        />)}
+      </div>}
       <textarea
         ref={ref}
         rows={1}
@@ -146,20 +152,24 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
             void addFiles(Array.from(event.target.files ?? []))
             event.target.value = ''
           }} />
-          <Button size="icon" variant="ghost" aria-label={t('attachments.add')} title={t('attachments.add')}
-            disabled={disabled || running || sending || reading || attachments.length >= MAX_IMAGES}
-            onClick={() => fileInput.current?.click()}><Paperclip size={15} /></Button>
+          <Tooltip content={t('attachments.add')}>
+            <button type="button" aria-label={t('attachments.add')}
+              className="interactive inline-flex size-8 items-center justify-center rounded-[8px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:opacity-40"
+              disabled={disabled || running || sending || reading || attachments.length >= MAX_IMAGES}
+              onClick={() => fileInput.current?.click()}><Paperclip size={15} aria-hidden /></button>
+          </Tooltip>
           {accessories}
         </div>
-        {running ? (
-          <Button variant="secondary" size="icon" aria-label={t('session.stop')} title={t('session.stop')} onClick={onStop} className="rounded-full">
-            <Square size={12} aria-hidden className="fill-current" />
-          </Button>
-        ) : (
-          <Button size="icon" aria-label={t('session.send')} title={t('session.send')} disabled={!canSend} loading={sending} onClick={() => void submit()} className="rounded-full">
-            <ArrowUp size={16} aria-hidden />
-          </Button>
-        )}
+        <Tooltip key={running ? 'stop' : 'send'} content={t(running ? 'session.stop' : 'session.send')}>
+          <button type="button" aria-label={t(running ? 'session.stop' : 'session.send')}
+            className="interactive inline-flex size-9 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] enabled:hover:opacity-90 max-sm:size-11"
+            disabled={!running && !canSend} onClick={running ? onStop : () => void submit()}>
+            <span className={cn('inline-flex size-8 items-center justify-center rounded-full animate-[action-swap_160ms_var(--ease-out)]',
+              running || canSend ? 'bg-[var(--color-fg)] text-[var(--color-fg-inverted)]' : 'bg-[var(--color-bg-muted)] text-[var(--color-fg-subtle)]')}>
+              {running ? <StopCircle size={15} aria-hidden /> : sending ? <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <ArrowUp size={15} aria-hidden />}
+            </span>
+          </button>
+        </Tooltip>
       </div>
     </div>
   )
@@ -179,7 +189,7 @@ export function ModelPicker({ models, value, onChange, onConfigure, disabled }: 
   const { t } = useTranslation('work')
   if (models.length === 0) {
     return (
-      <button type="button" onClick={onConfigure} className={cn('inline-flex items-center', PILL, 'text-[var(--color-accent)]')}>
+      <button type="button" onClick={onConfigure} className={cn(PICKER, 'text-[var(--color-accent)]')}>
         <KeyRound size={14} aria-hidden />
         {t('home.configureModels')}
       </button>
@@ -189,29 +199,29 @@ export function ModelPicker({ models, value, onChange, onConfigure, disabled }: 
   for (const model of models) groups.set(model.provider, [...(groups.get(model.provider) ?? []), model])
   const selected = models.find((model) => modelKey(model) === modelKey(value))
   return (
-    <Select
-      value={selected ? modelKey(selected) : undefined}
-      onValueChange={(key) => {
-        const model = models.find((item) => modelKey(item) === key)
-        if (model) onChange(model)
-      }}
-      disabled={disabled}
-    >
-      <SelectTrigger aria-label={t('session.model')} className={PILL}>
-        <Cpu size={14} aria-hidden className="shrink-0" />
-        <SelectValue placeholder={t('session.chooseModel')}>{selected?.name}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {[...groups.entries()].map(([provider, items]) => (
-          <SelectGroup key={provider}>
-            <SelectLabel>{provider}</SelectLabel>
-            {items.map((model) => (
-              <SelectItem key={modelKey(model)} value={modelKey(model)}>{model.name}</SelectItem>
-            ))}
-          </SelectGroup>
-        ))}
-      </SelectContent>
-    </Select>
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={t('session.model')} disabled={disabled} className={PICKER}>
+        <ModelIcon size={16} />
+        <span className="min-w-0 truncate">{selected?.name ?? t('session.chooseModel')}</span>
+        <ChevronDown size={13} aria-hidden className="ml-auto shrink-0" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" collisionPadding={12} className="overscroll-contain"
+        style={{ maxHeight: 'min(22rem, var(--radix-popper-available-height))', overflowY: 'auto' }}>
+        <DropdownMenuRadioGroup value={modelKey(selected)} onValueChange={(key) => {
+          const model = models.find((item) => modelKey(item) === key)
+          if (model) onChange(model)
+        }}>
+          {[...groups.entries()].map(([provider, items]) => (
+            <div key={provider} role="group" aria-label={provider}>
+              <DropdownMenuLabel>{provider}</DropdownMenuLabel>
+              {items.map((model) => (
+                <DropdownMenuRadioItem key={modelKey(model)} value={modelKey(model)}>{model.name}</DropdownMenuRadioItem>
+              ))}
+            </div>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -226,16 +236,19 @@ export function ThinkingPicker({ levels, value, onChange, disabled }: ThinkingPi
   const { t } = useTranslation('work')
   if (levels.length <= 1) return null
   return (
-    <Select value={value ?? undefined} onValueChange={(level) => onChange(level as WorkThinkingLevel)} disabled={disabled}>
-      <SelectTrigger aria-label={t('session.thinkingLevel')} className={PILL}>
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={t('session.thinkingLevel')} disabled={disabled} className={PICKER}>
         <Brain size={14} aria-hidden className="shrink-0" />
-        <SelectValue placeholder={t('session.thinkingLevel')}>{value ? t(`session.thinkingLevels.${value}`) : null}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {levels.map((level) => (
-          <SelectItem key={level} value={level}>{t(`session.thinkingLevels.${level}`)}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+        <span className="min-w-0 truncate">{value ? t(`session.thinkingLevels.${value}`) : t('session.thinkingLevel')}</span>
+        <ChevronDown size={13} aria-hidden className="ml-auto shrink-0" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start">
+        <DropdownMenuRadioGroup value={value ?? undefined} onValueChange={(level) => onChange(level as WorkThinkingLevel)}>
+          {levels.map((level) => (
+            <DropdownMenuRadioItem key={level} value={level}>{t(`session.thinkingLevels.${level}`)}</DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

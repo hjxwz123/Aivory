@@ -293,18 +293,25 @@ function ToolStep({ block, result, live, turnRunning }: {
         <DisclosureArrow open={open} />
       </button>
       <DisclosureContent open={open} id={id}>
-        <div className="ml-6 mt-1 overflow-hidden rounded-popup border border-[var(--color-border-subtle)] bg-[var(--color-surface-sunken)] font-mono text-[12px] leading-5">
-          <div className="border-b border-[var(--color-border-subtle)] px-3 py-2">
-            <div className="mb-1 text-[12px] font-sans text-[var(--color-fg-subtle)]">{t('session.tool.input')}</div>
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-[var(--color-fg)]">{shell && block.summary ? `$ ${block.summary}` : prettyArgs(block.text)}</pre>
+        <dl className="ml-6 mt-1.5 min-w-0 space-y-2.5 pb-1">
+          <div>
+            <dt className="mb-1 text-[12px] text-[var(--color-fg-subtle)]">{t('session.tool.input')}</dt>
+            <dd><pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-[10px] bg-[var(--color-code-bg)] px-3 py-2 font-mono text-[11.5px] leading-relaxed [overflow-wrap:anywhere] text-[var(--color-code-fg)]">
+              {shell && block.summary ? `$ ${block.summary}` : prettyArgs(block.text)}
+            </pre></dd>
           </div>
-          {result?.patch ? <div className="p-2"><GitDiffView value={{ kind: 'text', patch: result.patch }} /></div> : <div className="px-3 py-2">
-            <div className="mb-1 text-[12px] font-sans text-[var(--color-fg-subtle)]">{t('session.tool.output')}</div>
-            <pre className={cn('max-h-72 overflow-auto whitespace-pre-wrap break-words', status === 'error' ? 'text-[var(--color-danger)]' : 'text-[var(--color-fg)]')}>
-              {output || (status === 'running' ? t('session.tool.running') : '—')}
-            </pre>
-          </div>}
-        </div>
+          <div>
+            <dt className="mb-1 text-[12px] text-[var(--color-fg-subtle)]">{t('session.tool.output')}</dt>
+            <dd className="min-w-0">
+              {result?.patch ? <GitDiffView value={{ kind: 'text', patch: result.patch }} /> : (
+                <pre className={cn(
+                  'max-h-72 overflow-auto whitespace-pre-wrap rounded-[10px] bg-[var(--color-code-bg)] px-3 py-2 font-mono text-[11.5px] leading-relaxed [overflow-wrap:anywhere]',
+                  status === 'error' ? 'text-[var(--color-danger)]' : 'text-[var(--color-code-fg)]',
+                )}>{output || (status === 'running' ? t('session.tool.running') : '—')}</pre>
+              )}
+            </dd>
+          </div>
+        </dl>
       </DisclosureContent>
     </div>
   )

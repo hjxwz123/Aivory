@@ -148,10 +148,11 @@ export default function GitPanel({ sessionId, revision, running, active = true }
   const kind = mode === 'changes' ? status?.kind : history?.kind
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-sm">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 pb-4 pt-2 text-sm">
       <div className="flex gap-1" role="group" aria-label={t('workspace.gitView')}>
         {(['changes', 'history'] as const).map((item) => (
-          <Button key={item} size="xs" variant={mode === item ? 'secondary' : 'ghost'} aria-pressed={mode === item} onClick={() => selectMode(item)}>
+          <Button key={item} size="xs" variant="ghost" aria-pressed={mode === item}
+            className="text-[var(--color-fg-muted)] aria-pressed:bg-[var(--color-bg-muted)] aria-pressed:text-[var(--color-fg)]" onClick={() => selectMode(item)}>
             {t(`workspace.${item}`)}
           </Button>
         ))}
@@ -167,7 +168,7 @@ export default function GitPanel({ sessionId, revision, running, active = true }
             <Select value={status.branch ?? ''} disabled={blocked || control?.dirty || Boolean(control?.scope)}
               onValueChange={(branch) => void write({ action: 'switch-branch', branch })}>
               <SelectTrigger aria-label={t('workspace.git.branch')} className="h-8 w-auto max-w-[60%] px-2 text-xs">
-                <SelectValue placeholder={status.branch ?? t('workspace.git.detached')} />
+                <SelectValue placeholder={t('workspace.git.detached')}>{status.branch || t('workspace.git.detached')}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {control?.branches.map((item) => <SelectItem key={item.name} value={item.name} disabled={item.occupied}>{item.name}</SelectItem>)}
@@ -177,7 +178,8 @@ export default function GitPanel({ sessionId, revision, running, active = true }
             <Button size="xs" variant="ghost" disabled={blocked || !control?.head} onClick={() => setNewBranch(!newBranch)}>{t('workspace.git.newBranch')}</Button>
           </div>
           {newBranch && <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void write({ action: 'create-branch', branch: branch.trim() }) }}>
-            <Input autoFocus aria-label={t('workspace.git.branchName')} placeholder={t('workspace.git.branchName')} value={branch} maxLength={256} onChange={(event) => setBranch(event.target.value)} />
+            <Input autoFocus aria-label={t('workspace.git.branchName')} placeholder={t('workspace.git.branchName')} value={branch} maxLength={256} onChange={(event) => setBranch(event.target.value)}
+              wrapperClassName="h-8 flex-1" className="text-[13px]" />
             <Button size="sm" type="submit" disabled={blocked || !branch.trim()}>{t('workspace.git.createBranch')}</Button>
           </form>}
           {running && <p role="status" className="text-xs text-[var(--color-fg-muted)]">{t('errors.agent_busy')}</p>}
@@ -192,7 +194,7 @@ export default function GitPanel({ sessionId, revision, running, active = true }
                 <h3 className="mb-1 text-xs font-medium text-[var(--color-fg-muted)]">{t(`workspace.git.${section}`)} · {entries.length}</h3>
                 <ul>{entries.map((entry) => (
                   <li className="flex items-center gap-1" key={entry.path}>
-                    <button type="button" className="min-w-0 flex-1 truncate rounded px-1 py-1 text-left font-mono text-xs hover:bg-[var(--color-bg-muted)]" title={entry.path}
+                    <button type="button" className="interactive min-w-0 flex-1 truncate rounded-[8px] px-2 py-1.5 text-left text-[13px] hover:bg-[var(--color-bg-muted)] aria-pressed:bg-[var(--color-bg-muted)]" title={entry.path}
                       aria-pressed={diff?.path === entry.path && 'area' in diff && diff.area === (section === 'conflict' ? 'unstaged' : section)}
                       onClick={() => selectDiff({ path: entry.path, area: section === 'conflict' ? 'unstaged' : section })}>
                       {entry.originalPath && `${entry.originalPath} → `}{entry.path}
@@ -223,7 +225,7 @@ export default function GitPanel({ sessionId, revision, running, active = true }
             {history.commits.map((item) => (
               <li key={item.hash}>
                 <button type="button" aria-pressed={hash === item.hash} onClick={() => { if (hash !== item.hash) selectCommit(item.hash) }}
-                  className="flex w-full flex-col rounded-md px-2 py-1 text-left hover:bg-[var(--color-bg-muted)] aria-pressed:bg-[var(--color-bg-muted)]">
+                  className="interactive flex w-full min-w-0 flex-col rounded-[8px] px-2 py-1.5 text-left hover:bg-[var(--color-bg-muted)] aria-pressed:bg-[var(--color-bg-muted)]">
                   <span className="w-full truncate text-xs font-medium">{item.subject || item.hash.slice(0, 8)}</span>
                   <span className="w-full truncate text-xs text-[var(--color-fg-muted)]">{item.hash.slice(0, 8)} · {item.author} · {new Date(item.authoredAt).toLocaleDateString(i18n.language)}
                     {history.refs.filter((ref) => ref.hash === item.hash).map((ref) => ` · ${ref.name}`)}
@@ -232,8 +234,8 @@ export default function GitPanel({ sessionId, revision, running, active = true }
               </li>
             ))}
           </ul>
-          {history.nextCursor && <Button size="xs" variant="secondary" disabled={busy} onClick={() => void more()}>{t('workspace.git.more')}</Button>}
-          {hash && <section className="rounded-popup border border-[var(--color-border-subtle)] p-2">
+          {history.nextCursor && <Button size="xs" variant="ghost" disabled={busy} className="self-start" onClick={() => void more()}>{t('workspace.git.more')}</Button>}
+          {hash && <section className="min-w-0 space-y-2">
             <div className="flex items-center gap-2">
               <span className="flex-1 truncate font-mono text-xs" title={hash}>{hash.slice(0, 12)}</span>
               {commit && commit.parents.length > 1 && <Select value={String(parentIndex)} onValueChange={(index) => selectCommit(hash, Number(index))}>
@@ -249,7 +251,7 @@ export default function GitPanel({ sessionId, revision, running, active = true }
               <p className="my-2 whitespace-pre-wrap break-words text-xs">{commit.message}</p>
               {commit.files.map((file) => (
                 <button type="button" key={file.path} title={file.path} onClick={() => selectDiff({ path: file.path, hash, parentIndex })}
-                  className="flex w-full items-center gap-2 rounded px-1 py-1 text-left font-mono text-xs hover:bg-[var(--color-bg-muted)]">
+                  className="interactive flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] hover:bg-[var(--color-bg-muted)]">
                   <span>{file.status}</span><span className="flex-1 truncate">{file.path}</span>
                   {file.additions !== null && <span>+{file.additions} −{file.deletions}</span>}
                 </button>

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
-import { KeyRound, Plus, Search, ShieldCheck, Trash2 } from '@/components/icons'
+import { KeyRound, Plus, Search, Trash2 } from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { SettingsSection } from '@/components/settings/settings-section'
+import { SettingsActions, SettingsBlock, SettingsRow, SettingsSection } from '@/components/settings/settings-section'
 import { useSettingsModal } from '@/store/settings-modal'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/ui/label'
@@ -62,35 +62,22 @@ export default function WorkModelSettings() {
   }, [providers, query])
 
   return (
-    <SettingsSection title={t('settings.title')}>
-      <div className="flex flex-col gap-4 py-2">
-        <p className="flex items-center gap-2 text-[13px] text-[var(--color-fg-muted)]">
-          <ShieldCheck size={14} aria-hidden />
-          {t('settings.persistent')}
-        </p>
-        {login.view && <WorkProviderLogin key={login.view.id} view={login.view}
-          providerName={providers.find((provider) => provider.id === login.view?.providerId)?.name ?? login.view.providerId} />}
-
-        <section aria-labelledby="work-settings-builtin" className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-3">
-            <h3 id="work-settings-builtin" className="text-[14px] font-semibold text-[var(--color-fg)]">{t('settings.builtIn')}</h3>
-            <div className="relative w-48">
-              <Search size={13} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-fg-subtle)]" />
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('settings.search')} aria-label={t('settings.search')} className="h-8 pl-7 text-[13px]" />
-            </div>
-          </div>
-          <ul className="flex max-h-[22rem] flex-col overflow-y-auto rounded-popup border border-[var(--color-border-subtle)]">
-            {builtIn.map((provider) => <ProviderRow key={provider.id} provider={provider} login={login} />)}
-            {builtIn.length === 0 ? <li className="px-3 py-4 text-center text-[13px] text-[var(--color-fg-subtle)]">{t('settings.noMatch')}</li> : null}
-          </ul>
-        </section>
-
-        <section aria-labelledby="work-settings-custom" className="flex flex-col gap-2">
-          <h3 id="work-settings-custom" className="text-[14px] font-semibold text-[var(--color-fg)]">{t('settings.custom')}</h3>
-          <p className="text-[12.5px] text-[var(--color-fg-muted)]">{t('settings.customLead')}</p>
-          <CustomProviders items={customProviders} />
-        </section>
-      </div>
+    <SettingsSection id="work-settings-models" title={t('settings.title')} description={t('settings.persistent')} bodyClassName="pt-3">
+      {login.view && <WorkProviderLogin key={login.view.id} view={login.view}
+        providerName={providers.find((provider) => provider.id === login.view?.providerId)?.name ?? login.view.providerId} />}
+      <SettingsSection
+        id="work-settings-builtin"
+        title={t('settings.builtIn')}
+        actions={<Input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+          leadingIcon={<Search size={13} aria-hidden />} placeholder={t('settings.search')} aria-label={t('settings.search')}
+          wrapperClassName="h-8 w-48 gap-1.5 px-2.5" className="text-[13px]" />}
+      >
+        <ul className="-mx-1 max-h-56 overflow-y-auto px-1 scrollbar-thin">
+          {builtIn.map((provider) => <ProviderRow key={provider.id} provider={provider} login={login} />)}
+          {builtIn.length === 0 && <li className="py-3 text-sm text-[var(--color-fg-subtle)]">{t('settings.noMatch')}</li>}
+        </ul>
+      </SettingsSection>
+      <CustomProviders items={customProviders} />
     </SettingsSection>
   )
 }
@@ -136,36 +123,33 @@ function ProviderRow({ provider, login }: { provider: WorkProvider; login: Retur
   }
 
   return (
-    <li className="flex flex-col gap-2 border-b border-[var(--color-border-subtle)] px-3 py-2.5 last:border-b-0">
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--color-fg)]">{provider.name}</span>
-        <Badge size="xs" variant={status.variant}>{status.label}</Badge>
-        {provider.apiKey && !editing ? (
-          <>
-            <Button size="xs" variant="secondary" leadingIcon={<KeyRound size={12} aria-hidden />} onClick={() => setEditing(true)} disabled={busy}>
+    <li>
+      <SettingsRow label={
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 break-words">{provider.name}</span>
+          <Badge size="xs" variant={status.variant}>{status.label}</Badge>
+        </span>
+      } className="py-2">
+        <div className="flex flex-wrap items-center gap-1 sm:justify-end">
+          {provider.apiKey && !editing && <>
+            <Button size="sm" variant="ghost" leadingIcon={<KeyRound size={14} aria-hidden />} onClick={() => setEditing(true)} disabled={busy}>
               {provider.configured ? t('settings.replaceKey') : t('settings.setKey')}
             </Button>
-            {savedHere ? (
-              <Button size="xs" variant="ghost" aria-label={t('settings.remove')} title={t('settings.remove')} onClick={() => void remove()} disabled={busy}>
-                <Trash2 size={12} aria-hidden />
-              </Button>
-            ) : null}
-          </>
-        ) : null}
-      </div>
-      {(provider.methods?.length > 0 || provider.storedCredential) && (
-        <div className="flex flex-wrap gap-1">
-          {provider.methods.includes('oauth') && <Button size="xs" variant="secondary" disabled={login.busy || login.active}
+            {savedHere && <Button size="icon-sm" variant="ghost" aria-label={t('settings.remove')} title={t('settings.remove')} onClick={() => void remove()} disabled={busy}>
+              <Trash2 size={14} aria-hidden />
+            </Button>}
+          </>}
+          {provider.methods.includes('oauth') && <Button size="sm" variant="ghost" disabled={login.busy || login.active}
             onClick={() => void login.start(provider.id, 'oauth')}>{t('auth.signIn')}</Button>}
-          {provider.methods.includes('api_key') && <Button size="xs" variant="ghost" disabled={login.busy || login.active}
+          {provider.methods.includes('api_key') && <Button size="sm" variant="ghost" disabled={login.busy || login.active}
             onClick={() => void login.start(provider.id, 'api_key')}>{t('auth.guidedKey')}</Button>}
-          {provider.storedCredential && <Button size="xs" variant="ghost" disabled={login.busy || login.active}
+          {provider.storedCredential && <Button size="sm" variant="ghost" disabled={login.busy || login.active}
             onClick={() => void login.logout(provider.id)}>{t('auth.signOut')}</Button>}
         </div>
-      )}
+      </SettingsRow>
       {editing ? (
         <form
-          className="flex items-center gap-2"
+          className="flex flex-wrap items-center gap-2 pb-2"
           onSubmit={(event) => { event.preventDefault(); void save() }}
         >
           <Input
@@ -176,7 +160,8 @@ function ProviderRow({ provider, login }: { provider: WorkProvider; login: Retur
             onChange={(event) => setKey(event.target.value)}
             placeholder={t('settings.apiKey')}
             aria-label={`${provider.name} ${t('settings.apiKey')}`}
-            className="h-8 flex-1 text-[13px]"
+            wrapperClassName="h-8 flex-1"
+            className="text-[13px]"
           />
           <Button size="sm" type="submit" loading={busy} disabled={!key.trim()}>{t('settings.save')}</Button>
           <Button size="sm" variant="ghost" type="button" onClick={() => { setEditing(false); setKey('') }}>{t('settings.cancel')}</Button>
@@ -210,8 +195,8 @@ function ModelOptions({ model, api, index, onChange }: {
   const mode = selection ? 'custom' : model.reasoning === false ? 'off' : 'auto'
   const key = `work-custom-model-${index}`
   return (
-    <fieldset className="grid min-w-0 gap-2 rounded-popup border border-[var(--color-border-subtle)] p-3 sm:col-span-2 sm:grid-cols-2">
-      <legend className="max-w-full truncate px-1 text-[12px] font-medium text-[var(--color-fg-muted)]">{model.id}</legend>
+    <fieldset className="grid min-w-0 gap-3 border-0 p-0 sm:col-span-2 sm:grid-cols-2">
+      <legend className="mb-2 max-w-full break-words text-[13px] font-medium text-[var(--color-fg-muted)]">{model.id}</legend>
       <Field label={t('settings.contextWindow')} htmlFor={`${key}-context`}>
         <Input id={`${key}-context`} inputMode="numeric" value={model.contextWindow ?? ''} placeholder={t('settings.thinkingAuto')}
           onChange={(event) => onChange({ ...model, contextWindow: Number.parseInt(event.target.value.replace(/\D/g, ''), 10) || undefined })} />
@@ -301,34 +286,27 @@ function CustomProviders({ items }: { items: WorkCustomProvider[] }) {
   }))
 
   return (
-    <div className="flex flex-col gap-2">
-      {items.length > 0 ? (
-        <ul className="flex flex-col rounded-popup border border-[var(--color-border-subtle)]">
-          {items.map((provider) => (
-            <li key={provider.id} className="flex min-w-0 items-center gap-2 border-b border-[var(--color-border-subtle)] px-3 py-2.5 last:border-b-0">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[13.5px] font-medium text-[var(--color-fg)]">{provider.name}</div>
-                <div className="truncate font-mono text-[12px] text-[var(--color-fg-subtle)]">{provider.baseUrl} · {provider.models.map((model) => model.id).join(', ')}</div>
-              </div>
-              <Button size="xs" variant="secondary" onClick={() => edit(provider)} disabled={busy}>{t('settings.edit')}</Button>
-              <Button size="xs" variant="ghost" aria-label={t('settings.remove')} title={t('settings.remove')} onClick={() => void remove(provider.id)} disabled={busy}>
-                <Trash2 size={12} aria-hidden />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {draft ? (
+    <SettingsSection
+      id="work-settings-custom"
+      title={t('settings.custom')}
+      actions={<Button type="button" variant="ghost" size="sm" disabled={busy || draft !== null}
+        leadingIcon={<Plus size={14} aria-hidden />} onClick={() => { setEditingId(null); setDraft(EMPTY_DRAFT) }}>
+        {t('settings.add')}
+      </Button>}
+    >
+      <p className="mb-2 max-w-3xl text-[13px] leading-relaxed text-[var(--color-fg-muted)]">{t('settings.customLead')}</p>
+      {draft && <SettingsBlock>
         <form
-          className="grid gap-3 rounded-popup border border-[var(--color-border-subtle)] p-3 sm:grid-cols-2"
+          className="grid gap-x-4 gap-y-4 sm:grid-cols-2"
           onSubmit={(event) => { event.preventDefault(); void save() }}
         >
           <Field label={t('settings.id')} htmlFor="work-custom-id" hint={t('settings.idHint')}>
-            <Input id="work-custom-id" value={draft.id} disabled={editingId !== null} onChange={(event) => update({ id: event.target.value.toLowerCase() })} placeholder="local" required />
+            <Input id="work-custom-id" autoFocus={editingId === null} value={draft.id} disabled={editingId !== null}
+              onChange={(event) => update({ id: event.target.value.toLowerCase() })} placeholder="local" required />
           </Field>
           <Field label={t('settings.name')} htmlFor="work-custom-name">
-            <Input id="work-custom-name" value={draft.name} onChange={(event) => update({ name: event.target.value })} placeholder={t('settings.namePlaceholder')} />
+            <Input id="work-custom-name" autoFocus={editingId !== null} value={draft.name}
+              onChange={(event) => update({ name: event.target.value })} placeholder={t('settings.namePlaceholder')} />
           </Field>
           <Field label={t('settings.baseUrl')} htmlFor="work-custom-url" className="sm:col-span-2">
             <Input id="work-custom-url" value={draft.baseUrl} onChange={(event) => update({ baseUrl: event.target.value })}
@@ -351,16 +329,28 @@ function CustomProviders({ items }: { items: WorkCustomProvider[] }) {
           <Field label={t('settings.keyOptional')} htmlFor="work-custom-key" hint={editingId ? t('settings.keepKey') : undefined} className="sm:col-span-2">
             <Input id="work-custom-key" type="password" autoComplete="off" value={draft.apiKey} onChange={(event) => update({ apiKey: event.target.value })} />
           </Field>
-          <div className="flex justify-end gap-2 sm:col-span-2">
+          <SettingsActions className="mt-0 sm:col-span-2">
             <Button type="button" variant="ghost" onClick={() => { setDraft(null); setEditingId(null) }}>{t('settings.cancel')}</Button>
             <Button type="submit" loading={busy} disabled={!draft.id.trim() || (!draft.baseUrl.trim() && !DEFAULT_URLS[draft.api]) || !models.length || models.length > 20 || invalidLevels}>{t('settings.save')}</Button>
-          </div>
+          </SettingsActions>
         </form>
-      ) : (
-        <Button variant="secondary" size="sm" className="w-fit" leadingIcon={<Plus size={13} aria-hidden />} onClick={() => { setEditingId(null); setDraft(EMPTY_DRAFT) }}>
-          {t('settings.add')}
-        </Button>
-      )}
-    </div>
+      </SettingsBlock>}
+      {items.length > 0 && <ul>
+        {items.map((provider) => (
+          <li key={provider.id}>
+            <SettingsRow label={provider.name} description={
+              <span className="block [overflow-wrap:anywhere]">{provider.baseUrl} · {provider.models.map((model) => model.id).join(', ')}</span>
+            } className="py-2">
+              <div className="flex items-center gap-1">
+                <Button size="sm" variant="ghost" onClick={() => edit(provider)} disabled={busy}>{t('settings.edit')}</Button>
+                <Button size="icon-sm" variant="ghost" aria-label={t('settings.remove')} title={t('settings.remove')} onClick={() => void remove(provider.id)} disabled={busy}>
+                  <Trash2 size={14} aria-hidden />
+                </Button>
+              </div>
+            </SettingsRow>
+          </li>
+        ))}
+      </ul>}
+    </SettingsSection>
   )
 }
