@@ -2,7 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { fork } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +12,9 @@ const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
 
 // A minimal OpenAI-compatible endpoint: the first request asks for the `read`
 // tool, the follow-up (which carries the tool result) answers in two chunks.
-function mockProvider() {
+function mockProvider({
+  toolName = 'read', args = { path: 'note.txt' }, replyDelay = 120,
+} = {}) {
   const requests = []
   const server = http.createServer((req, res) => {
     let body = ''
@@ -24,7 +26,7 @@ function mockProvider() {
       const send = (chunk) => res.write(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', ...chunk })}\n\n`)
       if (!(parsed.messages ?? []).some((message) => message.role === 'tool')) {
         send({ choices: [{ index: 0, delta: { role: 'assistant', content: 'Reading.' } }] })
-        send({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'read', arguments: JSON.stringify({ path: 'note.txt' }) } }] } }] })
+        send({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: toolName, arguments: JSON.stringify(args) } }] } }] })
         send({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 } })
         res.end('data: [DONE]\n\n')
       } else {
@@ -36,7 +38,7 @@ function mockProvider() {
         ]
         let index = 0
         const next = () => {
-          if (index < chunks.length) { send(chunks[index++]); setTimeout(next, 120) } else res.end('data: [DONE]\n\n')
+          if (index < chunks.length) { send(chunks[index++]); setTimeout(next, replyDelay) } else res.end('data: [DONE]\n\n')
         }
         next()
       }
@@ -191,4 +193,59 @@ test('images must use bounded canonical base64 and match a supported image type'
   assert.throws(() => promptImages([{ data: '!', mimeType: 'image/png' }]), { code: 'invalid_images' })
   assert.throws(() => promptImages(Array(11).fill(good)), { code: 'invalid_images' })
   assert.throws(() => promptImages([{ ...good, data: 'A'.repeat(7 * 1024 * 1024) }]), { code: 'invalid_images' })
+})
+
+test('folderless sessions use separate app workspaces and gate a real SDK write until approved', { timeout: 15_000 }, async (t) => {
+  const target = 'created.txt'
+  const { server } = mockProvider({ toolName: 'write', args: { path: target, content: 'approved content' }, replyDelay: 10 })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-permission-'))
+  const host = startHost(agentDir)
+  t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'mock-1' }],
+  })
+  const view = await host.call('sessions.create', {})
+  const cancelled = await host.call('sessions.create', {})
+  const readOnly = await host.call('sessions.create', { permission: 'read-only' })
+  assert.equal(view.scratch, true)
+  assert.equal(view.permission, 'ask')
+  assert.equal(path.dirname(view.cwd), path.join(agentDir, 'workspaces'))
+  assert.notEqual(view.cwd, cancelled.cwd)
+
+  const waiting = async (sessionId) => {
+    await host.call('session.prompt', { sessionId, text: 'Write the file' })
+    return host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === sessionId && data.approvals.length > 0)
+  }
+  const settled = (sessionId) => host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === sessionId)
+
+  const request = (await waiting(view.sessionId)).data.approvals[0]
+  assert.equal(request.toolName, 'write')
+  assert.match(request.details, /created.txt/)
+  assert.equal(existsSync(path.join(view.cwd, target)), false)
+  assert.deepEqual((await host.call('session.get', { sessionId: view.sessionId })).approvals, [request])
+  await assert.rejects(host.call('session.setPermission', { sessionId: view.sessionId, permission: 'full' }), { code: 'session_busy' })
+  await assert.rejects(host.call('session.respondPermission', { sessionId: cancelled.sessionId, id: request.id, allow: true }), { code: 'approval_expired' })
+  await host.call('session.respondPermission', { sessionId: view.sessionId, id: request.id, allow: true })
+  await settled(view.sessionId)
+  assert.equal(readFileSync(path.join(view.cwd, target), 'utf8'), 'approved content')
+  await host.call('session.setPermission', { sessionId: view.sessionId, permission: 'full' })
+  await host.call('sessions.close', { sessionId: view.sessionId })
+  const reopened = await host.call('sessions.open', { sessionId: view.sessionId })
+  assert.equal(reopened.cwd, view.cwd)
+  assert.equal(reopened.permission, 'full')
+  assert.equal((await host.call('sessions.list', {})).find(({ id }) => id === view.sessionId).scratch, true)
+
+  await waiting(cancelled.sessionId)
+  await host.call('session.abort', { sessionId: cancelled.sessionId })
+  assert.deepEqual((await host.call('session.get', { sessionId: cancelled.sessionId })).approvals, [])
+  assert.equal(existsSync(path.join(cancelled.cwd, target)), false)
+
+  await host.call('session.prompt', { sessionId: readOnly.sessionId, text: 'Write the file' })
+  await settled(readOnly.sessionId)
+  assert.equal(existsSync(path.join(readOnly.cwd, target)), false)
+  assert.ok(!host.events.some(({ event, data }) => event === 'session.state' && data.sessionId === readOnly.sessionId && data.approvals.length))
 })

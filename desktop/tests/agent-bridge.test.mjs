@@ -112,18 +112,22 @@ test('custom providers are validated by the host before they are stored, and kee
   } finally { ctx.cleanup() }
 })
 
-test('new sessions may only start in a folder picked in the native dialog', async () => {
+test('new sessions accept no folder or a workspace picked in the native dialog', async () => {
   const ctx = setup()
   try {
     const dir = path.join(ctx.agentDir, 'project')
     mkdirSync(dir)
+    await ctx.bridge.request('sessions.create', { permission: 'ask' })
+    const folderless = ctx.children[0].received.find((message) => message.method === 'sessions.create')
+    assert.equal(folderless.params.cwd, undefined)
+    assert.equal(folderless.params.permission, 'ask')
     await assert.rejects(ctx.bridge.request('sessions.create', { cwd: dir }), { code: 'workspace_not_allowed' })
     await assert.rejects(ctx.bridge.request('sessions.create', { cwd: 'relative/path' }), { code: 'invalid_input' })
     assert.equal(await ctx.bridge.request('workspaces.pick', {}), null, 'a cancelled dialog changes nothing')
     ctx.setPick(dir)
     assert.deepEqual(await ctx.bridge.request('workspaces.pick', {}), { path: dir, name: 'project', exists: true })
     await ctx.bridge.request('sessions.create', { cwd: dir, provider: 'mock', modelId: 'm' })
-    const create = ctx.children[0].received.find((message) => message.method === 'sessions.create')
+    const create = ctx.children[0].received.findLast((message) => message.method === 'sessions.create')
     assert.deepEqual(create.params, { cwd: dir, provider: 'mock', modelId: 'm' })
     assert.deepEqual(await ctx.bridge.request('workspaces.list', {}), [{ path: dir, name: 'project', exists: true }])
     await ctx.bridge.request('workspaces.forget', { path: dir })

@@ -15,6 +15,7 @@ const FORWARDED = new Set([
   'terminal.create', 'terminal.attach', 'terminal.input', 'terminal.resize', 'terminal.close', 'terminal.list',
   'sessions.list', 'sessions.open', 'sessions.close', 'sessions.delete', 'sessions.rename',
   'session.get', 'session.prompt', 'session.abort', 'session.setModel', 'session.setThinkingLevel',
+  'session.setPermission', 'session.respondPermission',
 ])
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const CUSTOM_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages'])
@@ -82,7 +83,7 @@ class AgentBridge {
       case 'providers.saveCustom': return this.saveCustom(params)
       case 'providers.deleteCustom': return this.deleteCustom(cleanId(params.id))
       case 'sessions.create': {
-        const cwd = await this.allowedWorkspace(params.cwd)
+        const cwd = params.cwd == null ? undefined : await this.allowedWorkspace(params.cwd)
         return this.hostCall('sessions.create', { ...params, cwd })
       }
       default:

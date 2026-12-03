@@ -2,17 +2,18 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
-import { AlertTriangle, ChevronDown, Folder, FolderOpen, Files, Loader2, Menu, ShieldCheck, X } from '@/components/icons'
+import { AlertTriangle, ChevronDown, Folder, FolderOpen, Files, Loader2, Menu, X } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ModeSwitch } from '@/components/work/mode-switch'
 import { ModelPicker, ThinkingPicker, WorkComposer } from '@/components/work/work-composer'
 import { DEFAULT_THINKING_LEVELS, modelKey } from '@/components/work/work-model'
 import { workErrorMessage } from '@/components/work/work-errors'
+import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
 import { WorkSettingsDialog } from '@/components/work/work-settings-dialog'
 import { WorkTranscript } from '@/components/work/work-transcript'
 import { toast } from '@/hooks/use-toast'
-import { AgentError, rememberMode, workModeAvailable, workspaceName, type WorkImage, type WorkModel, type WorkThinkingLevel } from '@/lib/desktop-agent'
+import { AgentError, rememberMode, workModeAvailable, workspaceName, type WorkImage, type WorkModel, type WorkPermission, type WorkThinkingLevel } from '@/lib/desktop-agent'
 import { cn } from '@/lib/utils'
 import { useUI } from '@/store/ui'
 import { rememberModel, rememberedModel, useWork } from '@/store/work'
@@ -85,6 +86,7 @@ function WorkHome() {
   const [cwd, setCwd] = useState<string | null>(readCwd)
   const [model, chooseModel] = useModelChoice(models)
   const [thinking, setThinking] = useState<WorkThinkingLevel>('medium')
+  const [permission, setPermission] = useState<WorkPermission>('ask')
 
   useEffect(() => {
     const store = useWork.getState()
@@ -92,17 +94,14 @@ function WorkHome() {
     void store.loadModels().catch((error) => toast.error(workErrorMessage(t, error)))
   }, [t])
 
-  // Fall back to the most recent folder that still exists.
   const current = workspaces.find((workspace) => workspace.path === cwd && workspace.exists) ?? null
-  useEffect(() => {
-    if (current || workspaces.length === 0) return
-    const first = workspaces.find((workspace) => workspace.exists)
-    if (first) setCwd(first.path)
-  }, [current, workspaces])
 
-  const selectCwd = (path: string) => {
+  const selectCwd = (path: string | null) => {
     setCwd(path)
-    try { localStorage.setItem(CWD_KEY, path) } catch { /* best effort */ }
+    try {
+      if (path) localStorage.setItem(CWD_KEY, path)
+      else localStorage.removeItem(CWD_KEY)
+    } catch { /* Best effort. */ }
   }
 
   const pick = async () => {
@@ -115,13 +114,10 @@ function WorkHome() {
   }
 
   const submit = async (text: string, images: WorkImage[]) => {
-    if (!current) {
-      toast.error(t('home.needWorkspace'))
-      return false
-    }
     try {
       const id = await useWork.getState().startSession({
-        cwd: current.path,
+        cwd: current?.path,
+        permission,
         text,
         images,
         ...(model ? { provider: model.provider, modelId: model.id } : {}),
@@ -146,24 +142,25 @@ function WorkHome() {
           <h1 className="font-sans text-[1.6rem] font-semibold leading-[1.14] tracking-tight text-[var(--color-fg)] text-balance sm:text-[2.25rem]">{t('home.title')}</h1>
           <p className="mx-auto mt-3 max-w-xl text-pretty text-sm text-[var(--color-fg-muted)] sm:text-[15px]">{t('home.lead')}</p>
         </header>
-        <div className="mt-8 sm:mt-10">
+        <div className="mb-2 mt-8 flex justify-start sm:mt-10">
+          <WorkspacePicker current={current} workspaces={workspaces} onSelect={selectCwd} onPick={() => void pick()} />
+        </div>
+        <div>
           <WorkComposer
             autoFocus
             placeholder={t('home.placeholder')}
-            disabled={!current || (modelsLoaded && models.length === 0)}
+            disabled={modelsLoaded && models.length === 0}
             onSubmit={submit}
             accessories={(
               <>
-                <WorkspacePicker current={current} workspaces={workspaces} onSelect={selectCwd} onPick={() => void pick()} />
                 <ModelPicker models={models} value={model} onChange={chooseModel} onConfigure={() => useWork.getState().setSettingsOpen(true)} />
                 {model?.reasoning ? <ThinkingPicker levels={DEFAULT_THINKING_LEVELS} value={thinking} onChange={setThinking} /> : null}
               </>
             )}
           />
-          <p className="mt-3 flex items-start justify-center gap-1.5 text-center text-[12px] leading-5 text-[var(--color-fg-subtle)]">
-            <ShieldCheck size={13} aria-hidden className="mt-0.5 shrink-0" />
-            {t('home.permissionNotice')}
-          </p>
+          <div className="mt-1.5">
+            <WorkPermissionPicker value={permission} onChange={setPermission} />
+          </div>
           {modelsLoaded && models.length === 0 ? (
             <p className="mt-4 text-center text-[13px] text-[var(--color-fg-muted)]">
               {t('home.noModels')}{' '}
@@ -181,34 +178,30 @@ function WorkHome() {
 function WorkspacePicker({ current, workspaces, onSelect, onPick }: {
   current: { path: string; name: string } | null
   workspaces: Array<{ path: string; name: string; exists: boolean }>
-  onSelect: (path: string) => void
+  onSelect: (path: string | null) => void
   onPick: () => void
 }) {
   const { t } = useTranslation('work')
   const recent = workspaces.filter((workspace) => workspace.exists)
-  if (recent.length === 0) {
-    return (
-      <button type="button" onClick={onPick} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] font-medium text-[var(--color-accent)] hover:bg-[var(--color-bg-muted)]">
-        <FolderOpen size={14} aria-hidden />
-        {t('home.chooseWorkspace')}
-      </button>
-    )
-  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          title={current?.path}
+          aria-label={t('home.chooseWorkspace')}
+          title={current?.path ?? t('home.noWorkspace')}
           className="inline-flex h-8 max-w-[14rem] items-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)]"
         >
-          <Folder size={14} aria-hidden className="shrink-0" />
-          <span className="truncate">{current?.name ?? t('home.chooseWorkspace')}</span>
+          {current ? <FolderOpen size={14} aria-hidden className="shrink-0" /> : <Folder size={14} aria-hidden className="shrink-0" />}
+          <span className="truncate">{current?.name ?? t('home.noWorkspace')}</span>
           <ChevronDown size={12} aria-hidden className="shrink-0" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-w-[22rem]">
-        <DropdownMenuLabel>{t('home.recentWorkspaces')}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => onSelect(null)} className={cn(!current && 'font-medium')}>
+          <Folder size={14} aria-hidden />{t('home.noWorkspace')}
+        </DropdownMenuItem>
+        {recent.length > 0 && <DropdownMenuLabel>{t('home.recentWorkspaces')}</DropdownMenuLabel>}
         {recent.map((workspace) => (
           <DropdownMenuItem key={workspace.path} onSelect={() => onSelect(workspace.path)} className={cn(workspace.path === current?.path && 'font-medium')}>
             <Folder size={14} aria-hidden />
@@ -221,7 +214,7 @@ function WorkspacePicker({ current, workspaces, onSelect, onPick }: {
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onPick}>
           <FolderOpen size={14} aria-hidden />
-          {t('home.otherWorkspace')}
+          {t(recent.length ? 'home.otherWorkspace' : 'home.chooseWorkspace')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -287,9 +280,9 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
         <header className="flex h-12 shrink-0 items-center gap-2 px-3 sm:px-5">
           <MenuButton />
           <h1 className="min-w-0 flex-1 truncate text-[14px] font-medium text-[var(--color-fg)]" title={view.name || undefined}>{view.name || t('session.untitled')}</h1>
-          <span className="inline-flex max-w-[40%] items-center gap-1.5 rounded-[8px] bg-[var(--color-bg-muted)] px-2 py-1 text-[12px] text-[var(--color-fg-muted)]" title={view.cwd}>
+          <span className="inline-flex max-w-[40%] items-center gap-1.5 rounded-[8px] bg-[var(--color-bg-muted)] px-2 py-1 text-[12px] text-[var(--color-fg-muted)]" title={view.scratch ? undefined : view.cwd}>
             <Folder size={12} aria-hidden className="shrink-0" />
-            <span className="truncate">{workspaceName(view.cwd)}</span>
+            <span className="truncate">{view.scratch ? t('home.noWorkspace') : workspaceName(view.cwd)}</span>
           </span>
           {!view.readOnly && <Button size="icon" variant={workspaceOpen ? 'secondary' : 'ghost'}
             aria-label={t('workspace.title')} title={t('workspace.title')} aria-expanded={workspaceOpen}
@@ -355,9 +348,24 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               </>
             )}
           />
-          {typeof percent === 'number' ? (
-            <p className="mt-1.5 text-right text-[12px] tabular-nums text-[var(--color-fg-subtle)]">{t('session.context', { percent: Math.round(percent) })}</p>
-          ) : null}
+          <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2">
+            {!view.readOnly && <WorkPermissionPicker value={view.permission ?? 'ask'} disabled={view.running}
+              onChange={(permission) => run(() => useWork.getState().setPermission(sessionId, permission))} />}
+            {typeof percent === 'number' && (
+              <p className="ml-auto text-right text-[12px] tabular-nums text-[var(--color-fg-subtle)]">{t('session.context', { percent: Math.round(percent) })}</p>
+            )}
+          </div>
+          {view.approvals && view.approvals.length > 0 && (
+            <div className="mt-2 flex max-h-[38vh] flex-col gap-2 overflow-y-auto">
+              {view.approvals.map((request) => (
+                <WorkApprovalRequest key={request.id} request={request} onRespond={async (id, allow) => {
+                  try {
+                    await useWork.getState().respondPermission(sessionId, id, allow)
+                  } catch (failure) { toast.error(workErrorMessage(t, failure)) }
+                }} />
+              ))}
+            </div>
+          )}
         </div>
       </div>
       {workspaceVisited && !view.readOnly && (

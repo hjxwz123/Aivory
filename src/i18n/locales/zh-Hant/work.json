@@ -7,15 +7,14 @@
   },
   "home": {
     "title": "交給 Agent 去做",
-    "lead": "Agent 會在你選擇的資料夾裡讀寫檔案、執行指令，完成後回報結果。",
+    "lead": "描述你想完成的任務，和 Agent 一起處理。",
     "placeholder": "描述要完成的任務…",
     "chooseWorkspace": "選擇資料夾",
     "otherWorkspace": "選擇其他資料夾…",
     "recentWorkspaces": "最近使用",
-    "permissionNotice": "工具以你的系統權限執行，沒有沙盒。只在可信任的資料夾中使用。",
     "noModels": "還沒有可用的模型。",
     "configureModels": "設定模型",
-    "needWorkspace": "請先選擇一個資料夾"
+    "noWorkspace": "無資料夾"
   },
   "sidebar": {
     "newTask": "新增任務",
@@ -155,7 +154,8 @@
     "dirty_worktree": "請先提交或貯藏變更，再切換分支。",
     "branch_in_use": "另一個工作樹正在使用此分支。",
     "busy": "有另一項 Git 操作正在進行。",
-    "nothing_staged": "請至少暫存一項變更再提交。"
+    "nothing_staged": "請至少暫存一項變更再提交。",
+    "approval_expired": "這項工具請求已結束。"
   },
   "workspace": {
     "title": "工作區",
@@ -268,5 +268,27 @@
       "error": "登入失敗，請重試。",
       "cancelled": "已取消登入"
     }
+  },
+  "permissions": {
+    "title": "工具權限",
+    "modes": {
+      "ask": {
+        "label": "變更前確認",
+        "description": "可讀取工作區檔案，變更或執行命令前詢問。"
+      },
+      "read-only": {
+        "label": "唯讀",
+        "description": "只讀取工作區內的檔案。"
+      },
+      "full": {
+        "label": "完整存取",
+        "description": "讀取、修改和執行命令時無需確認。"
+      }
+    },
+    "request": "工具授權請求",
+    "requestTool": "允許執行「{{tool}}」嗎？",
+    "truncated": "這裡只顯示工具參數的開頭。",
+    "deny": "拒絕",
+    "allow": "允許一次"
   }
 }

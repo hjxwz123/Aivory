@@ -17,9 +17,10 @@ import path from 'node:path'
 import { MemoryCredentialStore } from './credential-store.mjs'
 import { ProviderLoginController } from './provider-login.mjs'
 import { TerminalRegistry } from './terminals.mjs'
+import { DEFAULT_PERMISSION, isPermission, ToolPermissions } from './tool-permissions.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
-import { mkdir, realpath, stat, unlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
 import { partialOutput, projectEntries, projectMessage, projectSessionInfo, sessionTitle, toolSummary, truncate } from './projection.mjs'
 
 export const STREAM_INTERVAL_MS = 60
@@ -88,6 +89,7 @@ export class AgentHost {
     this.sdk = sdk
     this.agentDir = agentDir
     this.sessionDir = path.join(agentDir, 'sessions')
+    this.scratchDir = path.join(agentDir, 'workspaces')
     this.emit = emit
     this.credentials = new MemoryCredentialStore(credentialChanged)
     this.login = new ProviderLoginController((view) => this.emit('auth.update', view))
@@ -239,7 +241,26 @@ export class AgentHost {
       case 'terminal.close': return this.terminals.close(params.sessionId, params.terminalId)
       case 'session.abort': {
         const rt = this.require(params.sessionId)
-        await rt.session.abort()
+        const abort = rt.session.abort()
+        rt.permissions.stop()
+        await abort
+        return { ok: true }
+      }
+      case 'session.setPermission': {
+        const rt = this.require(params.sessionId)
+        if (!isPermission(params.permission)) throw new HostError('invalid_input', 'Unknown tool permission')
+        if (rt.prompting || rt.session.isStreaming) throw new HostError('session_busy', 'The agent is still working')
+        rt.permissions.setMode(params.permission)
+        this.applyToolPermissions(rt)
+        this.emitState(rt)
+        return this.state(rt)
+      }
+      case 'session.respondPermission': {
+        const rt = this.require(params.sessionId)
+        if (typeof params.allow !== 'boolean') throw new HostError('invalid_input', 'Expected a permission decision')
+        if (!rt.permissions.respond(params.id, params.allow)) {
+          throw new HostError('approval_expired', 'This tool request is no longer pending')
+        }
         return { ok: true }
       }
       case 'session.setModel': {
@@ -344,7 +365,7 @@ export class AgentHost {
     return infos
       .map((info) => {
         const rt = this.runtimes.get(info.id)
-        return projectSessionInfo(info, { open: Boolean(rt), running: Boolean(rt?.session.isStreaming) })
+        return { ...projectSessionInfo(info, { open: Boolean(rt), running: Boolean(rt?.session.isStreaming) }), scratch: this.isScratch(info.cwd) }
       })
       .sort((a, b) => b.modified.localeCompare(a.modified))
   }
@@ -356,14 +377,34 @@ export class AgentHost {
     return model
   }
 
+  isScratch(cwd) {
+    return typeof cwd === 'string' && path.dirname(cwd) === this.scratchDir && path.basename(cwd).startsWith('task-')
+  }
+
   async createSession(params) {
-    const cwd = path.resolve(text(params.cwd, 'cwd', { max: 4096 }))
-    if (!(await isDirectory(cwd))) throw new HostError('cwd_missing', 'The workspace folder does not exist')
     const model = this.resolveModel(params)
     const thinkingLevel = THINKING_LEVELS.has(params.thinkingLevel) ? params.thinkingLevel : undefined
-    const manager = this.sdk.SessionManager.create(cwd, this.sessionDir)
-    const rt = await this.attach(manager, { model, thinkingLevel })
-    return this.view(rt)
+    const permission = params.permission ?? DEFAULT_PERMISSION
+    if (!isPermission(permission)) throw new HostError('invalid_input', 'Unknown tool permission')
+
+    const scratch = params.cwd == null
+    let cwd
+    if (scratch) {
+      await mkdir(this.scratchDir, { recursive: true, mode: 0o700 })
+      cwd = await mkdtemp(path.join(this.scratchDir, 'task-'))
+    } else {
+      cwd = path.resolve(text(params.cwd, 'cwd', { max: 4096 }))
+      if (!(await isDirectory(cwd))) throw new HostError('cwd_missing', 'The workspace folder does not exist')
+    }
+
+    try {
+      const manager = this.sdk.SessionManager.create(cwd, this.sessionDir)
+      const rt = await this.attach(manager, { model, thinkingLevel, permission })
+      return this.view(rt)
+    } catch (error) {
+      if (scratch) await rm(cwd, { recursive: true, force: true })
+      throw error
+    }
   }
 
   async insideSessionDir(file) {
@@ -403,6 +444,7 @@ export class AgentHost {
       return {
         sessionId, path: file, cwd: known.cwd, name: sessionTitle(manager.getSessionName(), messages),
         model: null, thinkingLevel: null, thinkingLevels: ['off'], running: false, contextUsage: null,
+        scratch: this.isScratch(known.cwd), permission: DEFAULT_PERMISSION, approvals: [],
         messages, stream: emptyStream(), readOnly: true, notice: 'cwd_missing',
       }
     }
@@ -410,9 +452,16 @@ export class AgentHost {
     return this.view(rt)
   }
 
-  async attach(manager, { model, thinkingLevel }) {
+  async attach(manager, { model, thinkingLevel, permission }) {
     const cwd = manager.getCwd()
-    const resourceLoader = new this.sdk.DefaultResourceLoader({ cwd, agentDir: this.agentDir, noExtensions: true })
+    const scratch = this.isScratch(cwd)
+    let rt
+    const permissions = new ToolPermissions(manager, () => { if (rt) this.emitState(rt) }, permission)
+    const resourceLoader = new this.sdk.DefaultResourceLoader({
+      cwd, agentDir: this.agentDir, noExtensions: true,
+      ...(scratch ? { noContextFiles: true, noSkills: true, noPromptTemplates: true } : {}),
+      extensionFactories: [(pi) => { pi.on('tool_call', (event) => permissions.check(event)) }],
+    })
     await resourceLoader.reload()
     const { session, modelFallbackMessage } = await this.sdk.createAgentSession({
       cwd,
@@ -422,15 +471,23 @@ export class AgentHost {
       ...(thinkingLevel ? { thinkingLevel } : {}),
       sessionManager: manager,
       resourceLoader,
+      tools: permissions.tools,
     })
-    const rt = { session, cwd, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(), notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null }
+    rt = { session, cwd, scratch, permissions, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(), notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null }
+    this.applyToolPermissions(rt)
     rt.unsubscribe = session.subscribe((event) => this.onEvent(rt, event))
     this.runtimes.set(session.sessionId, rt)
     this.evict()
     return rt
   }
 
+  applyToolPermissions(rt) {
+    const tools = new Set(rt.session.getAllTools().map(({ name }) => name))
+    rt.session.setActiveToolsByName(rt.permissions.tools.filter((name) => tools.has(name)))
+  }
+
   closeRuntime(rt) {
+    rt.permissions.stop()
     clearTimeout(rt.streamTimer)
     safe(() => rt.unsubscribe?.(), null)
     safe(() => rt.session.dispose(), null)
@@ -456,7 +513,11 @@ export class AgentHost {
     let file = rt?.session.sessionFile ?? this.known.get(sessionId)?.path
     if (!file) file = (await this.locate(sessionId).catch(() => null))?.path
     if (rt) {
-      if (rt.session.isStreaming) await safe(() => rt.session.abort(), Promise.resolve())
+      if (rt.session.isStreaming || rt.prompting) {
+        const abort = safe(() => rt.session.abort(), Promise.resolve())
+        rt.permissions.stop()
+        await abort
+      }
       this.closeRuntime(rt)
     }
     if (file) {
@@ -487,6 +548,7 @@ export class AgentHost {
   prompt(rt, message, images) {
     if (rt.session.isStreaming || rt.prompting || rt.gitWriting) throw new HostError('session_busy', 'The agent or Git is still working')
     rt.stream = emptyStream()
+    rt.permissions.beginTurn()
     rt.prompting = true
     Promise.resolve().then(() => rt.session.prompt(message, { images })).catch((error) => {
       this.emit('session.error', { sessionId: rt.session.sessionId, message: truncate(String(error?.message ?? error), 2_000) })
@@ -507,6 +569,8 @@ export class AgentHost {
       thinkingLevel: session.thinkingLevel ?? null,
       thinkingLevels: safe(() => session.getAvailableThinkingLevels(), ['off']),
       running: running ?? session.isStreaming,
+      permission: rt.permissions.mode,
+      approvals: rt.permissions.requests,
       contextUsage: safe(() => session.getContextUsage(), null),
     }
   }
@@ -519,6 +583,7 @@ export class AgentHost {
       name: sessionTitle(session.sessionName, messages),
       path: session.sessionFile ?? '',
       cwd: rt.cwd,
+      scratch: rt.scratch,
       messages,
       stream: this.streamPayload(rt),
       readOnly: false,

@@ -30,7 +30,7 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
   await rm(path.join(outputDir, 'agent'), { recursive: true, force: true })
   await mkdir(path.join(outputDir, 'agent'), { recursive: true })
   for (const file of ['host.mjs', 'projection.mjs', 'workspace-git.mjs', 'workspace-files.mjs',
-    'terminals.mjs', 'credential-store.mjs', 'provider-login.mjs']) {
+    'terminals.mjs', 'credential-store.mjs', 'provider-login.mjs', 'tool-permissions.mjs']) {
     await copyFile(path.join(desktopDir, 'agent', file), path.join(outputDir, 'agent', file))
   }
   // Installers always carry the frontend. Never fall back to a server website.

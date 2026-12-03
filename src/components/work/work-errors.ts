@@ -3,7 +3,7 @@ import { AgentError } from '@/lib/desktop-agent'
 const TRANSLATED = new Set([
   'workspace_not_allowed', 'cwd_missing', 'session_busy', 'session_not_found', 'model_not_found',
   'host_exited', 'host_timeout', 'unavailable', 'provider_exists',
-  'agent_busy', 'login_busy', 'invalid_images', 'terminal_limit', 'terminal_runtime_unavailable',
+  'approval_expired', 'agent_busy', 'login_busy', 'invalid_images', 'terminal_limit', 'terminal_runtime_unavailable',
   'terminal_not_found', 'state_changed', 'operation_in_progress', 'index_locked', 'too_many_changes',
   'branch_exists', 'invalid_branch', 'invalid_message', 'dirty_worktree', 'branch_in_use', 'busy', 'nothing_staged',
 ])
