@@ -1,15 +1,16 @@
-import { memo, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Copy, FileSearch, FileText, Folder, GitBranch,
   Globe, Image as ImageIcon, Loader2, Pencil, RefreshCw, Search, Terminal, Wrench, type IconComponent,
 } from '@/components/icons'
+import { ImageLightbox } from '@/components/chat/image-lightbox'
 import { Markdown } from '@/components/chat/markdown'
 import { Button } from '@/components/ui/button'
 import actionStyles from '@/components/chat/message-actions.module.css'
 import { useCopy } from '@/hooks/use-clipboard'
 import { continuousRadius } from '@/lib/continuous-corners'
-import type { WorkBlock, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
+import type { WorkBlock, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
 import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
 import { argPath, fileName, formatDuration, isEditTool, patchStats } from './work-format'
@@ -58,9 +59,11 @@ interface WorkTranscriptProps {
   onRetry?: () => void
   /** Opens the workspace panel on its changes tab. */
   onOpenChanges?: () => void
+  /** Fetches a user image of an earlier message; views carry no image data. */
+  onLoadImage?: (messageId: string, index: number) => Promise<WorkImage>
 }
 
-export function WorkTranscript({ view, stream, onSwitchBranch, onEdit, onRetry, onOpenChanges }: WorkTranscriptProps) {
+export function WorkTranscript({ view, stream, onSwitchBranch, onEdit, onRetry, onOpenChanges, onLoadImage }: WorkTranscriptProps) {
   const turns = useMemo(() => buildTurns(view.messages), [view.messages])
   const tools = useMemo(() => Object.fromEntries(stream.tools.map((tool) => [tool.toolCallId, tool])), [stream.tools])
   return (
@@ -71,7 +74,8 @@ export function WorkTranscript({ view, stream, onSwitchBranch, onEdit, onRetry, 
         const retry = view.retry?.userId === turn.user?.id ? view.retry ?? undefined : undefined
         return <TurnView key={turn.key} turn={turn} live={current ? stream.message : null} running={current} latest={last} tools={tools}
           retry={retry} branch={turn.user ? view.branches?.[turn.user.id] : undefined} disabled={view.running || view.readOnly}
-          onSwitchBranch={onSwitchBranch} onEdit={onEdit} onRetry={onRetry} onOpenChanges={onOpenChanges} />
+          onSwitchBranch={onSwitchBranch} onEdit={onEdit} onRetry={onRetry} onOpenChanges={onOpenChanges}
+          imageScope={view.sessionId} onLoadImage={onLoadImage} />
       })}
     </div>
   )
@@ -90,9 +94,11 @@ interface TurnProps {
   onEdit?: WorkTranscriptProps['onEdit']
   onRetry?: WorkTranscriptProps['onRetry']
   onOpenChanges?: WorkTranscriptProps['onOpenChanges']
+  imageScope: string
+  onLoadImage?: WorkTranscriptProps['onLoadImage']
 }
 
-const TurnView = memo(function TurnView({ turn, live, running, latest, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry, onOpenChanges }: TurnProps) {
+const TurnView = memo(function TurnView({ turn, live, running, latest, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry, onOpenChanges, imageScope, onLoadImage }: TurnProps) {
   const { t } = useTranslation('work')
   const { steps, answer } = splitTurn(turn, live)
   const last = turn.assistants.at(-1)
@@ -108,7 +114,8 @@ const TurnView = memo(function TurnView({ turn, live, running, latest, tools, re
 
   return (
     <section className="group/turn flex flex-col gap-3" data-work-turn>
-      {turn.user ? <UserBubble message={turn.user} branch={branch} disabled={disabled} onSwitchBranch={onSwitchBranch} onEdit={onEdit} /> : null}
+      {turn.user ? <UserBubble message={turn.user} branch={branch} disabled={disabled} onSwitchBranch={onSwitchBranch} onEdit={onEdit}
+        imageScope={imageScope} onLoadImage={onLoadImage} /> : null}
 
       {steps.length > 0 ? (
         <WorkLog steps={steps} results={turn.results} toolOf={toolOf} running={running} elapsed={running ? null : elapsed} />
@@ -460,12 +467,120 @@ function ChangeSummary({ steps, results, onOpenChanges }: {
 
 // ---- The user's message --------------------------------------------------------------
 
-function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit }: {
+/** Small previews of images already seen, so scrolling back does not refetch them. */
+const thumbnails = new Map<string, string>()
+const THUMBNAIL_LIMIT = 96
+const THUMBNAIL_EDGE = 240
+
+const dataUrl = ({ mimeType, data }: WorkImage) => `data:${mimeType || 'image/png'};base64,${data}`
+
+function makeThumbnail(src: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => {
+      const scale = Math.min(1, THUMBNAIL_EDGE / Math.max(image.naturalWidth, image.naturalHeight, 1))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+      const context = canvas.getContext('2d')
+      if (!context) { reject(new Error('canvas unavailable')); return }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      resolve(canvas.toDataURL('image/webp', 0.82))
+    }
+    image.onerror = () => reject(new Error('image decode failed'))
+    image.src = src
+  })
+}
+
+function UserImage({ block, index, messageId, scope, load }: {
+  block: WorkBlock
+  index: number
+  messageId: string
+  scope: string
+  load?: WorkTranscriptProps['onLoadImage']
+}) {
+  const { t } = useTranslation('work')
+  const key = `${scope}:${messageId}:${index}`
+  const direct = block.data ? dataUrl({ mimeType: block.mimeType ?? '', data: block.data }) : null
+  const [thumb, setThumb] = useState(() => thumbnails.get(key) ?? null)
+  const [state, setState] = useState<'idle' | 'loading' | 'opening' | 'failed'>('idle')
+  const [full, setFull] = useState<string | null>(null)
+  const ref = useRef<HTMLButtonElement>(null)
+  const shown = direct ?? thumb
+  const alt = t('session.imageAlt', { index: index + 1 })
+
+  useEffect(() => {
+    const node = ref.current
+    if (direct || thumb || !load || !node) return
+    let cancelled = false
+    const fetchThumb = () => {
+      setState('loading')
+      load(messageId, index)
+        .then((image) => makeThumbnail(dataUrl(image)))
+        .then((small) => {
+          if (cancelled) return
+          thumbnails.delete(key)
+          thumbnails.set(key, small)
+          while (thumbnails.size > THUMBNAIL_LIMIT) thumbnails.delete(thumbnails.keys().next().value!)
+          setThumb(small)
+          setState('idle')
+        }, () => { if (!cancelled) setState('failed') })
+    }
+    // Images load as they scroll into view; long histories stay light.
+    if (typeof IntersectionObserver === 'undefined') {
+      fetchThumb()
+      return () => { cancelled = true }
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return
+      observer.disconnect()
+      fetchThumb()
+    }, { rootMargin: '320px' })
+    observer.observe(node)
+    return () => { cancelled = true; observer.disconnect() }
+  }, [direct, thumb, load, messageId, index, key])
+
+  const open = async () => {
+    if (direct) { setFull(direct); return }
+    if (!load || state === 'opening') return
+    setState('opening')
+    try {
+      setFull(dataUrl(await load(messageId, index)))
+      setState('idle')
+    } catch {
+      setState('failed')
+    }
+  }
+
+  const extension = (block.mimeType ?? '').split('/')[1]?.replace('jpeg', 'jpg') || 'png'
+  return (
+    <>
+      <button ref={ref} type="button" aria-label={shown ? alt : t('session.imagePlaceholder')} title={state === 'failed' ? t('session.imageMissing') : undefined}
+        disabled={!direct && !load} onClick={() => void open()} data-work-image
+        className="interactive relative inline-flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-[var(--color-bg-muted)] text-[var(--color-fg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] enabled:hover:brightness-[0.97] disabled:cursor-default">
+        {shown ? <img src={shown} alt="" draggable={false} className="size-full object-cover" />
+          : state === 'loading' ? <span aria-hidden className="absolute inset-0 animate-pulse bg-[var(--color-tool-idle)] motion-reduce:animate-none" />
+            : <ImageIcon size={18} aria-hidden />}
+        {state === 'opening' && (
+          <span aria-hidden className="absolute inset-0 flex items-center justify-center bg-[color-mix(in_oklab,var(--color-fg)_28%,transparent)] text-[var(--color-fg-inverted)]">
+            <Loader2 size={16} className="animate-spin motion-reduce:animate-none" />
+          </span>
+        )}
+      </button>
+      {full && <ImageLightbox open onOpenChange={(value) => { if (!value) setFull(null) }} src={full} alt={alt}
+        downloadUrl={full} filename={`image-${index + 1}.${extension}`} />}
+    </>
+  )
+}
+
+function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, imageScope, onLoadImage }: {
   message: WorkMessage
   branch?: WorkMessageBranches
   disabled: boolean
   onSwitchBranch?: WorkTranscriptProps['onSwitchBranch']
   onEdit?: WorkTranscriptProps['onEdit']
+  imageScope: string
+  onLoadImage?: WorkTranscriptProps['onLoadImage']
 }) {
   const { t } = useTranslation(['work', 'chat'])
   const text = textOf(message)
@@ -507,13 +622,9 @@ function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit }: {
     <div className="group/user flex flex-col items-end">
       {images.length > 0 && (
         <div className="mb-1.5 flex max-w-[85%] flex-wrap justify-end gap-1.5">
-          {images.map((image, index) => image.data ? (
-            <img key={index} src={`data:${image.mimeType || 'image/png'};base64,${image.data}`} alt={t('work:session.imageAlt', { index: index + 1 })}
-              className="size-20 rounded-[12px] bg-[var(--color-bg-muted)] object-cover" />
-          ) : (
-            <span key={index} className="inline-flex size-20 items-center justify-center rounded-[12px] bg-[var(--color-bg-muted)] text-[var(--color-fg-subtle)]" title={t('work:session.imagePlaceholder')}>
-              <ImageIcon size={18} aria-label={t('work:session.imagePlaceholder')} />
-            </span>
+          {images.map((image, index) => (
+            <UserImage key={index} block={image} index={index} messageId={message.id} scope={imageScope}
+              load={message.id === 'pending-user' ? undefined : onLoadImage} />
           ))}
         </div>
       )}

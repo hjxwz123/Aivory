@@ -10,6 +10,7 @@ import {
   type WorkNotice,
   type WorkPermission,
   type WorkProvider,
+  type WorkQueue,
   type WorkSessionRow,
   type WorkSessionState,
   type WorkSessionView,
@@ -17,6 +18,7 @@ import {
   type WorkThinkingLevel,
   type WorkWorkspace,
 } from '@/lib/desktop-agent'
+import { notifyApprovals, notifyTaskFinished } from '@/lib/work-notifications'
 
 /**
  * Work mode state (desktop only). The agent host owns sessions; this store
@@ -43,10 +45,17 @@ interface WorkState {
   loadProviders: () => Promise<void>
   pickWorkspace: () => Promise<WorkWorkspace | null>
   forgetWorkspace: (path: string) => Promise<void>
+  revealWorkspace: (path: string) => Promise<void>
   openSession: (sessionId: string) => Promise<WorkSessionView>
   startSession: (input: { cwd?: string; permission: WorkPermission; text: string; images?: WorkImage[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel }) => Promise<string>
   prompt: (sessionId: string, text: string, images?: WorkImage[]) => Promise<void>
-  abort: (sessionId: string) => Promise<void>
+  /** Sends a message while the agent works; it joins the queue for the next model call. */
+  steer: (sessionId: string, text: string, images?: WorkImage[]) => Promise<void>
+  clearQueue: (sessionId: string) => Promise<WorkQueue>
+  compact: (sessionId: string) => Promise<void>
+  loadImage: (sessionId: string, messageId: string, index: number) => Promise<WorkImage>
+  /** Stops the agent and returns the messages that were still queued. */
+  abort: (sessionId: string) => Promise<WorkQueue>
   switchBranch: (sessionId: string, userId: string) => Promise<void>
   editPrompt: (sessionId: string, userId: string, text: string) => Promise<void>
   retry: (sessionId: string) => Promise<void>
@@ -64,6 +73,7 @@ interface WorkState {
 }
 
 const EMPTY_STREAM: WorkStream = { message: null, tools: [] }
+const EMPTY_QUEUE: WorkQueue = { steering: [], followUp: [] }
 /** Id of the user message shown optimistically until the host appends it. */
 export const PENDING_ID = 'pending-user'
 let unsubscribe: (() => void) | null = null
@@ -79,6 +89,7 @@ function mergeState(view: WorkSessionView, state: WorkSessionState): WorkSession
     permission: state.permission ?? view.permission,
     approvals: state.approvals ?? view.approvals,
     contextUsage: state.contextUsage,
+    queue: state.queue ?? view.queue,
     name: state.name || view.name,
   }
 }
@@ -98,6 +109,7 @@ export const useWork = create<WorkState>((set, get) => {
   function handle(event: WorkEvent) {
     switch (event.event) {
       case 'session.view':
+        notifyApprovals(event.data.sessionId, event.data.approvals)
         set((s) => {
           const { sessionId, running } = event.data
           const notice = s.notices[sessionId]
@@ -110,6 +122,7 @@ export const useWork = create<WorkState>((set, get) => {
         })
         break
       case 'session.state':
+        notifyApprovals(event.data.sessionId, event.data.approvals)
         set((s) => {
           const view = s.views[event.data.sessionId]
           return view ? { views: { ...s.views, [event.data.sessionId]: mergeState(view, event.data) } } : {}
@@ -142,6 +155,9 @@ export const useWork = create<WorkState>((set, get) => {
         set((s) => s.notices[sessionId]?.kind === kind ? { notices: { ...s.notices, [sessionId]: null } } : {})
         break
       }
+      case 'session.finished':
+        notifyTaskFinished(event.data.sessionId, event.data.runId, event.data.status)
+        break
       case 'sessions.changed':
         if (sessionsTimer) clearTimeout(sessionsTimer)
         sessionsTimer = setTimeout(() => { sessionsTimer = null; void get().loadSessions() }, 250)
@@ -210,6 +226,10 @@ export const useWork = create<WorkState>((set, get) => {
       await get().loadWorkspaces()
     },
 
+    revealWorkspace: async (path) => {
+      await agentCall('workspaces.reveal', { path })
+    },
+
     openSession: async (sessionId) => {
       const view = await agentCall<WorkSessionView>('sessions.open', { sessionId })
       set((s) => ({
@@ -239,7 +259,7 @@ export const useWork = create<WorkState>((set, get) => {
     prompt: async (sessionId, text, images = []) => {
       const pending = {
         id: PENDING_ID, role: 'user' as const, timestamp: new Date().toISOString(),
-        blocks: [{ kind: 'text' as const, text }, ...images.map(({ mimeType }) => ({ kind: 'image' as const, mimeType, text: '' }))],
+        blocks: [{ kind: 'text' as const, text }, ...images.map(({ mimeType, data }) => ({ kind: 'image' as const, mimeType, data, text: '' }))],
       }
       set((s) => {
         const view = s.views[sessionId]
@@ -260,8 +280,33 @@ export const useWork = create<WorkState>((set, get) => {
       }
     },
 
+    steer: async (sessionId, text, images = []) => {
+      set((s) => ({ errors: { ...s.errors, [sessionId]: null } }))
+      const reply = await withSession(sessionId, () => agentCall<{ accepted: boolean; queued?: boolean }>('session.steer', { sessionId, text, images }))
+      if (reply.queued) return
+      // The turn ended before the message arrived, so it started a new one.
+      set((s) => {
+        const view = s.views[sessionId]
+        return view ? { views: { ...s.views, [sessionId]: { ...view, running: true } } } : {}
+      })
+    },
+
+    clearQueue: async (sessionId) => {
+      const queue = await withSession(sessionId, () => agentCall<WorkQueue>('session.clearQueue', { sessionId }))
+      return queue ?? EMPTY_QUEUE
+    },
+
+    compact: async (sessionId) => {
+      set((s) => ({ errors: { ...s.errors, [sessionId]: null } }))
+      await withSession(sessionId, () => agentCall('session.compact', { sessionId }))
+    },
+
+    loadImage: (sessionId, messageId, index) =>
+      withSession(sessionId, () => agentCall<WorkImage>('session.image', { sessionId, messageId, index })),
+
     abort: async (sessionId) => {
-      await withSession(sessionId, () => agentCall('session.abort', { sessionId }))
+      const reply = await withSession(sessionId, () => agentCall<{ ok: boolean; queue?: WorkQueue }>('session.abort', { sessionId }))
+      return reply?.queue ?? EMPTY_QUEUE
     },
 
     switchBranch: async (sessionId, userId) => {

@@ -150,6 +150,7 @@ function registerDesktopBridge() {
         const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
         return result.canceled ? null : result.filePaths[0] ?? null
       },
+      openPath: (dir) => shell.openPath(dir),
       send: (event, data) => {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:agent-event', { event, data })
       },
@@ -172,6 +173,7 @@ function registerDesktopBridge() {
   handle('desktop:reply-notifications-supported', () => Notification.isSupported())
   handle('desktop:reply-notification', (payload) => replyNotifications?.show(payload) ?? false)
   handle('desktop:clear-reply-notifications', () => { replyNotifications?.clear() })
+  handle('desktop:work-notification', (payload) => replyNotifications?.showWork(payload) ?? false)
   handle('desktop:payment', async (action) => {
     if (!action || !['redirect', 'form_post'].includes(action.type) || !isWebUrl(action.url)) throw new Error('Invalid checkout')
     const fields = action.fields ?? {}

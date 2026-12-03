@@ -34,6 +34,7 @@ if (runtime) contextBridge.exposeInMainWorld('aivoryDesktop', Object.freeze({
   replyNotificationsSupported: () => ipcRenderer.invoke('desktop:reply-notifications-supported'),
   showReplyNotification: (payload) => ipcRenderer.invoke('desktop:reply-notification', payload),
   clearReplyNotifications: () => ipcRenderer.invoke('desktop:clear-reply-notifications'),
+  showWorkNotification: (payload) => ipcRenderer.invoke('desktop:work-notification', payload),
   openPayment: (action) => ipcRenderer.invoke('desktop:payment', action),
   connectAudioSocket,
   startApiRequest: (id) => ipcRenderer.send('desktop:api-start', id),
@@ -61,6 +62,9 @@ ipcRenderer.on('desktop:payment-return', (_event, path) => {
 })
 ipcRenderer.on('desktop:reply-notification', (_event, target) => {
   window.dispatchEvent(new CustomEvent('aivory:desktop-reply-notification', { detail: target }))
+})
+ipcRenderer.on('desktop:work-notification', (_event, target) => {
+  window.dispatchEvent(new CustomEvent('aivory:desktop-work-notification', { detail: target }))
 })
 
 function reportStatus() {

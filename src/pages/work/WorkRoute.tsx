@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
@@ -7,8 +7,9 @@ import {
   ArrowDown, BookOpen, Bug, Files, Folder, FolderOpen, GitBranch, ListChecks, Loader2, Menu, ShieldCheck, Terminal, Wand2, X, type IconComponent,
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { Tooltip } from '@/components/ui/tooltip'
 import { ModeSwitch } from '@/components/work/mode-switch'
-import { ContextMeter, FolderChip, ModelPicker, ThinkingPicker, WorkComposer } from '@/components/work/work-composer'
+import { ContextMeter, FolderChip, ModelPicker, QueuedMessages, ThinkingPicker, WorkComposer } from '@/components/work/work-composer'
 import { workErrorMessage } from '@/components/work/work-errors'
 import { modelKey } from '@/components/work/work-model'
 import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
@@ -20,8 +21,9 @@ import { useOpenSettings } from '@/hooks/use-open-settings'
 import { toast } from '@/hooks/use-toast'
 import {
   AgentError, rememberMode, subscribeAgent, workModeAvailable, workspaceName,
-  type WorkImage, type WorkModel, type WorkPermission, type WorkThinkingLevel,
+  type WorkImage, type WorkModel, type WorkPermission, type WorkQueue, type WorkThinkingLevel,
 } from '@/lib/desktop-agent'
+import { listenForWorkNotificationClicks } from '@/lib/work-notifications'
 import { useAuth } from '@/store/auth'
 import { useUI } from '@/store/ui'
 import { rememberModel, rememberedModel, useWork } from '@/store/work'
@@ -36,6 +38,7 @@ const EMPTY_STREAM = { message: null, tools: [] }
 export default function WorkRoute() {
   const { sessionId } = useParams()
   const { t } = useTranslation('work')
+  const navigate = useNavigate()
   const personal = useWorkspaces((s) => !s.activeId && !s.lockedWorkspaceId)
   const available = personal && workModeAvailable()
 
@@ -44,6 +47,10 @@ export default function WorkRoute() {
     rememberMode('work')
     useWork.getState().init()
   }, [available])
+
+  useEffect(() => {
+    if (available) listenForWorkNotificationClicks((id) => navigate(`/work/${encodeURIComponent(id)}`))
+  }, [available, navigate])
 
   if (!personal) return <Navigate to="/" replace />
 
@@ -337,6 +344,8 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const stick = useRef(true)
   const ready = Boolean(view) && !view?.readOnly
   const git = useGitSummary(sessionId, ready && !view?.scratch)
+  const [restore, setRestore] = useState<{ text: string; key: number; append: true }>()
+  const loadImage = useCallback((messageId: string, index: number) => useWork.getState().loadImage(sessionId, messageId, index), [sessionId])
 
   useEffect(() => {
     const store = useWork.getState()
@@ -384,6 +393,22 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     }
   }
   const run = (task: () => Promise<void>) => { void perform(task) }
+  /** Puts withdrawn queued messages back into the composer. */
+  const restoreQueue = (queue: WorkQueue) => {
+    const text = [...queue.steering, ...queue.followUp].filter(Boolean).join('\n\n')
+    if (text) setRestore({ text, key: Date.now(), append: true })
+  }
+  const queueMessage = async (text: string, images: WorkImage[]) => {
+    try {
+      await useWork.getState().steer(sessionId, text, images)
+      stick.current = true
+      return true
+    } catch (failure) {
+      toast.error(workErrorMessage(t, failure))
+      return false
+    }
+  }
+  const queued = [...(view.queue?.steering ?? []), ...(view.queue?.followUp ?? [])]
   const showTab = (tab: WorkspaceTab, toggle = true) => {
     try { localStorage.setItem(TAB_KEY, tab) } catch { /* Preferences are optional. */ }
     setPanel((previous) => ({ open: toggle && previous.open && previous.tab === tab ? false : true, tab, visited: true }))
@@ -408,16 +433,27 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
           <MenuButton />
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <h1 className="min-w-0 truncate text-[14px] font-medium text-[var(--color-fg)]" title={view.name || undefined}>{view.name || t('session.untitled')}</h1>
-            <span className="inline-flex min-w-0 max-w-[45%] shrink items-center gap-1.5 rounded-full bg-[var(--color-bg-muted)] px-2.5 py-1 text-[12px] text-[var(--color-fg-muted)] max-sm:hidden"
-              title={view.scratch ? t('home.noWorkspaceHint') : view.cwd}>
-              {view.scratch ? <Folder size={12} aria-hidden className="shrink-0" /> : <FolderOpen size={12} aria-hidden className="shrink-0" />}
-              <span className="truncate">{view.scratch ? t('home.noWorkspace') : workspaceName(view.cwd)}</span>
-              {git?.branch && <>
-                <span aria-hidden className="text-[var(--color-fg-faint)]">·</span>
-                <GitBranch size={11} aria-hidden className="shrink-0" />
-                <span className="truncate font-mono text-[11.5px]">{git.branch}</span>
-              </>}
-            </span>
+            {view.scratch || view.readOnly ? (
+              <span className="inline-flex min-w-0 max-w-[45%] shrink items-center gap-1.5 rounded-full bg-[var(--color-bg-muted)] px-2.5 py-1 text-[12px] text-[var(--color-fg-muted)] max-sm:hidden"
+                title={view.scratch ? t('home.noWorkspaceHint') : view.cwd}>
+                <Folder size={12} aria-hidden className="shrink-0" />
+                <span className="truncate">{view.scratch ? t('home.noWorkspace') : workspaceName(view.cwd)}</span>
+              </span>
+            ) : (
+              <Tooltip content={`${t('session.revealFolder')} · ${view.cwd}`}>
+                <button type="button" aria-label={`${t('session.revealFolder')}: ${workspaceName(view.cwd)}`} data-work-reveal
+                  onClick={() => run(() => useWork.getState().revealWorkspace(view.cwd))}
+                  className="interactive inline-flex min-w-0 max-w-[45%] shrink items-center gap-1.5 rounded-full bg-[var(--color-bg-muted)] px-2.5 py-1 text-[12px] text-[var(--color-fg-muted)] hover:bg-[var(--color-tool-idle)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-sm:hidden">
+                  <FolderOpen size={12} aria-hidden className="shrink-0" />
+                  <span className="truncate">{workspaceName(view.cwd)}</span>
+                  {git?.branch && <>
+                    <span aria-hidden className="text-[var(--color-fg-faint)]">·</span>
+                    <GitBranch size={11} aria-hidden className="shrink-0" />
+                    <span className="truncate font-mono text-[11.5px]">{git.branch}</span>
+                  </>}
+                </button>
+              </Tooltip>
+            )}
           </div>
           {!view.readOnly && (
             <div role="group" aria-label={t('workspace.title')} className="flex shrink-0 items-center gap-0.5">
@@ -456,7 +492,8 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               onSwitchBranch={(userId) => run(() => useWork.getState().switchBranch(sessionId, userId))}
               onEdit={(userId, text) => perform(() => useWork.getState().editPrompt(sessionId, userId, text))}
               onRetry={() => run(() => useWork.getState().retry(sessionId))}
-              onOpenChanges={view.readOnly || view.scratch ? undefined : () => showTab('changes', false)} />
+              onOpenChanges={view.readOnly || view.scratch ? undefined : () => showTab('changes', false)}
+              onLoadImage={loadImage} />
             {notice ? (
               <p role="status" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--color-bg-muted)] px-3 py-1 text-[12.5px] text-[var(--color-fg-muted)]">
                 {notice.kind === 'retry' || notice.kind === 'compacting' ? <Loader2 size={12} aria-hidden className="animate-spin" /> : null}
@@ -481,6 +518,12 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               <ArrowDown size={15} aria-hidden />
             </button>
           )}
+          {queued.length > 0 && !view.readOnly && (
+            <div className="mb-2.5">
+              <QueuedMessages items={queued} idle={!view.running}
+                onWithdraw={() => run(async () => restoreQueue(await useWork.getState().clearQueue(sessionId)))} />
+            </div>
+          )}
           {approvals.length > 0 && (
             <div className="mb-2.5 flex max-h-[40vh] flex-col gap-2 overflow-y-auto">
               {approvals.map((request) => (
@@ -493,18 +536,21 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
             </div>
           )}
           <WorkComposer
-            placeholder={view.readOnly ? t('session.readOnly') : t('session.placeholder')}
+            placeholder={view.readOnly ? t('session.readOnly') : view.running ? t('session.placeholderRunning') : t('session.placeholder')}
             running={view.running}
             disabled={view.readOnly}
             onSubmit={submit}
-            onStop={() => run(() => useWork.getState().abort(sessionId))}
+            onQueue={queueMessage}
+            prefill={restore}
+            onStop={() => run(async () => restoreQueue(await useWork.getState().abort(sessionId)))}
             leading={view.readOnly ? null : (
               <WorkPermissionPicker value={view.permission ?? 'ask'} disabled={view.running}
                 onChange={(permission) => run(() => useWork.getState().setPermission(sessionId, permission))} />
             )}
             trailing={view.readOnly ? null : (
               <>
-                <ContextMeter percent={view.contextUsage?.percent} />
+                <ContextMeter percent={view.contextUsage?.percent} tokens={view.contextUsage?.tokens} contextWindow={view.contextUsage?.contextWindow}
+                  disabled={view.running} onCompact={() => run(() => useWork.getState().compact(sessionId))} />
                 <ThinkingPicker levels={view.thinkingLevels} value={view.thinkingLevel} disabled={view.running}
                   onChange={(level) => run(() => useWork.getState().setThinkingLevel(sessionId, level))} />
                 <ModelPicker models={models} value={view.model} disabled={view.running}

@@ -7,6 +7,9 @@ import type { WorkSessionView } from '@/lib/desktop-agent'
 vi.mock('@/store/workspaces', () => ({ useWorkspaces: { getState: () => ({ activeId: null, lockedWorkspaceId: null }) } }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@/hooks/use-clipboard', () => ({ useCopy: () => ({ copied: false, copy: vi.fn(async () => true) }) }))
+vi.mock('@/components/chat/image-lightbox', () => ({
+  ImageLightbox: ({ src, filename }: { src: string; filename?: string }) => createElement('div', { 'data-lightbox': src, 'data-filename': filename }),
+}))
 vi.mock('@/components/chat/markdown', () => ({
   Markdown: ({ content }: { content: string }) => createElement('div', { 'data-markdown': '' }, content),
 }))
@@ -116,5 +119,30 @@ describe('work mode gating', () => {
     expect(__AIVORY_DESKTOP_AGENT__).toBe(false)
     expect(agentBridge()).toBeNull()
     expect(workModeAvailable()).toBe(false)
+  })
+
+  it('loads earlier user images on demand and opens the full image', async () => {
+    const onLoadImage = vi.fn(async () => ({ mimeType: 'image/jpeg', data: 'QUJD' }))
+    const view: WorkSessionView = { ...base, messages: [
+      { id: 'u-img', role: 'user', timestamp: '', blocks: [{ kind: 'text', text: 'see' }, { kind: 'image', text: '', mimeType: 'image/jpeg' }] },
+    ] }
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: base.stream, onLoadImage })))
+    expect(onLoadImage).toHaveBeenCalledWith('u-img', 0)
+    const tile = container.querySelector<HTMLButtonElement>('[data-work-image]')!
+    await act(async () => tile.click())
+    expect(onLoadImage).toHaveBeenCalledTimes(2)
+    const lightbox = container.querySelector('[data-lightbox]')!
+    expect(lightbox.getAttribute('data-lightbox')).toBe('data:image/jpeg;base64,QUJD')
+    expect(lightbox.getAttribute('data-filename')).toBe('image-1.jpg')
+  })
+
+  it('shows a just-sent image from its own data without asking the host', async () => {
+    const onLoadImage = vi.fn()
+    const view: WorkSessionView = { ...base, messages: [
+      { id: 'pending-user', role: 'user', timestamp: '', blocks: [{ kind: 'text', text: 'x' }, { kind: 'image', text: '', mimeType: 'image/png', data: 'AAAA' }] },
+    ] }
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: base.stream, onLoadImage })))
+    expect(container.querySelector('[data-work-image] img')?.getAttribute('src')).toBe('data:image/png;base64,AAAA')
+    expect(onLoadImage).not.toHaveBeenCalled()
   })
 })

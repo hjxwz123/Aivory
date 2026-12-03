@@ -56,3 +56,19 @@ test('focus, navigation, explicit cleanup and window close dismiss native notice
     assert.equal(messages.length, 0)
   }
 })
+
+test('work notifications validate their payload and open the task on click', () => {
+  const { manager, notices, messages, focus } = fixture()
+  const work = { sessionId: '0d9c2a4e-1f6b-4c51-9a8e-3b7f2c1d5e60', kind: 'done', eventId: 'a1b2c3d4', title: 'Task finished', body: 'Select to view.' }
+  for (const patch of [{ sessionId: '../x' }, { kind: 'chat' }, { eventId: 'a b' }, { title: '' }, { body: 'x'.repeat(301) }]) {
+    assert.equal(manager.showWork({ ...work, ...patch }), false)
+  }
+  assert.equal(manager.showWork(work), true)
+  assert.equal(manager.showWork(work), false, 'the same event shows once')
+  assert.equal(manager.showWork({ ...work, kind: 'approval', eventId: 'request-1' }), true)
+  notices[0].emit('click')
+  assert.deepEqual(messages, [['desktop:work-notification', { sessionId: work.sessionId }]])
+  assert.equal(notices[1].closed, true, 'restoring the window dismisses the other notices')
+  focus()
+  assert.equal(manager.showWork({ ...work, eventId: 'later' }), false)
+})

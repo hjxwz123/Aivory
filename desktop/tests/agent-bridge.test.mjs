@@ -215,3 +215,35 @@ test('OAuth survives a host restart without keychain access', async () => {
     assert.deepEqual(JSON.parse(readFileSync(path.join(ctx.agentDir, 'credentials.json'), 'utf8')).oauth[providerId], credential)
   } finally { ctx.cleanup() }
 })
+
+test('only remembered workspace folders can be revealed in the file manager', async () => {
+  const ctx = setup()
+  try {
+    const opened = []
+    ctx.bridge.openPath = async (dir) => { opened.push(dir); return '' }
+    const dir = path.join(ctx.agentDir, 'project')
+    mkdirSync(dir)
+    writeFileSync(path.join(ctx.agentDir, 'tool.sh'), '#!/bin/sh\n')
+    await assert.rejects(ctx.bridge.request('workspaces.reveal', { path: dir }), { code: 'workspace_not_allowed' })
+    await assert.rejects(ctx.bridge.request('workspaces.reveal', { path: 'project' }), { code: 'invalid_input' })
+    ctx.setPick(dir)
+    await ctx.bridge.request('workspaces.pick', {})
+    assert.deepEqual(await ctx.bridge.request('workspaces.reveal', { path: `${dir}${path.sep}` }), { ok: true })
+    assert.deepEqual(opened, [dir])
+    ctx.bridge.openPath = async () => 'No application'
+    await assert.rejects(ctx.bridge.request('workspaces.reveal', { path: dir }), { code: 'open_failed' })
+    rmSync(dir, { recursive: true })
+    await assert.rejects(ctx.bridge.request('workspaces.reveal', { path: dir }), { code: 'cwd_missing' })
+    assert.equal(ctx.children.length, 0, 'revealing a folder does not start the agent host')
+  } finally { ctx.cleanup() }
+})
+
+test('queue, compaction and image requests are forwarded to the host', async () => {
+  const ctx = setup()
+  try {
+    for (const method of ['session.steer', 'session.clearQueue', 'session.compact', 'session.image']) {
+      await ctx.bridge.request(method, { sessionId: 's' })
+      assert.equal(ctx.children[0].received.findLast((message) => message.type === 'request')?.method, method)
+    }
+  } finally { ctx.cleanup() }
+})

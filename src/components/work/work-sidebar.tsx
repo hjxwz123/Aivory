@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
 import './work.css'
-import { ChevronRight, Folder, FolderOpen, KeyRound, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from '@/components/icons'
+import { ChevronRight, ExternalLink, Folder, FolderOpen, KeyRound, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from '@/components/icons'
 import { SidebarNavItem } from '@/components/sidebar/sidebar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -157,6 +157,9 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
                       onRename={() => setRenaming(session)}
                       onDelete={() => setDeleting(session)}
                       onNewHere={cwd ? () => newTaskIn(cwd) : undefined}
+                      onReveal={cwd ? () => {
+                        useWork.getState().revealWorkspace(cwd).catch((error) => toast.error(workErrorMessage(t, error)))
+                      } : undefined}
                     />
                   ))}
                 </section>
@@ -181,13 +184,14 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   )
 }
 
-function SessionRow({ session, active, onSelect, onRename, onDelete, onNewHere }: {
+function SessionRow({ session, active, onSelect, onRename, onDelete, onNewHere, onReveal }: {
   session: WorkSessionRow
   active: boolean
   onSelect?: () => void
   onRename: () => void
   onDelete: () => void
   onNewHere?: () => void
+  onReveal?: () => void
 }) {
   const { t, i18n } = useTranslation('work')
   const title = session.title || t('session.untitled')
@@ -243,6 +247,12 @@ function SessionRow({ session, active, onSelect, onRename, onDelete, onNewHere }
               <DropdownMenuItem onSelect={onNewHere}>
                 <Plus size={14} aria-hidden />
                 {t('sidebar.newTaskHere')}
+              </DropdownMenuItem>
+            )}
+            {onReveal && (
+              <DropdownMenuItem onSelect={onReveal}>
+                <ExternalLink size={14} aria-hidden />
+                {t('session.revealFolder')}
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />

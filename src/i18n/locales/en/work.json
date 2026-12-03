@@ -132,7 +132,21 @@
     "imageAlt": "Image {{index}}",
     "reasoning": "Reasoning",
     "dismiss": "Dismiss",
-    "scrollToBottom": "Scroll to bottom"
+    "scrollToBottom": "Scroll to bottom",
+    "placeholderRunning": "The agent is working — add more instructions…",
+    "queue": "Queue message",
+    "queueHint": "Queue: the agent reads this after its current step",
+    "queued_one": "{{count}} message queued",
+    "queued_other": "{{count}} messages queued",
+    "queuedHint": "sent to the agent after the current step",
+    "queuedMore": "{{count}} more",
+    "withdraw": "Withdraw",
+    "compact": "Compact context",
+    "compactHint": "Summarize earlier conversation to make room for more steps",
+    "contextTokens": "{{used}} / {{total}} tokens used",
+    "revealFolder": "Show in file manager",
+    "imageMissing": "The image can no longer be read",
+    "queuedIdleHint": "sent with your next message"
   },
   "settings": {
     "title": "Work models and keys",
@@ -209,7 +223,9 @@
     "nothing_staged": "Stage at least one change before committing.",
     "approval_expired": "This tool request is no longer pending.",
     "message_not_found": "This message could not be found.",
-    "retry_unavailable": "There is no interrupted request to retry."
+    "retry_unavailable": "There is no interrupted request to retry.",
+    "compaction_failed": "Couldn’t compact the context. Try again later.",
+    "open_failed": "Couldn’t open this folder."
   },
   "workspace": {
     "title": "Workspace",
@@ -369,5 +385,19 @@
     "truncated": "Only the beginning of the tool arguments is shown.",
     "deny": "Deny",
     "allow": "Allow once"
+  },
+  "notifications": {
+    "done": {
+      "title": "Aivory · Task finished",
+      "body": "The agent finished its task. Click to view."
+    },
+    "failed": {
+      "title": "Aivory · Task stopped",
+      "body": "The agent ran into an error. Click to view."
+    },
+    "approval": {
+      "title": "Aivory · Approval needed",
+      "body": "The agent is waiting for you to allow an action."
+    }
   }
 }
