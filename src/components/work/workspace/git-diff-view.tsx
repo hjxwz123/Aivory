@@ -31,8 +31,8 @@ export function GitDiffView({ path, value, onClose }: { path?: string; value: Gi
   }
 
   return (
-    <div className="min-h-0 overflow-hidden rounded-popup border border-[var(--color-border-subtle)]">
-      <div className="flex min-h-8 items-center gap-1 border-b border-[var(--color-border-subtle)] px-2 font-sans text-xs">
+    <div className="min-h-0 min-w-0">
+      <div className="flex min-h-8 min-w-0 items-center gap-1 font-sans text-xs">
         <span className="min-w-0 flex-1 truncate font-medium" title={path}>{path || t('workspace.diff.title')}</span>
         {value.kind === 'text' && <>
           <span className="font-mono text-emerald-700 dark:text-emerald-300">+{lines.filter(({ kind }) => kind === 'add').length}</span>
@@ -43,7 +43,7 @@ export function GitDiffView({ path, value, onClose }: { path?: string; value: Gi
         </>}
         {onClose && <Button size="xs" variant="ghost" aria-label={t('workspace.closePreview')} onClick={onClose}><X size={13} /></Button>}
       </div>
-      <div ref={viewport} className="max-h-[45vh] overflow-auto overscroll-contain" tabIndex={0} role="region" aria-label={t('workspace.diff.title')}>
+      <div ref={viewport} className="max-h-[45vh] overflow-auto overscroll-contain rounded-[10px] bg-[var(--color-code-bg)] text-[var(--color-code-fg)] focus-visible:outline-2 focus-visible:outline-[var(--color-ring)]" tabIndex={0} role="region" aria-label={t('workspace.diff.title')}>
         {value.kind !== 'text' || (!lines.length && !notices.length) ? (
           <p className="p-3 text-xs text-[var(--color-fg-muted)]">{t(`workspace.diff.${value.kind === 'text' ? 'empty' : value.kind}`)}</p>
         ) : (

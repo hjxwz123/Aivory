@@ -93,7 +93,10 @@ afterEach(async () => {
 async function click(text: string) {
   const button = Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.trim() === text || item.getAttribute('aria-label') === text)
   expect(button, text).toBeDefined()
-  await act(async () => button?.click())
+  await act(async () => {
+    if (button?.getAttribute('role') === 'tab') button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+    else button?.click()
+  })
 }
 
 const initialStatus = {
@@ -171,6 +174,11 @@ describe('desktop workspace panels', () => {
     await click('workspace.filesLabel')
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
     expect(localStorage.getItem('aivory.work.panel.tab')).toBe('files')
+    const tab = container.querySelector('[role="tab"][aria-selected="true"]')
+    expect(tab?.textContent).toBe('workspace.filesLabel')
+    const panel = document.getElementById(tab?.getAttribute('aria-controls') ?? '')
+    expect(panel?.getAttribute('role')).toBe('tabpanel')
+    expect(panel?.hidden).toBe(false)
     const separator = container.querySelector('[role="separator"]')
     await act(async () => separator?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })))
     const { useSettings } = await import('@/store/settings')

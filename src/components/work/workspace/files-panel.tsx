@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, File, Folder } from '@/components/icons'
+import { ChevronDown, ChevronRight, Folder, Search } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { AgentError } from '@/lib/desktop-agent'
+import { fileIconFor } from '@/lib/file-icon'
 import type { EditedContent } from '@/components/files/editors/editor-types'
 import { workErrorMessage } from '../work-errors'
 import { workspaceCall, type FileEntry, type FileList, type FileRead, type FileSearch, type FileStatus, type WorkspacePanelProps } from './workspace-api'
@@ -119,6 +120,7 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
     : [...previous, dir])
 
   const renderEntry = (entry: FileEntry) => {
+    const FileIcon = fileIconFor(entry.name)
     const folder = entry.kind === 'directory'
     const isOpen = folder && expanded.includes(entry.path)
     const state = decorations.get(folder ? entry.path + '/' : entry.path)
@@ -127,12 +129,15 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
         <button type="button" title={entry.path} disabled={entry.kind === 'other'} aria-expanded={folder ? isOpen : undefined}
           aria-pressed={folder ? undefined : path === entry.path}
           onClick={() => folder ? toggle(entry.path) : open(entry.path)}
-          className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-1 text-left text-xs hover:bg-[var(--color-bg-muted)] aria-pressed:bg-[var(--color-bg-muted)] disabled:opacity-50">
-          {folder ? <>{isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}<Folder size={13} /></> : <File size={13} />}
+          className="interactive flex w-full min-w-0 items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] hover:bg-[var(--color-bg-muted)] aria-pressed:bg-[var(--color-bg-muted)] disabled:opacity-50">
+          <span className="flex size-3 shrink-0 items-center text-[var(--color-fg-subtle)]" aria-hidden>
+            {folder && (isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />)}
+          </span>
+          {folder ? <Folder size={15} className="shrink-0 text-[var(--color-fg-subtle)]" aria-hidden /> : <FileIcon size={15} className="shrink-0 text-[var(--color-fg-subtle)]" aria-hidden />}
           <span className="flex-1 truncate">{entry.name}</span>
           {state && <span className="shrink-0 text-[var(--color-fg-muted)]" title={t(`workspace.files.state.${state}`, { defaultValue: state })}>{t(`workspace.files.state.${state}`, { defaultValue: state })}</span>}
         </button>
-        {isOpen && <ul className="ml-3 border-l border-[var(--color-border)] pl-1">
+        {isOpen && <ul className="ml-4">
           {tree[entry.path]?.entries.map(renderEntry)}
           {tree[entry.path]?.truncated && <li className="text-xs">{t('workspace.truncated')}</li>}
         </ul>}
@@ -141,16 +146,18 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden p-3 text-sm">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden px-4 pb-4 pt-2 text-sm">
       <div className="mb-2 flex gap-2">
         <Input type="search" value={query} maxLength={200} placeholder={t('workspace.files.search')} aria-label={t('workspace.files.search')}
-          onChange={(event) => { setQuery(event.target.value); setSearch(undefined); setSearchError(undefined) }} className="min-w-0" />
+          leadingIcon={<Search size={14} aria-hidden />}
+          onChange={(event) => { setQuery(event.target.value); setSearch(undefined); setSearchError(undefined) }}
+          wrapperClassName="h-8 flex-1 gap-1.5 px-2.5" className="text-[13px]" />
         <Select value={mode} onValueChange={(value) => {
           setMode(value === 'content' ? 'content' : 'name')
           setSearch(undefined)
           setSearchError(undefined)
         }}>
-          <SelectTrigger aria-label={t('workspace.files.searchMode')} className="w-auto min-w-24 px-2 text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label={t('workspace.files.searchMode')} className="h-8 w-auto shrink-0 px-2.5 text-[13px]"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="name">{t('workspace.files.name')}</SelectItem>
             <SelectItem value="content">{t('workspace.files.content')}</SelectItem>
@@ -166,7 +173,7 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
             <ul>{search?.results.map((item) => (
               <li key={`${item.path}:${item.line ?? ''}`}>
                 <button type="button" onClick={() => open(item.path)} title={item.path}
-                  className="flex w-full flex-col rounded px-1 py-1 text-left font-mono text-xs hover:bg-[var(--color-bg-muted)]">
+                  className="interactive flex w-full flex-col rounded-[8px] px-2 py-1.5 text-left text-[13px] hover:bg-[var(--color-bg-muted)]">
                   <span className="w-full truncate">{item.path}{item.line != null && `:${item.line}`}</span>
                   {item.text && <span className="w-full truncate text-[var(--color-fg-muted)]">{item.text}</span>}
                 </button>
@@ -185,8 +192,8 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
         )}
       </div>
       {path && (
-        <section className="mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-popup border border-[var(--color-border-subtle)]">
-          <div className="flex flex-wrap items-center gap-1 border-b border-[var(--color-border)] px-2 py-1">
+        <section className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="mb-1.5 flex flex-wrap items-center gap-1">
             <span title={path} className="min-w-0 flex-1 truncate text-xs font-medium">{path}</span>
             {preview?.kind === 'text' && !editing && <Button size="xs" variant="secondary" onClick={() => setEditing(true)}>{t('workspace.files.edit')}</Button>}
             {editing && <Button size="xs" variant="secondary" disabled={!draft || conflict} loading={saving} onClick={() => void save()}>{t('settings.save')}</Button>}
@@ -213,7 +220,7 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
                 <Editor name={path} data={bytes} onChange={setDraft} />
               </Suspense>
             </div>
-          ) : <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-xs">{preview.text}</pre>)}
+          ) : <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-[10px] bg-[var(--color-code-bg)] p-3 font-mono text-xs text-[var(--color-code-fg)]">{preview.text}</pre>)}
         </section>
       )}
     </div>

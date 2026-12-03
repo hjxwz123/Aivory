@@ -46,10 +46,10 @@ export function WorkProviderLogin({ view, providerName }: { view: WorkLoginView;
 
   const active = view.status === 'running' || view.status === 'waiting'
   return (
-    <section className="flex flex-col gap-2 rounded-popup border border-[var(--color-border-subtle)] p-3 text-sm" aria-label={t('auth.title')}>
+    <section className="mb-5 flex flex-col gap-2 text-sm" aria-label={t('auth.title')}>
       <div className="flex flex-wrap items-center gap-2">
-        <strong className="flex-1">{providerName}</strong>
-        <p role={view.status === 'error' ? 'alert' : 'status'} className="text-xs">{t(`auth.status.${view.status}`)}</p>
+        <strong className="min-w-0 flex-1 break-words font-medium">{providerName}</strong>
+        <p role={view.status === 'error' ? 'alert' : 'status'} className={view.status === 'error' ? 'text-xs text-[var(--color-danger)]' : 'text-xs text-[var(--color-fg-muted)]'}>{t(`auth.status.${view.status}`)}</p>
         {active && <Button size="xs" variant="ghost" disabled={busy} onClick={() => void act('providers.loginCancel')}>{t('settings.cancel')}</Button>}
       </div>
       {authorization?.type === 'auth_url' && <>

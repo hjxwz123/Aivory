@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Files, GitBranch, RefreshCw, Terminal } from '@/components/icons'
 import { ChatSidePanel, ChatSidePanelHeader } from '@/components/chat/chat-side-panel'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { QuietSurfaceContext } from '@/contexts/quiet-surface'
 import { subscribeAgent } from '@/lib/desktop-agent'
 import { useSettings } from '@/store/settings'
 import { cn } from '@/lib/utils'
@@ -63,35 +65,40 @@ export default function WorkspacePanel({ sessionId, running, open, onClose }: {
   return (
     <ChatSidePanel open={open} title={t('workspace.title')} onClose={onClose}>
       <ChatSidePanelHeader title={t('workspace.title')} closeLabel={t('workspace.close')} onClose={onClose}>
-        <Button size="icon" variant="ghost" aria-label={t('workspace.refresh')} title={t('workspace.refresh')} onClick={() => setRevision((value) => value + 1)}><RefreshCw size={14} /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label={t('workspace.refresh')} title={t('workspace.refresh')} onClick={() => setRevision((value) => value + 1)}><RefreshCw size={14} aria-hidden /></Button>
       </ChatSidePanelHeader>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-1 pb-1">
-        <div role="group" aria-label={t('workspace.title')} className="flex shrink-0 items-center gap-1 px-3 pb-2">
-          {tabs.map((item) => {
-            const Icon = TABS[item]
-            return (
-              <Button key={item} size="xs" variant={tab === item ? 'secondary' : 'ghost'} aria-pressed={tab === item}
-                onClick={() => {
-                  setVisited((previous) => previous.has(item) ? previous : new Set([...previous, item]))
-                  setTab(item)
-                  persist(TAB_KEY, item)
-                }}>
-                <Icon size={13} aria-hidden />
-                {t(item === 'changes' ? 'workspace.changes' : `workspace.${item}Label`)}
-              </Button>
-            )
-          })}
-        </div>
-        <Suspense fallback={load}>
-          {visited.has('changes') && <div hidden={!open || tab !== 'changes'} className={cn('min-h-0 flex-1', open && tab === 'changes' && 'flex')}>
-            <GitPanel sessionId={sessionId} running={running} revision={revision} active={open && tab === 'changes'} />
-          </div>}
-          {visited.has('files') && <div hidden={!open || tab !== 'files'} className="min-h-0 flex-1">
-            <FilesPanel sessionId={sessionId} revision={revision} active={open && tab === 'files'} />
-          </div>}
-          {open && tab === 'terminal' && <TerminalPanel sessionId={sessionId} revision={revision} />}
-        </Suspense>
-      </div>
+      <QuietSurfaceContext.Provider value>
+        <Tabs value={tab} onValueChange={(value) => {
+          const next = value as Tab
+          setVisited((previous) => previous.has(next) ? previous : new Set([...previous, next]))
+          setTab(next)
+          persist(TAB_KEY, next)
+        }} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <TabsList aria-label={t('workspace.title')} variant="segmented" className="mx-4 mb-2 max-w-[calc(100%_-_2rem)] shrink-0 self-start">
+            {tabs.map((item) => {
+              const Icon = TABS[item]
+              return (
+                <TabsTrigger key={item} value={item} variant="segmented" className="min-w-0 gap-1.5 px-2.5 text-[13px]">
+                  <Icon size={13} aria-hidden className="shrink-0" />
+                  <span className="truncate">{t(item === 'changes' ? 'workspace.changes' : `workspace.${item}Label`)}</span>
+                </TabsTrigger>
+              )
+            })}
+          </TabsList>
+          <Suspense fallback={load}>
+            <TabsContent value="changes" forceMount hidden={!open || tab !== 'changes'}
+              className={cn('mt-0 min-h-0 flex-1', open && tab === 'changes' && 'flex')}>
+              {visited.has('changes') && <GitPanel sessionId={sessionId} running={running} revision={revision} active={open && tab === 'changes'} />}
+            </TabsContent>
+            <TabsContent value="files" forceMount hidden={!open || tab !== 'files'} className="mt-0 min-h-0 flex-1">
+              {visited.has('files') && <FilesPanel sessionId={sessionId} revision={revision} active={open && tab === 'files'} />}
+            </TabsContent>
+            <TabsContent value="terminal" className={cn('mt-0 min-h-0 flex-1', open && tab === 'terminal' && 'flex')}>
+              {open && tab === 'terminal' && <TerminalPanel sessionId={sessionId} revision={revision} />}
+            </TabsContent>
+          </Suspense>
+        </Tabs>
+      </QuietSurfaceContext.Provider>
     </ChatSidePanel>
   )
 }

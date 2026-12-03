@@ -54,6 +54,8 @@ describe('work transcript', () => {
     const details = row.querySelector('button')!
     await act(async () => details.click())
     expect(details.getAttribute('aria-expanded')).toBe('true')
+    expect(Array.from(row.querySelectorAll('dt'), (label) => label.textContent)).toEqual(['session.tool.input', 'session.tool.output'])
+    expect(Array.from(row.querySelectorAll('dd pre'), (body) => body.textContent?.trim())).toEqual(['{\n  "path": "a.txt"\n}', 'hello'])
   })
 
   it('keeps the process open and marks a running tool while the agent works', async () => {
