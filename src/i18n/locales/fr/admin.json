@@ -1171,7 +1171,8 @@
     "provider": {
       "label": "Fournisseur",
       "gpt": "Compatible OpenAI (Whisper)",
-      "volcano": "Volcano Engine · Doubao (streaming direct)"
+      "volcano": "Volcano Engine · Doubao (streaming direct)",
+      "deepseek": "Reconnaissance vocale DeepSeek"
     },
     "fields": {
       "model": "Modèle de transcription",
@@ -1194,6 +1195,11 @@
       "itnHint": "Écrit les nombres et dates en toutes lettres, p. ex. « 一九七〇 » → « 1970 ».",
       "ddc": "Suppression des hésitations",
       "ddcHint": "Lisse les mots de remplissage et les répétitions."
+    },
+    "deepseek": {
+      "baseUrlHint": "Laisser vide pour utiliser https://api.deepseek.com.",
+      "apiKeyHint": "Clé API de la plateforme DeepSeek. Elle est masquée après l'enregistrement.",
+      "limits": "Accepte le WAV PCM 16 bits ou Ogg Opus, jusqu'à 8 Mio et 120 secondes par enregistrement. La reconnaissance se fait en un seul envoi après l'enregistrement ; pas de streaming. Facturé à la durée audio."
     }
   },
   "settings": {
@@ -3322,8 +3328,7 @@
   },
   "systemPrompts": {
     "title": "Prompts système",
-    "lead": "Modifiez les prompts intégrés. Laissez un champ vide et enregistrez pour utiliser la valeur par défaut.",
-    "scopeNote": "Chat and decision model paths have separate prompts, used only when that model path is selected. Conversation prompts have language variants. Model, project and skill instructions remain in their own settings.",
+    "lead": "Modifiez les prompts intégrés ici. Vider un prompt puis enregistrer rétablit sa valeur système.",
     "discard": "Annuler les modifications",
     "save": "Enregistrer ({{count}})",
     "saved": "Prompts enregistrés. Ils seront utilisés pour les prochaines requêtes.",
@@ -3332,8 +3337,6 @@
     "allGroups": "Toutes les tâches",
     "engine": "Model path",
     "allEngines": "Tous les parcours de modèle",
-    "locale": "Langue des prompts de conversation",
-    "allLocales": "Toutes les langues",
     "count": "{{count}} prompts affichés sur {{total}}",
     "unsaved": "{{count}} modifications non enregistrées",
     "list": "System prompt list",
@@ -3343,11 +3346,11 @@
     "modified": "Non enregistré",
     "format": "Format de sortie et contraintes",
     "variables": "Variables obligatoires",
-    "override": "Prompt personnalisé",
+    "override": "Texte envoyé au modèle",
     "blankHint": "Laissez vide pour utiliser la valeur par défaut. Enregistrez pour appliquer.",
     "reset": "Effacer et rétablir la valeur par défaut",
     "copyDefault": "Copier la valeur par défaut",
-    "builtin": "Afficher la valeur par défaut",
+    "builtin": "Voir le texte système par défaut",
     "noDefault": "No additional instructions by default.",
     "missingVariables": "Missing required placeholders: {{variables}}",
     "tooLong": "A prompt exceeds the size limit. Shorten it before saving.",
@@ -3366,6 +3369,19 @@
       "chat": "Chat model",
       "decision": "Decision model",
       "shared": "Shared"
-    }
+    },
+    "status": "Statut",
+    "statuses": {
+      "all": "Tous les statuts",
+      "custom": "Personnalisé",
+      "unsaved": "Non enregistré"
+    },
+    "languageCount": "{{count}} langues",
+    "customCount": "Personnalisés {{custom}}/{{total}}",
+    "languageVersions": "Versions linguistiques",
+    "languageHint": "Chaque version s'applique aux utilisateurs dont la langue d'interface correspond.",
+    "languageOnly": "Ce prompt n'existe qu'en {{language}}.",
+    "about": "Usage",
+    "singleVersion": "Version unique"
   }
 }

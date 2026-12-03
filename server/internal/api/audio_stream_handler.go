@@ -77,6 +77,9 @@ func audioCapabilitiesHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		enabled = settingString(d, "volcano_asr_app_id", "") != "" &&
 			settingString(d, "volcano_asr_access_token", "") != ""
 	}
+	if provider == "deepseek" {
+		enabled = settingString(d, "deepseek_asr_api_key", "") != ""
+	}
 	creditsPerMinute := 0.0
 	if billing := audioBillingFor(d, authUser(r)); billing != nil {
 		creditsPerMinute = billing.credits(60)

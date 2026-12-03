@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,9 +56,19 @@ func transcribeAudioHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	defer watcher.Close()
 	r = r.WithContext(watcher.Context())
 
-	base := settingString(d, "audio_transcribe_base_url", "https://api.openai.com")
-	key := settingString(d, "audio_transcribe_api_key", "")
-	model := settingString(d, "audio_transcribe_model", "whisper-1")
+	// The provider decides the endpoint, credentials and wire format. DeepSeek is
+	// the non-streaming one-shot ASR API; every other value uses the
+	// OpenAI-compatible transcription endpoint.
+	isDeepSeek := settingString(d, "audio_transcribe_provider", "gpt") == "deepseek"
+	var base, key, model string
+	if isDeepSeek {
+		base = settingString(d, "deepseek_asr_base_url", deepseekDefaultBaseURL)
+		key = settingString(d, "deepseek_asr_api_key", "")
+	} else {
+		base = settingString(d, "audio_transcribe_base_url", "https://api.openai.com")
+		key = settingString(d, "audio_transcribe_api_key", "")
+		model = settingString(d, "audio_transcribe_model", "whisper-1")
+	}
 	if key == "" {
 		writeError(w, 400, errors.New("voice transcription is not configured — set it in Admin → Voice"))
 		return
@@ -91,6 +102,12 @@ func transcribeAudioHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, errors.New("audio upload is empty or exceeds the size limit"))
 		return
 	}
+	if isDeepSeek {
+		if err := validateDeepSeekAudio(audio); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+	}
 
 	// Measure actual audio samples on the server before reserving credit.
 	// Client-reported duration can never reduce the reservation or final charge.
@@ -99,6 +116,10 @@ func transcribeAudioHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	seconds, err := measuredAudioSeconds(r.Context(), audio)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if isDeepSeek && seconds > deepseekASRMaxSeconds {
+		writeError(w, http.StatusBadRequest, errors.New("DeepSeek speech recognition accepts recordings up to 120 seconds"))
 		return
 	}
 	settled := false
@@ -118,25 +139,20 @@ func transcribeAudioHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
-	// Re-package as multipart for the upstream call.
-	body := &bytes.Buffer{}
-	mw := multipart.NewWriter(body)
 	filename := header.Filename
 	if filename == "" {
 		filename = "audio.webm"
+		if isDeepSeek {
+			filename = "audio.wav"
+		}
 	}
-	part, err := mw.CreateFormFile("file", filename)
+	var req *http.Request
+	if isDeepSeek {
+		req, err = newDeepSeekASRRequest(r.Context(), base, key, audio, filename)
+	} else {
+		req, err = newOpenAITranscriptionRequest(r.Context(), base, key, model, audio, filename)
+	}
 	if err != nil {
-		writeError(w, 500, err)
-		return
-	}
-	if _, err := part.Write(audio); err != nil {
-		writeError(w, 500, err)
-		return
-	}
-	_ = mw.WriteField("model", model)
-	_ = mw.WriteField("response_format", "json")
-	if err := mw.Close(); err != nil {
 		writeError(w, 500, err)
 		return
 	}
@@ -144,15 +160,6 @@ func transcribeAudioHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, errVoiceGroupPermission)
 		return
 	}
-
-	endpoint := strings.TrimRight(base, "/") + "/v1/audio/transcriptions"
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, endpoint, body)
-	if err != nil {
-		writeError(w, 500, err)
-		return
-	}
-	req.Header.Set("Authorization", "Bearer "+key)
-	req.Header.Set("Content-Type", mw.FormDataContentType())
 
 	resp, err := audioHTTPClient.Do(req)
 	if err != nil {
@@ -174,21 +181,38 @@ func transcribeAudioHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if resp.StatusCode >= 400 {
+		if isDeepSeek {
+			status, upstreamErr := deepseekUpstreamError(resp.StatusCode, respBytes)
+			writeError(w, status, upstreamErr)
+			return
+		}
 		writeError(w, 502, fmt.Errorf("transcription upstream %d: %s", resp.StatusCode, truncateAudioErr(respBytes)))
 		return
 	}
-	var parsed struct {
-		Text string `json:"text"`
-	}
-	if err := json.Unmarshal(respBytes, &parsed); err != nil {
-		writeError(w, 502, errors.New("transcription upstream returned an unexpected response"))
-		return
+	var text string
+	var upstreamSeconds float64
+	if isDeepSeek {
+		text, upstreamSeconds, err = parseDeepSeekASRResponse(respBytes)
+		if err != nil {
+			writeError(w, 502, err)
+			return
+		}
+	} else {
+		var parsed struct {
+			Text string `json:"text"`
+		}
+		if err := json.Unmarshal(respBytes, &parsed); err != nil {
+			writeError(w, 502, errors.New("transcription upstream returned an unexpected response"))
+			return
+		}
+		text = parsed.Text
+		upstreamSeconds = upstreamAudioSeconds(respBytes)
 	}
 	if !watcher.AllowedNow() {
 		writeError(w, http.StatusForbidden, errVoiceGroupPermission)
 		return
 	}
-	seconds = math.Max(seconds, upstreamAudioSeconds(respBytes))
+	seconds = math.Max(seconds, upstreamSeconds)
 	billed := billableSeconds(seconds)
 	credits := 0.0
 	if billing != nil {
@@ -208,7 +232,33 @@ func transcribeAudioHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		credits = debit.Total
 	}
 	recordAudioUsage(r.Context(), d, u.ID, sourceID, billed, billing, credits)
-	writeJSON(w, 200, map[string]string{"text": strings.TrimSpace(parsed.Text)})
+	writeJSON(w, 200, map[string]string{"text": strings.TrimSpace(text)})
+}
+
+// newOpenAITranscriptionRequest builds the OpenAI-compatible multipart upload.
+func newOpenAITranscriptionRequest(ctx context.Context, base, key, model string, audio []byte, filename string) (*http.Request, error) {
+	body := &bytes.Buffer{}
+	mw := multipart.NewWriter(body)
+	part, err := mw.CreateFormFile("file", filename)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := part.Write(audio); err != nil {
+		return nil, err
+	}
+	_ = mw.WriteField("model", model)
+	_ = mw.WriteField("response_format", "json")
+	if err := mw.Close(); err != nil {
+		return nil, err
+	}
+	endpoint := strings.TrimRight(base, "/") + "/v1/audio/transcriptions"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return req, nil
 }
 
 // reportedAudioSeconds is a legacy hint parser. Billing uses independently

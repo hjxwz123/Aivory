@@ -1171,7 +1171,8 @@
     "provider": {
       "label": "Provider",
       "gpt": "OpenAI-compatible (Whisper)",
-      "volcano": "Volcano Engine · Doubao (live streaming)"
+      "volcano": "Volcano Engine · Doubao (live streaming)",
+      "deepseek": "DeepSeek speech recognition"
     },
     "fields": {
       "model": "Transcription model",
@@ -1194,6 +1195,11 @@
       "itnHint": "Render numbers and dates in written form, e.g. “一九七〇” → “1970”.",
       "ddc": "Disfluency removal",
       "ddcHint": "Smooth out filler words and repetitions."
+    },
+    "deepseek": {
+      "baseUrlHint": "Leave empty to use https://api.deepseek.com.",
+      "apiKeyHint": "DeepSeek platform API key. It is masked after saving.",
+      "limits": "Accepts 16-bit PCM WAV or Ogg Opus, up to 8 MiB and 120 seconds per recording. Recognition runs once after recording ends; streaming is not available. Billed by audio duration."
     }
   },
   "settings": {
@@ -3322,8 +3328,7 @@
   },
   "systemPrompts": {
     "title": "System prompts",
-    "lead": "Edit built-in prompts in one place. Leave an override empty and save to use the system default.",
-    "scopeNote": "Chat and decision model paths have separate prompts, used only when that model path is selected. Conversation prompts have language variants. Model, project and skill instructions remain in their own settings.",
+    "lead": "Edit built-in prompts in one place. Clear a prompt and save to restore its system default.",
     "discard": "Discard changes",
     "save": "Save changes ({{count}})",
     "saved": "Prompts saved. Subsequent requests will use the new settings.",
@@ -3332,8 +3337,6 @@
     "allGroups": "All tasks",
     "engine": "Model path",
     "allEngines": "All model paths",
-    "locale": "Conversation prompt language",
-    "allLocales": "All languages",
     "count": "Showing {{count}} of {{total}} prompts",
     "unsaved": "{{count}} unsaved changes",
     "list": "System prompt list",
@@ -3343,11 +3346,11 @@
     "modified": "Unsaved",
     "format": "Output format and requirements",
     "variables": "Required placeholders",
-    "override": "Custom prompt",
+    "override": "Text sent to the model",
     "blankHint": "Leave empty to use the system default. Save to apply changes.",
     "reset": "Clear to restore default",
     "copyDefault": "Copy default into editor",
-    "builtin": "View system default",
+    "builtin": "View the system default text",
     "noDefault": "No additional instructions by default.",
     "missingVariables": "Missing required placeholders: {{variables}}",
     "tooLong": "A prompt exceeds the size limit. Shorten it before saving.",
@@ -3366,6 +3369,19 @@
       "chat": "Chat model",
       "decision": "Decision model",
       "shared": "Shared"
-    }
+    },
+    "status": "Status",
+    "statuses": {
+      "all": "All statuses",
+      "custom": "Customized",
+      "unsaved": "Unsaved"
+    },
+    "languageCount": "{{count}} languages",
+    "customCount": "Customized {{custom}}/{{total}}",
+    "languageVersions": "Language versions",
+    "languageHint": "Each version applies to users whose interface language matches.",
+    "languageOnly": "This prompt is available only in {{language}}.",
+    "about": "Purpose",
+    "singleVersion": "Single version"
   }
 }

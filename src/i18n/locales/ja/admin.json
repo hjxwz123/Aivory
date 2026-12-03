@@ -1171,7 +1171,8 @@
     "provider": {
       "label": "プロバイダー",
       "gpt": "OpenAI 互換(Whisper)",
-      "volcano": "火山エンジン · Doubao(リアルタイム)"
+      "volcano": "火山エンジン · Doubao(リアルタイム)",
+      "deepseek": "DeepSeek 音声認識"
     },
     "fields": {
       "model": "文字起こしモデル",
@@ -1194,6 +1195,11 @@
       "itnHint": "数字や日付を表記形式に変換(例:「一九七〇」→「1970」)。",
       "ddc": "言い淀み除去",
       "ddcHint": "フィラーや繰り返しをなめらかに整える。"
+    },
+    "deepseek": {
+      "baseUrlHint": "空欄の場合は https://api.deepseek.com を使用します。",
+      "apiKeyHint": "DeepSeek プラットフォームの API キー。保存後はマスク表示されます。",
+      "limits": "16 bit PCM WAV または Ogg Opus に対応し、1 回の録音は 8 MiB・120 秒まで。録音終了後にまとめて認識し、ストリーミングはできません。音声の長さに応じて課金されます。"
     }
   },
   "settings": {
@@ -3319,8 +3325,7 @@
   },
   "systemPrompts": {
     "title": "システムプロンプト",
-    "lead": "組み込みプロンプトをまとめて編集します。空欄で保存すると既定値を使用します。",
-    "scopeNote": "Chat and decision model paths have separate prompts, used only when that model path is selected. Conversation prompts have language variants. Model, project and skill instructions remain in their own settings.",
+    "lead": "組み込みプロンプトをここで編集します。内容を空にして保存すると、システム既定値に戻ります。",
     "discard": "変更を破棄",
     "save": "変更を保存（{{count}}）",
     "saved": "保存しました。次のリクエストから反映されます。",
@@ -3329,8 +3334,6 @@
     "allGroups": "すべてのタスク",
     "engine": "Model path",
     "allEngines": "すべてのモデル経路",
-    "locale": "会話プロンプトの言語",
-    "allLocales": "すべての言語",
     "count": "{{total}} 件中 {{count}} 件を表示",
     "unsaved": "未保存 {{count}} 件",
     "list": "System prompt list",
@@ -3340,11 +3343,11 @@
     "modified": "未保存",
     "format": "出力形式と要件",
     "variables": "必須プレースホルダー",
-    "override": "カスタムプロンプト",
+    "override": "モデルに送られる内容",
     "blankHint": "空欄で既定値を使用します。変更後に保存してください。",
     "reset": "クリアして既定値に戻す",
     "copyDefault": "既定値をエディターにコピー",
-    "builtin": "既定の内容を表示",
+    "builtin": "システム既定の原文を表示",
     "noDefault": "No additional instructions by default.",
     "missingVariables": "Missing required placeholders: {{variables}}",
     "tooLong": "A prompt exceeds the size limit. Shorten it before saving.",
@@ -3363,6 +3366,19 @@
       "chat": "Chat model",
       "decision": "Decision model",
       "shared": "Shared"
-    }
+    },
+    "status": "状態",
+    "statuses": {
+      "all": "すべての状態",
+      "custom": "カスタム済み",
+      "unsaved": "未保存"
+    },
+    "languageCount": "{{count}} 言語",
+    "customCount": "カスタム済み {{custom}}/{{total}}",
+    "languageVersions": "言語別バージョン",
+    "languageHint": "各言語のバージョンは、その表示言語を使うユーザーに適用されます。",
+    "languageOnly": "このプロンプトは{{language}}版のみです。",
+    "about": "用途",
+    "singleVersion": "単一バージョン"
   }
 }

@@ -1171,7 +1171,8 @@
     "provider": {
       "label": "渠道",
       "gpt": "OpenAI 兼容(Whisper)",
-      "volcano": "火山引擎 · 豆包(实时流式)"
+      "volcano": "火山引擎 · 豆包(实时流式)",
+      "deepseek": "DeepSeek 语音识别"
     },
     "fields": {
       "model": "转写模型",
@@ -1194,6 +1195,11 @@
       "itnHint": "将数字、日期转为书面形式，如“一九七〇”→“1970”。",
       "ddc": "语义顺滑",
       "ddcHint": "去除口头语、重复等不流畅内容。"
+    },
+    "deepseek": {
+      "baseUrlHint": "留空使用 https://api.deepseek.com。",
+      "apiKeyHint": "DeepSeek 开放平台的 API Key，保存后仅显示掩码。",
+      "limits": "仅支持 16 bit PCM WAV 或 Ogg Opus；单次不超过 8 MiB、120 秒；不支持流式识别，录音结束后整段识别。费用按音频时长计算。"
     }
   },
   "settings": {
@@ -3319,8 +3325,7 @@
   },
   "systemPrompts": {
     "title": "提示词编辑",
-    "lead": "集中编辑系统内置提示词。留空或清空后保存，使用系统默认值。",
-    "scopeNote": "普通模型与决策模型分别配置，仅在相应模型被选用时生效。对话提示词按界面语言区分；模型专属、项目和技能提示词仍在各自配置中维护。",
+    "lead": "集中编辑系统内置提示词。清空内容并保存后恢复系统默认值。",
     "discard": "撤销修改",
     "save": "保存修改（{{count}}）",
     "saved": "提示词已保存，后续请求使用新配置",
@@ -3329,8 +3334,6 @@
     "allGroups": "全部任务",
     "engine": "模型路径",
     "allEngines": "全部模型路径",
-    "locale": "对话提示词语言",
-    "allLocales": "全部语言",
     "count": "显示 {{count}} / {{total}} 项",
     "unsaved": "{{count}} 项未保存",
     "list": "系统提示词列表",
@@ -3340,11 +3343,11 @@
     "modified": "未保存",
     "format": "返回格式与约束",
     "variables": "必须保留的占位符",
-    "override": "自定义提示词",
+    "override": "发送给模型的内容",
     "blankHint": "留空使用系统默认值；修改后需要保存。",
     "reset": "清空，恢复默认",
     "copyDefault": "将默认内容填入编辑器",
-    "builtin": "查看系统默认内容",
+    "builtin": "查看系统默认原文",
     "noDefault": "默认不附加其他要求。",
     "missingVariables": "缺少必要占位符：{{variables}}",
     "tooLong": "有提示词超过长度上限，请缩短后再保存。",
@@ -3363,6 +3366,19 @@
       "chat": "普通模型",
       "decision": "决策模型",
       "shared": "通用"
-    }
+    },
+    "status": "状态",
+    "statuses": {
+      "all": "全部状态",
+      "custom": "已自定义",
+      "unsaved": "未保存"
+    },
+    "languageCount": "{{count}} 种语言",
+    "customCount": "已自定义 {{custom}}/{{total}}",
+    "languageVersions": "语言版本",
+    "languageHint": "每种语言版本单独生效，对应界面语言的用户会使用该版本。",
+    "languageOnly": "此提示词仅有{{language}}版本。",
+    "about": "用途",
+    "singleVersion": "单一版本"
   }
 }

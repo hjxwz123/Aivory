@@ -1631,6 +1631,9 @@ var settingsKeys = []string{
 	// below). volcano_asr_access_token is masked as a secret (see
 	// sensitiveKeywords). Live-reloaded per call, same as whisper.
 	"audio_transcribe_provider",
+	// DeepSeek speech recognition (非流式 one-shot ASR): base URL defaults to
+	// https://api.deepseek.com; the key is masked on read like every api_key.
+	"deepseek_asr_base_url", "deepseek_asr_api_key",
 	"volcano_asr_app_id", "volcano_asr_access_token", "volcano_asr_resource_id",
 	"volcano_asr_ws_url", "volcano_asr_model_name",
 	"volcano_asr_enable_itn", "volcano_asr_enable_punc", "volcano_asr_enable_ddc",

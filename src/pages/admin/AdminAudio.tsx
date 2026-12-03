@@ -1,9 +1,11 @@
 /**
  * AdminAudio — configure the composer microphone's speech-to-text.
  *
- * Two providers share the same live-reloaded settings bag:
+ * Three providers share the same live-reloaded settings bag:
  *  - "gpt": an OpenAI-compatible /v1/audio/transcriptions endpoint. The mic
  *    records a clip, then POSTs it (see audio_handlers.go).
+ *  - "deepseek": DeepSeek one-shot speech recognition (non-streaming, 16-bit PCM
+ *    WAV or Ogg Opus up to 8 MiB / 120 s). The mic records a clip like "gpt".
  *  - "volcano": 火山引擎 豆包 streaming ASR. The mic streams 16 kHz PCM over a
  *    WebSocket and text appears live (see audio_stream_handler.go + volcano_asr.go).
  *
@@ -26,6 +28,8 @@ import { SettingsActions, SettingsBlock, SettingsSection } from '@/components/se
 
 const STRING_KEYS = [
   'audio_transcribe_provider',
+  'deepseek_asr_base_url',
+  'deepseek_asr_api_key',
   'audio_transcribe_base_url',
   'audio_transcribe_api_key',
   'audio_transcribe_model',
@@ -119,6 +123,7 @@ export default function AdminAudio() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="gpt">{t('admin:audio.provider.gpt')}</SelectItem>
+                    <SelectItem value="deepseek">{t('admin:audio.provider.deepseek')}</SelectItem>
                     <SelectItem value="volcano">{t('admin:audio.provider.volcano')}</SelectItem>
                   </SelectContent>
                 </Select>
@@ -157,6 +162,31 @@ export default function AdminAudio() {
                 </Field>
               </SettingsBlock>
             </>
+          )}
+
+          {/* DeepSeek one-shot ASR (非流式) ------------------------------- */}
+          {provider === 'deepseek' && (
+            <SettingsBlock className="admin-form-grid">
+              <Field label={t('admin:audio.fields.baseUrl')} htmlFor="ds-base" hint={t('admin:audio.deepseek.baseUrlHint')}>
+                <Input
+                  id="ds-base"
+                  value={read('deepseek_asr_base_url')}
+                  onChange={(e) => set('deepseek_asr_base_url', e.target.value)}
+                  placeholder="https://api.deepseek.com"
+                />
+              </Field>
+              <Field label={t('admin:audio.fields.apiKey')} htmlFor="ds-key" hint={t('admin:audio.deepseek.apiKeyHint')}>
+                <Input
+                  id="ds-key"
+                  type="password"
+                  autoComplete="off"
+                  value={read('deepseek_asr_api_key')}
+                  onChange={(e) => set('deepseek_asr_api_key', e.target.value)}
+                  placeholder="sk-…"
+                />
+              </Field>
+              <p className="text-xs leading-5 text-[var(--color-fg-muted)] sm:col-span-2">{t('admin:audio.deepseek.limits')}</p>
+            </SettingsBlock>
           )}
 
           {/* Volcano 豆包 streaming ASR ----------------------------------- */}
