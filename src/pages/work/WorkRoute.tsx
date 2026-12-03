@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
-import { AlertTriangle, ChevronDown, Folder, FolderOpen, Loader2, Menu, ShieldCheck, X } from '@/components/icons'
+import { AlertTriangle, ChevronDown, Folder, FolderOpen, Files, Loader2, Menu, ShieldCheck, X } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ModeSwitch } from '@/components/work/mode-switch'
@@ -12,12 +12,13 @@ import { workErrorMessage } from '@/components/work/work-errors'
 import { WorkSettingsDialog } from '@/components/work/work-settings-dialog'
 import { WorkTranscript } from '@/components/work/work-transcript'
 import { toast } from '@/hooks/use-toast'
-import { AgentError, rememberMode, workModeAvailable, workspaceName, type WorkModel, type WorkThinkingLevel } from '@/lib/desktop-agent'
+import { AgentError, rememberMode, workModeAvailable, workspaceName, type WorkImage, type WorkModel, type WorkThinkingLevel } from '@/lib/desktop-agent'
 import { cn } from '@/lib/utils'
 import { useUI } from '@/store/ui'
 import { rememberModel, rememberedModel, useWork } from '@/store/work'
 
 const CWD_KEY = 'aivory.work.cwd'
+const WorkspacePanel = lazy(() => import('@/components/work/workspace/workspace-panel'))
 const EMPTY_STREAM = { message: null, tools: [] }
 
 /** /work and /work/:sessionId — the desktop work mode. */
@@ -113,7 +114,7 @@ function WorkHome() {
     }
   }
 
-  const submit = async (text: string) => {
+  const submit = async (text: string, images: WorkImage[]) => {
     if (!current) {
       toast.error(t('home.needWorkspace'))
       return false
@@ -122,6 +123,7 @@ function WorkHome() {
       const id = await useWork.getState().startSession({
         cwd: current.path,
         text,
+        images,
         ...(model ? { provider: model.provider, modelId: model.id } : {}),
         ...(model?.reasoning ? { thinkingLevel: thinking } : {}),
       })
@@ -235,6 +237,8 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const error = useWork((s) => s.errors[sessionId])
   const models = useWork((s) => s.models)
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'failed'>(view ? 'ready' : 'loading')
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
+  const [workspaceVisited, setWorkspaceVisited] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
 
@@ -264,9 +268,9 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     )
   }
 
-  const submit = async (text: string) => {
+  const submit = async (text: string, images: WorkImage[]) => {
     try {
-      await useWork.getState().prompt(sessionId, text)
+      await useWork.getState().prompt(sessionId, text, images)
       stick.current = true
       return true
     } catch (failure) {
@@ -278,77 +282,89 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const percent = view.contextUsage?.percent
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-work-session>
-      <header className="flex h-12 shrink-0 items-center gap-2 px-3 sm:px-5">
-        <MenuButton />
-        <h1 className="min-w-0 flex-1 truncate text-[14px] font-medium text-[var(--color-fg)]" title={view.name || undefined}>{view.name || t('session.untitled')}</h1>
-        <span className="inline-flex max-w-[40%] items-center gap-1.5 rounded-[8px] bg-[var(--color-bg-muted)] px-2 py-1 text-[12px] text-[var(--color-fg-muted)]" title={view.cwd}>
-          <Folder size={12} aria-hidden className="shrink-0" />
-          <span className="truncate">{workspaceName(view.cwd)}</span>
-        </span>
-      </header>
+    <div className="relative flex min-h-0 min-w-0 flex-1" data-work-session>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex h-12 shrink-0 items-center gap-2 px-3 sm:px-5">
+          <MenuButton />
+          <h1 className="min-w-0 flex-1 truncate text-[14px] font-medium text-[var(--color-fg)]" title={view.name || undefined}>{view.name || t('session.untitled')}</h1>
+          <span className="inline-flex max-w-[40%] items-center gap-1.5 rounded-[8px] bg-[var(--color-bg-muted)] px-2 py-1 text-[12px] text-[var(--color-fg-muted)]" title={view.cwd}>
+            <Folder size={12} aria-hidden className="shrink-0" />
+            <span className="truncate">{workspaceName(view.cwd)}</span>
+          </span>
+          {!view.readOnly && <Button size="icon" variant={workspaceOpen ? 'secondary' : 'ghost'}
+            aria-label={t('workspace.title')} title={t('workspace.title')} aria-expanded={workspaceOpen}
+            onClick={() => { setWorkspaceVisited(true); setWorkspaceOpen(!workspaceOpen) }}>
+            <Files size={16} aria-hidden />
+          </Button>}
+        </header>
 
-      <div
-        ref={scrollRef}
-        onScroll={(event) => {
-          const node = event.currentTarget
-          stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 120
-        }}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-      >
-        <div className="mx-auto w-full max-w-[var(--layout-message-max-w)] px-[var(--layout-gutter-mobile)] py-6 sm:px-8">
-          {view.readOnly ? <Banner>{t('session.readOnly')}</Banner> : null}
-          {view.notice ? <Banner>{view.notice}</Banner> : null}
-          <WorkTranscript view={view} stream={stream} />
-          {notice ? (
-            <p className="mt-4 inline-flex items-center gap-2 text-[12.5px] text-[var(--color-fg-muted)]">
-              {notice.kind === 'retry' || notice.kind === 'compacting' ? <Loader2 size={12} aria-hidden className="animate-spin" /> : null}
-              {notice.kind === 'retry' ? t('session.retry', { attempt: notice.attempt, max: notice.maxAttempts })
-                : notice.kind === 'compacting' ? t('session.compacting')
-                  : notice.kind === 'compacted' ? t('session.compacted') : t('session.compactionFailed')}
-            </p>
-          ) : null}
-          {error ? (
-            <div role="alert" className="mt-4 flex items-start gap-2 rounded-[10px] bg-[var(--color-danger-soft,var(--color-bg-muted))] px-3 py-2 text-[13px] text-[var(--color-danger)]">
-              <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />
-              <span className="min-w-0 flex-1 break-words">{error}</span>
-              <button type="button" aria-label={t('settings.cancel')} onClick={() => useWork.getState().dismissError(sessionId)} className="shrink-0 opacity-70 hover:opacity-100">
-                <X size={13} aria-hidden />
-              </button>
-            </div>
+        <div
+          ref={scrollRef}
+          onScroll={(event) => {
+            const node = event.currentTarget
+            stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 120
+          }}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        >
+          <div className="mx-auto w-full max-w-[var(--layout-message-max-w)] px-[var(--layout-gutter-mobile)] py-6 sm:px-8">
+            {view.readOnly ? <Banner>{t('session.readOnly')}</Banner> : null}
+            {view.notice ? <Banner>{view.notice}</Banner> : null}
+            <WorkTranscript view={view} stream={stream} />
+            {notice ? (
+              <p className="mt-4 inline-flex items-center gap-2 text-[12.5px] text-[var(--color-fg-muted)]">
+                {notice.kind === 'retry' || notice.kind === 'compacting' ? <Loader2 size={12} aria-hidden className="animate-spin" /> : null}
+                {notice.kind === 'retry' ? t('session.retry', { attempt: notice.attempt, max: notice.maxAttempts })
+                  : notice.kind === 'compacting' ? t('session.compacting')
+                    : notice.kind === 'compacted' ? t('session.compacted') : t('session.compactionFailed')}
+              </p>
+            ) : null}
+            {error ? (
+              <div role="alert" className="mt-4 flex items-start gap-2 rounded-[10px] bg-[var(--color-danger-soft,var(--color-bg-muted))] px-3 py-2 text-[13px] text-[var(--color-danger)]">
+                <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />
+                <span className="min-w-0 flex-1 break-words">{error}</span>
+                <button type="button" aria-label={t('settings.cancel')} onClick={() => useWork.getState().dismissError(sessionId)} className="shrink-0 opacity-70 hover:opacity-100">
+                  <X size={13} aria-hidden />
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mx-auto w-full max-w-[var(--layout-message-max-w)] shrink-0 px-[var(--layout-gutter-mobile)] pb-4 pt-1 sm:px-8">
+          <WorkComposer
+            placeholder={view.readOnly ? t('session.readOnly') : t('session.placeholder')}
+            running={view.running}
+            disabled={view.readOnly}
+            onSubmit={submit}
+            onStop={() => run(() => useWork.getState().abort(sessionId))}
+            accessories={view.readOnly ? null : (
+              <>
+                <ModelPicker
+                  models={models}
+                  value={view.model}
+                  disabled={view.running}
+                  onChange={(model) => run(() => useWork.getState().setModel(sessionId, model))}
+                  onConfigure={() => useWork.getState().setSettingsOpen(true)}
+                />
+                <ThinkingPicker
+                  levels={view.thinkingLevels}
+                  value={view.thinkingLevel}
+                  disabled={view.running}
+                  onChange={(level) => run(() => useWork.getState().setThinkingLevel(sessionId, level))}
+                />
+              </>
+            )}
+          />
+          {typeof percent === 'number' ? (
+            <p className="mt-1.5 text-right text-[12px] tabular-nums text-[var(--color-fg-subtle)]">{t('session.context', { percent: Math.round(percent) })}</p>
           ) : null}
         </div>
       </div>
-
-      <div className="mx-auto w-full max-w-[var(--layout-message-max-w)] shrink-0 px-[var(--layout-gutter-mobile)] pb-4 pt-1 sm:px-8">
-        <WorkComposer
-          placeholder={view.readOnly ? t('session.readOnly') : t('session.placeholder')}
-          running={view.running}
-          disabled={view.readOnly}
-          onSubmit={submit}
-          onStop={() => run(() => useWork.getState().abort(sessionId))}
-          accessories={view.readOnly ? null : (
-            <>
-              <ModelPicker
-                models={models}
-                value={view.model}
-                disabled={view.running}
-                onChange={(model) => run(() => useWork.getState().setModel(sessionId, model))}
-                onConfigure={() => useWork.getState().setSettingsOpen(true)}
-              />
-              <ThinkingPicker
-                levels={view.thinkingLevels}
-                value={view.thinkingLevel}
-                disabled={view.running}
-                onChange={(level) => run(() => useWork.getState().setThinkingLevel(sessionId, level))}
-              />
-            </>
-          )}
-        />
-        {typeof percent === 'number' ? (
-          <p className="mt-1.5 text-right text-[12px] tabular-nums text-[var(--color-fg-subtle)]">{t('session.context', { percent: Math.round(percent) })}</p>
-        ) : null}
-      </div>
+      {workspaceVisited && !view.readOnly && (
+        <Suspense fallback={null}>
+          <WorkspacePanel sessionId={sessionId} running={view.running} open={workspaceOpen} onClose={() => setWorkspaceOpen(false)} />
+        </Suspense>
+      )}
     </div>
   )
 }

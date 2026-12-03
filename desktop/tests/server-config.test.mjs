@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import settings from '../server-config.cjs'
@@ -54,8 +54,16 @@ test('empty build URL prepares a generic app with local setup and retina tray as
   })
   const webDir = directory(t)
   writeFileSync(path.join(webDir, 'index.html'), '<html>Bundled frontend</html>')
-  assert.equal((await prepareApp(dir, { webDir })).baseUrl, '')
+  assert.equal((await prepareApp(dir, { webDir, platform: 'darwin' })).baseUrl, '')
   for (const file of ['server.html', 'server-preload.cjs', 'server-config.cjs', 'web/index.html', 'local-web.cjs', 'audio-socket.cjs', 'node_modules/ws/index.js', 'assets/trayTemplate.png', 'assets/trayTemplate@2x.png']) {
     assert.ok(readFileSync(path.join(dir, file)).length)
   }
+  const pty = path.join(dir, 'node_modules', 'node-pty')
+  const pkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'))
+  assert.equal(pkg.dependencies['node-pty'], '1.1.0')
+  for (const file of ['shell-env.cjs', 'agent/workspace-files.mjs', 'agent/workspace-git.mjs', 'agent/terminals.mjs',
+    'agent/credential-store.mjs', 'agent/provider-login.mjs']) assert.ok(existsSync(path.join(dir, file)))
+  for (const file of ['src', 'scripts', 'deps', 'third_party', 'prebuilds/win32-x64']) assert.equal(existsSync(path.join(pty, file)), false)
+  const helper = path.join(pty, 'prebuilds', 'darwin-arm64', 'spawn-helper')
+  if (existsSync(helper) && process.platform !== 'win32') accessSync(helper, constants.X_OK)
 })

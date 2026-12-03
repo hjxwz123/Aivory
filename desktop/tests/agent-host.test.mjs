@@ -2,10 +2,11 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { fork } from 'node:child_process'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { AgentHost, promptImages } from '../agent/host.mjs'
 
 const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
 
@@ -103,6 +104,7 @@ test('the host runs a Pi session end to end: tool call, streaming, transcript an
   const host = startHost(agentDir)
   cleanup.push(() => host.child.kill())
   const ready = await host.ready
+  assert.equal(existsSync(path.join(agentDir, 'auth.json')), false)
   assert.match(ready.sdkVersion, /^\d+\.\d+\.\d+/)
 
   await host.call('providers.registerCustom', {
@@ -168,4 +170,25 @@ test('the host runs a Pi session end to end: tool call, streaming, transcript an
   await assert.rejects(host.call('sessions.open', { sessionId: view.sessionId }), { code: 'session_not_found' })
   await assert.rejects(host.call('sessions.create', { cwd: path.join(workspace, 'missing') }), { code: 'cwd_missing' })
   await assert.rejects(host.call('nope', {}), { code: 'unknown_method' })
+})
+
+test('session workspace handlers use the session cwd and reject Git mutations during a prompt', async (t) => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'aivory-workspace-host-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  writeFileSync(path.join(cwd, 'note.txt'), 'session file')
+  const host = new AgentHost({ sdk: {}, agentDir: cwd, emit: () => {} })
+  host.runtimes.set('session', { session: { isStreaming: true }, cwd })
+  const result = await host.handle('files.list', { sessionId: 'session', cwd: '/' })
+  assert.deepEqual(result.entries.map(({ path }) => path), ['note.txt'])
+  await assert.rejects(host.handle('git.write', { sessionId: 'session' }), { code: 'agent_busy' })
+})
+
+test('images must use bounded canonical base64 and match a supported image type', () => {
+  const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
+  const good = { mimeType: 'image/png', data: png }
+  assert.deepEqual(promptImages([good]), [{ type: 'image', ...good }])
+  assert.throws(() => promptImages([{ ...good, mimeType: 'image/jpeg' }]), { code: 'invalid_images' })
+  assert.throws(() => promptImages([{ data: '!', mimeType: 'image/png' }]), { code: 'invalid_images' })
+  assert.throws(() => promptImages(Array(11).fill(good)), { code: 'invalid_images' })
+  assert.throws(() => promptImages([{ ...good, data: 'A'.repeat(7 * 1024 * 1024) }]), { code: 'invalid_images' })
 })

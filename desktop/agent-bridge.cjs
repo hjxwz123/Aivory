@@ -1,5 +1,6 @@
 const path = require('node:path')
 const fsp = require('node:fs/promises')
+const { getShellEnv } = require('./shell-env.cjs')
 
 // Work mode bridge (main process). The renderer reaches the Pi agent host only
 // through this allowlist. The host is a utility process started on first use;
@@ -8,6 +9,10 @@ const fsp = require('node:fs/promises')
 
 const FORWARDED = new Set([
   'host.status', 'providers.list', 'models.list',
+  'providers.login', 'providers.loginActive', 'providers.loginRespond', 'providers.loginCancel', 'providers.logout',
+  'git.status', 'git.control', 'git.diff', 'git.history', 'git.commit', 'git.commitDiff', 'git.write',
+  'files.list', 'files.status', 'files.read', 'files.write', 'files.search',
+  'terminal.create', 'terminal.attach', 'terminal.input', 'terminal.resize', 'terminal.close', 'terminal.list',
   'sessions.list', 'sessions.open', 'sessions.close', 'sessions.delete', 'sessions.rename',
   'session.get', 'session.prompt', 'session.abort', 'session.setModel', 'session.setThinkingLevel',
 ])
@@ -40,7 +45,7 @@ function cleanId(value, field = 'id') {
 }
 
 class AgentBridge {
-  constructor({ fork, hostPath, agentDir, safeStorage, pickDirectory, send, fs = fsp, log = console, requestTimeoutMs = REQUEST_TIMEOUT_MS }) {
+  constructor({ fork, hostPath, agentDir, safeStorage, pickDirectory, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS }) {
     this.fork = fork
     this.hostPath = hostPath
     this.agentDir = agentDir
@@ -48,6 +53,7 @@ class AgentBridge {
     this.pickDirectory = pickDirectory
     this.send = send
     this.fs = fs
+    this.shellEnv = shellEnv
     this.log = log
     this.requestTimeoutMs = requestTimeoutMs
     this.child = null
@@ -56,6 +62,8 @@ class AgentBridge {
     this.nextId = 0
     this.memoryKeys = new Map()
     this.credentials = null
+    this.credentialWrites = Promise.resolve()
+    this.memoryCredentials = new Map()
     this.workspaces = null
   }
 
@@ -87,21 +95,27 @@ class AgentBridge {
 
   ensureHost() {
     if (this.hostReady) return this.hostReady
-    let resolveReady
-    let rejectReady
-    const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject })
-    const child = this.fork(this.hostPath, [], {
-      serviceName: 'Aivory Agent',
-      env: { ...process.env, AIVORY_AGENT_HOST: '1', AIVORY_AGENT_DIR: this.agentDir },
+    const ready = Promise.resolve().then(() => this.shellEnv()).then((env) => new Promise((resolve, reject) => {
+      if (this.hostReady !== ready) return reject(new BridgeError('host_exited', 'The agent stopped'))
+      const child = this.fork(this.hostPath, [], {
+        serviceName: 'Aivory Agent',
+        env: { ...env, AIVORY_AGENT_HOST: '1', AIVORY_AGENT_DIR: this.agentDir },
+      })
+      this.child = child
+      child.on('message', (message) => this.onHostMessage(child, message, () => resolve(child)))
+      child.on('exit', (code) => this.onHostExit(child, code, reject))
+    })).then(async (child) => {
+      await this.replayCredentials(child)
+      return child
     })
-    this.child = child
-    child.on('message', (message) => this.onHostMessage(child, message, resolveReady))
-    child.on('exit', (code) => this.onHostExit(child, code, rejectReady))
     this.hostReady = ready
-      .then(() => this.replayCredentials(child))
-      .then(() => child)
-    this.hostReady.catch(() => { if (this.child === child) this.hostReady = null })
-    return this.hostReady
+    ready.catch(() => {
+      if (this.hostReady === ready) {
+        this.hostReady = null
+        this.child?.kill()
+      }
+    })
+    return ready
   }
 
   onHostMessage(child, message, resolveReady) {
@@ -115,6 +129,8 @@ class AgentBridge {
       clearTimeout(request.timer)
       if (message.ok) request.resolve(message.result)
       else request.reject(new BridgeError(message.error?.code ?? 'host_error', message.error?.message ?? 'Agent request failed'))
+    } else if (message.type === 'credential') {
+      void this.storeHostCredential(message.providerId, message.credential)
     } else if (message.type === 'event' && typeof message.event === 'string') {
       this.send(message.event, message.data)
     }
@@ -142,7 +158,13 @@ class AgentBridge {
       }, this.requestTimeoutMs)
       timer.unref?.()
       this.pending.set(id, { resolve, reject, timer })
-      child.postMessage({ type: 'request', id, method, params })
+      try {
+        child.postMessage({ type: 'request', id, method, params })
+      } catch {
+        clearTimeout(timer)
+        this.pending.delete(id)
+        reject(new BridgeError('host_exited', 'The agent stopped'))
+      }
     })
   }
 
@@ -152,6 +174,7 @@ class AgentBridge {
   }
 
   async replayCredentials(child) {
+    await this.credentialWrites
     const store = await this.loadCredentials()
     for (const [providerId, key] of this.decryptedKeys(store)) {
       await this.send_(child, 'providers.setKey', { providerId, apiKey: key }).catch((error) => this.log.warn?.(`agent: provider ${providerId} key not applied: ${error.message}`))
@@ -159,13 +182,40 @@ class AgentBridge {
     for (const provider of store.custom) {
       await this.send_(child, 'providers.registerCustom', this.customForHost(provider)).catch((error) => this.log.warn?.(`agent: provider ${provider.id} not registered: ${error.message}`))
     }
+    const restored = new Map(this.memoryCredentials)
+    if (this.encryptionAvailable()) {
+      for (const [providerId, encrypted] of Object.entries(store.oauth)) {
+        if (restored.has(providerId)) continue
+        try {
+          const credential = JSON.parse(this.decrypt(encrypted))
+          if (credential) restored.set(providerId, credential)
+        } catch { /* Keychain is no longer accessible. */ }
+      }
+    }
+    const entries = Array.from(restored, ([providerId, credential]) => ({ providerId, credential }))
+      .filter(({ credential }) => credential !== null)
+    if (entries.length) await this.send_(child, 'providers.restoreCredentials', { entries })
   }
 
-  stop() {
+  async stop() {
     const child = this.child
-    this.child = null
     this.hostReady = null
-    try { child?.kill() } catch { /* already gone */ }
+    if (child) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          try { child.kill() } catch { /* Already exited. */ }
+          done()
+        }, 4500)
+        const done = () => {
+          clearTimeout(timer)
+          child.removeListener('exit', done)
+          resolve()
+        }
+        child.once('exit', done)
+        try { child.postMessage({ type: 'shutdown' }) } catch { done() }
+      })
+    }
+    await this.credentialWrites
   }
 
   // ---- Credentials ----------------------------------------------------------------
@@ -183,22 +233,52 @@ class AgentBridge {
 
   credentialsPath() { return path.join(this.agentDir, 'credentials.json') }
 
-  async loadCredentials() {
-    if (this.credentials) return this.credentials
-    let stored = {}
-    try { stored = JSON.parse(await this.fs.readFile(this.credentialsPath(), 'utf8')) } catch { /* first run */ }
-    this.credentials = {
-      keys: plainObject(stored.keys),
-      custom: Array.isArray(stored.custom) ? stored.custom.filter((item) => item && ID_PATTERN.test(item.id)) : [],
-    }
+  loadCredentials() {
+    this.credentials ??= (async () => {
+      let stored = {}
+      try { stored = plainObject(JSON.parse(await this.fs.readFile(this.credentialsPath(), 'utf8'))) } catch { /* First run. */ }
+      return {
+        keys: Object.assign(Object.create(null), plainObject(stored.keys)),
+        oauth: Object.assign(Object.create(null), plainObject(stored.oauth)),
+        custom: Array.isArray(stored.custom) ? stored.custom.filter((item) => item && ID_PATTERN.test(item.id)) : [],
+      }
+    })()
     return this.credentials
   }
 
-  async saveCredentials() {
+  queueCredentialWrite(operation) {
+    const write = this.credentialWrites.then(operation)
+    this.credentialWrites = write.catch(() => this.log.warn?.('agent: could not save encrypted credentials'))
+    return write
+  }
+
+  async writeCredentials() {
     await this.fs.mkdir(this.agentDir, { recursive: true })
     const file = this.credentialsPath()
-    await this.fs.writeFile(`${file}.tmp`, JSON.stringify({ version: 1, ...this.credentials }, null, 2), { mode: 0o600 })
+    const store = await this.loadCredentials()
+    await this.fs.writeFile(`${file}.tmp`, JSON.stringify({ version: 1, ...store }, null, 2), { mode: 0o600 })
     await this.fs.rename(`${file}.tmp`, file)
+  }
+
+  saveCredentials() {
+    return this.queueCredentialWrite(() => this.writeCredentials())
+  }
+
+  storeHostCredential(providerId, credential) {
+    if (typeof providerId !== 'string' || !ID_PATTERN.test(providerId) ||
+        (credential !== null && !['oauth', 'api_key'].includes(credential?.type))) return
+    this.memoryCredentials.set(providerId, credential)
+    return this.queueCredentialWrite(async () => {
+      const store = await this.loadCredentials()
+      if (credential === null) {
+        if (!Object.hasOwn(store.oauth, providerId)) return
+        delete store.oauth[providerId]
+      } else {
+        if (!this.encryptionAvailable()) return
+        store.oauth[providerId] = this.encrypt(JSON.stringify(credential))
+      }
+      await this.writeCredentials()
+    }).catch(() => {})
   }
 
   encrypt(key) {

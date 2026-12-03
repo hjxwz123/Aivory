@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/hooks/use-toast'
 import type { WorkCustomApi, WorkCustomProvider, WorkProvider } from '@/lib/desktop-agent'
 import { useWork } from '@/store/work'
+import { WorkProviderLogin } from './work-provider-login'
+import { useProviderLogin } from './use-provider-login'
 import { workErrorMessage } from './work-errors'
 
 const APIS: WorkCustomApi[] = ['openai-completions', 'openai-responses', 'anthropic-messages']
@@ -23,6 +25,7 @@ export function WorkSettingsDialog() {
   const customProviders = useWork((s) => s.customProviders)
   const persistent = useWork((s) => s.credentialsPersistent)
   const [query, setQuery] = useState('')
+  const login = useProviderLogin(open)
 
   useEffect(() => {
     if (!open) return
@@ -52,6 +55,9 @@ export function WorkSettingsDialog() {
             </p>
           ) : null}
 
+          {login.view && <WorkProviderLogin key={login.view.id} view={login.view}
+            providerName={providers.find((provider) => provider.id === login.view?.providerId)?.name ?? login.view.providerId} />}
+
           <section aria-labelledby="work-settings-builtin" className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3">
               <h3 id="work-settings-builtin" className="text-[14px] font-semibold text-[var(--color-fg)]">{t('settings.builtIn')}</h3>
@@ -61,7 +67,7 @@ export function WorkSettingsDialog() {
               </div>
             </div>
             <ul className="flex max-h-[22rem] flex-col overflow-y-auto rounded-[12px] border border-[var(--color-border-subtle)]">
-              {builtIn.map((provider) => <ProviderRow key={provider.id} provider={provider} />)}
+              {builtIn.map((provider) => <ProviderRow key={provider.id} provider={provider} login={login} />)}
               {builtIn.length === 0 ? <li className="px-3 py-4 text-center text-[13px] text-[var(--color-fg-subtle)]">{t('settings.noMatch')}</li> : null}
             </ul>
           </section>
@@ -83,7 +89,7 @@ function statusLabel(t: (key: string) => string, provider: WorkProvider): { labe
   return { label: t('settings.configured'), variant: 'success' }
 }
 
-function ProviderRow({ provider }: { provider: WorkProvider }) {
+function ProviderRow({ provider, login }: { provider: WorkProvider; login: ReturnType<typeof useProviderLogin> }) {
   const { t } = useTranslation('work')
   const [editing, setEditing] = useState(false)
   const [key, setKey] = useState('')
@@ -134,8 +140,17 @@ function ProviderRow({ provider }: { provider: WorkProvider }) {
             ) : null}
           </>
         ) : null}
-        {!provider.apiKey ? <span className="text-[12px] text-[var(--color-fg-subtle)]">{t('settings.oauthOnly')}</span> : null}
       </div>
+      {(provider.methods?.length > 0 || provider.storedCredential) && (
+        <div className="flex flex-wrap gap-1">
+          {provider.methods.includes('oauth') && <Button size="xs" variant="secondary" disabled={login.busy || login.active}
+            onClick={() => void login.start(provider.id, 'oauth')}>{t('auth.signIn')}</Button>}
+          {provider.methods.includes('api_key') && <Button size="xs" variant="ghost" disabled={login.busy || login.active}
+            onClick={() => void login.start(provider.id, 'api_key')}>{t('auth.guidedKey')}</Button>}
+          {provider.storedCredential && <Button size="xs" variant="ghost" disabled={login.busy || login.active}
+            onClick={() => void login.logout(provider.id)}>{t('auth.signOut')}</Button>}
+        </div>
+      )}
       {editing ? (
         <form
           className="flex items-center gap-2"
