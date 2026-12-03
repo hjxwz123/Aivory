@@ -33,6 +33,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 # Copy only what the build needs (server/ and node_modules are excluded).
 COPY index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json ./
 COPY tailwind.config.ts postcss.config.js eslint.config.js ./
+COPY postcss ./postcss
 COPY src ./src
 COPY public ./public
 # The SPA targets a same-origin /api (src/api/client.ts) -- no build-time URL.
