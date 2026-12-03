@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 import { persistUserSettings } from '@/lib/user-settings'
 import { userCan } from '@/lib/user-permissions'
 import { SettingsActions, SettingsBlock, SettingsPageHeader, SettingsRow, SettingsSection } from '@/components/settings/settings-section'
+import { VoiceInputSettings } from '@/components/settings/voice-input-settings'
 
 // Trait keys MUST match personaTraitPhrases on the backend (orchestrator.go).
 const TRAITS = [
@@ -44,6 +45,7 @@ export default function Personalization() {
   // Absent flag (older backend) ⇒ treat as available.
   const user = useAuth((s) => s.user)
   const memoryAvailable = user?.memory_available !== false && userCan(user, 'allow_memory')
+  const canUseVoice = userCan(user, 'allow_voice_transcription')
 
   const [traits, setTraits] = useState<string[]>(() =>
     Array.isArray(initialSettings.persona_traits) ? (initialSettings.persona_traits as string[]) : [],
@@ -148,6 +150,8 @@ export default function Personalization() {
           </Button>
         </SettingsActions>
       </SettingsSection>
+
+      {canUseVoice ? <VoiceInputSettings /> : null}
 
       {/* Memory — only shown when the global admin master switch allows it. */}
       {memoryAvailable && (

@@ -1641,7 +1641,7 @@ export function UserMenu({ collapsed = false, placement = 'sidebar' }: UserMenuP
           </>
         )}
         <WorkspaceMenuItems
-          onManage={() => canManageWorkspace ? setWsManageId(activeWorkspace.id) : openSettings('work')}
+          onManage={() => canManageWorkspace ? setWsManageId(activeWorkspace.id) : openSettings('account')}
           onCreate={() => setWsCreateOpen(true)}
         />
         <DropdownMenuSeparator />

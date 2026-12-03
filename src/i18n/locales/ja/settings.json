@@ -37,8 +37,16 @@
       "html": "HTML プレビューの公開リンクを管理し、いつでもコピーや無効化ができます。"
     },
     "refreshLabel": "更新",
-    "views": { "archived": "アーカイブ", "shared": "共有した会話", "html": "HTML リンク" },
-    "empty": { "archived": "アーカイブした会話はありません", "shared": "共有した会話はありません", "html": "HTML プレビューリンクはありません" },
+    "views": {
+      "archived": "アーカイブ",
+      "shared": "共有した会話",
+      "html": "HTML リンク"
+    },
+    "empty": {
+      "archived": "アーカイブした会話はありません",
+      "shared": "共有した会話はありません",
+      "html": "HTML プレビューリンクはありません"
+    },
     "refresh": "一覧を更新",
     "restore": "アーカイブを解除",
     "delete": "会話を削除",
@@ -261,7 +269,9 @@
         "passkey_unavailable": "このブラウザまたはデバイスではパスキーを利用できません。",
         "passkey_insecure_origin": "パスキーには HTTPS（または localhost）での接続が必要です。安全な接続でサイトを開いてください。"
       }
-    }
+    },
+    "workspaceTitle": "ワークスペース",
+    "workspaceBody": "所属しているワークスペースです。退出すると、そこの会話やファイルにアクセスできなくなります。"
   },
   "appearance": {
     "homeScene": {
@@ -383,7 +393,8 @@
     "voiceModelUnavailable": "管理者が未設定",
     "voiceBrowserUnsupported": "このブラウザは非対応",
     "voiceFallback": "選択した方式はこの環境では使えないため、{{engine}}を使います。",
-    "voiceUnavailable": "この環境で使える音声認識はありません。"
+    "voiceUnavailable": "この環境で使える音声認識はありません。",
+    "availableBody": "管理者がアカウントに提供しているモデルです。「ロック中」のモデルはプランのアップグレードが必要です。"
   },
   "privacy": {
     "management": {

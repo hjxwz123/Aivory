@@ -5,6 +5,7 @@ import { Mail, User, Lock, AlertTriangle, ShieldCheck, Copy, Check, Upload } fro
 import { SettingsRow, SettingsSection } from './SettingsLayout'
 import { SettingsActions, SettingsPageHeader } from '@/components/settings/settings-section'
 import { ActiveSessions } from '@/components/settings/active-sessions'
+import { WorkspaceMembership } from '@/components/settings/workspace-membership'
 import { IdentitySources } from '@/components/settings/identity-sources'
 import { PasskeySettings } from '@/components/settings/passkey-settings'
 import { Input } from '@/components/ui/input'
@@ -316,6 +317,8 @@ export default function Account() {
       <PasskeySettings />
 
       <ActiveSessions />
+
+      <WorkspaceMembership />
 
       {canDeleteWithPassword ? (
         <SettingsSection title={t('settings:account.danger')}>

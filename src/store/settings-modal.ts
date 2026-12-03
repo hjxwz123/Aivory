@@ -8,7 +8,6 @@ import { create } from 'zustand'
  */
 export const SETTINGS_TABS = [
   'account',
-  'work',
   'personalization',
   'appearance',
   'notifications',
@@ -23,6 +22,8 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number]
 /** Deep links / callers may hand us any string — fall back to the first tab. */
 export function normalizeSettingsTab(tab: string | null | undefined): SettingsTab {
   if (tab === 'conversations') return 'privacy'
+  // Workspace membership moved into Account.
+  if (tab === 'work') return 'account'
   return (SETTINGS_TABS as readonly string[]).includes(tab ?? '') ? (tab as SettingsTab) : 'account'
 }
 

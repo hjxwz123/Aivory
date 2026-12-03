@@ -1,10 +1,9 @@
-import { Suspense, useEffect, useRef, type ComponentType } from 'react'
+import { Fragment, Suspense, useEffect, useRef, type ComponentType } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
-import { User, Briefcase, Wand2, Palette, Bell, Sparkles, ShieldCheck, Keyboard, Info, X } from '@/components/icons'
+import { User, Wand2, Palette, Bell, Sparkles, ShieldCheck, Keyboard, Info, X } from '@/components/icons'
 import { DialogOverlay, DialogTitle } from '@/components/ui/dialog'
 import { useSettingsModal, type SettingsTab } from '@/store/settings-modal'
-import { useWorkspaces } from '@/store/workspaces'
 import { useAuth } from '@/store/auth'
 import { RouteFade } from '@/components/ui/route-fade'
 import { PanelFallback } from '@/components/ui/panel-fallback'
@@ -19,9 +18,10 @@ import { MobilePanelSurface } from '@/components/ui/mobile-panel'
 import { SceneOrnament } from '@/components/chat/home-scene'
 import styles from './settings-layout.module.css'
 
+const DIVIDER_BEFORE = new Set<SettingsTab>(['models', 'privacy', 'about'])
+
 const tabDefs = [
   { key: 'account', icon: User },
-  { key: 'work', icon: Briefcase },
   { key: 'personalization', icon: Wand2 },
   { key: 'appearance', icon: Palette },
   { key: 'notifications', icon: Bell },
@@ -38,7 +38,6 @@ const tabDefs = [
 // long before a tab chunk resolves.
 const tabPages: Record<SettingsTab, PreloadableLazy<ComponentType>> = {
   account: lazyWithPreload(() => import('./Account')),
-  work: lazyWithPreload(() => import('./Work')),
   personalization: lazyWithPreload(() => import('./Personalization')),
   appearance: lazyWithPreload(() => import('./Appearance')),
   notifications: lazyWithPreload(() => import('./Notifications')),
@@ -93,11 +92,6 @@ export default function SettingsDialog() {
     if (!authed) close()
   }, [authed, close])
 
-  const hasWorkspace = useWorkspaces((s) => s.workspaces.some((w) => w.id === (s.activeId ?? s.domainAccess?.workspace_id)))
-  const visibleTabs = tabDefs.filter((def) => def.key !== 'work' || hasWorkspace)
-  useEffect(() => {
-    if (tab === 'work' && !hasWorkspace) setTab('account')
-  }, [tab, hasWorkspace, setTab])
 
   const navRef = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -122,7 +116,7 @@ export default function SettingsDialog() {
       cancelAnimationFrame(frame)
       observer?.disconnect()
     }
-  }, [open, authed, tab, hasWorkspace])
+  }, [open, authed, tab])
 
   // Each tab starts reading from the top rather than keeping the previous offset.
   const paneRef = useRef<HTMLDivElement>(null)
@@ -151,6 +145,12 @@ export default function SettingsDialog() {
               ref={dialogRef}
               mobilePresentation={mobile ? 'fullscreen' : undefined}
               aria-describedby={undefined}
+              // Start on the dialog itself: the first rail button would otherwise
+              // take focus and look selected next to the real current tab.
+              onOpenAutoFocus={(event) => {
+                event.preventDefault()
+                dialogRef.current?.focus({ preventScroll: true })
+              }}
               data-settings-dialog=""
               data-settings-compact={compact ? 'true' : undefined}
               className={cn(
@@ -197,12 +197,24 @@ export default function SettingsDialog() {
                   )}
                   aria-label={t('settings:title')}
                 >
-                  {visibleTabs.map((def) => {
+                  {tabDefs.map((def) => {
                     const active = def.key === tab
+                    // Rail groups: personal → features → data → about. The divider is
+                    // decorative; screen readers hear the same flat list as before.
+                    const divider = DIVIDER_BEFORE.has(def.key) ? (
+                      <span
+                        key={`divider-${def.key}`}
+                        aria-hidden
+                        className="shrink-0 self-center bg-[var(--color-border-subtle)] max-sm:h-5 max-sm:w-px sm:mx-2.5 sm:my-2 sm:h-px sm:self-stretch"
+                      />
+                    ) : null
                     return (
+                      <Fragment key={def.key}>
+                      {divider}
                       <button
                         key={def.key}
                         type="button"
+                        data-settings-tab={def.key}
                         onClick={() => setTab(def.key)}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
@@ -211,13 +223,14 @@ export default function SettingsDialog() {
                           'sm:w-full',
                           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
                           active
-                            ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[var(--shadow-xs)] sm:shadow-none sm:bg-[var(--color-bg-muted)]'
+                            ? 'bg-[var(--color-surface)] font-semibold text-[var(--color-fg)] shadow-[var(--shadow-xs)] ring-1 ring-[var(--color-border-subtle)]'
                             : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-bg-muted)]/60',
                         )}
                       >
                         <def.icon size={15} aria-hidden className="shrink-0" />
                         {t(`settings:tabs.${def.key}`)}
                       </button>
+                      </Fragment>
                     )
                   })}
                 </nav>
@@ -262,7 +275,6 @@ export default function SettingsDialog() {
                 >
                   <RouteFade dep={tab} className="flex min-h-full flex-1 flex-col">
                     {Array.from(visitedTabsRef.current, (visitedTab) => {
-                      if (visitedTab === 'work' && !hasWorkspace) return null
                       const TabPage = tabPages[visitedTab]
                       const active = visitedTab === tab
                       return (

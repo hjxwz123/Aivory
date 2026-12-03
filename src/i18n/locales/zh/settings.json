@@ -37,8 +37,16 @@
       "html": "管理 HTML 预览的公开链接，随时复制或撤销。"
     },
     "refreshLabel": "刷新",
-    "views": { "archived": "已归档对话", "shared": "已分享对话", "html": "HTML 链接" },
-    "empty": { "archived": "暂无已归档对话", "shared": "暂无已分享对话", "html": "暂无 HTML 预览链接" },
+    "views": {
+      "archived": "已归档对话",
+      "shared": "已分享对话",
+      "html": "HTML 链接"
+    },
+    "empty": {
+      "archived": "暂无已归档对话",
+      "shared": "暂无已分享对话",
+      "html": "暂无 HTML 预览链接"
+    },
     "refresh": "刷新列表",
     "restore": "取消归档",
     "delete": "删除对话",
@@ -261,7 +269,9 @@
         "passkey_unavailable": "当前浏览器或设备不支持通行密钥。",
         "passkey_insecure_origin": "通行密钥需要 HTTPS（或 localhost）访问，请使用安全连接打开本站。"
       }
-    }
+    },
+    "workspaceTitle": "工作空间",
+    "workspaceBody": "你所在的工作空间。离开后将无法访问其中的对话和文件。"
   },
   "appearance": {
     "homeScene": {
@@ -383,7 +393,8 @@
     "voiceModelUnavailable": "管理员未配置",
     "voiceBrowserUnsupported": "当前浏览器不支持",
     "voiceFallback": "所选方式在当前环境不可用，将改用{{engine}}。",
-    "voiceUnavailable": "当前环境没有可用的语音识别方式。"
+    "voiceUnavailable": "当前环境没有可用的语音识别方式。",
+    "availableBody": "管理员为你的账号开放的模型。标有「已锁定」的模型需要升级订阅。"
   },
   "privacy": {
     "management": {

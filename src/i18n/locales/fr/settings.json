@@ -37,8 +37,16 @@
       "html": "Gérez vos liens d’aperçu HTML publics. Copiez-les ou révoquez-les à tout moment."
     },
     "refreshLabel": "Actualiser",
-    "views": { "archived": "Archivées", "shared": "Partagées", "html": "Liens HTML" },
-    "empty": { "archived": "Aucune discussion archivée", "shared": "Aucune discussion partagée", "html": "Aucun lien d'aperçu HTML" },
+    "views": {
+      "archived": "Archivées",
+      "shared": "Partagées",
+      "html": "Liens HTML"
+    },
+    "empty": {
+      "archived": "Aucune discussion archivée",
+      "shared": "Aucune discussion partagée",
+      "html": "Aucun lien d'aperçu HTML"
+    },
     "refresh": "Actualiser la liste",
     "restore": "Désarchiver",
     "delete": "Supprimer la discussion",
@@ -261,7 +269,9 @@
         "passkey_unavailable": "Ce navigateur ou cet appareil ne prend pas en charge les clés d'accès.",
         "passkey_insecure_origin": "Les clés d'accès nécessitent une connexion HTTPS (ou localhost). Ouvrez ce site en connexion sécurisée."
       }
-    }
+    },
+    "workspaceTitle": "Espace de travail",
+    "workspaceBody": "L'espace de travail auquel vous appartenez. En le quittant, vous perdez l'accès à ses conversations et fichiers."
   },
   "appearance": {
     "homeScene": {
@@ -383,7 +393,8 @@
     "voiceModelUnavailable": "non configurée",
     "voiceBrowserUnsupported": "non prise en charge par ce navigateur",
     "voiceFallback": "L'option choisie n'est pas disponible ici : {{engine}} est utilisée à la place.",
-    "voiceUnavailable": "Aucune reconnaissance vocale n'est disponible ici."
+    "voiceUnavailable": "Aucune reconnaissance vocale n'est disponible ici.",
+    "availableBody": "Modèles mis à votre disposition par l'administrateur. Les modèles verrouillés nécessitent une mise à niveau."
   },
   "privacy": {
     "management": {

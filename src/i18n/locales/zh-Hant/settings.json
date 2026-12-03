@@ -37,8 +37,16 @@
       "html": "管理 HTML 預覽的公開連結，隨時複製或撤銷。"
     },
     "refreshLabel": "重新整理",
-    "views": { "archived": "已封存對話", "shared": "已分享對話", "html": "HTML 連結" },
-    "empty": { "archived": "暫無已封存對話", "shared": "暫無已分享對話", "html": "暫無 HTML 預覽連結" },
+    "views": {
+      "archived": "已封存對話",
+      "shared": "已分享對話",
+      "html": "HTML 連結"
+    },
+    "empty": {
+      "archived": "暫無已封存對話",
+      "shared": "暫無已分享對話",
+      "html": "暫無 HTML 預覽連結"
+    },
     "refresh": "重新整理列表",
     "restore": "取消封存",
     "delete": "刪除對話",
@@ -261,7 +269,9 @@
         "passkey_unavailable": "目前瀏覽器或裝置不支援通行金鑰。",
         "passkey_insecure_origin": "通行金鑰需要 HTTPS（或 localhost）存取，請使用安全連線開啟本網站。"
       }
-    }
+    },
+    "workspaceTitle": "工作空間",
+    "workspaceBody": "你所在的工作空間。離開後將無法存取其中的對話和檔案。"
   },
   "appearance": {
     "homeScene": {
@@ -383,7 +393,8 @@
     "voiceModelUnavailable": "管理員未設定",
     "voiceBrowserUnsupported": "目前瀏覽器不支援",
     "voiceFallback": "所選方式在目前環境無法使用，將改用{{engine}}。",
-    "voiceUnavailable": "目前環境沒有可用的語音辨識方式。"
+    "voiceUnavailable": "目前環境沒有可用的語音辨識方式。",
+    "availableBody": "管理員為你的帳號開放的模型。標有「已鎖定」的模型需要升級訂閱。"
   },
   "privacy": {
     "management": {

@@ -8,10 +8,10 @@ import { useSettingsModal } from '@/store/settings-modal'
 import { Button } from '@/components/ui/button'
 import { WorkspaceIcon } from '@/components/workspace/workspace-icon'
 import { toast } from '@/hooks/use-toast'
-import { SettingsPageHeader, SettingsSection } from '@/components/settings/settings-section'
+import { SettingsSection } from '@/components/settings/settings-section'
 
-export default function Work() {
-  const workspace = useWorkspaces((s) => s.workspaces.find((w) => w.id === (s.activeId ?? s.domainAccess?.workspace_id)))
+export function WorkspaceMembership() {
+  const workspace = useWorkspaces((s) => (s.workspaces ?? []).find((w) => w.id === (s.activeId ?? s.domainAccess?.workspace_id)))
   if (!workspace) return null
   return <WorkspaceDetails key={workspace.id} workspace={workspace} />
 }
@@ -41,19 +41,18 @@ function WorkspaceDetails({ workspace }: { workspace: ApiWorkspace }) {
   }
 
   return (
-    <div className="mx-auto min-w-0 max-w-[60rem]">
-      <SettingsPageHeader title={t('settings:tabs.work')} />
-      <SettingsSection>
+    <SettingsSection title={t('settings:account.workspaceTitle')} description={t('settings:account.workspaceBody')}>
         <div className="flex min-w-0 items-center gap-3 py-3.5">
           <WorkspaceIcon icon={workspace.icon_url} size={40} />
-          <h2 className="min-w-0 break-words text-[15px] font-semibold [overflow-wrap:anywhere]">{workspace.name}</h2>
+          <div className="min-w-0">
+            <h3 className="min-w-0 break-words text-sm font-medium text-[var(--color-fg)] [overflow-wrap:anywhere]">{workspace.name}</h3>
+            <p className="whitespace-pre-wrap break-words text-xs leading-5 text-[var(--color-fg-muted)] [overflow-wrap:anywhere]">
+              {workspace.description?.trim() || t('settings:work.noDescription')}
+            </p>
+          </div>
         </div>
-        <p className="whitespace-pre-wrap break-words py-3 text-sm leading-6 text-[var(--color-fg-muted)] [overflow-wrap:anywhere]">
-          {workspace.description?.trim() || t('settings:work.noDescription')}
-        </p>
-      </SettingsSection>
       {canLeave ? (
-        <div className="mt-2">
+        <div className="pb-3">
           {confirmLeave ? (
             <div className="space-y-3" role="group" aria-label={t('chat:workspace.leave')}>
               <p className="text-sm text-[var(--color-fg-muted)]">{t('settings:work.leaveConfirm')}</p>
@@ -67,6 +66,6 @@ function WorkspaceDetails({ workspace }: { workspace: ApiWorkspace }) {
           )}
         </div>
       ) : null}
-    </div>
+    </SettingsSection>
   )
 }
