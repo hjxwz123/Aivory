@@ -1,29 +1,53 @@
 import { memo, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Brain, ChevronLeft, ChevronRight, CircleCheck, CircleX, FileText, Folder, Loader2, Pencil, RefreshCw, Search, Terminal, Wrench, type IconComponent } from '@/components/icons'
+import {
+  AlertTriangle, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Copy, FileSearch, FileText, Folder, GitBranch,
+  Globe, Image as ImageIcon, Loader2, Pencil, RefreshCw, Search, Terminal, Wrench, type IconComponent,
+} from '@/components/icons'
 import { Markdown } from '@/components/chat/markdown'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 import actionStyles from '@/components/chat/message-actions.module.css'
-import type { WorkBlock, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
-import { buildTurns, splitTurn, type WorkTurn } from './work-model'
-import { GitDiffView } from './workspace/git-diff-view'
+import { useCopy } from '@/hooks/use-clipboard'
 import { continuousRadius } from '@/lib/continuous-corners'
+import type { WorkBlock, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
+import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
-
+import { argPath, fileName, formatDuration, isEditTool, patchStats } from './work-format'
+import { buildTurns, splitTurn, type WorkStep, type WorkTurn } from './work-model'
+import { WorkPathLabel } from './work-ui'
+import { DiffStat, GitDiffView } from './workspace/git-diff-view'
 
 function textOf(message: WorkMessage | null | undefined, kind: WorkBlock['kind'] = 'text'): string {
   return message ? message.blocks.filter((block) => block.kind === kind).map((block) => block.text).join('\n\n') : ''
 }
 
+// Narration and thinking are secondary: the prose rule is unlayered, so its
+// size and colour are scoped through tokens.
 const NARRATION_STYLE = { '--text-base': '13.5px', '--color-fg': 'var(--color-fg-muted)' } as CSSProperties
 
 const TOOL_ICONS: Record<string, IconComponent> = {
-  bash: Terminal, pwsh: Terminal, read: FileText, write: Pencil, edit: Pencil, grep: Search, find: Search, glob: Search, ls: Folder,
+  bash: Terminal, pwsh: Terminal, powershell: Terminal, read: FileText, write: Pencil, edit: Pencil,
+  grep: Search, find: FileSearch, glob: FileSearch, ls: Folder, fetch: Globe, web_fetch: Globe, web_search: Globe,
 }
+const SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell'])
+const OUTPUT_TOOLS = new Set(['read', 'grep', 'find', 'glob', 'ls'])
 
+function parseArgs(text: string): Record<string, unknown> | null {
+  try {
+    const value = JSON.parse(text) as unknown
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
+  } catch { return null }
+}
 function prettyArgs(text: string): string {
-  try { return JSON.stringify(JSON.parse(text), null, 2) } catch { return text }
+  const parsed = parseArgs(text)
+  return parsed ? JSON.stringify(parsed, null, 2) : text
+}
+function shortModel(model: string | undefined) {
+  return model ? model.slice(model.indexOf('/') + 1) : ''
+}
+function lineCount(text: string) {
+  if (!text) return 0
+  return text.endsWith('\n') ? text.split('\n').length - 1 : text.split('\n').length
 }
 
 interface WorkTranscriptProps {
@@ -32,28 +56,32 @@ interface WorkTranscriptProps {
   onSwitchBranch?: (userId: string) => void
   onEdit?: (userId: string, text: string) => Promise<boolean>
   onRetry?: () => void
+  /** Opens the workspace panel on its changes tab. */
+  onOpenChanges?: () => void
 }
 
-export function WorkTranscript({ view, stream, onSwitchBranch, onEdit, onRetry }: WorkTranscriptProps) {
+export function WorkTranscript({ view, stream, onSwitchBranch, onEdit, onRetry, onOpenChanges }: WorkTranscriptProps) {
   const turns = useMemo(() => buildTurns(view.messages), [view.messages])
   const tools = useMemo(() => Object.fromEntries(stream.tools.map((tool) => [tool.toolCallId, tool])), [stream.tools])
   return (
-    <div className="flex flex-col gap-9">
+    <div className="flex flex-col gap-10">
       {turns.map((turn, index) => {
-        const current = index === turns.length - 1 && view.running
+        const last = index === turns.length - 1
+        const current = last && view.running
         const retry = view.retry?.userId === turn.user?.id ? view.retry ?? undefined : undefined
-        return <TurnView key={turn.key} turn={turn} live={current ? stream.message : null} running={current} tools={tools}
+        return <TurnView key={turn.key} turn={turn} live={current ? stream.message : null} running={current} latest={last} tools={tools}
           retry={retry} branch={turn.user ? view.branches?.[turn.user.id] : undefined} disabled={view.running || view.readOnly}
-          onSwitchBranch={onSwitchBranch} onEdit={onEdit} onRetry={onRetry} />
+          onSwitchBranch={onSwitchBranch} onEdit={onEdit} onRetry={onRetry} onOpenChanges={onOpenChanges} />
       })}
     </div>
   )
 }
 
-const TurnView = memo(function TurnView({ turn, live, running, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry }: {
+interface TurnProps {
   turn: WorkTurn
   live: WorkMessage | null
   running: boolean
+  latest: boolean
   tools: Record<string, WorkStreamTool>
   retry?: WorkInterruptedTurn
   branch?: WorkMessageBranches
@@ -61,161 +89,155 @@ const TurnView = memo(function TurnView({ turn, live, running, tools, retry, bra
   onSwitchBranch?: WorkTranscriptProps['onSwitchBranch']
   onEdit?: WorkTranscriptProps['onEdit']
   onRetry?: WorkTranscriptProps['onRetry']
-}) {
+  onOpenChanges?: WorkTranscriptProps['onOpenChanges']
+}
+
+const TurnView = memo(function TurnView({ turn, live, running, latest, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry, onOpenChanges }: TurnProps) {
   const { t } = useTranslation('work')
   const { steps, answer } = splitTurn(turn, live)
-  const [open, setOpen] = useState<boolean | null>(null)
-  const processId = useId()
-  const expanded = open ?? running
   const last = turn.assistants.at(-1)
-  const toolCount = steps.filter((step) => step.type === 'tool').length
-  const textCount = steps.filter((step) => step.type === 'text').length
   const tokens = turn.assistants.reduce((total, message) => total + (message.usage?.totalTokens ?? 0), 0)
   const answerText = textOf(answer)
-
-  const label = [
-    toolCount > 0 ? t('session.process.tools', { count: toolCount }) : '',
-    textCount > 0 ? t('session.process.messages', { count: textCount }) : '',
-  ].filter(Boolean).join(' · ') || t('session.process.thinking')
+  const toolOf = (block: WorkBlock) => block.toolCallId ? tools[block.toolCallId] ?? retry?.tools?.find(({ toolCallId }) => toolCallId === block.toolCallId) : undefined
+  const elapsed = useMemo(() => {
+    const start = Date.parse(turn.user?.timestamp ?? '')
+    const times = [...turn.assistants, ...Object.values(turn.results)].map((message) => Date.parse(message.timestamp)).filter(Number.isFinite)
+    const end = times.length ? Math.max(...times) : NaN
+    return start > 0 && end > start ? end - start : null
+  }, [turn])
 
   return (
-    <section className="flex flex-col gap-3" data-work-turn>
+    <section className="group/turn flex flex-col gap-3" data-work-turn>
       {turn.user ? <UserBubble message={turn.user} branch={branch} disabled={disabled} onSwitchBranch={onSwitchBranch} onEdit={onEdit} /> : null}
 
       {steps.length > 0 ? (
-        <div className="flex flex-col gap-1">
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={processId}
-            onClick={() => setOpen(!expanded)}
-            className="inline-flex w-fit items-center gap-1.5 rounded-[8px] px-1.5 py-1 text-[13px] text-[var(--color-fg-muted)] interactive hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)]"
-          >
-            {running ? <Loader2 size={13} aria-hidden className="animate-spin" /> : null}
-            <span>{label}</span>
-            <DisclosureArrow open={expanded} />
-          </button>
-          <DisclosureContent open={expanded} id={processId}>
-            <ol className="ml-1.5 mt-1.5 flex min-w-0 flex-col gap-1 pl-3.5">
-              {steps.map((step) => (
-                <li key={step.key}>
-                  {step.type === 'tool' ? (
-                    <ToolStep block={step.block} result={step.block.toolCallId ? turn.results[step.block.toolCallId] : undefined} live={step.block.toolCallId ? tools[step.block.toolCallId] ?? retry?.tools?.find(({ toolCallId }) => toolCallId === step.block.toolCallId) : undefined} turnRunning={running} />
-                  ) : step.type === 'thinking' ? (
-                    <ThinkingStep block={step.block} running={running} />
-                  ) : (
-                    // Narration between tool calls is secondary: the prose rule is
-                    // unlayered, so its size and colour are scoped through tokens.
-                    <div style={NARRATION_STYLE}><Markdown content={step.block.text} className="prose-full" /></div>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </DisclosureContent>
-        </div>
+        <WorkLog steps={steps} results={turn.results} toolOf={toolOf} running={running} elapsed={running ? null : elapsed} />
+      ) : running && !answerText ? (
+        <p role="status" className="inline-flex items-center gap-2 px-1 text-[13.5px]">
+          <Loader2 size={14} aria-hidden className="animate-spin text-[var(--color-fg-muted)]" />
+          <span className="work-shimmer">{t('session.working')}</span>
+        </p>
       ) : null}
 
       {answerText ? <Markdown content={answerText} live={answer === live} className="prose-full" /> : null}
 
-      {running && !answerText && steps.length === 0 ? (
-        <p className="inline-flex items-center gap-2 text-[13px] text-[var(--color-fg-muted)]">
-          <Loader2 size={13} aria-hidden className="animate-spin" />
-          {t('session.working')}
-        </p>
-      ) : null}
+      {!running && <ChangeSummary steps={steps} results={turn.results} onOpenChanges={onOpenChanges} />}
 
       {retry?.error || last?.error ? (
-        <p role="alert" className="flex items-start gap-2 rounded-[10px] bg-[var(--color-danger-soft,var(--color-bg-muted))] px-3 py-2 text-[13px] text-[var(--color-danger)]">
+        <div role="alert" className="flex items-start gap-2 rounded-[12px] bg-[var(--color-danger-soft)] px-3 py-2 text-[13px] text-[var(--color-danger)]">
           <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />
-          <span className="min-w-0 break-words">{retry?.error || last?.error}</span>
-        </p>
+          <span className="min-w-0 flex-1 break-words">{retry?.error || last?.error}</span>
+        </div>
       ) : null}
 
-      {!running && (retry?.status === 'aborted' || last?.stopReason === 'aborted') ? <p className="text-[12.5px] text-[var(--color-fg-subtle)]">{t('session.aborted')}</p> : null}
-      {retry && onRetry && !disabled && (
-        <Button size="sm" variant="secondary" className="self-start" onClick={onRetry} leadingIcon={<RefreshCw size={14} aria-hidden />}>
-          {t('session.retryRequest')}
-        </Button>
-      )}
+      {(!running && (retry?.status === 'aborted' || last?.stopReason === 'aborted')) || (retry && onRetry && !disabled) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {!running && (retry?.status === 'aborted' || last?.stopReason === 'aborted') && (
+            <span className="inline-flex h-6 items-center rounded-full bg-[var(--color-bg-muted)] px-2.5 text-[12px] text-[var(--color-fg-muted)]">{t('session.aborted')}</span>
+          )}
+          {retry && onRetry && !disabled && (
+            <Button size="xs" variant="secondary" onClick={onRetry} leadingIcon={<RefreshCw size={13} aria-hidden />}>{t('session.retryRequest')}</Button>
+          )}
+        </div>
+      ) : null}
 
-      {!running && tokens > 0 ? (
-        <p className="text-[12px] text-[var(--color-fg-subtle)] tabular-nums">
-          {[last?.model, t('session.tokens', { count: tokens, formatted: tokens.toLocaleString() })].filter(Boolean).join(' · ')}
-        </p>
+      {!running && (answerText || tokens > 0) ? (
+        <TurnFooter text={answerText} latest={latest}
+          meta={[shortModel(last?.model), tokens > 0 ? t('session.tokens', { count: tokens, formatted: tokens.toLocaleString() }) : '', elapsed ? t('session.log.elapsed', { duration: formatDuration(elapsed) }) : ''].filter(Boolean).join(' · ')} />
       ) : null}
 
       {turn.notices.some((notice) => notice.kind === 'compaction') ? (
-        <p className="text-center text-[12px] text-[var(--color-fg-subtle)]">{t('session.compacted')}</p>
+        <p className="self-center rounded-full bg-[var(--color-bg-muted)] px-3 py-1 text-[12px] text-[var(--color-fg-subtle)]">{t('session.compacted')}</p>
       ) : null}
     </section>
   )
 })
 
-function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit }: {
-  message: WorkMessage
-  branch?: WorkMessageBranches
-  disabled: boolean
-  onSwitchBranch?: WorkTranscriptProps['onSwitchBranch']
-  onEdit?: WorkTranscriptProps['onEdit']
-}) {
-  const { t } = useTranslation(['work', 'chat'])
-  const text = textOf(message)
-  const [draft, setDraft] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const images = message.blocks.some((block) => block.kind === 'image')
-  const canEdit = onEdit && message.id !== 'pending-user'
-  const sendEdit = async () => {
-    if (!canEdit || draft === null || disabled || saving) return
-    setSaving(true)
-    try { if (await onEdit(message.id, draft.trim())) setDraft(null) } finally { setSaving(false) }
-  }
-  const switchBranch = (delta: number) => {
-    if (!branch || !onSwitchBranch) return
-    onSwitchBranch(branch.siblings[(branch.index + delta + branch.siblings.length) % branch.siblings.length])
-  }
+function TurnFooter({ text, meta, latest }: { text: string; meta: string; latest: boolean }) {
+  const { t } = useTranslation('work')
+  const { copied, copy } = useCopy()
   return (
-    <div className="flex flex-col items-end">
-      {draft === null ? (
-        <div style={continuousRadius(18)} className="w-fit max-w-[85%] whitespace-pre-wrap break-words bg-[var(--color-user-bubble)] px-4 py-2.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)]">
-          {text}
-          {images && <span className="ml-1 text-[var(--color-fg-subtle)]">{t('work:session.imagePlaceholder')}</span>}
-        </div>
-      ) : (
-        <form className="flex w-full max-w-[85%] flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void sendEdit() }}>
-          <Textarea autoFocus value={draft} maxLength={100_000} onChange={(event) => setDraft(event.target.value)} aria-label={t('chat:actions.edit')} />
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" type="button" onClick={() => setDraft(null)}>{t('work:settings.cancel')}</Button>
-            <Button size="sm" type="submit" loading={saving} disabled={disabled || draft.trim() === text || (!draft.trim() && !images)}>{t('work:session.editAndSend')}</Button>
-          </div>
-        </form>
+    <div className={cn('-mt-1 flex min-h-7 items-center gap-1 transition-opacity duration-150',
+      latest ? 'opacity-100' : 'opacity-0 focus-within:opacity-100 group-hover/turn:opacity-100 max-lg:opacity-100')}>
+      {text && (
+        <button type="button" onClick={() => void copy(text)} aria-label={copied ? t('session.copied') : t('session.copy')} title={copied ? t('session.copied') : t('session.copy')}
+          className={actionStyles.branchButton}>
+          {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+        </button>
       )}
-      <div className="mt-1 flex items-center justify-end gap-1">
-        {branch && branch.siblings.length > 1 && onSwitchBranch && (
-          <span data-message-branch role="group" className={actionStyles.branch} aria-label={t('chat:actions.branch')}>
-            <button type="button" disabled={disabled} aria-label={t('chat:actions.prevBranch')} className={actionStyles.branchButton} onClick={() => switchBranch(-1)}>
-              <ChevronLeft size={13} aria-hidden />
-            </button>
-            <span className={actionStyles.count}><span className={actionStyles.current}>{branch.index + 1}</span>/<span>{branch.siblings.length}</span></span>
-            <button type="button" disabled={disabled} aria-label={t('chat:actions.nextBranch')} className={actionStyles.branchButton} onClick={() => switchBranch(1)}>
-              <ChevronRight size={13} aria-hidden />
-            </button>
-          </span>
-        )}
-        {canEdit && draft === null && (
-          <button type="button" className={actionStyles.branchButton} disabled={disabled} aria-label={t('chat:actions.edit')} title={t('chat:actions.edit')} onClick={() => setDraft(text)}>
-            <Pencil size={13} aria-hidden />
-          </button>
-        )}
-      </div>
+      {meta && <span className="truncate px-1 text-[12px] tabular-nums text-[var(--color-fg-subtle)]">{meta}</span>}
     </div>
   )
 }
 
-function DisclosureArrow({ open }: { open: boolean }) {
-  return <ChevronRight size={13} aria-hidden className={cn('shrink-0 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-90')} />
+// ---- The work log: everything the agent did on the way to its answer -------------
+
+function WorkLog({ steps, results, toolOf, running, elapsed }: {
+  steps: WorkStep[]
+  results: Record<string, WorkMessage>
+  toolOf: (block: WorkBlock) => WorkStreamTool | undefined
+  running: boolean
+  elapsed: number | null
+}) {
+  const { t } = useTranslation('work')
+  const [open, setOpen] = useState<boolean | null>(null)
+  const id = useId()
+  const expanded = open ?? running
+  const toolSteps = steps.filter((step) => step.type === 'tool')
+  const failed = toolSteps.filter((step) => step.block.toolCallId && results[step.block.toolCallId]?.isError).length
+  const activeTool = running ? [...toolSteps].reverse().find((step) => !step.block.toolCallId || !results[step.block.toolCallId]) : undefined
+  const activeName = activeTool?.block.toolName ?? ''
+
+  let label: ReactNode
+  if (running) {
+    label = <>
+      <span className="work-shimmer shrink-0">{toolSteps.length ? t('session.working') : t('session.log.thinking')}</span>
+      {activeTool && (
+        <span className="min-w-0 truncate text-[var(--color-fg-subtle)]">
+          {t(`session.toolNames.${activeName}`, { defaultValue: activeName })}
+          {activeTool.block.summary ? <span className="font-mono text-[12px]"> {activeTool.block.summary}</span> : null}
+        </span>
+      )}
+    </>
+  } else {
+    label = <>
+      <span className="shrink-0 text-[var(--color-fg)]">{toolSteps.length ? t('session.log.done', { count: toolSteps.length }) : t('session.process.thinking')}</span>
+      {failed > 0 && <span className="shrink-0 text-[var(--color-danger)]">· {t('session.log.failed', { count: failed })}</span>}
+      {elapsed ? <span className="shrink-0 text-[var(--color-fg-subtle)]">· {formatDuration(elapsed)}</span> : null}
+    </>
+  }
+
+  return (
+    <div data-work-log className="overflow-hidden rounded-[16px] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]">
+      <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setOpen(!expanded)}
+        className="interactive flex min-h-10 w-full min-w-0 items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-ring)]">
+        <span className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-full',
+          running ? 'text-[var(--color-accent)]' : failed ? 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]' : 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]')}>
+          {running ? <Loader2 size={14} aria-hidden className="animate-spin" /> : failed ? <AlertTriangle size={11} aria-hidden /> : <Check size={12} aria-hidden strokeWidth={2.5} />}
+        </span>
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">{label}</span>
+        <ChevronRight size={14} aria-hidden className={cn('shrink-0 text-[var(--color-fg-subtle)] transition-transform duration-150 motion-reduce:transition-none', expanded && 'rotate-90')} />
+      </button>
+      <Disclosure open={expanded} id={id}>
+        <ol className="flex min-w-0 flex-col gap-0.5 px-2 pb-2">
+          {steps.map((step) => (
+            <li key={step.key} className="min-w-0">
+              {step.type === 'tool' ? (
+                <ToolStep block={step.block} result={step.block.toolCallId ? results[step.block.toolCallId] : undefined} live={toolOf(step.block)} turnRunning={running} />
+              ) : step.type === 'thinking' ? (
+                <ThinkingStep block={step.block} running={running} />
+              ) : (
+                <div style={NARRATION_STYLE} className="py-1 pl-9 pr-2"><Markdown content={step.block.text} className="prose-full" /></div>
+              )}
+            </li>
+          ))}
+        </ol>
+      </Disclosure>
+    </div>
+  )
 }
 
-function DisclosureContent({ id, open, children }: { id: string; open: boolean; children: ReactNode }) {
+function Disclosure({ id, open, children }: { id: string; open: boolean; children: ReactNode }) {
   return (
     <div id={id} inert={!open} aria-hidden={!open || undefined} className={cn(
       'grid min-w-0 transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
@@ -226,30 +248,37 @@ function DisclosureContent({ id, open, children }: { id: string; open: boolean; 
   )
 }
 
+const ROW = 'interactive flex w-full min-w-0 items-center gap-2.5 rounded-[10px] px-1.5 py-1.5 text-left text-[13px] hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]'
+
+function StepIcon({ icon: Icon, tone }: { icon: IconComponent; tone?: 'danger' }) {
+  return (
+    <span className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-[7px]',
+      tone === 'danger' ? 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]' : 'bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]')}>
+      <Icon size={13} aria-hidden />
+    </span>
+  )
+}
+
 function ThinkingStep({ block, running }: { block: WorkBlock; running: boolean }) {
   const { t } = useTranslation('work')
   const [open, setOpen] = useState<boolean | null>(null)
-  const expanded = open ?? running
+  const expanded = open ?? false
   const id = useId()
   if (block.redacted) {
-    return <p className="inline-flex items-center gap-1.5 py-1 text-[12.5px] text-[var(--color-fg-subtle)]"><Brain size={13} aria-hidden />{t('session.redacted')}</p>
+    return <p className="flex items-center gap-2.5 px-1.5 py-1.5 text-[13px] text-[var(--color-fg-subtle)]"><StepIcon icon={Brain} />{t('session.redacted')}</p>
   }
+  const preview = block.text.replace(/\s+/g, ' ').trim()
   return (
-    <div className="py-0.5">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-controls={id}
-        onClick={() => setOpen(!expanded)}
-        className="inline-flex items-center gap-1.5 rounded-[6px] py-1 text-[12.5px] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
-      >
-        <Brain size={13} aria-hidden />
-        {t('session.thought')}
-        <DisclosureArrow open={expanded} />
+    <div>
+      <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setOpen(!expanded)} className={ROW}>
+        <StepIcon icon={Brain} />
+        <span className="shrink-0 font-medium text-[var(--color-fg)]">{t('session.thought')}</span>
+        <span className={cn('min-w-0 flex-1 truncate text-[12.5px] text-[var(--color-fg-subtle)]', expanded && 'invisible')}>{preview}</span>
+        <ChevronRight size={13} aria-hidden className={cn('shrink-0 text-[var(--color-fg-faint)] transition-transform duration-150 motion-reduce:transition-none', expanded && 'rotate-90')} />
       </button>
-      <DisclosureContent id={id} open={expanded}>
-        <div style={NARRATION_STYLE}><Markdown content={block.text} live={running} breaks className="prose-full" /></div>
-      </DisclosureContent>
+      <Disclosure id={id} open={expanded}>
+        <div style={NARRATION_STYLE} className="pb-1.5 pl-9 pr-2 pt-0.5"><Markdown content={block.text} live={running} breaks className="prose-full" /></div>
+      </Disclosure>
     </div>
   )
 }
@@ -264,55 +293,260 @@ function ToolStep({ block, result, live, turnRunning }: {
   const [open, setOpen] = useState(false)
   const id = useId()
   const name = block.toolName ?? ''
-  const Icon = TOOL_ICONS[name] ?? Wrench
   const status = result ? (result.isError ? 'error' : 'done') : live?.status ?? (turnRunning ? 'running' : 'idle')
-  const output = result ? textOf(result) : live?.output ?? ''
-  const shell = name === 'bash' || name === 'pwsh' || name === 'powershell'
   const title = t(`session.toolNames.${name}`, { defaultValue: name })
-  let status_: ReactNode = null
-  if (status === 'running') status_ = <Loader2 size={13} aria-hidden className="animate-spin text-[var(--color-fg-muted)]" />
-  else if (status === 'error') status_ = <CircleX size={13} aria-label={t('session.tool.failed')} className="text-[var(--color-danger)]" />
-  else if (status === 'done') status_ = <CircleCheck size={13} aria-hidden className="text-[var(--color-fg-subtle)]" />
+  const path = isEditTool(name) || name === 'read' ? argPath(block.text, block.summary) : ''
+  const stats = result?.patch ? patchStats(result.patch) : null
 
   return (
     <div data-work-tool={name} data-state={status}>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen(!open)}
-        className="flex w-full min-w-0 items-center gap-2 rounded-[8px] px-1.5 py-1 text-left text-[13px] interactive hover:bg-[var(--color-bg-muted)]"
-      >
-        <Icon size={14} aria-hidden className="shrink-0 text-[var(--color-fg-muted)]" />
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className={ROW}>
+        <StepIcon icon={TOOL_ICONS[name] ?? Wrench} tone={status === 'error' ? 'danger' : undefined} />
         <span className="shrink-0 font-medium text-[var(--color-fg)]">{title}</span>
-        {block.summary ? <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-[var(--color-fg-muted)]">{block.summary}</span> : <span className="flex-1" />}
+        {path ? (
+          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-[var(--color-fg-muted)]" title={path}>{fileName(path)}</span>
+        ) : block.summary ? (
+          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-[var(--color-fg-muted)]" title={block.summary}>{block.summary}</span>
+        ) : <span className="flex-1" />}
+        {stats ? <DiffStat added={stats.added} removed={stats.removed} /> : null}
         {live?.durationMs != null && status !== 'running' ? (
-          <span className="shrink-0 text-[12px] tabular-nums text-[var(--color-fg-subtle)]">{t('session.tool.duration', { seconds: (live.durationMs / 1000).toFixed(1) })}</span>
+          <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--color-fg-faint)]">{formatDuration(live.durationMs)}</span>
         ) : null}
-        <span className="shrink-0">{status_}</span>
-        <DisclosureArrow open={open} />
+        <span className="inline-flex w-4 shrink-0 justify-center">
+          {status === 'running' ? <Loader2 size={13} aria-label={t('session.tool.running')} className="animate-spin text-[var(--color-accent)]" />
+            : status === 'error' ? <CircleX size={14} aria-label={t('session.tool.failed')} className="text-[var(--color-danger)]" />
+              : status === 'done' ? <CircleCheck size={14} aria-hidden className="text-[var(--color-fg-faint)]" /> : null}
+        </span>
       </button>
-      <DisclosureContent open={open} id={id}>
-        <dl className="ml-6 mt-1.5 min-w-0 space-y-2.5 pb-1">
-          <div>
-            <dt className="mb-1 text-[12px] text-[var(--color-fg-subtle)]">{t('session.tool.input')}</dt>
-            <dd><pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-[10px] bg-[var(--color-code-bg)] px-3 py-2 font-mono text-[11.5px] leading-relaxed [overflow-wrap:anywhere] text-[var(--color-code-fg)]">
-              {shell && block.summary ? `$ ${block.summary}` : prettyArgs(block.text)}
-            </pre></dd>
-          </div>
-          <div>
-            <dt className="mb-1 text-[12px] text-[var(--color-fg-subtle)]">{t('session.tool.output')}</dt>
-            <dd className="min-w-0">
-              {result?.patch ? <GitDiffView value={{ kind: 'text', patch: result.patch }} /> : (
-                <pre className={cn(
-                  'max-h-72 overflow-auto whitespace-pre-wrap rounded-[10px] bg-[var(--color-code-bg)] px-3 py-2 font-mono text-[11.5px] leading-relaxed [overflow-wrap:anywhere]',
-                  status === 'error' ? 'text-[var(--color-danger)]' : 'text-[var(--color-code-fg)]',
-                )}>{output || (status === 'running' ? t('session.tool.running') : '—')}</pre>
+      <Disclosure open={open} id={id}>
+        {open && <div className="min-w-0 pb-2 pl-9 pr-1 pt-0.5"><ToolDetail block={block} result={result} live={live} status={status} path={path} /></div>}
+      </Disclosure>
+    </div>
+  )
+}
+
+const PRE = 'max-h-80 overflow-auto whitespace-pre-wrap rounded-[10px] bg-[var(--color-code-bg)] px-3 py-2 font-mono text-[11.5px] leading-relaxed [overflow-wrap:anywhere]'
+
+function ToolDetail({ block, result, live, status, path }: {
+  block: WorkBlock
+  result?: WorkMessage
+  live?: WorkStreamTool
+  status: string
+  path: string
+}) {
+  const { t } = useTranslation('work')
+  const name = block.toolName ?? ''
+  const output = result ? textOf(result) : live?.output ?? ''
+  const args = parseArgs(block.text)
+  const failed = status === 'error'
+  const empty = status === 'running' ? t('session.tool.running') : t('session.tool.noOutput')
+
+  if (SHELL_TOOLS.has(name)) {
+    const command = typeof args?.command === 'string' ? args.command : block.summary ?? block.text
+    return (
+      <pre className={cn(PRE, 'text-[var(--color-code-fg)]')}>
+        <span className="select-none text-[var(--color-accent)]">$ </span><span className="text-[var(--color-fg)]">{command}</span>
+        {'\n'}
+        <span className={failed ? 'text-[var(--color-danger)]' : 'text-[var(--color-fg-muted)]'}>{output || empty}</span>
+      </pre>
+    )
+  }
+
+  if (result?.patch) return <GitDiffView variant="inline" path={path || undefined} value={{ kind: 'text', patch: result.patch }} />
+
+  if (name === 'write' && typeof args?.content === 'string' && !failed) {
+    return (
+      <div className="overflow-hidden rounded-[10px] bg-[var(--color-code-bg)]">
+        <p className="flex items-center gap-2 px-3 pb-1 pt-2 text-[12px] text-[var(--color-fg-muted)]">
+          <span className="min-w-0 flex-1 truncate font-mono">{path}</span>
+          <span className="shrink-0 tabular-nums text-[var(--work-diff-add-fg)]">+{lineCount(args.content)}</span>
+        </p>
+        <pre className={cn(PRE, 'rounded-none bg-transparent pt-0 text-[var(--color-code-fg)]')}>{args.content}</pre>
+      </div>
+    )
+  }
+
+  if (OUTPUT_TOOLS.has(name) || isEditTool(name)) {
+    return <pre className={cn(PRE, failed ? 'text-[var(--color-danger)]' : 'text-[var(--color-code-fg)]')}>{output || empty}</pre>
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <pre className={cn(PRE, 'max-h-48 text-[var(--color-fg-muted)]')}>{prettyArgs(block.text)}</pre>
+      <pre className={cn(PRE, failed ? 'text-[var(--color-danger)]' : 'text-[var(--color-code-fg)]')}>{output || empty}</pre>
+    </div>
+  )
+}
+
+// ---- Files the turn changed ---------------------------------------------------------
+
+interface FileChange { path: string; added: number | null; removed: number | null; patches: string[] }
+
+function collectChanges(steps: WorkStep[], results: Record<string, WorkMessage>): FileChange[] {
+  const files = new Map<string, FileChange>()
+  for (const step of steps) {
+    if (step.type !== 'tool' || !isEditTool(step.block.toolName) || !step.block.toolCallId) continue
+    const result = results[step.block.toolCallId]
+    if (!result || result.isError) continue
+    const path = argPath(step.block.text, step.block.summary)
+    if (!path) continue
+    const entry = files.get(path) ?? { path, added: 0, removed: 0, patches: [] }
+    if (result.patch) {
+      const stats = patchStats(result.patch)
+      entry.patches.push(result.patch)
+      if (entry.added !== null) entry.added += stats.added
+      if (entry.removed !== null) entry.removed += stats.removed
+    } else {
+      const content = parseArgs(step.block.text)?.content
+      if (typeof content === 'string' && entry.added !== null) entry.added += lineCount(content)
+      else entry.added = entry.removed = null
+    }
+    files.set(path, entry)
+  }
+  return [...files.values()]
+}
+
+function ChangeSummary({ steps, results, onOpenChanges }: {
+  steps: WorkStep[]
+  results: Record<string, WorkMessage>
+  onOpenChanges?: () => void
+}) {
+  const { t } = useTranslation('work')
+  const changes = useMemo(() => collectChanges(steps, results), [steps, results])
+  const [openPath, setOpenPath] = useState<string>()
+  if (!changes.length) return null
+  const added = changes.reduce((sum, file) => sum + (file.added ?? 0), 0)
+  const removed = changes.reduce((sum, file) => sum + (file.removed ?? 0), 0)
+  return (
+    <div data-work-changes className="overflow-hidden rounded-[16px] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]">
+      <div className="flex min-h-10 items-center gap-2 py-1.5 pl-3.5 pr-2">
+        <GitBranch size={14} aria-hidden className="shrink-0 text-[var(--color-fg-muted)]" />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--color-fg)]">{t('session.changes.title', { count: changes.length })}</span>
+        <DiffStat added={added} removed={removed} />
+        {onOpenChanges && <Button size="xs" variant="ghost" className="ml-1" onClick={onOpenChanges}>{t('session.changes.view')}</Button>}
+      </div>
+      <ul className="flex flex-col gap-px px-2 pb-2">
+        {changes.map((file) => {
+          const Icon = fileIconFor(fileName(file.path))
+          const expandable = file.patches.length > 0
+          const expanded = openPath === file.path
+          const row = <>
+            <Icon size={14} aria-hidden className="shrink-0 text-[var(--color-fg-subtle)]" />
+            <WorkPathLabel path={file.path} />
+            {file.added !== null && <DiffStat added={file.added} removed={file.removed ?? 0} />}
+            {expandable && <ChevronRight size={13} aria-hidden className={cn('shrink-0 text-[var(--color-fg-faint)] transition-transform duration-150', expanded && 'rotate-90')} />}
+          </>
+          return (
+            <li key={file.path}>
+              {expandable ? (
+                <button type="button" aria-expanded={expanded} onClick={() => setOpenPath(expanded ? undefined : file.path)}
+                  className="interactive flex w-full min-w-0 items-center gap-2 rounded-[9px] px-1.5 py-1.5 text-left hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+                  {row}
+                </button>
+              ) : <div className="flex min-w-0 items-center gap-2 px-1.5 py-1.5">{row}</div>}
+              {expanded && (
+                <div className="px-1 pb-1.5 pt-0.5">
+                  {/* Each tool patch carries its own file header; a git header separates them. */}
+                  <GitDiffView variant="inline" value={{ kind: 'text', patch: file.patches.map((patch) => `diff --git a/${file.path} b/${file.path}\n${patch}`).join('\n') }} />
+                </div>
               )}
-            </dd>
-          </div>
-        </dl>
-      </DisclosureContent>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+// ---- The user's message --------------------------------------------------------------
+
+function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit }: {
+  message: WorkMessage
+  branch?: WorkMessageBranches
+  disabled: boolean
+  onSwitchBranch?: WorkTranscriptProps['onSwitchBranch']
+  onEdit?: WorkTranscriptProps['onEdit']
+}) {
+  const { t } = useTranslation(['work', 'chat'])
+  const text = textOf(message)
+  const [draft, setDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const { copied, copy } = useCopy()
+  const images = message.blocks.filter((block) => block.kind === 'image')
+  const canEdit = onEdit && message.id !== 'pending-user'
+  const sendEdit = async () => {
+    if (!canEdit || draft === null || disabled || saving) return
+    setSaving(true)
+    try { if (await onEdit(message.id, draft.trim())) setDraft(null) } finally { setSaving(false) }
+  }
+  const switchBranch = (delta: number) => {
+    if (!branch || !onSwitchBranch) return
+    onSwitchBranch(branch.siblings[(branch.index + delta + branch.siblings.length) % branch.siblings.length])
+  }
+  const branches = branch && branch.siblings.length > 1 && onSwitchBranch
+
+  if (draft !== null) {
+    return (
+      <form className="ml-auto flex w-full max-w-[85%] flex-col gap-2 rounded-[18px] bg-[var(--color-surface)] p-2 shadow-[var(--shadow-sm)] focus-within:shadow-[var(--shadow-md)]"
+        onSubmit={(event) => { event.preventDefault(); void sendEdit() }}
+        onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setDraft(null) } }}>
+        <textarea autoFocus value={draft} maxLength={100_000} onChange={(event) => setDraft(event.target.value)} aria-label={t('chat:actions.edit')}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void sendEdit() }
+          }}
+          className="max-h-[40vh] min-h-[3.5rem] w-full resize-none bg-transparent px-2 py-1.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)] outline-none [field-sizing:content]" />
+        <div className="flex justify-end gap-1.5">
+          <Button size="sm" variant="ghost" type="button" onClick={() => setDraft(null)}>{t('work:settings.cancel')}</Button>
+          <Button size="sm" type="submit" loading={saving} disabled={disabled || draft.trim() === text || (!draft.trim() && !images.length)}>{t('work:session.editAndSend')}</Button>
+        </div>
+      </form>
+    )
+  }
+
+  return (
+    <div className="group/user flex flex-col items-end">
+      {images.length > 0 && (
+        <div className="mb-1.5 flex max-w-[85%] flex-wrap justify-end gap-1.5">
+          {images.map((image, index) => image.data ? (
+            <img key={index} src={`data:${image.mimeType || 'image/png'};base64,${image.data}`} alt={t('work:session.imageAlt', { index: index + 1 })}
+              className="size-20 rounded-[12px] bg-[var(--color-bg-muted)] object-cover" />
+          ) : (
+            <span key={index} className="inline-flex size-20 items-center justify-center rounded-[12px] bg-[var(--color-bg-muted)] text-[var(--color-fg-subtle)]" title={t('work:session.imagePlaceholder')}>
+              <ImageIcon size={18} aria-label={t('work:session.imagePlaceholder')} />
+            </span>
+          ))}
+        </div>
+      )}
+      {text && (
+        <div style={continuousRadius(18)} className="w-fit max-w-[85%] whitespace-pre-wrap break-words bg-[var(--color-user-bubble)] px-4 py-2.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)]">
+          {text}
+        </div>
+      )}
+      <div className="mt-1 flex h-7 items-center justify-end gap-0.5">
+        <span className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/user:opacity-100 max-lg:opacity-100">
+          {text && (
+            <button type="button" className={actionStyles.branchButton} aria-label={copied ? t('work:session.copied') : t('work:session.copy')} title={copied ? t('work:session.copied') : t('work:session.copy')} onClick={() => void copy(text)}>
+              {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+            </button>
+          )}
+          {canEdit && (
+            <button type="button" className={actionStyles.branchButton} disabled={disabled} aria-label={t('chat:actions.edit')} title={t('chat:actions.edit')} onClick={() => setDraft(text)}>
+              <Pencil size={13} aria-hidden />
+            </button>
+          )}
+        </span>
+        {branches && (
+          <span data-message-branch role="group" className={actionStyles.branch} aria-label={t('chat:actions.branch')}>
+            <button type="button" disabled={disabled} aria-label={t('chat:actions.prevBranch')} className={actionStyles.branchButton} onClick={() => switchBranch(-1)}>
+              <ChevronLeft size={13} aria-hidden />
+            </button>
+            <span className={actionStyles.count}><span className={actionStyles.current}>{branch.index + 1}</span>/<span>{branch.siblings.length}</span></span>
+            <button type="button" disabled={disabled} aria-label={t('chat:actions.nextBranch')} className={actionStyles.branchButton} onClick={() => switchBranch(1)}>
+              <ChevronRight size={13} aria-hidden />
+            </button>
+          </span>
+        )}
+      </div>
     </div>
   )
 }

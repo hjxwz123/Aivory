@@ -2,18 +2,31 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
-import { Folder, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from '@/components/icons'
-import { SidebarNavItem, SidebarSectionLabel } from '@/components/sidebar/sidebar'
+import './work.css'
+import { ChevronRight, Folder, FolderOpen, KeyRound, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from '@/components/icons'
+import { SidebarNavItem } from '@/components/sidebar/sidebar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Tooltip } from '@/components/ui/tooltip'
+import { useOpenSettings } from '@/hooks/use-open-settings'
 import { toast } from '@/hooks/use-toast'
 import { workspaceName, type WorkSessionRow } from '@/lib/desktop-agent'
 import { cn } from '@/lib/utils'
 import { useWork } from '@/store/work'
 import { ModeSwitch } from './mode-switch'
 import { workErrorMessage } from './work-errors'
+import { compactTime } from './work-format'
+
+const COLLAPSED_KEY = 'aivory.work.sidebar.collapsed'
+
+function readCollapsed(): string[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as unknown
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+  } catch { return [] }
+}
 
 interface WorkSidebarProps {
   collapsed: boolean
@@ -25,11 +38,14 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   const { t } = useTranslation('work')
   const location = useLocation()
   const navigate = useNavigate()
+  const openSettings = useOpenSettings()
   const sessions = useWork((s) => s.sessions)
   const loaded = useWork((s) => s.sessionsLoaded)
   const [failed, setFailed] = useState(false)
   const [renaming, setRenaming] = useState<WorkSessionRow | null>(null)
   const [deleting, setDeleting] = useState<WorkSessionRow | null>(null)
+  const [query, setQuery] = useState('')
+  const [closedGroups, setClosedGroups] = useState<string[]>(readCollapsed)
   const activeId = location.pathname.startsWith('/work/') ? decodeURIComponent(location.pathname.slice('/work/'.length)) : null
 
   useEffect(() => {
@@ -39,13 +55,28 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   }, [])
 
   const groups = useMemo(() => {
+    const term = query.trim().toLowerCase()
     const byCwd = new Map<string, WorkSessionRow[]>()
-    for (const session of sessions) {
+    const sorted = [...sessions].sort((a, b) => Date.parse(b.modified) - Date.parse(a.modified))
+    for (const session of sorted) {
+      if (term && !(session.title || '').toLowerCase().includes(term) && !session.cwd.toLowerCase().includes(term)) continue
       const group = session.scratch ? '' : session.cwd
       byCwd.set(group, [...(byCwd.get(group) ?? []), session])
     }
     return [...byCwd.entries()]
-  }, [sessions])
+  }, [sessions, query])
+
+  const toggleGroup = (cwd: string) => {
+    setClosedGroups((previous) => {
+      const next = previous.includes(cwd) ? previous.filter((item) => item !== cwd) : [...previous, cwd]
+      try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next.slice(-100))) } catch { /* Preferences are optional. */ }
+      return next
+    })
+  }
+  const newTaskIn = (cwd: string) => {
+    navigate('/work', { state: { cwd } })
+    onClose?.()
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-work-sidebar>
@@ -62,7 +93,21 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
           to="/work"
           onClick={onClose}
         />
-
+        {!collapsed && sessions.length > 0 && (
+          <label className="group/search mt-px flex h-8 items-center gap-2 rounded-[8px] px-2.5 text-[13px] text-[var(--color-fg-muted)] hover:bg-[var(--color-sidebar-hover)] focus-within:bg-[var(--color-sidebar-active)] focus-within:shadow-[var(--shadow-xs)] max-lg:h-[var(--tap-min)] max-sm:!h-9">
+            <Search size={15} aria-hidden className="shrink-0" />
+            <input type="search" value={query} maxLength={120} onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.stopPropagation(); setQuery('') } }}
+              placeholder={t('sidebar.search')} aria-label={t('sidebar.search')}
+              className="h-full min-w-0 flex-1 bg-transparent text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-muted)] [&::-webkit-search-cancel-button]:hidden" />
+            {query && (
+              <button type="button" aria-label={t('sidebar.clearSearch')} onClick={() => setQuery('')}
+                className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--color-fg-subtle)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)]">
+                <X size={12} aria-hidden />
+              </button>
+            )}
+          </label>
+        )}
       </div>
 
       {!collapsed ? (
@@ -75,29 +120,56 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
               {t('sidebar.loading')}
             </p>
           ) : groups.length === 0 ? (
-            <p className="px-[18px] py-2 text-[12.5px] text-[var(--color-fg-subtle)]">{t('sidebar.empty')}</p>
+            <p className="px-[18px] py-2 text-[12.5px] text-[var(--color-fg-subtle)]">{query.trim() ? t('sidebar.noMatch') : t('sidebar.empty')}</p>
           ) : (
-            groups.map(([cwd, rows]) => (
-              <section key={cwd} className="pt-2" aria-label={cwd ? workspaceName(cwd) : t('home.noWorkspace')}>
-                <SidebarSectionLabel className="flex items-center gap-1.5">
-                  <Folder size={12} aria-hidden className="shrink-0" />
-                  <span className="truncate" title={cwd}>{cwd ? workspaceName(cwd) : t('home.noWorkspace')}</span>
-                </SidebarSectionLabel>
-                {rows.map((session) => (
-                  <SessionRow
-                    key={session.id}
-                    session={session}
-                    active={session.id === activeId}
-                    onSelect={onClose}
-                    onRename={() => setRenaming(session)}
-                    onDelete={() => setDeleting(session)}
-                  />
-                ))}
-              </section>
-            ))
+            groups.map(([cwd, rows]) => {
+              const label = cwd ? workspaceName(cwd) : t('home.noWorkspace')
+              const closed = closedGroups.includes(cwd) && !query.trim()
+              const hasActive = rows.some((row) => row.id === activeId)
+              return (
+                <section key={cwd || 'scratch'} className="pt-1.5" aria-label={label}>
+                  <div className="group/folder mx-2 flex h-7 items-center rounded-[8px] pr-1 hover:bg-[var(--color-sidebar-hover)]">
+                    <button type="button" aria-expanded={!closed} onClick={() => toggleGroup(cwd)} title={cwd || t('home.noWorkspaceHint')}
+                      className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[8px] pl-2.5 text-left text-[12px] font-medium text-[var(--color-fg-subtle)] hover:text-[var(--color-fg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+                      <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
+                        {closed ? <Folder size={13} aria-hidden className="group-hover/folder:opacity-0" /> : <FolderOpen size={13} aria-hidden className="group-hover/folder:opacity-0" />}
+                        <ChevronRight size={12} aria-hidden className={cn('absolute opacity-0 transition-transform duration-150 group-hover/folder:opacity-100', !closed && 'rotate-90')} />
+                      </span>
+                      <span className="min-w-0 truncate">{label}</span>
+                      {closed && <span className="shrink-0 tabular-nums text-[var(--color-fg-faint)]">{rows.length}</span>}
+                      {closed && hasActive && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[var(--color-accent)]" />}
+                    </button>
+                    {cwd && (
+                      <Tooltip content={t('sidebar.newTaskHere')}>
+                        <button type="button" aria-label={t('sidebar.newTaskIn', { name: label })} onClick={() => newTaskIn(cwd)}
+                          className="inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--color-fg-muted)] opacity-0 interactive hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] group-hover/folder:opacity-100 max-lg:opacity-100">
+                          <Plus size={13} aria-hidden />
+                        </button>
+                      </Tooltip>
+                    )}
+                  </div>
+                  {!closed && rows.map((session) => (
+                    <SessionRow
+                      key={session.id}
+                      session={session}
+                      active={session.id === activeId}
+                      onSelect={onClose}
+                      onRename={() => setRenaming(session)}
+                      onDelete={() => setDeleting(session)}
+                      onNewHere={cwd ? () => newTaskIn(cwd) : undefined}
+                    />
+                  ))}
+                </section>
+              )
+            })
           )}
         </div>
       ) : <div className="flex-1" />}
+
+      <div className="shrink-0 px-2 pb-1 pt-1">
+        <SidebarNavItem icon={KeyRound} label={t('sidebar.models')} collapsed={collapsed}
+          onClick={() => { onClose?.(); openSettings('models') }} />
+      </div>
 
       <RenameDialog session={renaming} onClose={() => setRenaming(null)} />
       <DeleteDialog
@@ -109,14 +181,15 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   )
 }
 
-function SessionRow({ session, active, onSelect, onRename, onDelete }: {
+function SessionRow({ session, active, onSelect, onRename, onDelete, onNewHere }: {
   session: WorkSessionRow
   active: boolean
   onSelect?: () => void
   onRename: () => void
   onDelete: () => void
+  onNewHere?: () => void
 }) {
-  const { t } = useTranslation('work')
+  const { t, i18n } = useTranslation('work')
   const title = session.title || t('session.untitled')
   return (
     <div
@@ -129,7 +202,7 @@ function SessionRow({ session, active, onSelect, onRename, onDelete }: {
         to={`/work/${encodeURIComponent(session.id)}`}
         onClick={onSelect}
         aria-current={active ? 'page' : undefined}
-        className="flex min-h-8 items-center gap-2 rounded-[8px] px-2.5 py-1.5 pr-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+        className="flex min-h-8 items-center gap-2 rounded-[8px] py-1.5 pl-[30px] pr-2.5 max-lg:pr-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-lg:min-h-[var(--tap-min)] max-sm:!min-h-9"
       >
         <span
           title={title}
@@ -141,10 +214,14 @@ function SessionRow({ session, active, onSelect, onRename, onDelete }: {
           {title}
         </span>
         {session.running ? (
-          <span role="status" aria-label={t('sidebar.running')} className="inline-flex size-4 shrink-0 items-center justify-center text-[var(--color-fg-subtle)]">
+          <span role="status" aria-label={t('sidebar.running')} className="inline-flex size-4 shrink-0 items-center justify-center text-[var(--color-accent)] group-hover/work:opacity-0 group-focus-within/work:opacity-0 max-lg:opacity-100">
             <Loader2 size={12} aria-hidden className="animate-spin motion-reduce:animate-none" />
           </span>
-        ) : null}
+        ) : (
+          <time dateTime={session.modified} className="shrink-0 text-[11.5px] tabular-nums text-[var(--color-fg-faint)] group-hover/work:opacity-0 group-focus-within/work:opacity-0 max-lg:hidden">
+            {compactTime(session.modified, i18n.language)}
+          </time>
+        )}
       </Link>
       <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
         <DropdownMenu>
@@ -152,7 +229,7 @@ function SessionRow({ session, active, onSelect, onRename, onDelete }: {
             <button
               type="button"
               aria-label={t('sidebar.actions')}
-              className="inline-flex size-6 items-center justify-center rounded-[6px] text-[var(--color-fg-muted)] opacity-0 interactive hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] group-hover/work:opacity-100 data-[state=open]:opacity-100"
+              className="inline-flex size-6 items-center justify-center rounded-[6px] text-[var(--color-fg-muted)] opacity-0 interactive hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] group-hover/work:opacity-100 data-[state=open]:bg-[var(--color-bg-muted)] data-[state=open]:opacity-100 max-lg:opacity-100"
             >
               <MoreHorizontal size={14} aria-hidden />
             </button>
@@ -162,6 +239,13 @@ function SessionRow({ session, active, onSelect, onRename, onDelete }: {
               <Pencil size={14} aria-hidden />
               {t('sidebar.rename')}
             </DropdownMenuItem>
+            {onNewHere && (
+              <DropdownMenuItem onSelect={onNewHere}>
+                <Plus size={14} aria-hidden />
+                {t('sidebar.newTaskHere')}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onDelete} className="text-[var(--color-danger)]">
               <Trash2 size={14} aria-hidden />
               {t('sidebar.delete')}

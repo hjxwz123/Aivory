@@ -6,6 +6,7 @@ import type { WorkSessionView } from '@/lib/desktop-agent'
 
 vi.mock('@/store/workspaces', () => ({ useWorkspaces: { getState: () => ({ activeId: null, lockedWorkspaceId: null }) } }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('@/hooks/use-clipboard', () => ({ useCopy: () => ({ copied: false, copy: vi.fn(async () => true) }) }))
 vi.mock('@/components/chat/markdown', () => ({
   Markdown: ({ content }: { content: string }) => createElement('div', { 'data-markdown': '' }, content),
 }))
@@ -54,8 +55,32 @@ describe('work transcript', () => {
     const details = row.querySelector('button')!
     await act(async () => details.click())
     expect(details.getAttribute('aria-expanded')).toBe('true')
-    expect(Array.from(row.querySelectorAll('dt'), (label) => label.textContent)).toEqual(['session.tool.input', 'session.tool.output'])
-    expect(Array.from(row.querySelectorAll('dd pre'), (body) => body.textContent?.trim())).toEqual(['{\n  "path": "a.txt"\n}', 'hello'])
+    // A read shows what came back; its arguments are already in the row.
+    expect(Array.from(row.querySelectorAll('pre'), (body) => body.textContent?.trim())).toEqual(['hello'])
+    expect(container.querySelector('[data-work-log]')?.textContent).toContain('session.log.done')
+  })
+
+  it('summarizes the files a finished turn edited and opens the changes panel', async () => {
+    const patch = '--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n'
+    const view: WorkSessionView = {
+      ...base,
+      messages: [
+        base.messages[0],
+        { id: 'a1', role: 'assistant', timestamp: '', blocks: [{ kind: 'toolCall', text: '{"path":"src/a.txt","oldText":"old","newText":"new"}', toolCallId: 't1', toolName: 'edit', summary: 'src/a.txt' }] },
+        { id: 'r', role: 'tool', timestamp: '', toolCallId: 't1', toolName: 'edit', blocks: [{ kind: 'text', text: 'Edited' }], patch },
+        { id: 'a2', role: 'assistant', timestamp: '', blocks: [{ kind: 'text', text: 'Done.' }] },
+      ],
+    }
+    const onOpenChanges = vi.fn()
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: view.stream, onOpenChanges })))
+    const summary = container.querySelector('[data-work-changes]')!
+    expect(summary.textContent).toContain('session.changes.title')
+    expect(summary.textContent).toContain('a.txt')
+    expect(summary.textContent).toContain('+1')
+    expect(summary.textContent).toContain('−1')
+    const view_ = Array.from(summary.querySelectorAll('button')).find((button) => button.textContent === 'session.changes.view')
+    await act(async () => view_?.click())
+    expect(onOpenChanges).toHaveBeenCalledOnce()
   })
 
   it('keeps the process open and marks a running tool while the agent works', async () => {

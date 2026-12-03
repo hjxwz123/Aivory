@@ -1,53 +1,189 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Files, GitBranch, RefreshCw, Terminal } from '@/components/icons'
-import { ChatSidePanel, ChatSidePanelHeader } from '@/components/chat/chat-side-panel'
-import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { QuietSurfaceContext } from '@/contexts/quiet-surface'
+import { Files, GitBranch, Loader2, RefreshCw, Terminal, X } from '@/components/icons'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { useMediaQuery } from '@/hooks/use-media-query'
+import { mediaQuery } from '@/lib/design-tokens'
 import { subscribeAgent } from '@/lib/desktop-agent'
-import { useSettings } from '@/store/settings'
 import { cn } from '@/lib/utils'
+import { WorkIconButton } from '../work-ui'
+import '../work.css'
 
 const GitPanel = lazy(() => import('./git-panel'))
 const FilesPanel = lazy(() => import('./files-panel'))
 const TerminalPanel = lazy(() => import('./terminal-panel'))
 
-const TABS = { changes: GitBranch, files: Files, terminal: Terminal }
-type Tab = keyof typeof TABS
-const TAB_KEY = 'aivory.work.panel.tab'
+export type WorkspaceTab = 'changes' | 'files' | 'terminal'
+const WORKSPACE_TABS: ReadonlyArray<{ value: WorkspaceTab; icon: typeof Files }> = [
+  { value: 'changes', icon: GitBranch },
+  { value: 'files', icon: Files },
+  { value: 'terminal', icon: Terminal },
+]
 
-function stored(key: string) {
-  try { return localStorage.getItem(key) } catch { return null }
+const WIDTH_KEY = 'aivory.work.panelWidth'
+const DEFAULT_WIDTH = 460
+const MIN_WIDTH = 340
+
+function maxWidth() {
+  return typeof window === 'undefined' ? 900 : Math.max(MIN_WIDTH, Math.min(960, Math.round(window.innerWidth * 0.55)))
 }
-function persist(key: string, value: string) {
-  try { localStorage.setItem(key, value) } catch { /* Preferences are optional. */ }
+function clampWidth(width: number) {
+  return Math.round(Math.min(maxWidth(), Math.max(MIN_WIDTH, width)))
+}
+function storedWidth() {
+  try {
+    const value = Number(localStorage.getItem(WIDTH_KEY))
+    return Number.isFinite(value) && value > 0 ? clampWidth(value) : DEFAULT_WIDTH
+  } catch { return DEFAULT_WIDTH }
 }
 
-export default function WorkspacePanel({ sessionId, running, open, onClose }: {
-  sessionId: string; running: boolean; open: boolean; onClose: () => void
-}) {
+interface WorkspacePanelProps {
+  sessionId: string
+  running: boolean
+  open: boolean
+  tab: WorkspaceTab
+  changeCount: number | null
+  onTabChange: (tab: WorkspaceTab) => void
+  onClose: () => void
+}
+
+/**
+ * The workspace beside a task: changes, files and terminals. On desktop it is
+ * a rounded island the user can widen from its left edge; on smaller windows it
+ * slides in as a sheet.
+ */
+export default function WorkspacePanel(props: WorkspacePanelProps) {
+  const isDesktop = useMediaQuery(mediaQuery.desktop)
   const { t } = useTranslation('work')
-  const [tab, setTab] = useState<Tab>(() => {
-    const saved = stored(TAB_KEY)
-    return saved === 'files' || saved === 'terminal' ? saved : 'changes'
-  })
-  const [visited, setVisited] = useState<Set<Tab>>(() => new Set([tab]))
+  const [present, setPresent] = useState(props.open)
+
+  useEffect(() => {
+    if (props.open) { setPresent(true); return }
+    if (!present) return
+    const timer = window.setTimeout(() => setPresent(false), 220)
+    return () => window.clearTimeout(timer)
+  }, [props.open, present])
+
+  if (!isDesktop) {
+    return (
+      <Sheet open={props.open} onOpenChange={(next) => { if (!next) props.onClose() }}>
+        <SheetContent side="right" size="lg" label={t('workspace.title')} scrollMode="content"
+          className="flex w-[min(30rem,96vw)] flex-col !border-l-0 bg-[var(--color-surface-sunken)]">
+          <PanelBody {...props} />
+        </SheetContent>
+      </Sheet>
+    )
+  }
+  if (!present) return null
+  return <DesktopFrame {...props}><PanelBody {...props} /></DesktopFrame>
+}
+
+function DesktopFrame({ open, children }: WorkspacePanelProps & { children: ReactNode }) {
+  const { t } = useTranslation('work')
+  const frame = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(storedWidth)
+
+  useEffect(() => {
+    frame.current?.style.setProperty('--work-panel-width', `${width}px`)
+  }, [width])
+
+  useEffect(() => {
+    const onResize = () => setWidth((value) => clampWidth(value))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const commit = (next: number) => {
+    const value = clampWidth(next)
+    setWidth(value)
+    try { localStorage.setItem(WIDTH_KEY, String(value)) } catch { /* Preferences are optional. */ }
+  }
+
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!event.isPrimary || event.button !== 0 || !frame.current) return
+    event.preventDefault()
+    const node = frame.current
+    const handle = event.currentTarget
+    const startX = event.clientX
+    const start = width
+    let current = start
+    node.dataset.resizing = 'true'
+    handle.dataset.resizing = 'true'
+    document.documentElement.style.userSelect = 'none'
+    document.body.style.cursor = 'col-resize'
+    try { handle.setPointerCapture(event.pointerId) } catch { /* Older engines. */ }
+    const move = (moveEvent: PointerEvent) => {
+      current = clampWidth(start + startX - moveEvent.clientX)
+      node.style.setProperty('--work-panel-width', `${current}px`)
+    }
+    const end = () => {
+      delete node.dataset.resizing
+      delete handle.dataset.resizing
+      document.documentElement.style.userSelect = ''
+      document.body.style.cursor = ''
+      handle.removeEventListener('pointermove', move)
+      handle.removeEventListener('pointerup', end)
+      handle.removeEventListener('pointercancel', end)
+      commit(current)
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', end)
+    handle.addEventListener('pointercancel', end)
+  }
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 64 : 16
+    if (event.key === 'ArrowLeft') commit(width + step)
+    else if (event.key === 'ArrowRight') commit(width - step)
+    else if (event.key === 'Home') commit(maxWidth())
+    else if (event.key === 'End') commit(MIN_WIDTH)
+    else if (event.key === 'Enter') commit(DEFAULT_WIDTH)
+    else return
+    event.preventDefault()
+  }
+
+  return (
+    <div ref={frame} data-state={open ? 'open' : 'closed'} data-work-panel
+      className={cn('work-panel-frame relative flex h-full shrink-0 justify-end overflow-hidden py-2 pr-2', !open && 'pointer-events-none')}>
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('workspace.resize')}
+        aria-valuenow={width}
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={maxWidth()}
+        tabIndex={0}
+        onPointerDown={startDrag}
+        onKeyDown={onKeyDown}
+        onDoubleClick={() => commit(DEFAULT_WIDTH)}
+        className="work-panel-grip absolute inset-y-2 left-0 z-10 w-2.5 cursor-col-resize touch-none focus-visible:outline-none"
+      >
+        <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-10 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--color-border-strong)]" />
+      </div>
+      <aside aria-label={t('workspace.title')}
+        className="work-panel-island flex h-full min-w-0 shrink-0 flex-col overflow-hidden rounded-[18px] bg-[var(--color-surface-sunken)]">
+        {children}
+      </aside>
+    </div>
+  )
+}
+
+function PanelBody({ sessionId, running, open, tab, changeCount, onTabChange, onClose }: WorkspacePanelProps) {
+  const { t } = useTranslation('work')
+  const [visited, setVisited] = useState<Set<WorkspaceTab>>(() => new Set([tab]))
   const [revision, setRevision] = useState(0)
+  const [spinning, setSpinning] = useState(false)
+
+  useEffect(() => {
+    setVisited((previous) => previous.has(tab) ? previous : new Set([...previous, tab]))
+  }, [tab])
 
   useEffect(() => {
     if (!open) return
-    try {
-      const width = localStorage.getItem('aivory.work.panel.width')
-      if (width) {
-        useSettings.getState().setArtifactPanelWidth(Number(width))
-        localStorage.removeItem('aivory.work.panel.width')
-      }
-    } catch { /* Existing chat panel preferences apply. */ }
     let timer: ReturnType<typeof setTimeout> | undefined
     const refresh = () => {
       clearTimeout(timer)
-      timer = setTimeout(() => setRevision((value) => value + 1), 80)
+      timer = setTimeout(() => setRevision((value) => value + 1), 120)
     }
     const unsubscribe = subscribeAgent(({ event, data }) => {
       if ((event === 'session.view' || event === 'workspace.changed') && data.sessionId === sessionId) refresh()
@@ -60,45 +196,64 @@ export default function WorkspacePanel({ sessionId, running, open, onClose }: {
     }
   }, [open, sessionId])
 
-  const tabs = Object.keys(TABS) as Tab[]
-  const load = <p role="status" className="p-3 text-sm">{t('workspace.loading')}</p>
+  const manualRefresh = () => {
+    setRevision((value) => value + 1)
+    setSpinning(true)
+    window.setTimeout(() => setSpinning(false), 600)
+  }
+
+  const loading = (
+    <div role="status" className="flex flex-1 items-center justify-center gap-2 text-[12.5px] text-[var(--color-fg-muted)]">
+      <Loader2 size={14} aria-hidden className="animate-spin" />{t('workspace.loading')}
+    </div>
+  )
+
   return (
-    <ChatSidePanel open={open} title={t('workspace.title')} onClose={onClose}>
-      <ChatSidePanelHeader title={t('workspace.title')} closeLabel={t('workspace.close')} onClose={onClose}>
-        <Button size="icon-sm" variant="ghost" aria-label={t('workspace.refresh')} title={t('workspace.refresh')} onClick={() => setRevision((value) => value + 1)}><RefreshCw size={14} aria-hidden /></Button>
-      </ChatSidePanelHeader>
-      <QuietSurfaceContext.Provider value>
-        <Tabs value={tab} onValueChange={(value) => {
-          const next = value as Tab
-          setVisited((previous) => previous.has(next) ? previous : new Set([...previous, next]))
-          setTab(next)
-          persist(TAB_KEY, next)
-        }} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <TabsList aria-label={t('workspace.title')} variant="segmented" className="mx-4 mb-2 max-w-[calc(100%_-_2rem)] shrink-0 self-start">
-            {tabs.map((item) => {
-              const Icon = TABS[item]
-              return (
-                <TabsTrigger key={item} value={item} variant="segmented" className="min-w-0 gap-1.5 px-2.5 text-[13px]">
-                  <Icon size={13} aria-hidden className="shrink-0" />
-                  <span className="truncate">{t(item === 'changes' ? 'workspace.changes' : `workspace.${item}Label`)}</span>
-                </TabsTrigger>
-              )
-            })}
-          </TabsList>
-          <Suspense fallback={load}>
-            <TabsContent value="changes" forceMount hidden={!open || tab !== 'changes'}
-              className={cn('mt-0 min-h-0 flex-1', open && tab === 'changes' && 'flex')}>
-              {visited.has('changes') && <GitPanel sessionId={sessionId} running={running} revision={revision} active={open && tab === 'changes'} />}
-            </TabsContent>
-            <TabsContent value="files" forceMount hidden={!open || tab !== 'files'} className="mt-0 min-h-0 flex-1">
-              {visited.has('files') && <FilesPanel sessionId={sessionId} revision={revision} active={open && tab === 'files'} />}
-            </TabsContent>
-            <TabsContent value="terminal" className={cn('mt-0 min-h-0 flex-1', open && tab === 'terminal' && 'flex')}>
-              {open && tab === 'terminal' && <TerminalPanel sessionId={sessionId} revision={revision} />}
-            </TabsContent>
-          </Suspense>
-        </Tabs>
-      </QuietSurfaceContext.Provider>
-    </ChatSidePanel>
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex h-12 shrink-0 items-center gap-1 pl-2.5 pr-2">
+        <div role="tablist" aria-label={t('workspace.title')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto scrollbar-none">
+          {WORKSPACE_TABS.map(({ value, icon: Icon }) => {
+            const selected = value === tab
+            return (
+              <button key={value} type="button" role="tab" aria-selected={selected} aria-controls={`work-panel-${value}`}
+                id={`work-panel-tab-${value}`}
+                onClick={() => onTabChange(value)}
+                className={cn(
+                  'interactive inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
+                  selected ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[var(--shadow-xs)]' : 'text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)]',
+                )}>
+                <Icon size={14} aria-hidden className="shrink-0" />
+                {t(`workspace.tabs.${value}`)}
+                {value === 'changes' && changeCount ? (
+                  <span className="min-w-[1.125rem] rounded-full bg-[var(--color-accent-soft)] px-1.5 text-center text-[11px] font-semibold tabular-nums leading-[1.125rem] text-[var(--color-accent)]">
+                    {changeCount > 99 ? '99+' : changeCount}
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+        {tab !== 'terminal' && (
+          <WorkIconButton label={t('workspace.refresh')} onClick={manualRefresh}>
+            <RefreshCw size={14} aria-hidden className={cn(spinning && 'animate-spin motion-reduce:animate-none')} />
+          </WorkIconButton>
+        )}
+        <WorkIconButton label={t('workspace.close')} onClick={onClose}><X size={15} aria-hidden /></WorkIconButton>
+      </header>
+      <Suspense fallback={loading}>
+        <div id="work-panel-changes" role="tabpanel" aria-labelledby="work-panel-tab-changes" hidden={tab !== 'changes'}
+          className={cn('min-h-0 flex-1', tab === 'changes' && 'flex flex-col')}>
+          {visited.has('changes') && <GitPanel sessionId={sessionId} running={running} revision={revision} active={open && tab === 'changes'} />}
+        </div>
+        <div id="work-panel-files" role="tabpanel" aria-labelledby="work-panel-tab-files" hidden={tab !== 'files'}
+          className={cn('min-h-0 flex-1', tab === 'files' && 'flex flex-col')}>
+          {visited.has('files') && <FilesPanel sessionId={sessionId} revision={revision} active={open && tab === 'files'} />}
+        </div>
+        <div id="work-panel-terminal" role="tabpanel" aria-labelledby="work-panel-tab-terminal" hidden={tab !== 'terminal'}
+          className={cn('min-h-0 flex-1', tab === 'terminal' && 'flex flex-col')}>
+          {visited.has('terminal') && <TerminalPanel sessionId={sessionId} revision={revision} active={open && tab === 'terminal'} />}
+        </div>
+      </Suspense>
+    </div>
   )
 }

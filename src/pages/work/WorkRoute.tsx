@@ -1,25 +1,34 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
-import { AlertTriangle, ChevronDown, Folder, FolderOpen, Files, Loader2, Menu, X } from '@/components/icons'
+import '@/components/work/work.css'
+import {
+  ArrowDown, BookOpen, Bug, Files, Folder, FolderOpen, GitBranch, ListChecks, Loader2, Menu, ShieldCheck, Terminal, Wand2, X, type IconComponent,
+} from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ModeSwitch } from '@/components/work/mode-switch'
-import { ModelPicker, ThinkingPicker, WorkComposer } from '@/components/work/work-composer'
-import { modelKey } from '@/components/work/work-model'
+import { ContextMeter, FolderChip, ModelPicker, ThinkingPicker, WorkComposer } from '@/components/work/work-composer'
 import { workErrorMessage } from '@/components/work/work-errors'
+import { modelKey } from '@/components/work/work-model'
 import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
 import { WorkTranscript } from '@/components/work/work-transcript'
-import { toast } from '@/hooks/use-toast'
-import { AgentError, rememberMode, workModeAvailable, workspaceName, type WorkImage, type WorkModel, type WorkPermission, type WorkThinkingLevel } from '@/lib/desktop-agent'
-import { cn } from '@/lib/utils'
+import { WorkIconButton, WorkNotice } from '@/components/work/work-ui'
+import type { WorkspaceTab } from '@/components/work/workspace/workspace-panel'
+import { workspaceCall, type GitStatus } from '@/components/work/workspace/workspace-api'
 import { useOpenSettings } from '@/hooks/use-open-settings'
-import { useWorkspaces } from '@/store/workspaces'
+import { toast } from '@/hooks/use-toast'
+import {
+  AgentError, rememberMode, subscribeAgent, workModeAvailable, workspaceName,
+  type WorkImage, type WorkModel, type WorkPermission, type WorkThinkingLevel,
+} from '@/lib/desktop-agent'
+import { useAuth } from '@/store/auth'
 import { useUI } from '@/store/ui'
 import { rememberModel, rememberedModel, useWork } from '@/store/work'
+import { useWorkspaces } from '@/store/workspaces'
 
 const CWD_KEY = 'aivory.work.cwd'
+const TAB_KEY = 'aivory.work.panel.tab'
 const WorkspacePanel = lazy(() => import('@/components/work/workspace/workspace-panel'))
 const EMPTY_STREAM = { message: null, tools: [] }
 
@@ -55,7 +64,7 @@ function MenuButton() {
       type="button"
       aria-label={t('commandMenu.actions.toggleSidebar')}
       onClick={() => useUI.getState().setNavOpen(true)}
-      className="inline-flex size-[var(--tap-min)] shrink-0 items-center justify-center rounded-[10px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] lg:hidden"
+      className="interactive inline-flex size-[var(--tap-min)] shrink-0 items-center justify-center rounded-[10px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] lg:hidden max-sm:size-10 max-sm:rounded-[8px]"
     >
       <Menu size={17} aria-hidden />
     </button>
@@ -64,6 +73,12 @@ function MenuButton() {
 
 function readCwd(): string | null {
   try { return localStorage.getItem(CWD_KEY) } catch { return null }
+}
+function storeCwd(path: string | null) {
+  try {
+    if (path) localStorage.setItem(CWD_KEY, path)
+    else localStorage.removeItem(CWD_KEY)
+  } catch { /* Best effort. */ }
 }
 
 function useModelChoice(models: WorkModel[]) {
@@ -76,10 +91,29 @@ function useModelChoice(models: WorkModel[]) {
   return [selected, choose] as const
 }
 
+function greetingKey(): 'morning' | 'afternoon' | 'evening' | 'stillUp' {
+  const hour = new Date().getHours()
+  if (hour < 5) return 'stillUp'
+  if (hour < 12) return 'morning'
+  if (hour < 18) return 'afternoon'
+  if (hour < 22) return 'evening'
+  return 'stillUp'
+}
+
+const SUGGESTIONS: ReadonlyArray<{ id: string; icon: IconComponent }> = [
+  { id: 'explain', icon: BookOpen },
+  { id: 'fix', icon: Bug },
+  { id: 'tests', icon: ListChecks },
+  { id: 'refactor', icon: Wand2 },
+  { id: 'commit', icon: GitBranch },
+]
+
 function WorkHome() {
-  const { t } = useTranslation('work')
+  const { t } = useTranslation(['work', 'chat'])
   const navigate = useNavigate()
+  const location = useLocation()
   const openSettings = useOpenSettings()
+  const user = useAuth((s) => s.user)
   const workspaces = useWork((s) => s.workspaces)
   const models = useWork((s) => s.models)
   const modelsLoaded = useWork((s) => s.modelsLoaded)
@@ -89,6 +123,13 @@ function WorkHome() {
   const thinkingLevels = model?.thinkingLevels ?? []
   const selectedThinking = thinkingLevels.includes(thinking) ? thinking : thinkingLevels.find((level) => level !== 'off') ?? thinkingLevels[0]
   const [permission, setPermission] = useState<WorkPermission>('ask')
+  const [prefill, setPrefill] = useState<{ text: string; key: number }>()
+
+  const firstName = (user?.name || user?.email?.split('@')[0] || 'friend').split(' ')[0]
+  const greeting = useMemo(
+    () => t('chat:greeting.format', { greeting: t(`chat:greeting.${greetingKey()}`), name: firstName, defaultValue: '{{greeting}}, {{name}}.' }),
+    [t, firstName],
+  )
 
   useEffect(() => {
     const store = useWork.getState()
@@ -96,15 +137,22 @@ function WorkHome() {
     void store.loadModels().catch((error) => toast.error(workErrorMessage(t, error)))
   }, [t])
 
-  const current = workspaces.find((workspace) => workspace.path === cwd && workspace.exists) ?? null
-
   const selectCwd = (path: string | null) => {
     setCwd(path)
-    try {
-      if (path) localStorage.setItem(CWD_KEY, path)
-      else localStorage.removeItem(CWD_KEY)
-    } catch { /* Best effort. */ }
+    storeCwd(path)
   }
+
+  // "New task in this folder" from the sidebar arrives as router state.
+  const requested = (location.state as { cwd?: unknown } | null)?.cwd
+  useEffect(() => {
+    if (typeof requested !== 'string' || !requested) return
+    setCwd(requested)
+    storeCwd(requested)
+    navigate('.', { replace: true, state: null })
+  }, [requested, navigate])
+
+  const current = workspaces.find((workspace) => workspace.path === cwd && workspace.exists) ?? null
+  const noModels = modelsLoaded && models.length === 0
 
   const pick = async () => {
     try {
@@ -139,88 +187,138 @@ function WorkHome() {
         <div className="absolute left-3 top-1/2 -translate-y-1/2"><MenuButton /></div>
         <ModeSwitch mode="work" />
       </div>
-      <div className="mx-auto flex w-full max-w-[44rem] flex-1 flex-col justify-center px-[var(--layout-gutter-mobile)] pb-16 pt-6 sm:px-8">
+      <div aria-hidden
+        className="pointer-events-none absolute left-1/2 top-[14%] hidden size-[34rem] max-w-[88vw] -translate-x-1/2 rounded-full bg-[var(--color-accent)] opacity-[0.06] blur-[90px] sm:block" />
+      <div className="relative z-[1] mx-auto flex w-full max-w-[var(--layout-message-max-w)] flex-1 flex-col justify-center px-[var(--layout-gutter-mobile)] pb-12 pt-4 sm:px-8">
         <header className="text-center">
-          <h1 className="font-sans text-[1.6rem] font-semibold leading-[1.14] tracking-tight text-[var(--color-fg)] text-balance sm:text-[2.25rem]">{t('home.title')}</h1>
-          <p className="mx-auto mt-3 max-w-xl text-pretty text-sm text-[var(--color-fg-muted)] sm:text-[15px]">{t('home.lead')}</p>
+          <h1 className="text-balance font-sans text-[1.6rem] font-semibold leading-[1.14] tracking-tight text-[var(--color-fg)] sm:text-[2.5rem] sm:leading-[1.12]">
+            {greeting}{' '}
+            <span className="font-normal text-[var(--color-fg-muted)]">{t('home.prompt')}</span>
+          </h1>
         </header>
-        <div className="mb-2 mt-8 flex justify-start sm:mt-10">
-          <WorkspacePicker current={current} workspaces={workspaces} onSelect={selectCwd} onPick={() => void pick()} />
-        </div>
-        <div>
+
+        <div className="mx-auto mt-7 w-full max-w-[44rem] sm:mt-10">
+          {noModels && (
+            <WorkNotice tone="warning" className="mb-2.5"
+              action={<Button size="xs" variant="secondary" onClick={() => openSettings('models')}>{t('home.configureModels')}</Button>}>
+              {t('home.noModels')}
+            </WorkNotice>
+          )}
           <WorkComposer
             autoFocus
-            placeholder={t('home.placeholder')}
-            disabled={modelsLoaded && models.length === 0}
+            prefill={prefill}
+            placeholder={current ? t('home.placeholderIn', { name: current.name }) : t('home.placeholder')}
+            disabled={noModels}
             onSubmit={submit}
-            accessories={(
-              <>
-                <ModelPicker models={models} value={model} onChange={chooseModel} onConfigure={() => openSettings('models')} />
-                <ThinkingPicker levels={thinkingLevels} value={selectedThinking ?? null} onChange={setThinking} />
-              </>
-            )}
+            leading={<>
+              <FolderChip current={current} workspaces={workspaces} onSelect={selectCwd} onPick={() => void pick()} />
+              <WorkPermissionPicker value={permission} onChange={setPermission} />
+            </>}
+            trailing={<>
+              <ThinkingPicker levels={thinkingLevels} value={selectedThinking ?? null} onChange={setThinking} />
+              <ModelPicker models={models} value={model} onChange={chooseModel} onConfigure={() => openSettings('models')} />
+            </>}
           />
-          <div className="mt-1.5">
-            <WorkPermissionPicker value={permission} onChange={setPermission} />
-          </div>
-          {modelsLoaded && models.length === 0 ? (
-            <p className="mt-4 text-center text-[13px] text-[var(--color-fg-muted)]">
-              {t('home.noModels')}{' '}
-              <button type="button" className="font-medium text-[var(--color-accent)] hover:underline" onClick={() => openSettings('models')}>
-                {t('home.configureModels')}
+        </div>
+
+        <div className="mx-auto mt-5 w-full max-w-[44rem]">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {SUGGESTIONS.map(({ id, icon: Icon }) => (
+              <button key={id} type="button" disabled={noModels}
+                onClick={() => setPrefill({ text: t(`home.suggestions.${id}.prompt`), key: Date.now() })}
+                className="home-suggestion group/suggestion inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-[var(--color-surface)] pl-3 pr-3.5 text-[13px] text-[var(--color-fg-muted)] transition-[color,background-color] duration-[var(--duration-fast)] ease-[var(--ease-out)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:pointer-events-none disabled:opacity-50">
+                <Icon size={14} aria-hidden className="shrink-0 text-[var(--color-fg-subtle)] transition-colors duration-[var(--duration-fast)] group-hover/suggestion:text-[var(--color-accent)]" />
+                <span className="whitespace-nowrap">{t(`home.suggestions.${id}.title`)}</span>
               </button>
-            </p>
-          ) : null}
+            ))}
+          </div>
+          <RecentTasks />
+          <p className="mt-8 flex items-center justify-center gap-1.5 text-center text-xs text-[var(--color-fg-subtle)]">
+            <ShieldCheck size={13} aria-hidden className="shrink-0" />
+            <span>{t('home.footnote')}</span>
+          </p>
         </div>
       </div>
     </div>
   )
 }
 
-function WorkspacePicker({ current, workspaces, onSelect, onPick }: {
-  current: { path: string; name: string } | null
-  workspaces: Array<{ path: string; name: string; exists: boolean }>
-  onSelect: (path: string | null) => void
-  onPick: () => void
-}) {
-  const { t } = useTranslation('work')
-  const recent = workspaces.filter((workspace) => workspace.exists)
+function RecentTasks() {
+  const { t, i18n } = useTranslation('work')
+  const navigate = useNavigate()
+  const sessions = useWork((s) => s.sessions)
+  const recent = useMemo(() => [...sessions].sort((a, b) => Date.parse(b.modified) - Date.parse(a.modified)).slice(0, 3), [sessions])
+  if (!recent.length) return null
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={t('home.chooseWorkspace')}
-          title={current?.path ?? t('home.noWorkspace')}
-          className="inline-flex h-8 max-w-[14rem] items-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)]"
-        >
-          {current ? <FolderOpen size={14} aria-hidden className="shrink-0" /> : <Folder size={14} aria-hidden className="shrink-0" />}
-          <span className="truncate">{current?.name ?? t('home.noWorkspace')}</span>
-          <ChevronDown size={12} aria-hidden className="shrink-0" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-w-[22rem]">
-        <DropdownMenuItem onSelect={() => onSelect(null)} className={cn(!current && 'font-medium')}>
-          <Folder size={14} aria-hidden />{t('home.noWorkspace')}
-        </DropdownMenuItem>
-        {recent.length > 0 && <DropdownMenuLabel>{t('home.recentWorkspaces')}</DropdownMenuLabel>}
-        {recent.map((workspace) => (
-          <DropdownMenuItem key={workspace.path} onSelect={() => onSelect(workspace.path)} className={cn(workspace.path === current?.path && 'font-medium')}>
-            <Folder size={14} aria-hidden />
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate">{workspace.name}</span>
-              <span className="truncate text-[12px] text-[var(--color-fg-subtle)]">{workspace.path}</span>
-            </span>
-          </DropdownMenuItem>
+    <section aria-label={t('home.recent')} className="mx-auto mt-8 w-full max-w-[34rem]">
+      <h2 className="mb-1.5 px-3 text-[12px] font-medium text-[var(--color-fg-subtle)]">{t('home.recent')}</h2>
+      <ul className="flex flex-col gap-px">
+        {recent.map((session) => (
+          <li key={session.id}>
+            <button type="button" onClick={() => navigate(`/work/${encodeURIComponent(session.id)}`)}
+              className="interactive flex w-full min-w-0 items-center gap-3 rounded-[12px] px-3 py-2 text-left hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+              <span className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--color-fg)]">{session.title || t('session.untitled')}</span>
+              <span className="inline-flex max-w-[40%] shrink-0 items-center gap-1 text-[12px] text-[var(--color-fg-subtle)]">
+                {session.running ? <Loader2 size={12} aria-label={t('sidebar.running')} className="animate-spin text-[var(--color-accent)]" />
+                  : <Folder size={12} aria-hidden className="shrink-0" />}
+                <span className="truncate">{session.scratch ? t('home.noWorkspace') : workspaceName(session.cwd)}</span>
+                <span aria-hidden>·</span>
+                <time dateTime={session.modified} className="shrink-0">{new Date(session.modified).toLocaleDateString(i18n.language, { month: 'numeric', day: 'numeric' })}</time>
+              </span>
+            </button>
+          </li>
         ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onPick}>
-          <FolderOpen size={14} aria-hidden />
-          {t(recent.length ? 'home.otherWorkspace' : 'home.chooseWorkspace')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </ul>
+    </section>
   )
+}
+
+function readTab(): WorkspaceTab {
+  try {
+    const value = localStorage.getItem(TAB_KEY)
+    return value === 'files' || value === 'terminal' ? value : 'changes'
+  } catch { return 'changes' }
+}
+
+/** Uncommitted change count and branch, kept fresh while the task runs. */
+function useGitSummary(sessionId: string, enabled: boolean) {
+  const [summary, setSummary] = useState<{ count: number; branch: string | null } | null>(null)
+  useEffect(() => {
+    if (!enabled) { setSummary(null); return }
+    let valid = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let inFlight = false
+    let again = false
+    const load = async () => {
+      if (inFlight) { again = true; return }
+      inFlight = true
+      try {
+        const status = await workspaceCall<GitStatus>(sessionId, 'git.status')
+        if (valid) setSummary(status.kind === 'repository' ? { count: status.entries.length, branch: status.branch } : null)
+      } catch {
+        if (valid) setSummary(null)
+      } finally {
+        inFlight = false
+        if (again && valid) { again = false; void load() }
+      }
+    }
+    const schedule = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => { if (document.visibilityState !== 'hidden') void load() }, 600)
+    }
+    void load()
+    const unsubscribe = subscribeAgent(({ event, data }) => {
+      if ((event === 'session.view' || event === 'workspace.changed') && data.sessionId === sessionId) schedule()
+    })
+    window.addEventListener('focus', schedule)
+    return () => {
+      valid = false
+      clearTimeout(timer)
+      unsubscribe()
+      window.removeEventListener('focus', schedule)
+    }
+  }, [sessionId, enabled])
+  return summary
 }
 
 function WorkSessionPage({ sessionId }: { sessionId: string }) {
@@ -233,10 +331,12 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const error = useWork((s) => s.errors[sessionId])
   const models = useWork((s) => s.models)
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'failed'>(view ? 'ready' : 'loading')
-  const [workspaceOpen, setWorkspaceOpen] = useState(false)
-  const [workspaceVisited, setWorkspaceVisited] = useState(false)
+  const [panel, setPanel] = useState<{ open: boolean; tab: WorkspaceTab; visited: boolean }>(() => ({ open: false, tab: readTab(), visited: false }))
+  const [atBottom, setAtBottom] = useState(true)
   const scrollRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const ready = Boolean(view) && !view?.readOnly
+  const git = useGitSummary(sessionId, ready && !view?.scratch)
 
   useEffect(() => {
     const store = useWork.getState()
@@ -253,7 +353,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   useLayoutEffect(() => {
     const node = scrollRef.current
     if (node && stick.current) node.scrollTop = node.scrollHeight
-  }, [view?.messages, stream])
+  }, [view?.messages, stream, view?.approvals])
 
   if (status === 'missing' || status === 'failed' || !view) {
     return (
@@ -284,95 +384,106 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     }
   }
   const run = (task: () => Promise<void>) => { void perform(task) }
-  const percent = view.contextUsage?.percent
+  const showTab = (tab: WorkspaceTab, toggle = true) => {
+    try { localStorage.setItem(TAB_KEY, tab) } catch { /* Preferences are optional. */ }
+    setPanel((previous) => ({ open: toggle && previous.open && previous.tab === tab ? false : true, tab, visited: true }))
+  }
+  const scrollToBottom = () => {
+    const node = scrollRef.current
+    if (!node) return
+    stick.current = true
+    node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' })
+  }
+  const approvals = view.approvals ?? []
+  const toggles: ReadonlyArray<{ tab: WorkspaceTab; icon: IconComponent; badge?: number }> = [
+    ...(view.scratch ? [] : [{ tab: 'changes' as const, icon: GitBranch, badge: git?.count }]),
+    { tab: 'files', icon: Files },
+    { tab: 'terminal', icon: Terminal },
+  ]
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1" data-work-session>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-2 px-3 sm:px-5">
+        <header className="flex h-12 shrink-0 items-center gap-2 pl-3 pr-2 sm:pl-5">
           <MenuButton />
-          <h1 className="min-w-0 flex-1 truncate text-[14px] font-medium text-[var(--color-fg)]" title={view.name || undefined}>{view.name || t('session.untitled')}</h1>
-          <span className="inline-flex max-w-[40%] items-center gap-1.5 rounded-[8px] bg-[var(--color-bg-muted)] px-2 py-1 text-[12px] text-[var(--color-fg-muted)]" title={view.scratch ? undefined : view.cwd}>
-            <Folder size={12} aria-hidden className="shrink-0" />
-            <span className="truncate">{view.scratch ? t('home.noWorkspace') : workspaceName(view.cwd)}</span>
-          </span>
-          {!view.readOnly && <Button size="icon-sm" variant="ghost"
-            className="text-[var(--color-fg-muted)] aria-expanded:bg-[var(--color-bg-muted)] aria-expanded:text-[var(--color-fg)]"
-            aria-label={t('workspace.title')} title={t('workspace.title')} aria-expanded={workspaceOpen}
-            onClick={() => { setWorkspaceVisited(true); setWorkspaceOpen(!workspaceOpen) }}>
-            <Files size={16} aria-hidden />
-          </Button>}
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <h1 className="min-w-0 truncate text-[14px] font-medium text-[var(--color-fg)]" title={view.name || undefined}>{view.name || t('session.untitled')}</h1>
+            <span className="inline-flex min-w-0 max-w-[45%] shrink items-center gap-1.5 rounded-full bg-[var(--color-bg-muted)] px-2.5 py-1 text-[12px] text-[var(--color-fg-muted)] max-sm:hidden"
+              title={view.scratch ? t('home.noWorkspaceHint') : view.cwd}>
+              {view.scratch ? <Folder size={12} aria-hidden className="shrink-0" /> : <FolderOpen size={12} aria-hidden className="shrink-0" />}
+              <span className="truncate">{view.scratch ? t('home.noWorkspace') : workspaceName(view.cwd)}</span>
+              {git?.branch && <>
+                <span aria-hidden className="text-[var(--color-fg-faint)]">·</span>
+                <GitBranch size={11} aria-hidden className="shrink-0" />
+                <span className="truncate font-mono text-[11.5px]">{git.branch}</span>
+              </>}
+            </span>
+          </div>
+          {!view.readOnly && (
+            <div role="group" aria-label={t('workspace.title')} className="flex shrink-0 items-center gap-0.5">
+              {toggles.map(({ tab, icon: Icon, badge }) => {
+                const active = panel.open && panel.tab === tab
+                return (
+                  <WorkIconButton key={tab} label={t(`workspace.tabs.${tab}`)} active={active} aria-pressed={active}
+                    onClick={() => showTab(tab)} className="relative">
+                    <Icon size={16} aria-hidden />
+                    {badge ? (
+                      <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-[var(--color-accent)] px-1 text-center text-[10px] font-semibold tabular-nums leading-4 text-[var(--color-fg-inverted)]">
+                        {badge > 99 ? '99+' : badge}
+                      </span>
+                    ) : null}
+                  </WorkIconButton>
+                )
+              })}
+            </div>
+          )}
         </header>
 
         <div
           ref={scrollRef}
           onScroll={(event) => {
             const node = event.currentTarget
-            stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 120
+            const near = node.scrollHeight - node.scrollTop - node.clientHeight < 120
+            stick.current = near
+            if (near !== atBottom) setAtBottom(near)
           }}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
-          <div className="mx-auto w-full max-w-[var(--layout-message-max-w)] px-[var(--layout-gutter-mobile)] py-6 sm:px-8">
-            {view.readOnly ? <Banner>{t('session.readOnly')}</Banner> : null}
-            {view.notice ? <Banner>{view.notice}</Banner> : null}
+          <div className="mx-auto w-full max-w-[var(--layout-message-max-w)] px-[var(--layout-gutter-mobile)] pb-8 pt-4 sm:px-8">
+            {view.readOnly ? <WorkNotice tone="warning" className="mb-6">{t('session.readOnly')}</WorkNotice> : null}
+            {view.notice ? <WorkNotice className="mb-6">{view.notice}</WorkNotice> : null}
             <WorkTranscript view={view} stream={stream}
               onSwitchBranch={(userId) => run(() => useWork.getState().switchBranch(sessionId, userId))}
               onEdit={(userId, text) => perform(() => useWork.getState().editPrompt(sessionId, userId, text))}
-              onRetry={() => run(() => useWork.getState().retry(sessionId))} />
+              onRetry={() => run(() => useWork.getState().retry(sessionId))}
+              onOpenChanges={view.readOnly || view.scratch ? undefined : () => showTab('changes', false)} />
             {notice ? (
-              <p className="mt-4 inline-flex items-center gap-2 text-[12.5px] text-[var(--color-fg-muted)]">
+              <p role="status" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--color-bg-muted)] px-3 py-1 text-[12.5px] text-[var(--color-fg-muted)]">
                 {notice.kind === 'retry' || notice.kind === 'compacting' ? <Loader2 size={12} aria-hidden className="animate-spin" /> : null}
                 {notice.kind === 'retry' ? t('session.retry', { attempt: notice.attempt, max: notice.maxAttempts })
                   : notice.kind === 'compacting' ? t('session.compacting') : t('session.compactionFailed')}
               </p>
             ) : null}
             {error ? (
-              <div role="alert" className="mt-4 flex items-start gap-2 rounded-[10px] bg-[var(--color-danger-soft,var(--color-bg-muted))] px-3 py-2 text-[13px] text-[var(--color-danger)]">
-                <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />
-                <span className="min-w-0 flex-1 break-words">{error}</span>
-                <button type="button" aria-label={t('settings.cancel')} onClick={() => useWork.getState().dismissError(sessionId)} className="shrink-0 opacity-70 hover:opacity-100">
-                  <X size={13} aria-hidden />
-                </button>
-              </div>
+              <WorkNotice tone="danger" className="mt-5"
+                action={<WorkIconButton size="sm" tooltip={false} label={t('session.dismiss')} onClick={() => useWork.getState().dismissError(sessionId)}
+                  className="size-6 text-[var(--color-danger)] hover:bg-transparent hover:text-[var(--color-danger)] hover:opacity-80"><X size={13} aria-hidden /></WorkIconButton>}>
+                {error}
+              </WorkNotice>
             ) : null}
           </div>
         </div>
 
-        <div className="mx-auto w-full max-w-[var(--layout-message-max-w)] shrink-0 px-[var(--layout-gutter-mobile)] pb-4 pt-1 sm:px-8">
-          <WorkComposer
-            placeholder={view.readOnly ? t('session.readOnly') : t('session.placeholder')}
-            running={view.running}
-            disabled={view.readOnly}
-            onSubmit={submit}
-            onStop={() => run(() => useWork.getState().abort(sessionId))}
-            accessories={view.readOnly ? null : (
-              <>
-                <ModelPicker
-                  models={models}
-                  value={view.model}
-                  disabled={view.running}
-                  onChange={(model) => run(() => useWork.getState().setModel(sessionId, model))}
-                  onConfigure={() => openSettings('models')}
-                />
-                <ThinkingPicker
-                  levels={view.thinkingLevels}
-                  value={view.thinkingLevel}
-                  disabled={view.running}
-                  onChange={(level) => run(() => useWork.getState().setThinkingLevel(sessionId, level))}
-                />
-              </>
-            )}
-          />
-          <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2">
-            {!view.readOnly && <WorkPermissionPicker value={view.permission ?? 'ask'} disabled={view.running}
-              onChange={(permission) => run(() => useWork.getState().setPermission(sessionId, permission))} />}
-            {typeof percent === 'number' && (
-              <p className="ml-auto text-right text-[12px] tabular-nums text-[var(--color-fg-subtle)]">{t('session.context', { percent: Math.round(percent) })}</p>
-            )}
-          </div>
-          {view.approvals && view.approvals.length > 0 && (
-            <div className="mt-2 flex max-h-[38vh] flex-col gap-2 overflow-y-auto">
-              {view.approvals.map((request) => (
+        <div className="relative mx-auto w-full max-w-[var(--layout-message-max-w)] shrink-0 px-[var(--layout-gutter-mobile)] pb-4 sm:px-8">
+          {!atBottom && (
+            <button type="button" onClick={scrollToBottom} aria-label={t('session.scrollToBottom')}
+              className="interactive absolute -top-11 left-1/2 z-10 inline-flex size-8 -translate-x-1/2 items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-fg-muted)] shadow-[var(--shadow-md)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+              <ArrowDown size={15} aria-hidden />
+            </button>
+          )}
+          {approvals.length > 0 && (
+            <div className="mb-2.5 flex max-h-[40vh] flex-col gap-2 overflow-y-auto">
+              {approvals.map((request) => (
                 <WorkApprovalRequest key={request.id} request={request} onRespond={async (id, allow) => {
                   try {
                     await useWork.getState().respondPermission(sessionId, id, allow)
@@ -381,22 +492,37 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               ))}
             </div>
           )}
+          <WorkComposer
+            placeholder={view.readOnly ? t('session.readOnly') : t('session.placeholder')}
+            running={view.running}
+            disabled={view.readOnly}
+            onSubmit={submit}
+            onStop={() => run(() => useWork.getState().abort(sessionId))}
+            leading={view.readOnly ? null : (
+              <WorkPermissionPicker value={view.permission ?? 'ask'} disabled={view.running}
+                onChange={(permission) => run(() => useWork.getState().setPermission(sessionId, permission))} />
+            )}
+            trailing={view.readOnly ? null : (
+              <>
+                <ContextMeter percent={view.contextUsage?.percent} />
+                <ThinkingPicker levels={view.thinkingLevels} value={view.thinkingLevel} disabled={view.running}
+                  onChange={(level) => run(() => useWork.getState().setThinkingLevel(sessionId, level))} />
+                <ModelPicker models={models} value={view.model} disabled={view.running}
+                  onChange={(model) => run(() => useWork.getState().setModel(sessionId, model))}
+                  onConfigure={() => openSettings('models')} />
+              </>
+            )}
+          />
         </div>
       </div>
-      {workspaceVisited && !view.readOnly && (
+      {panel.visited && !view.readOnly && (
         <Suspense fallback={null}>
-          <WorkspacePanel sessionId={sessionId} running={view.running} open={workspaceOpen} onClose={() => setWorkspaceOpen(false)} />
+          <WorkspacePanel sessionId={sessionId} running={view.running} open={panel.open} tab={panel.tab}
+            changeCount={git?.count ?? null}
+            onTabChange={(tab) => showTab(tab, false)}
+            onClose={() => setPanel((previous) => ({ ...previous, open: false }))} />
         </Suspense>
       )}
     </div>
-  )
-}
-
-function Banner({ children }: { children: ReactNode }) {
-  return (
-    <p className="mb-5 flex items-start gap-2 rounded-[10px] bg-[var(--color-bg-muted)] px-3 py-2 text-[13px] text-[var(--color-fg-muted)]">
-      <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />
-      <span className="min-w-0">{children}</span>
-    </p>
   )
 }

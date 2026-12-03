@@ -6,15 +6,40 @@
     "switchTo": "切換到{{mode}}"
   },
   "home": {
-    "title": "交給 Agent 去做",
-    "lead": "描述你想完成的任務，和 Agent 一起處理。",
     "placeholder": "描述要完成的任務…",
     "chooseWorkspace": "選擇資料夾",
     "otherWorkspace": "選擇其他資料夾…",
     "recentWorkspaces": "最近使用",
     "noModels": "還沒有可用的模型。",
     "configureModels": "設定模型",
-    "noWorkspace": "無資料夾"
+    "noWorkspace": "無資料夾",
+    "prompt": "今天要交給 Agent 什麼任務？",
+    "placeholderIn": "在「{{name}}」裡要做什麼？",
+    "noWorkspaceHint": "在獨立的暫存目錄中執行",
+    "footnote": "Agent 在本機執行，依你選擇的權限讀寫檔案、執行指令。",
+    "recent": "最近任務",
+    "suggestions": {
+      "explain": {
+        "title": "解讀專案",
+        "prompt": "通讀這個專案，說明它的目錄結構、核心模組和執行方式。"
+      },
+      "fix": {
+        "title": "修正問題",
+        "prompt": "幫我找出並修正這個問題："
+      },
+      "tests": {
+        "title": "補充測試",
+        "prompt": "為最近修改的程式碼補充測試，執行測試並修正失敗的案例。"
+      },
+      "refactor": {
+        "title": "整理程式碼",
+        "prompt": "找出程式碼中可以簡化或重構的地方，修改後確認測試仍然通過。"
+      },
+      "commit": {
+        "title": "撰寫提交說明",
+        "prompt": "查看目前的修改，幫我寫一則清楚的提交說明。"
+      }
+    }
   },
   "sidebar": {
     "newTask": "新增任務",
@@ -29,7 +54,12 @@
     "loading": "載入中…",
     "failed": "無法載入任務",
     "actions": "任務操作",
-    "unknownFolder": "未知資料夾"
+    "unknownFolder": "未知資料夾",
+    "search": "搜尋任務",
+    "clearSearch": "清除搜尋",
+    "noMatch": "沒有符合的任務",
+    "newTaskHere": "在此資料夾新增任務",
+    "newTaskIn": "在「{{name}}」中新增任務"
   },
   "session": {
     "untitled": "未命名任務",
@@ -40,19 +70,15 @@
     "placeholder": "繼續補充要求…",
     "chooseModel": "選擇模型",
     "process": {
-      "tools": "{{count}} 次工具呼叫",
-      "messages": "{{count}} 則中間回覆",
       "thinking": "已思考"
     },
     "tool": {
       "running": "執行中",
       "failed": "失敗",
-      "input": "輸入",
-      "output": "輸出",
-      "duration": "{{seconds}} 秒"
+      "noOutput": "沒有輸出"
     },
     "toolNames": {
-      "bash": "終端機",
+      "bash": "執行",
       "pwsh": "PowerShell",
       "read": "讀取",
       "write": "寫入",
@@ -86,7 +112,23 @@
     "imagePlaceholder": "[圖片]",
     "redacted": "思考內容已隱藏",
     "retryRequest": "重試請求",
-    "editAndSend": "編輯並重新傳送"
+    "editAndSend": "編輯並重新傳送",
+    "log": {
+      "thinking": "正在思考…",
+      "done": "已完成 {{count}} 個步驟",
+      "failed": "{{count}} 個失敗",
+      "elapsed": "用時 {{duration}}"
+    },
+    "changes": {
+      "title": "已修改 {{count}} 個檔案",
+      "view": "查看修改"
+    },
+    "copy": "複製",
+    "copied": "已複製",
+    "imageAlt": "圖片 {{index}}",
+    "reasoning": "支援推理",
+    "dismiss": "關閉",
+    "scrollToBottom": "回到底部"
   },
   "settings": {
     "title": "工作模型與金鑰",
@@ -169,11 +211,8 @@
     "title": "工作區",
     "changes": "變更",
     "history": "歷史",
-    "filesLabel": "檔案",
-    "terminalLabel": "終端機",
     "refresh": "重新整理工作區",
     "close": "關閉工作區",
-    "closePreview": "關閉預覽",
     "resize": "調整工作區寬度",
     "loading": "載入中…",
     "truncated": "部分結果未顯示。",
@@ -181,7 +220,6 @@
     "git": {
       "branch": "分支",
       "detached": "分離的 HEAD",
-      "divergence": "↑ {{ahead}}  ↓ {{behind}}",
       "newBranch": "新增分支",
       "branchName": "分支名稱",
       "createBranch": "建立",
@@ -199,7 +237,21 @@
       "root_required": "請開啟儲存庫根目錄以提交或切換分支。",
       "noHistory": "尚無提交。",
       "more": "載入更多",
-      "parent": "比較父提交"
+      "parent": "比較父提交",
+      "stage": "暫存",
+      "unstage": "取消暫存",
+      "stageAll": "全部暫存",
+      "unstageAll": "全部取消",
+      "filesChanged": "{{count}} 個檔案變更",
+      "parentOption": "父提交 {{hash}}",
+      "notRepositoryHint": "在終端機執行 git init，或開啟一個 Git 儲存庫。",
+      "unavailableHint": "安裝 Git 後即可在這裡查看並提交修改。",
+      "cleanHint": "Agent 修改檔案後，變更會顯示在這裡。",
+      "switchBranch": "切換分支",
+      "checkoutNew": "建立後切換過去",
+      "stagedCount": "已暫存 {{count}} 個檔案",
+      "nothingStaged": "暫存修改後即可提交",
+      "messagePlaceholder": "提交說明（⌘/Ctrl + Enter 提交）"
     },
     "diff": {
       "title": "檔案差異",
@@ -240,7 +292,12 @@
         "untracked": "未追蹤",
         "ignored": "已忽略",
         "conflict": "衝突"
-      }
+      },
+      "copyPath": "複製路徑",
+      "pathCopied": "已複製路徑",
+      "saved": "已儲存",
+      "clearSearch": "清除搜尋",
+      "source": "檔案內容"
     },
     "terminal": {
       "tabs": "終端機分頁",
@@ -248,7 +305,15 @@
       "close": "關閉終端機 {{index}}",
       "new": "新增終端機",
       "exited": "Shell 已結束，結束代碼 {{code}}。",
-      "empty": "新增終端機即可在此工作區執行指令。"
+      "empty": "新增終端機即可在此工作區執行指令。",
+      "emptyTitle": "還沒有終端機",
+      "restart": "重新啟動"
+    },
+    "back": "返回",
+    "tabs": {
+      "changes": "變更",
+      "files": "檔案",
+      "terminal": "終端機"
     }
   },
   "attachments": {
@@ -294,7 +359,7 @@
       }
     },
     "request": "工具授權請求",
-    "requestTool": "允許執行「{{tool}}」嗎？",
+    "requestTool": "Agent 請求「{{tool}}」",
     "truncated": "這裡只顯示工具參數的開頭。",
     "deny": "拒絕",
     "allow": "允許一次"

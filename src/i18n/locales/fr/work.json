@@ -6,15 +6,40 @@
     "switchTo": "Passer en {{mode}}"
   },
   "home": {
-    "title": "Confiez la tâche à l'agent",
-    "lead": "Décrivez votre tâche et travaillez avec l’agent.",
     "placeholder": "Décrivez la tâche…",
     "chooseWorkspace": "Choisir un dossier",
     "otherWorkspace": "Choisir un autre dossier…",
     "recentWorkspaces": "Récents",
     "noModels": "Aucun modèle n'est encore disponible.",
     "configureModels": "Configurer les modèles",
-    "noWorkspace": "Sans dossier"
+    "noWorkspace": "Sans dossier",
+    "prompt": "Que confiez-vous à l’agent aujourd’hui ?",
+    "placeholderIn": "Que faire dans {{name}} ?",
+    "noWorkspaceHint": "S’exécute dans un dossier temporaire dédié",
+    "footnote": "L’agent s’exécute sur cet ordinateur et lit, modifie et lance des commandes selon les autorisations choisies.",
+    "recent": "Tâches récentes",
+    "suggestions": {
+      "explain": {
+        "title": "Expliquer le projet",
+        "prompt": "Parcours ce projet et explique sa structure, ses modules principaux et comment le lancer."
+      },
+      "fix": {
+        "title": "Corriger un bug",
+        "prompt": "Trouve et corrige ce problème : "
+      },
+      "tests": {
+        "title": "Ajouter des tests",
+        "prompt": "Ajoute des tests pour le code modifié récemment, lance-les et corrige les échecs."
+      },
+      "refactor": {
+        "title": "Nettoyer le code",
+        "prompt": "Repère le code qui peut être simplifié ou restructuré, modifie-le et vérifie que les tests passent toujours."
+      },
+      "commit": {
+        "title": "Rédiger un commit",
+        "prompt": "Examine les modifications en cours et rédige un message de commit clair."
+      }
+    }
   },
   "sidebar": {
     "newTask": "Nouvelle tâche",
@@ -29,7 +54,12 @@
     "loading": "Chargement…",
     "failed": "Impossible de charger les tâches",
     "actions": "Actions de la tâche",
-    "unknownFolder": "Dossier inconnu"
+    "unknownFolder": "Dossier inconnu",
+    "search": "Rechercher des tâches",
+    "clearSearch": "Effacer la recherche",
+    "noMatch": "Aucune tâche correspondante",
+    "newTaskHere": "Nouvelle tâche dans ce dossier",
+    "newTaskIn": "Nouvelle tâche dans {{name}}"
   },
   "session": {
     "untitled": "Tâche sans titre",
@@ -40,21 +70,15 @@
     "placeholder": "Ajoutez des instructions…",
     "chooseModel": "Choisir un modèle",
     "process": {
-      "tools_one": "{{count}} appel d'outil",
-      "tools_other": "{{count}} appels d'outils",
-      "messages_one": "{{count}} réponse intermédiaire",
-      "messages_other": "{{count}} réponses intermédiaires",
       "thinking": "Réflexion terminée"
     },
     "tool": {
       "running": "En cours",
       "failed": "Échec",
-      "input": "Entrée",
-      "output": "Sortie",
-      "duration": "{{seconds}} s"
+      "noOutput": "Aucune sortie"
     },
     "toolNames": {
-      "bash": "Terminal",
+      "bash": "Exécuter",
       "pwsh": "PowerShell",
       "read": "Lecture",
       "write": "Écriture",
@@ -89,7 +113,26 @@
     "imagePlaceholder": "[image]",
     "redacted": "Réflexion masquée",
     "retryRequest": "Relancer la requête",
-    "editAndSend": "Modifier et renvoyer"
+    "editAndSend": "Modifier et renvoyer",
+    "log": {
+      "thinking": "Réflexion…",
+      "done_one": "{{count}} étape terminée",
+      "done_other": "{{count}} étapes terminées",
+      "failed_one": "{{count}} échec",
+      "failed_other": "{{count}} échecs",
+      "elapsed": "Durée {{duration}}"
+    },
+    "changes": {
+      "title_one": "{{count}} fichier modifié",
+      "title_other": "{{count}} fichiers modifiés",
+      "view": "Voir les modifications"
+    },
+    "copy": "Copier",
+    "copied": "Copié",
+    "imageAlt": "Image {{index}}",
+    "reasoning": "Raisonnement",
+    "dismiss": "Fermer",
+    "scrollToBottom": "Aller en bas"
   },
   "settings": {
     "title": "Modèles de travail et clés",
@@ -172,11 +215,8 @@
     "title": "Espace de travail",
     "changes": "Modifications",
     "history": "Historique",
-    "filesLabel": "Fichiers",
-    "terminalLabel": "Terminal",
     "refresh": "Actualiser l’espace de travail",
     "close": "Fermer l’espace de travail",
-    "closePreview": "Fermer l’aperçu",
     "resize": "Redimensionner l’espace de travail",
     "loading": "Chargement…",
     "truncated": "Certains résultats ont été omis.",
@@ -184,7 +224,6 @@
     "git": {
       "branch": "Branche",
       "detached": "HEAD détachée",
-      "divergence": "↑ {{ahead}}  ↓ {{behind}}",
       "newBranch": "Nouvelle branche",
       "branchName": "Nom de la branche",
       "createBranch": "Créer",
@@ -202,7 +241,23 @@
       "root_required": "Ouvrez la racine du dépôt pour valider ou changer de branche.",
       "noHistory": "Aucun commit pour le moment.",
       "more": "Afficher plus",
-      "parent": "Comparer au parent"
+      "parent": "Comparer au parent",
+      "stage": "Indexer",
+      "unstage": "Désindexer",
+      "stageAll": "Tout indexer",
+      "unstageAll": "Tout désindexer",
+      "filesChanged_one": "{{count}} fichier modifié",
+      "filesChanged_other": "{{count}} fichiers modifiés",
+      "parentOption": "Parent {{hash}}",
+      "notRepositoryHint": "Lancez git init dans le terminal ou ouvrez un dépôt Git.",
+      "unavailableHint": "Installez Git pour consulter et valider les modifications ici.",
+      "cleanHint": "Les modifications apparaissent ici quand l’agent modifie des fichiers.",
+      "switchBranch": "Changer de branche",
+      "checkoutNew": "Basculer dessus après création",
+      "stagedCount_one": "{{count}} fichier indexé",
+      "stagedCount_other": "{{count}} fichiers indexés",
+      "nothingStaged": "Indexez des modifications pour valider",
+      "messagePlaceholder": "Message de commit (⌘/Ctrl + Entrée pour valider)"
     },
     "diff": {
       "title": "Diff du fichier",
@@ -243,7 +298,12 @@
         "untracked": "Non suivi",
         "ignored": "Ignoré",
         "conflict": "Conflit"
-      }
+      },
+      "copyPath": "Copier le chemin",
+      "pathCopied": "Chemin copié",
+      "saved": "Enregistré",
+      "clearSearch": "Effacer la recherche",
+      "source": "Contenu du fichier"
     },
     "terminal": {
       "tabs": "Onglets du terminal",
@@ -251,7 +311,15 @@
       "close": "Fermer le terminal {{index}}",
       "new": "Nouveau terminal",
       "exited": "Le shell s’est arrêté avec le code {{code}}.",
-      "empty": "Ouvrez un terminal pour exécuter des commandes dans cet espace."
+      "empty": "Ouvrez un terminal pour exécuter des commandes dans cet espace.",
+      "emptyTitle": "Aucun terminal",
+      "restart": "Redémarrer"
+    },
+    "back": "Retour",
+    "tabs": {
+      "changes": "Modifications",
+      "files": "Fichiers",
+      "terminal": "Terminal"
     }
   },
   "attachments": {
@@ -297,7 +365,7 @@
       }
     },
     "request": "Demande d’autorisation d’un outil",
-    "requestTool": "Autoriser l’exécution de l’outil « {{tool}} » ?",
+    "requestTool": "Demande de l’agent : {{tool}}",
     "truncated": "Seul le début des arguments de l’outil est affiché.",
     "deny": "Refuser",
     "allow": "Autoriser une fois"

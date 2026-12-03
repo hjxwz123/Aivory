@@ -1,0 +1,90 @@
+// Pure formatting helpers for work mode (kept apart from components so the
+// component modules export components only).
+
+const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+  ['year', 365 * 24 * 3600],
+  ['month', 30 * 24 * 3600],
+  ['week', 7 * 24 * 3600],
+  ['day', 24 * 3600],
+  ['hour', 3600],
+  ['minute', 60],
+]
+
+/** "3 分钟前" / "yesterday" style time, or "刚刚"-like for under a minute. */
+export function relativeTime(iso: string, language: string, now = Date.now()): string {
+  const time = Date.parse(iso)
+  if (!Number.isFinite(time)) return ''
+  const seconds = Math.round((time - now) / 1000)
+  const format = new Intl.RelativeTimeFormat(language, { numeric: 'auto', style: 'short' })
+  for (const [unit, size] of UNITS) {
+    if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit)
+  }
+  return format.format(0, 'second')
+}
+
+/** Short absolute time for compact rows: today → 14:05, this year → 12-03, else 2025-12-03. */
+export function compactTime(iso: string, language: string, now = new Date()): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })
+  if (date.getFullYear() === now.getFullYear()) return date.toLocaleDateString(language, { month: 'numeric', day: 'numeric' })
+  return date.toLocaleDateString(language, { year: 'numeric', month: 'numeric', day: 'numeric' })
+}
+
+/** Added and removed line counts of a unified patch (file headers excluded). */
+export function patchStats(patch: string): { added: number; removed: number } {
+  let added = 0
+  let removed = 0
+  let inHunk = false
+  for (const line of patch.split('\n')) {
+    if (line.startsWith('@@')) { inHunk = true; continue }
+    if (line.startsWith('diff --git ')) { inHunk = false; continue }
+    if (!inHunk) continue
+    if (line.startsWith('+')) added++
+    else if (line.startsWith('-')) removed++
+  }
+  return { added, removed }
+}
+
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))}ms`
+  const seconds = ms / 1000
+  if (seconds < 60) return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)}s`
+  const minutes = Math.floor(seconds / 60)
+  return `${minutes}m ${Math.round(seconds - minutes * 60)}s`
+}
+
+export function fileName(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean)
+  return parts.at(-1) ?? path
+}
+
+/** Edited files of a turn, from the edit/write tool calls and their patches. */
+export interface TurnFileChange {
+  path: string
+  tool: string
+  added: number | null
+  removed: number | null
+  patch?: string
+  failed: boolean
+}
+
+const EDIT_TOOLS = new Set(['edit', 'write', 'multiedit', 'multi_edit', 'apply_patch'])
+
+export function isEditTool(name: string | undefined): boolean {
+  return Boolean(name && EDIT_TOOLS.has(name))
+}
+
+export function argPath(args: string, summary?: string): string {
+  try {
+    const parsed = JSON.parse(args) as Record<string, unknown>
+    for (const key of ['path', 'file_path', 'filePath', 'file']) {
+      if (typeof parsed[key] === 'string' && parsed[key]) return parsed[key] as string
+    }
+  } catch { /* Partial or non-JSON arguments. */ }
+  return summary ?? ''
+}
+
+/** Rounded chips in the composer's left zone (folder, permission). */
+export const COMPOSER_CHIP = 'inline-flex h-8 min-w-0 max-w-[13rem] shrink items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium interactive ' +
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:pointer-events-none disabled:opacity-60'

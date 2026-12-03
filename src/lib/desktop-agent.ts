@@ -28,6 +28,8 @@ export interface WorkBlock {
   error?: string
   redacted?: boolean
   mimeType?: string
+  /** Base64 thumbnail of a user image (small images only). */
+  data?: string
 }
 
 export interface WorkUsage {
