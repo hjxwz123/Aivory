@@ -16,7 +16,20 @@
   line-height: 1;
 }
 
-.usage-calendar-weekday { grid-column: 1; }
+/* The scroller starts at the newest week, so the weekday gutter stays pinned
+ * while older weeks scroll underneath it. */
+.usage-calendar-gutter,
+.usage-calendar-weekday {
+  position: sticky;
+  left: 0;
+  grid-column: 1;
+}
+.usage-calendar-gutter {
+  z-index: 1;
+  margin-left: -2px;
+  background: var(--color-surface);
+}
+.usage-calendar-weekday { z-index: 2; }
 .usage-calendar-month { grid-row: 1; padding-block: 4px 6px; }
 
 .usage-calendar-day {
@@ -50,10 +63,15 @@
     linear-gradient(160deg, color-mix(in oklch, var(--color-accent-soft) 55%, var(--color-surface)), var(--color-surface) 55%);
 }
 
+/* Day rows share whatever height the card is given (it stretches to match
+ * the balance cards beside it) instead of leaving a blank strip at the end. */
 .usage-checkin-grid {
   display: grid;
+  flex: 1;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-rows: auto;
+  grid-auto-rows: minmax(2.5rem, 1fr);
+  gap: 5px;
 }
 
 .usage-checkin-weekday {
@@ -66,7 +84,7 @@
 .usage-checkin-day {
   position: relative;
   display: flex;
-  min-height: 2.875rem;
+  min-height: 2.5rem;
   flex-direction: column;
   align-items: center;
   justify-content: center;

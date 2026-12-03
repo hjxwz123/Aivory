@@ -35,7 +35,10 @@ import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { AdminTableFrame } from '@/components/admin/AdminTable'
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 
-const RANGE_IDS = ['1', '7', '30', '90'] as const
+// 'all' sends no time bound: without it, rows older than the longest range
+// could never be listed or pruned here, yet users still see them in their own
+// call history (GET /me/usage/records has no time limit).
+const RANGE_IDS = ['1', '7', '30', '90', 'all'] as const
 const ALL_MODELS = 'all'
 const PAGE_SIZE = envNum('VITE_AIVORY_PAGE_SIZE', 50)
 // Known task-model sub-purposes for the purpose filter dropdown. Labels come
@@ -95,7 +98,7 @@ export default function AdminUsage() {
   // The filters the backend sees (model 'all' → no model constraint).
   const queryParams = useMemo(
     () => ({
-      days: Number(days),
+      days: days === 'all' ? undefined : Number(days),
       user: userQDebounced || undefined,
       model: modelId === ALL_MODELS ? undefined : modelId,
       status: status === 'all' ? undefined : status,
@@ -634,10 +637,12 @@ export default function AdminUsage() {
           <DialogHeader>
             <DialogTitle>{t('usage.deleteConfirm.title', { defaultValue: 'Delete these usage records?' })}</DialogTitle>
             <DialogDescription>
-              {t('usage.deleteConfirm.body', {
-                defaultValue: 'This permanently deletes the {{count}} record(s) matching the current filter. This cannot be undone.',
-                count: total,
-              })}
+              {days === 'all'
+                ? t('usage.deleteConfirm.body', {
+                  defaultValue: 'This permanently deletes the {{count}} record(s) matching the current filter. This cannot be undone.',
+                  count: total,
+                })
+                : t('usage.deleteConfirm.bodyRange', { count: total, range: t(`usage.range.${days}`) })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

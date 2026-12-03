@@ -1352,10 +1352,15 @@ func DeleteUsageRecord(ctx context.Context, db *sql.DB, id int64) error {
 	return nil
 }
 
+// usageDeleteBatch bounds one DELETE … IN (…) statement: well under SQLite's
+// oldest bound-parameter limit (999) while clearing a large log in few
+// statements instead of one autocommitted DELETE per row.
+const usageDeleteBatch = 500
+
 // DeleteUsageByFilter removes every usage_logs row matching the filter, returning
 // the count deleted. We resolve matching ids first (the user predicate needs the
-// users join) then delete by id, which stays portable across SQLite/Postgres
-// without a DELETE … USING.
+// users join) then delete by id in batches, which stays portable across
+// SQLite/Postgres without a DELETE … USING.
 func DeleteUsageByFilter(ctx context.Context, db *sql.DB, f UsageFilter) (int64, error) {
 	where, args := f.where()
 	rows, err := db.QueryContext(ctx,
@@ -1377,8 +1382,14 @@ func DeleteUsageByFilter(ctx context.Context, db *sql.DB, f UsageFilter) (int64,
 		return 0, err
 	}
 	var deleted int64
-	for _, id := range ids {
-		res, derr := db.ExecContext(ctx, "DELETE FROM usage_logs WHERE id=?", id)
+	for start := 0; start < len(ids); start += usageDeleteBatch {
+		chunk := ids[start:min(start+usageDeleteBatch, len(ids))]
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+		res, derr := db.ExecContext(ctx, "DELETE FROM usage_logs WHERE id IN ("+placeholders+")", args...)
 		if derr != nil {
 			return deleted, derr
 		}

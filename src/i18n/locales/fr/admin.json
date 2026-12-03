@@ -877,7 +877,8 @@
       "7": "7 derniers jours",
       "30": "30 derniers jours",
       "90": "90 derniers jours",
-      "365": "365 derniers jours"
+      "365": "365 derniers jours",
+      "all": "Toute la période"
     },
     "stats": {
       "totalCost": "Coût total",
@@ -985,7 +986,8 @@
     "deleteConfirm": {
       "title": "Supprimer ces enregistrements ?",
       "body": "Cela supprime définitivement les {{count}} enregistrement(s) correspondant au filtre. Action irréversible.",
-      "action": "Supprimer"
+      "action": "Supprimer",
+      "bodyRange": "Cela supprime définitivement les {{count}} enregistrement(s) correspondant au filtre. Seuls les enregistrements de la période choisie ({{range}}) sont supprimés ; les plus anciens sont conservés et restent visibles dans l’historique d’appels des utilisateurs. Pour tout effacer, choisissez « Toute la période ». Action irréversible."
     },
     "workspaceTag": "WS",
     "fallbackTag": "Secours",

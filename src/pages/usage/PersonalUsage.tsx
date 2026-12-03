@@ -80,6 +80,7 @@ function UsageCalendar({ days, showCredits }: { days: ApiDailyUsage[]; showCredi
 
       <div ref={scroller} className="usage-calendar mt-5 overflow-x-auto pb-2">
         <div className="usage-calendar-grid" style={{ '--usage-columns': columns } as CSSProperties}>
+          <span aria-hidden className="usage-calendar-gutter" style={{ gridRow: '1 / span 8' }} />
           {[0, 2, 4].map((day) => (
             <span key={day} aria-hidden style={{ gridRow: day + 2 }} className="usage-calendar-weekday">
               {weekday.format(new Date(Date.UTC(2024, 0, day + 1)))}
@@ -133,36 +134,37 @@ function UsageCalendar({ days, showCredits }: { days: ApiDailyUsage[]; showCredi
   )
 }
 
-function MetricCard({ id, icon, title, value, suffix, children }: {
+function MetricCard({ id, icon, title, value, suffix, className, children }: {
   id: string
   icon: ReactNode
   title: string
   value: string
   suffix?: string
+  className?: string
   children?: ReactNode
 }) {
   return (
-    <section className={`${surface} flex flex-col`} aria-labelledby={id}>
+    <section className={`${surface} flex flex-col ${className ?? ''}`} aria-labelledby={id}>
       <h2 id={id} className="flex items-center gap-2.5 text-[13px] font-medium text-[var(--color-fg-muted)]">
         <span className="usage-card-icon" aria-hidden>{icon}</span>
         {title}
       </h2>
-      <p className="mt-3 flex min-w-0 flex-wrap items-baseline gap-x-1.5 break-words">
+      <p className="mt-2.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 break-words">
         <span className="text-[1.75rem] font-semibold leading-tight tracking-tight tabular-nums">{value}</span>
         {suffix ? <span className="text-sm text-[var(--color-fg-muted)] tabular-nums">{suffix}</span> : null}
       </p>
-      <div className="mt-auto pt-2 text-xs text-[var(--color-fg-muted)]">{children}</div>
+      <div className="mt-auto pt-2.5 text-xs text-[var(--color-fg-muted)]">{children}</div>
     </section>
   )
 }
 
 type StorageMeter = { used_bytes: number; quota_bytes: number }
 
-function StorageCard({ storage }: { storage: StorageMeter | null | undefined }) {
+function StorageCard({ storage, className }: { storage: StorageMeter | null | undefined; className?: string }) {
   const { t } = useTranslation('usage')
   if (storage === undefined) {
     return (
-      <section className={`${surface} flex flex-col gap-3`} aria-busy>
+      <section className={`${surface} flex flex-col gap-3 ${className ?? ''}`} aria-busy>
         <Skeleton shape="line" className="h-4 w-24" />
         <Skeleton shape="line" className="h-7 w-32" />
         <Skeleton shape="line" className="h-1.5 w-full" />
@@ -176,6 +178,7 @@ function StorageCard({ storage }: { storage: StorageMeter | null | undefined }) 
   return (
     <MetricCard
       id="storage-heading"
+      className={className}
       icon={<HardDrive size={16} />}
       title={t('storage')}
       value={formatBytes(used)}
@@ -294,6 +297,15 @@ function UsageContent() {
   const progress = timed?.allowance
     ? Math.max(0, Math.min(100, membershipRemaining / timed.allowance * 100))
     : 0
+  // Timed credits carry the most detail, so they get a full-width row; the two
+  // short cards share the row below. Beside the check-in calendar (lg) the
+  // second row absorbs any height difference instead of padding every card.
+  const withStorage = storage !== null
+  const metricsGrid = showCheckin
+    ? 'grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-rows-[auto_1fr]'
+    : withStorage ? 'grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3' : 'grid gap-4 sm:grid-cols-2 sm:gap-5'
+  const timedSpan = showCheckin ? 'sm:col-span-2' : withStorage ? 'sm:col-span-2 lg:col-span-1' : undefined
+  const permanentSpan = showCheckin && !withStorage ? 'sm:col-span-2' : undefined
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--color-bg)] text-[var(--color-fg)]">
@@ -311,9 +323,9 @@ function UsageContent() {
           {!data && !error && <PanelFallback />}
           {data && (
             <>
-              <div className={showCheckin ? 'grid items-stretch gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]' : undefined}>
-                <div className={showCheckin ? 'grid gap-4 sm:grid-cols-2 sm:gap-5 lg:auto-rows-fr lg:grid-cols-1' : 'grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3'}>
-                  <MetricCard id="timed-credit-heading" icon={<Clock size={16} />} title={t('usage:timedBalance')} value={number.format(timed?.remaining ?? 0)}>
+              <div className={showCheckin ? 'grid items-stretch gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]' : undefined}>
+                <div className={metricsGrid}>
+                  <MetricCard id="timed-credit-heading" className={timedSpan} icon={<Clock size={16} />} title={t('usage:timedBalance')} value={number.format(timed?.remaining ?? 0)}>
                     {resetsAt > 0 && (
                       <>
                         <div className="usage-meter mb-2" aria-hidden><span style={{ width: `${progress}%` }} /></div>
@@ -326,14 +338,10 @@ function UsageContent() {
                     {expiresAt > 0 && <p className="mt-1">{t('usage:timedRewardExpiry', { value: number.format(checkinRemaining), time: formatTime(expiresAt) })}</p>}
                     {!resetsAt && !expiresAt && <p>{t('usage:timedEmpty')}</p>}
                   </MetricCard>
-                  <MetricCard id="permanent-credit-heading" icon={<Wallet size={16} />} title={t('usage:permanentBalance')} value={number.format(data.credits.permanent)}>
+                  <MetricCard id="permanent-credit-heading" className={permanentSpan} icon={<Wallet size={16} />} title={t('usage:permanentBalance')} value={number.format(data.credits.permanent)}>
                     <p>{t('usage:permanentHint')}</p>
                   </MetricCard>
-                  {storage !== null && (
-                    <div className="grid sm:col-span-2 lg:col-span-1">
-                      <StorageCard storage={storage} />
-                    </div>
-                  )}
+                  {withStorage && <StorageCard storage={storage} />}
                 </div>
                 {showCheckin && today && (
                   <CheckinCalendar

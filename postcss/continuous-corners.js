@@ -22,7 +22,9 @@ export const SCALE = 1.5
 const SUPPORTS = '(corner-shape: squircle)'
 const RADIUS_PROPERTY = /^border(?:-(?:top|bottom)-(?:left|right)|-(?:start|end)-(?:start|end))?-radius$/i
 const ZERO = /^-?0(?:\.0+)?(?:px|rem|em)?$/i
-const LENGTH = /^(-?\d*\.?\d+)(px|rem|em)$/i
+// Exponents matter: Lightning CSS (Tailwind's production optimizer) rewrites
+// `rounded-full`'s calc(infinity * 1px) to 3.40282e38px.
+const LENGTH = /^(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|rem|em)$/i
 const RESET = /^(?:initial|unset|revert|revert-layer|none)$/i
 
 /** Split a radius value into top-level tokens, keeping functions whole. */

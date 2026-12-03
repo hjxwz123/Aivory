@@ -65,8 +65,8 @@ export function CheckinCalendar({ today, firstDate, enabled, claim, pending, cel
   const canClaim = enabled && !claim
 
   return (
-    <section className={`${className} usage-checkin`} aria-labelledby="daily-checkin-heading">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <section className={`${className} usage-checkin flex flex-col`} aria-labelledby="daily-checkin-heading">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="usage-card-icon" aria-hidden><CalendarCheck size={16} /></span>
           <div className="min-w-0">

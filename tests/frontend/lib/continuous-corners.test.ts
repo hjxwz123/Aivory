@@ -14,6 +14,10 @@ describe('continuous corners', () => {
     expect(classifyRadius('50%')).toBe('round')
     expect(classifyRadius('9999px')).toBe('round')
     expect(classifyRadius('calc(infinity * 1px)')).toBe('round')
+    // Production builds: Lightning CSS folds calc(infinity * 1px) into a float.
+    expect(classifyRadius('3.40282e38px')).toBe('round')
+    expect(classifyRadius('3.40282E+38px')).toBe('round')
+    expect(classifyRadius('1e2px')).toBe('scale')
     expect(classifyRadius('var(--radius-full)')).toBe('round')
     expect(classifyRadius('0')).toBe('skip')
     expect(classifyRadius('0px 0 0 0')).toBe('skip')

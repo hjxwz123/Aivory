@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestAdminUsageRecords exercises the per-record usage list: ordering, the
@@ -26,7 +27,7 @@ func TestAdminUsageRecords(t *testing.T) {
 	}
 	ins := `INSERT INTO usage_logs(user_id,conversation_id,model_id,purpose,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`
 	exec(t, db, ins, "u1", "c1", "m1", "chat", 10, 20, 70, 10, 0.1, "USD", 1000)                                                      // existing conv
-	exec(t, db, ins, "u1", "cGONE", "m1", "task.title", 5, 5, 0, 0, 0.2, "USD", 2000)                                                  // conv was deleted
+	exec(t, db, ins, "u1", "cGONE", "m1", "task.title", 5, 5, 0, 0, 0.2, "USD", 2000)                                                 // conv was deleted
 	exec(t, db, `INSERT INTO usage_logs(user_id,model_id,purpose,cost,currency,created_at) VALUES('u2','m2','image',0.3,'USD',3000)`) // no conv
 
 	all, err := AdminUsageRecords(ctx, db, UsageFilter{}, 50, 0)
@@ -100,5 +101,50 @@ func TestAdminUsageRecords(t *testing.T) {
 	}
 	if rows, _ := AdminUsageRecords(ctx, db, UsageFilter{}, 50, 0); len(rows) != 1 || rows[0].Purpose != "image" {
 		t.Errorf("after deletes, want only the image row; got %+v", rows)
+	}
+}
+
+// A range-limited bulk delete keeps older rows (the user's call history still
+// lists them); an unbounded one clears the log across several batches.
+func TestDeleteUsageByFilterRangeAndBatches(t *testing.T) {
+	ctx := context.Background()
+	db, err := Open(filepath.Join(t.TempDir(), "usage.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+	if err := Migrate(db); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	exec(t, db, `INSERT INTO users(id,email,password_hash,name,role) VALUES('u1','alice@x.com','h','Alice','user')`)
+	now := time.Now().Unix()
+	old := now - 60*86400
+	total := usageDeleteBatch*2 + 7
+	for i := 0; i < total; i++ {
+		at := now - int64(i)
+		if i%3 == 0 {
+			at = old - int64(i)
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO usage_logs(user_id,model_id,purpose,created_at) VALUES('u1','m1','chat',?)`, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var oldRows int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM usage_logs WHERE created_at < ?`, now-30*86400).Scan(&oldRows); err != nil {
+		t.Fatal(err)
+	}
+	recent, err := DeleteUsageByFilter(ctx, db, UsageFilter{Since: now - 30*86400})
+	if err != nil || int(recent) != total-oldRows {
+		t.Fatalf("range delete = %d (err %v), want %d", recent, err, total-oldRows)
+	}
+	if _, kept, _ := ListPersonalUsageRecords(ctx, db, "u1", 50, 0); kept != oldRows {
+		t.Fatalf("user still sees %d rows, want the %d older ones", kept, oldRows)
+	}
+	all, err := DeleteUsageByFilter(ctx, db, UsageFilter{})
+	if err != nil || int(all) != oldRows {
+		t.Fatalf("all-time delete = %d (err %v), want %d", all, err, oldRows)
+	}
+	if _, kept, _ := ListPersonalUsageRecords(ctx, db, "u1", 50, 0); kept != 0 {
+		t.Fatalf("user still sees %d rows after clearing the log", kept)
 	}
 }

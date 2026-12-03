@@ -877,7 +877,8 @@
       "7": "Last 7 days",
       "30": "Last 30 days",
       "90": "Last 90 days",
-      "365": "Last 365 days"
+      "365": "Last 365 days",
+      "all": "All time"
     },
     "stats": {
       "totalCost": "Total cost",
@@ -985,7 +986,8 @@
     "deleteConfirm": {
       "title": "Delete these usage records?",
       "body": "This permanently deletes the {{count}} record(s) matching the current filter. This cannot be undone.",
-      "action": "Delete"
+      "action": "Delete",
+      "bodyRange": "This permanently deletes the {{count}} record(s) matching the current filter. Only records in the selected range ({{range}}) are deleted; older records are kept and still appear in users’ own call history. To clear everything, set the range to “All time”. This cannot be undone."
     },
     "workspaceTag": "WS",
     "fallbackTag": "Fallback",
