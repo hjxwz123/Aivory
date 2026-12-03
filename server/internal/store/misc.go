@@ -1034,26 +1034,16 @@ func GetMemory(ctx context.Context, db *sql.DB, id, userID string) (*Memory, err
 	return &m, nil
 }
 
-// UpdateMemoryText updates memory_text/status/reason — used by the user-facing
-// memory edit page.
+// UpdateMemoryText updates memory_text/status/reason — kept for callers that
+// predate UpdateMemory, which also edits slot and value.
 func UpdateMemoryText(ctx context.Context, db *sql.DB, id, userID, text, status, reason string) (*Memory, error) {
 	if text == "" {
 		return nil, errors.New("text required")
 	}
 	if status == "" {
-		status = "ACTIVE"
+		status = MemoryStatusActive
 	}
-	res, err := db.ExecContext(ctx,
-		`UPDATE memories SET memory_text=?, status=?, reason=?, updated_at=? WHERE id=? AND user_id=?`,
-		text, status, reason, time.Now().Unix(), id, userID)
-	if err != nil {
-		return nil, err
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return nil, ErrNotFound
-	}
-	return GetMemory(ctx, db, id, userID)
+	return UpdateMemory(ctx, db, id, userID, MemoryPatch{MemoryText: &text, Status: &status, Reason: &reason})
 }
 
 // DeleteMemory removes the row.
@@ -1070,24 +1060,17 @@ func DeleteMemory(ctx context.Context, db *sql.DB, id, userID string) error {
 }
 
 // ListMemoriesActive returns the memories the orchestrator should inject into
-// the system prompt — ACTIVE plus QUERY_DEPENDENT per design.md §4.16.
+// the system prompt: ACTIVE and QUERY_DEPENDENT per design.md §4.16, plus
+// UNKNOWN_CURRENT so an unresolved conflict reaches the model as "unconfirmed"
+// instead of hiding both sides. The most recently confirmed memories are
+// selected; the result is ordered by creation so the prompt stays stable.
 func ListMemoriesActive(ctx context.Context, db *sql.DB, userID string) ([]Memory, error) {
-	rows, err := db.QueryContext(ctx,
-		`SELECT id, user_id, memory_text, memory_type, slot, value, status, confidence, source_message_ids, supersedes, superseded_by, affected_domains, reason, COALESCE(valid_from, 0), COALESCE(valid_until, 0), created_at, updated_at FROM memories WHERE user_id=? AND status IN ('ACTIVE','QUERY_DEPENDENT') ORDER BY updated_at DESC LIMIT ?`,
-		userID, listMemoriesActive)
+	out, err := ListLiveMemories(ctx, db, userID, listMemoriesActive)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []Memory{}
-	for rows.Next() {
-		m, err := scanMemory(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, rows.Err()
+	sortMemoriesByCreation(out)
+	return out, nil
 }
 
 // LogUsage writes a successful call to the durable billing ledger before the

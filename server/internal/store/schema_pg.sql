@@ -649,6 +649,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   provider        TEXT NOT NULL DEFAULT '',
   model_id        TEXT NOT NULL DEFAULT '',
   fast            INTEGER NOT NULL DEFAULT 0, -- §fast-mode: conversation runs in fast mode (model resolved server-side from the admin's fast model; name hidden from the user)
+  memory_extracted_until BIGINT NOT NULL DEFAULT 0, -- §4.16: created_at of the newest user message already processed for long-term memory
   kb_ids          TEXT NOT NULL DEFAULT '[]',
   rag_mode        TEXT NOT NULL DEFAULT 'auto',
   summary_blocks  TEXT NOT NULL DEFAULT '[]',

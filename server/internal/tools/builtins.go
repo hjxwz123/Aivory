@@ -3761,16 +3761,21 @@ func (t *saveMemoryTool) Execute(ctx context.Context, input []byte, tc *llm.Tool
 	if in.MemoryText == "" {
 		return "", nil, &llm.ToolUserError{Message: "memory_text required"}
 	}
-	_, err := store.CreateMemory(ctx, t.db, store.Memory{
+	// An explicit save still goes through deduplication: asking twice, or
+	// restating something already remembered, refreshes the saved memory.
+	_, existed, err := store.SaveExplicitMemory(ctx, t.db, store.Memory{
 		UserID:     tc.UserID,
 		MemoryText: in.MemoryText,
 		Slot:       in.Slot,
 		Value:      in.Value,
-		Status:     "ACTIVE",
+		Status:     store.MemoryStatusActive,
 		Confidence: saveMemoryConfidence,
 	})
 	if err != nil {
 		return "", nil, err
+	}
+	if existed {
+		return "Already in memory; refreshed the saved entry.", nil, nil
 	}
 	return "Memory saved.", nil, nil
 }

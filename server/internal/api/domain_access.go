@@ -58,7 +58,7 @@ func domainRequestAllowed(d Deps, r *http.Request, workspaceID string) bool {
 		return true
 	case "/api/workspaces":
 		return r.Method == http.MethodGet
-	case "/api/me/usage/daily", "/api/me/checkin/history":
+	case "/api/me/usage/daily", "/api/me/usage/records", "/api/me/checkin/history":
 		return r.Method == http.MethodGet
 	case "/api/me/checkin":
 		return r.Method == http.MethodPost

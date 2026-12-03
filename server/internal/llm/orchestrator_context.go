@@ -405,16 +405,13 @@ func (o *Orchestrator) resolveAttachments(ctx context.Context, userID, convID st
 			// Documents use the RAG text path. Use only server-owned metadata here;
 			// a forged client kind can neither turn a PDF into an image nor suppress
 			// its document handling.
-			if storedFileIsPDF(f) {
-				if !store.ConversationDocReady(ctx, o.db, convID, f.Filename) && !notedPDFRAGOnly && onEvent != nil {
-					onEvent(SseEvent{Type: "rag", Status: "warning", Summary: "PDF attachment is still indexing; documents are read through RAG text, not native file blocks"})
-					notedPDFRAGOnly = true
-				}
-				hist[i].Blocks = append(hist[i].Blocks, UnifiedBlock{
-					Kind: "text",
-					Text: fmt.Sprintf("[PDF attachment %q is read through the indexed RAG text path; do not expect a native PDF/file block in the provider request.]", f.Filename),
-				})
-				continue
+			isPDF := storedFileIsPDF(f)
+			if isPDF && !store.ConversationDocReady(ctx, o.db, convID, f.Filename) && !notedPDFRAGOnly && onEvent != nil {
+				onEvent(SseEvent{Type: "rag", Status: "warning", Summary: "PDF attachment is still indexing; documents are read through RAG text, not native file blocks"})
+				notedPDFRAGOnly = true
+			}
+			if note := attachedFileNote(f, isPDF); note != "" {
+				hist[i].Blocks = append(hist[i].Blocks, UnifiedBlock{Kind: "text", Text: note})
 			}
 		}
 	}
@@ -438,6 +435,27 @@ func (o *Orchestrator) resolveAttachments(ctx context.Context, userID, convID st
 			Kind: "text",
 			Text: nonVisionImagePlaceholder,
 		})
+	}
+}
+
+// attachedFileNote names a non-image attachment on the turn that sent it. A
+// document's text reaches the model only through each turn's retrieval, so
+// without the note a .docx or .md sent earlier left no trace in the request:
+// the model could not tell which file "the report" meant, or that a file had
+// been sent at all. Only server-owned metadata is used.
+func attachedFileNote(f *store.File, isPDF bool) string {
+	kind := strings.ToLower(strings.TrimSpace(f.Kind))
+	switch {
+	case isPDF || kind == "pdf" || kind == "text" || kind == "doc" || kind == "code":
+		label := "Attached file"
+		if isPDF {
+			label = "PDF attachment"
+		}
+		return fmt.Sprintf("[%s %q. Its text is not repeated here; passages from it are supplied in <context-from-knowledge-base> on the latest message when relevant.]", label, f.Filename)
+	case kind == "image":
+		return ""
+	default:
+		return fmt.Sprintf("[Attached file %q.]", f.Filename)
 	}
 }
 
@@ -1122,15 +1140,19 @@ func composeSystemPrompt(o systemPromptOpts) string {
 		b.WriteString("\n")
 	}
 
-	// ⑤ current memories (only ACTIVE + QUERY_DEPENDENT, §4.16). The
-	// [CURRENT]/[CONTEXT-DEPENDENT] markers stay language-neutral (the rules line
-	// references them literally).
+	// ⑤ current memories (ACTIVE, QUERY_DEPENDENT and UNKNOWN_CURRENT, §4.16).
+	// The [CURRENT]/[CONTEXT-DEPENDENT]/[UNCONFIRMED] markers stay
+	// language-neutral (the rules line references them literally).
 	if len(o.Memories) > 0 {
 		b.WriteString(l.memoryHeader)
 		for _, m := range o.Memories {
 			label := "[CURRENT]"
-			if m.Status == "QUERY_DEPENDENT" {
+			switch m.Status {
+			case store.MemoryStatusQueryDependent:
 				label = "[CONTEXT-DEPENDENT]"
+			case store.MemoryStatusUnknownCurrent:
+				// The two sides of an unresolved conflict: shown, not trusted.
+				label = "[UNCONFIRMED]"
 			}
 			fmt.Fprintf(&b, "%s %s\n", label, m.MemoryText)
 		}

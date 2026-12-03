@@ -1383,6 +1383,9 @@ func forkConversationHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 			writeError(w, status, err)
 			return
 		}
+		// The copied turns were already mined for memory in the source
+		// conversation; only new turns in the fork should be.
+		_ = store.MarkConversationMemoryCaughtUp(r.Context(), d.DB, newConv.ID)
 	}
 	newConv, err = store.GetConversation(r.Context(), d.DB, newConv.ID, u.ID)
 	if err != nil {

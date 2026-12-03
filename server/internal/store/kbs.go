@@ -2327,7 +2327,7 @@ func ListChunksInScope(ctx context.Context, db *sql.DB, kbIDs []string, convID s
 	// other), so the legs are disjoint (no duplicates) and each can use its own
 	// index (idx_chunks_kb / idx_chunks_conv) — an `OR` across the two columns
 	// would force a full scan.
-	const cols = `c.id, c.document_id, COALESCE(c.kb_id,''), COALESCE(c.conversation_id,''), c.seq, COALESCE(c.parent_id,''), c.chunk_type, c.content, COALESCE(c.image_ref,''), c.meta, c.embedding_model, d.filename`
+	const cols = `c.id, c.document_id, COALESCE(c.kb_id,''), COALESCE(c.conversation_id,''), c.seq, COALESCE(c.parent_id,''), c.chunk_type, c.content, COALESCE(c.image_ref,''), c.meta, c.embedding_model, d.filename, d.created_at`
 	// A document twin can be indexed before its composer file is submitted. Do
 	// not let that pre-commit row enter either a conversation or project-KB RAG
 	// scope; once the file transaction flips draft=0, the same chunks become
@@ -2359,9 +2359,12 @@ func ListChunksInScope(ctx context.Context, db *sql.DB, kbIDs []string, convID s
 	// Deterministic DOCUMENT ORDER: full-text injection, map-reduce summarisation
 	// and cross-document comparison all assume scope is in document order, but
 	// UNION ALL guarantees no ordering (Postgres especially). Order by the output
-	// columns document_id (2) then seq (5) — positional refs are portable across
-	// SQLite/Postgres — so each doc's chunks stay contiguous and in sequence.
-	q := strings.Join(legs, " UNION ALL ") + " ORDER BY 2, 5"
+	// columns created_at (13), document_id (2), then seq (5) — positional refs are
+	// portable across SQLite/Postgres — so documents follow upload order and each
+	// doc's chunks stay contiguous and in sequence. Document ids are random, so
+	// ordering by id alone shuffled files: "the first file" pointed at an
+	// arbitrary upload and budget truncation dropped an arbitrary one.
+	q := strings.Join(legs, " UNION ALL ") + " ORDER BY 13, 2, 5"
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -2374,7 +2377,8 @@ func ListChunksInScope(ctx context.Context, db *sql.DB, kbIDs []string, convID s
 		}
 		var ch Chunk
 		var meta string
-		if err := rows.Scan(&ch.ID, &ch.DocumentID, &ch.KBID, &ch.ConversationID, &ch.Seq, &ch.ParentID, &ch.ChunkType, &ch.Content, &ch.ImageRef, &meta, &ch.EmbeddingModel, &ch.Filename); err != nil {
+		var documentCreatedAt int64
+		if err := rows.Scan(&ch.ID, &ch.DocumentID, &ch.KBID, &ch.ConversationID, &ch.Seq, &ch.ParentID, &ch.ChunkType, &ch.Content, &ch.ImageRef, &meta, &ch.EmbeddingModel, &ch.Filename, &documentCreatedAt); err != nil {
 			return nil, err
 		}
 		ch.Meta = json.RawMessage(meta)

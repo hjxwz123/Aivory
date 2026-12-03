@@ -332,6 +332,7 @@ func Migrate(db *sql.DB) error {
 	// per-message markers that let the user boundary mask the real model name.
 	addModelFast := `ALTER TABLE models ADD COLUMN fast INTEGER NOT NULL DEFAULT 0`
 	addConvFast := `ALTER TABLE conversations ADD COLUMN fast INTEGER NOT NULL DEFAULT 0`
+	addConvMemoryCursor := `ALTER TABLE conversations ADD COLUMN memory_extracted_until INTEGER NOT NULL DEFAULT 0`
 	addMsgFast := `ALTER TABLE messages ADD COLUMN fast INTEGER NOT NULL DEFAULT 0`
 	// User skills/prompts: administrator skill descriptions retain their model
 	// trigger meaning, while display_description is catalog-only. Selected private
@@ -504,6 +505,7 @@ func Migrate(db *sql.DB) error {
 		addProjectIsPublic = `ALTER TABLE projects ADD COLUMN IF NOT EXISTS is_public INTEGER NOT NULL DEFAULT 1`
 		addModelFast = `ALTER TABLE models ADD COLUMN IF NOT EXISTS fast INTEGER NOT NULL DEFAULT 0`
 		addConvFast = `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS fast INTEGER NOT NULL DEFAULT 0`
+		addConvMemoryCursor = `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS memory_extracted_until BIGINT NOT NULL DEFAULT 0`
 		addMsgFast = `ALTER TABLE messages ADD COLUMN IF NOT EXISTS fast INTEGER NOT NULL DEFAULT 0`
 		addSkillDisplayDescription = `ALTER TABLE skills ADD COLUMN IF NOT EXISTS display_description TEXT NOT NULL DEFAULT ''`
 		addUserSkillIcon = `ALTER TABLE user_skills ADD COLUMN IF NOT EXISTS icon TEXT NOT NULL DEFAULT ''`
@@ -596,7 +598,7 @@ func Migrate(db *sql.DB) error {
 		addWorkspaceAllowToolCalling, addWorkspaceAllowDrawing, addWorkspaceAllowMCP, addWorkspaceAllowSkills, addWorkspaceAllowPrompts,
 		addWorkspaceAllowPrivateChat, addWorkspaceAllowAiPPT, addWorkspaceAllowMessageEditing, addWorkspaceCanEditMessages,
 		addKBIsPublic, addProjectIsPublic,
-		addModelFast, addConvFast, addMsgFast,
+		addModelFast, addConvFast, addMsgFast, addConvMemoryCursor,
 		addSkillDisplayDescription, addUserSkillIcon, addUserSkillWorkspace, addUserPromptWorkspace, addMsgSelectedUserSkills, addMsgDisabledModelSkills,
 		addRedeemKind, addRedeemCredits, addRedemptionCredits,
 		addPaymentPaidAmount, addPaymentTaxAmount, addPaymentProviderAmount, addPaymentProviderCurrency, addPaymentConversionRate,

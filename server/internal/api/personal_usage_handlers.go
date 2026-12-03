@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +44,22 @@ func meDailyUsageHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		"credits": creditsSnapshot(d, balance), "days": days, "time_zone": zone.String(), "next_day_at": end.Unix(),
 		"checkin_enabled": config.Enabled, "checkin": claim, "first_checkin_date": firstClaim,
 	})
+}
+
+// meUsageRecordsHandler lists the caller's own calls from usage_logs. It reuses
+// the admin diagnostic log instead of keeping a second record, so rows vanish
+// when an administrator prunes that log.
+func meUsageRecordsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	limit, _ := strconv.Atoi(query.Get("limit"))
+	offset, _ := strconv.Atoi(query.Get("offset"))
+	records, total, err := store.ListPersonalUsageRecords(r.Context(), d.DB, authUser(r).ID, limit, offset)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"records": records, "total": total})
 }
 
 func meCheckinHistoryHandler(d Deps, w http.ResponseWriter, r *http.Request) {

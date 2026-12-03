@@ -3336,7 +3336,11 @@ func (o *Orchestrator) Run(ctx context.Context, req RunRequest, onEvent func(Sse
 		return nil, err
 	}
 	currentDocumentIDs := attachmentDocumentIDs(req.Attachments)
-	allowedDocumentIDs := mergeDocumentIDs(branchDocumentIDs, currentDocumentIDs)
+	allowedDocumentIDs := orderDocumentIDsByAttachment(history, mergeDocumentIDs(branchDocumentIDs, currentDocumentIDs))
+	// The document router decides per turn whether uploads are needed at all, so
+	// it needs the preceding turns to recognise follow-ups ("and the second
+	// point?") as questions about a file attached earlier.
+	routerHistory := recentHistoryStrings(messagesBefore(history, userMsg.ID), ragRouterRecentHistoryCount)
 	// Resolve staged files before automatic tool routing. The route model receives
 	// only a presence bit; exact file names are used solely by deterministic local
 	// fast paths and never leave this process.
@@ -3559,7 +3563,7 @@ func (o *Orchestrator) Run(ctx context.Context, req RunRequest, onEvent func(Sse
 				conv.ID,
 				kbIDs,
 				req.UserText,
-				nil,
+				routerHistory,
 				8,
 				rag.IterativeRetrievalOptions{
 					ForceRetrieve:      ragMode == "inject",
@@ -3582,7 +3586,7 @@ func (o *Orchestrator) Run(ctx context.Context, req RunRequest, onEvent func(Sse
 			snippets, ragErr = o.rag.RetrieveDocuments(ragCtx, req.UserID, conv.ID, kbIDs, allowedDocumentIDs, req.UserText, 8)
 			decision = rag.RouteDecision{Strategy: "retrieve"}
 		} else {
-			snippets, decision, ragErr = o.rag.RouteAndRetrieveDocumentScope(ragCtx, req.UserID, conv.ID, kbIDs, allowedDocumentIDs, currentDocumentIDs, req.UserText, nil, 8)
+			snippets, decision, ragErr = o.rag.RouteAndRetrieveDocumentScope(ragCtx, req.UserID, conv.ID, kbIDs, allowedDocumentIDs, currentDocumentIDs, req.UserText, routerHistory, 8)
 		}
 		ragTimedOut := errors.Is(ragErr, context.DeadlineExceeded) && ctx.Err() == nil
 		// Inspect the RAG context before canceling it: a child task deadline is
@@ -4930,6 +4934,52 @@ func attachmentDocumentIDs(attachments []Attachment) []string {
 		ids = append(ids, id)
 	}
 	return ids
+}
+
+// orderDocumentIDsByAttachment lists documentIDs in the order their files were
+// attached along the branch (message order, then position in the message).
+// Documents no message references (legacy conversation uploads) come first,
+// keeping their given order. The set of ids is unchanged.
+func orderDocumentIDsByAttachment(history []store.Message, documentIDs []string) []string {
+	allowed := make(map[string]bool, len(documentIDs))
+	for _, id := range documentIDs {
+		allowed[id] = true
+	}
+	referenced := make([]string, 0, len(documentIDs))
+	seen := make(map[string]bool, len(documentIDs))
+	for _, message := range history {
+		if message.Role != "user" || len(message.Attachments) <= 2 {
+			continue
+		}
+		var attachments []Attachment
+		if json.Unmarshal(message.Attachments, &attachments) != nil {
+			continue
+		}
+		for _, attachment := range attachments {
+			id := strings.TrimSpace(attachment.DocumentID)
+			if allowed[id] && !seen[id] {
+				seen[id] = true
+				referenced = append(referenced, id)
+			}
+		}
+	}
+	out := make([]string, 0, len(documentIDs))
+	for _, id := range documentIDs {
+		if !seen[id] {
+			out = append(out, id)
+		}
+	}
+	return append(out, referenced...)
+}
+
+// messagesBefore returns the path history preceding messageID.
+func messagesBefore(history []store.Message, messageID string) []store.Message {
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].ID == messageID {
+			return history[:i]
+		}
+	}
+	return history
 }
 
 func mergeDocumentIDs(groups ...[]string) []string {

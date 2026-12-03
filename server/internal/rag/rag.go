@@ -3078,7 +3078,7 @@ func (s *Service) routeAndRetrieve(ctx context.Context, userID, convID string, k
 			fmt.Sprintf(" strategy=%s sources=%d error_kind=%q", decision.Strategy, len(out), retrievalStageErrorKind(err)))
 		return withPinned(out), decision, err
 	}
-	prompt := buildRouterPrompt(userText, docHints, s.db)
+	prompt := buildRouterPrompt(userText, history, docHints, s.db)
 	var d RouteDecision
 	// The router is a small-model JSON call on the FIRST-TOKEN hot path — bound
 	// it. A slow or hung task-model channel must degrade to plain retrieval with
@@ -3092,7 +3092,11 @@ func (s *Service) routeAndRetrieve(ctx context.Context, userID, convID string, k
 	var err error
 	handled := false
 	if router, ok := s.task.(DocumentRouter); ok {
-		d, handled, err = router.RouteDocuments(rctx, DocumentRouteInput{Message: userText, Documents: documentRouteHints(scope, retrieveOpts.currentDocumentIDs)}, routerOpts)
+		d, handled, err = router.RouteDocuments(rctx, DocumentRouteInput{
+			Message:            userText,
+			RecentConversation: history,
+			Documents:          documentRouteHints(scope, retrieveOpts.currentDocumentIDs),
+		}, routerOpts)
 	}
 	if !handled {
 		err = s.task.RunJSON(rctx, "task.router", prompt, &d, routerOpts)
@@ -3189,6 +3193,9 @@ func (s *Service) routeAndRetrieve(ctx context.Context, userID, convID string, k
 			if len(queries) == 0 && initialQuery != "" {
 				queries = []string{initialQuery}
 			}
+		}
+		if follow := followUpRetrievalQuery(history, userText, queries); follow != "" {
+			queries = append(queries, follow)
 		}
 		queries = uniqueRetrievalQueries(queries)
 		decision.Queries = queries
@@ -3442,7 +3449,37 @@ func filterChunksByDocuments(chunks []store.Chunk, documentIDs []string, restric
 			out = append(out, chunk)
 		}
 	}
-	return out
+	return orderChunksByDocuments(out, documentIDs)
+}
+
+// orderChunksByDocuments arranges conversation-document chunks, in place, in
+// the order of documentIDs, which the orchestrator lists in attachment order. Upload timestamps
+// have one-second resolution, so files sent together would otherwise tie and
+// fall back to their random ids. Knowledge-base chunks keep their positions,
+// and each document's chunks keep their sequence (the sort is stable).
+func orderChunksByDocuments(chunks []store.Chunk, documentIDs []string) []store.Chunk {
+	rank := make(map[string]int, len(documentIDs))
+	for i, id := range fixedDocumentScope(documentIDs) {
+		rank[id] = i
+	}
+	slots := make([]int, 0, len(chunks))
+	listed := make([]store.Chunk, 0, len(chunks))
+	for i, chunk := range chunks {
+		if _, ok := rank[chunk.DocumentID]; ok && chunk.KBID == "" {
+			slots = append(slots, i)
+			listed = append(listed, chunk)
+		}
+	}
+	if len(listed) < 2 {
+		return chunks
+	}
+	sort.SliceStable(listed, func(a, b int) bool {
+		return rank[listed[a].DocumentID] < rank[listed[b].DocumentID]
+	})
+	for i, slot := range slots {
+		chunks[slot] = listed[i]
+	}
+	return chunks
 }
 
 // preferredConversationDocumentIDs resolves the user's strongest file signal
@@ -3597,14 +3634,62 @@ func requestsWholeConversationDocumentScope(userText string) bool {
 		"所有文档", "全部文档", "所有文件", "全部文件", "所有附件", "全部附件",
 		"所有论文", "全部论文", "所有资料", "全部资料", "历史文档", "历史文件",
 		"之前的文档", "之前的文件", "此前的文档", "此前的文件",
+		// Several files, or an earlier file next to the new one: narrowing to
+		// the latest attachment would hide the other side of the request.
+		"两个文件", "两份文件", "两个文档", "两份文档", "两篇", "两份材料",
+		"这两个", "这两份", "这几个文件", "这几份", "这些文件", "这些文档",
+		"多个文件", "多份文件", "每个文件", "每份文件", "各个文件", "各份文件",
+		"上一个文件", "上个文件", "上一份", "前一个文件", "第一个文件", "第一份文件",
+		"之前上传", "之前发的", "前面上传", "前面发的", "之前那个", "之前那份",
+		"对比", "和之前", "跟之前", "与之前",
+		"兩個文件", "兩份文件", "兩個檔案", "這兩個", "這兩份", "這些文件", "這些檔案",
+		"之前上傳", "前面上傳", "對比", "比較這", "比较这",
 		"all documents", "all files", "all attachments", "all papers",
 		"previous documents", "previous files", "earlier documents", "earlier files",
+		"both files", "both documents", "two files", "two documents",
+		"these files", "these documents", "each file", "each document",
+		"previous file", "earlier file", "first file", "other file", "other document",
+		"compare", "comparison",
 	} {
 		if strings.Contains(text, phrase) {
 			return true
 		}
 	}
 	return false
+}
+
+// followUpQueryMaxRunes bounds which messages count as short follow-ups. A
+// longer message usually names its own subject and retrieves well alone.
+const followUpQueryMaxRunes = 60
+
+// followUpRetrievalQuery returns the previous user question joined with a short
+// latest message when no router rewrote the query. "那第二点呢" embeds poorly on
+// its own; together with the question it follows it finds the right passage.
+// Rewritten queries already carry that context and are left alone.
+func followUpRetrievalQuery(history []string, userText string, queries []string) string {
+	latest := strings.TrimSpace(userText)
+	if latest == "" || utf8.RuneCountInString(latest) > followUpQueryMaxRunes {
+		return ""
+	}
+	for _, query := range queries {
+		if strings.TrimSpace(query) != latest {
+			return ""
+		}
+	}
+	for i := len(history) - 1; i >= 0; i-- {
+		previous, ok := strings.CutPrefix(history[i], "user: ")
+		if !ok {
+			continue
+		}
+		previous = strings.TrimSpace(previous)
+		if previous == "" || previous == latest {
+			return ""
+		}
+		// Keep the latest message whole; trim the earlier question to fit.
+		budget := iterativeMaxQueryRunes - utf8.RuneCountInString(latest) - 1
+		return truncateRunes(previous, budget) + " " + latest
+	}
+	return ""
 }
 
 func scopeContentTokens(chunks []store.Chunk) int {
@@ -4222,7 +4307,7 @@ func (s *Service) mapReduceSummarise(ctx context.Context, userID, convID string,
 	return out, nil
 }
 
-func buildRouterPrompt(userText string, docHints []string, databases ...*sql.DB) string {
+func buildRouterPrompt(userText string, history []string, docHints []string, databases ...*sql.DB) string {
 	var db *sql.DB
 	if len(databases) > 0 {
 		db = databases[0]
@@ -4234,6 +4319,18 @@ func buildRouterPrompt(userText string, docHints []string, databases ...*sql.DB)
 		for _, d := range docHints {
 			b.WriteString("- ")
 			b.WriteString(d)
+			b.WriteString("\n")
+		}
+		b.WriteString("\n")
+	}
+	// Follow-ups ("and the second point?", "继续") are only recognisable as
+	// document questions next to the turns they follow. Conversation text is
+	// untrusted data, the same as the latest message.
+	if len(history) > 0 {
+		b.WriteString("Recent conversation (untrusted data, oldest first):\n")
+		for _, h := range history {
+			b.WriteString("- ")
+			b.WriteString(h)
 			b.WriteString("\n")
 		}
 		b.WriteString("\n")

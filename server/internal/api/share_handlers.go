@@ -336,6 +336,13 @@ func cloneSharedConversationHandler(d Deps, w http.ResponseWriter, r *http.Reque
 		}
 		parentID = created.ID
 	}
+	// The imported "user" turns were written by the person who shared the
+	// conversation. Never let them become the importer's long-term memories.
+	if err := store.MarkConversationMemoryCaughtUp(r.Context(), d.DB, conv.ID); err != nil {
+		_, _ = store.DeleteConversation(r.Context(), d.DB, conv.ID, u.ID)
+		writeError(w, 500, err)
+		return
+	}
 	msgcache.Bump(d.Cache, conv.ID)
 	publishUserEvent(d, r, u.ID, "conversation.created", conv.ID) // §23
 	stripServerConvFields(conv)

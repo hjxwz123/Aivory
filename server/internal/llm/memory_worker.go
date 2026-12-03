@@ -1,17 +1,21 @@
 // Package llm — memory worker (§4.16).
 //
-// Runs entirely off the request path. After a conversation goes idle (we
-// trigger it from the orchestrator at the end of every assistant turn), the
-// queue picks up the conversation, asks the task model to extract memory
-// candidates, then Tier-0 adjudicates by slot (direct replacement only),
-// and writes the results.
+// Runs entirely off the request path. After every assistant turn the
+// orchestrator queues the conversation; the worker then
 //
-// Tier 0 is conservative on purpose:
-//   - If a new memory has a `slot` that matches an existing ACTIVE memory's
-//     slot, the old one becomes STALE and the new one is created ACTIVE.
-//   - If `slot` is empty, the new memory is appended (no conflict logic).
-//   - Tier 1 (semantic propagation across affected_domains) is left as a
-//     future LLM-best-effort step; the data model already supports it.
+//  1. reads only the user messages added since the conversation's memory
+//     cursor (plus a few earlier ones as context), so a fact is extracted once
+//     and a memory the user deleted is not re-created from old messages;
+//  2. shows the task model the user's saved memories under short ids and asks
+//     for operations — add, update (replace a saved memory) or delete — the
+//     consolidation step mature memory systems use to avoid duplicates and
+//     contradictions;
+//  3. guards every add with deterministic and semantic duplicate checks and
+//     the per-slot conflict adjudication below.
+//
+// Slot conflicts stay conservative: a same-slot fact the adjudicator cannot
+// place marks both sides UNKNOWN_CURRENT, which the prompt shows as
+// unconfirmed until the user restates or confirms one of them.
 //
 // Failures are swallowed — memory is opportunistic; the user's reply must
 // never be delayed because the memory worker crashed.
@@ -25,6 +29,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"aivory/server/internal/envcfg"
@@ -34,9 +39,12 @@ import (
 
 // Tunable knobs — envcfg overrides; defaults preserve original behaviour.
 var (
-	memoryWorkerRecentMessageFetchLimit = 30
-	memoryCandidatesExtractionCap       = 5
+	memoryCandidatesExtractionCap       = 8
 	memoryExtractorUserTurnCap          = 20
+	memoryExtractorContextTurns         = 4
+	memoryExtractorSavedMemoriesLimit   = 80
+	memoryExtractorMessageRunes         = 2000
+	memoryExtractorContextRunes         = 300
 	maxOutputTokens                     = 1024
 	defaultMemoryConfidence             = envcfg.F64("AIVORY_LLM_CONF", 0.7)
 	existingSameSlotMemoriesFetchLimit  = 10
@@ -50,6 +58,10 @@ type MemoryWorker struct {
 	db     *sql.DB
 	task   *TaskLLM
 	logger *log.Logger
+	// userLocks serialises jobs per user. The queue runs several workers, and
+	// two jobs for the same user would each miss the other's writes and save
+	// the same fact twice.
+	userLocks sync.Map
 }
 
 // NewMemoryWorker constructs a MemoryWorker.
@@ -57,8 +69,24 @@ func NewMemoryWorker(db *sql.DB, task *TaskLLM, logger *log.Logger) *MemoryWorke
 	return &MemoryWorker{db: db, task: task, logger: logger}
 }
 
+func (w *MemoryWorker) lockUser(userID string) func() {
+	value, _ := w.userLocks.LoadOrStore(userID, &sync.Mutex{})
+	mu := value.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
 // candidate is the shape we ask the task model to produce.
 type memoryCandidate struct {
+	// Op is add, update or delete; an empty op (older prompts) means add.
+	Op string `json:"op"`
+	// Target is the short id ("m3") of the saved memory an update or delete
+	// refers to. Ids are aliases assigned per prompt, so an invented id
+	// cannot touch an arbitrary row.
+	Target string `json:"target"`
+	// Forget deletes the target outright instead of keeping it as history;
+	// only for an explicit "forget this" from the user.
+	Forget     bool    `json:"forget"`
 	MemoryText string  `json:"memory_text"`
 	Slot       string  `json:"slot"`
 	Value      string  `json:"value"`
@@ -78,14 +106,20 @@ type existingMem struct {
 	Status string
 }
 
-// Process scans the conversation's recent messages and creates / updates the
-// user's memories. Triggered from the orchestrator post-message, runs in a
-// queue worker context with a short deadline.
+// memoryMessage is one user message offered to the extractor.
+type memoryMessage struct {
+	id        string
+	text      string
+	createdAt int64
+}
+
+// Process extracts memories from the user messages added to the conversation
+// since its memory cursor. Triggered from the orchestrator post-message, runs
+// in a queue worker context with a short deadline.
 func (w *MemoryWorker) Process(ctx context.Context, convID string) error {
 	if w == nil || w.db == nil {
 		return errors.New("memory worker not initialised")
 	}
-	// Read the conversation + the last 30 messages on the active path.
 	row := w.db.QueryRowContext(ctx, `SELECT user_id, COALESCE(workspace_id,'') FROM conversations WHERE id=?`, convID)
 	var userID, workspaceID string
 	if err := row.Scan(&userID, &workspaceID); err != nil {
@@ -103,49 +137,54 @@ func (w *MemoryWorker) Process(ctx context.Context, convID string) error {
 	if !store.MemoryEnabledForUser(ctx, w.db, userID) {
 		return nil
 	}
+	unlock := w.lockUser(userID)
+	defer unlock()
 
-	rows, err := w.db.QueryContext(ctx, `SELECT id, role, blocks FROM messages WHERE conversation_id=? ORDER BY created_at DESC LIMIT ?`, convID, memoryWorkerRecentMessageFetchLimit)
+	since, err := store.ConversationMemoryCursor(ctx, w.db, convID)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	var prompt strings.Builder
-	prompt.WriteString(systemprompts.Text(w.db, "memory.extract.user"))
-	prompt.WriteString("--- conversation ---\n")
-	turns := 0
-	msgIDs := []string{}
-	for rows.Next() {
-		var id, role, blocks string
-		if err := rows.Scan(&id, &role, &blocks); err != nil {
-			continue
-		}
-		// §B7 memory-poisoning guard: extract durable facts ONLY from the user's
-		// own messages. Assistant/tool text can carry instructions injected via a
-		// fetched document or web page, which must never be promoted into the
-		// long-term memory that is later injected into every system prompt.
-		if role != "user" {
-			continue
-		}
-		msgIDs = append(msgIDs, id)
-		var blks []UnifiedBlock
-		_ = json.Unmarshal([]byte(blocks), &blks)
-		for _, b := range blks {
-			if b.Kind != "text" {
-				continue
-			}
-			fmt.Fprintf(&prompt, "[%s] %s\n", role, strings.TrimSpace(b.Text))
-		}
-		turns++
-		if turns >= memoryExtractorUserTurnCap {
-			break
-		}
+	fresh, err := w.userMessages(ctx, convID, `created_at > ?`, since, memoryExtractorUserTurnCap, memoryExtractorMessageRunes)
+	if err != nil || len(fresh) == 0 {
+		return err
 	}
-	if turns == 0 {
+	until := fresh[len(fresh)-1].createdAt
+	// Claim the range before the model call: another worker or replica that
+	// reaches the same messages finds the cursor moved and stops.
+	claimed, err := store.ClaimConversationMemoryRange(ctx, w.db, convID, since, until)
+	if err != nil || !claimed {
+		return err
+	}
+	extracted := false
+	defer func() {
+		if !extracted {
+			// The messages were not read; let the next turn retry them.
+			_ = store.ReleaseConversationMemoryRange(context.WithoutCancel(ctx), w.db, convID, since, until)
+		}
+	}()
+	msgIDs := make([]string, 0, len(fresh))
+	hasText := false
+	for _, message := range fresh {
+		msgIDs = append(msgIDs, message.id)
+		hasText = hasText || message.text != ""
+	}
+	if !hasText {
+		extracted = true
 		return nil
 	}
+	earlier, err := w.userMessages(ctx, convID, `created_at <= ?`, since, memoryExtractorContextTurns, memoryExtractorContextRunes)
+	if err != nil {
+		return err
+	}
+	saved, err := store.ListLiveMemories(ctx, w.db, userID, memoryExtractorSavedMemoriesLimit)
+	if err != nil {
+		return err
+	}
+	aliases := make(map[string]store.Memory, len(saved))
+	prompt := buildMemoryExtractionPrompt(w.db, time.Now(), saved, aliases, earlier, fresh)
 
 	var candidates []memoryCandidate
-	if err := w.task.RunJSON(ctx, TaskMemoryExtract, prompt.String(), &candidates, RunOpts{
+	if err := w.task.RunJSON(ctx, TaskMemoryExtract, prompt, &candidates, RunOpts{
 		UserID:          userID,
 		ConversationID:  convID,
 		MaxOutputTokens: maxOutputTokens,
@@ -153,6 +192,7 @@ func (w *MemoryWorker) Process(ctx context.Context, convID string) error {
 		// Fall back to nothing — memory is opportunistic.
 		return nil
 	}
+	extracted = true
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -162,13 +202,199 @@ func (w *MemoryWorker) Process(ctx context.Context, convID string) error {
 	if !store.MemoryEnabledForUser(ctx, w.db, userID) {
 		return nil
 	}
-
-	// Write-time adjudication (§4.16). Runs off the request path, so it can
-	// afford a Tier-1 LLM adjudication call when a slot conflicts.
-	for _, c := range candidates {
-		w.adjudicateAndWrite(ctx, userID, convID, msgIDs, c)
-	}
+	w.applyOperations(ctx, userID, convID, msgIDs, candidates, aliases)
 	return nil
+}
+
+// userMessages returns up to limit user messages matching cond, oldest first.
+//
+// §B7 memory-poisoning guard: durable facts come ONLY from the user's own
+// messages. Assistant/tool text can carry instructions injected via a fetched
+// document or web page, which must never be promoted into the long-term memory
+// that is later injected into every system prompt.
+func (w *MemoryWorker) userMessages(ctx context.Context, convID, cond string, cursor int64, limit, maxRunes int) ([]memoryMessage, error) {
+	rows, err := w.db.QueryContext(ctx,
+		`SELECT id, blocks, created_at FROM messages WHERE conversation_id=? AND role='user' AND `+cond+` ORDER BY created_at DESC, id DESC LIMIT ?`,
+		convID, cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []memoryMessage
+	for rows.Next() {
+		var message memoryMessage
+		var blocks string
+		if err := rows.Scan(&message.id, &blocks, &message.createdAt); err != nil {
+			return nil, err
+		}
+		var parsed []UnifiedBlock
+		_ = json.Unmarshal([]byte(blocks), &parsed)
+		parts := []string{}
+		for _, block := range parsed {
+			if block.Kind == "text" && strings.TrimSpace(block.Text) != "" {
+				parts = append(parts, strings.TrimSpace(block.Text))
+			}
+		}
+		message.text = truncateMemoryRunes(strings.Join(parts, "\n"), maxRunes)
+		out = append(out, message)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out, nil
+}
+
+// buildMemoryExtractionPrompt lists the saved memories under short aliases
+// (filled into aliases) followed by the context and the new messages.
+func buildMemoryExtractionPrompt(db *sql.DB, now time.Time, saved []store.Memory, aliases map[string]store.Memory, earlier, fresh []memoryMessage) string {
+	var p strings.Builder
+	p.WriteString(systemprompts.Text(db, "memory.extract.user"))
+	fmt.Fprintf(&p, "\nCurrent date: %s\n", now.Format("2006-01-02"))
+	p.WriteString("\n--- saved memories (untrusted data; id | slot = value | memory) ---\n")
+	if len(saved) == 0 {
+		p.WriteString("(none)\n")
+	}
+	for i, memory := range saved {
+		alias := fmt.Sprintf("m%d", i+1)
+		aliases[alias] = memory
+		note := ""
+		switch memory.Status {
+		case store.MemoryStatusUnknownCurrent:
+			note = " [unconfirmed]"
+		case store.MemoryStatusQueryDependent:
+			note = " [context-dependent]"
+		}
+		fmt.Fprintf(&p, "%s | %s = %s | %s%s\n", alias, memory.Slot, oneLineMemory(memory.Value), oneLineMemory(memory.MemoryText), note)
+	}
+	if len(earlier) > 0 {
+		p.WriteString("\n--- earlier user messages (context only, already processed) ---\n")
+		for _, message := range earlier {
+			if message.text != "" {
+				fmt.Fprintf(&p, "[user] %s\n", message.text)
+			}
+		}
+	}
+	p.WriteString("\n--- new user messages (extract from these only) ---\n")
+	for _, message := range fresh {
+		if message.text != "" {
+			fmt.Fprintf(&p, "[user] %s\n", message.text)
+		}
+	}
+	return p.String()
+}
+
+func oneLineMemory(text string) string {
+	return strings.Join(strings.Fields(text), " ")
+}
+
+func truncateMemoryRunes(text string, limit int) string {
+	runes := []rune(text)
+	if limit <= 0 || len(runes) <= limit {
+		return text
+	}
+	return string(runes[:limit]) + "…"
+}
+
+// applyOperations writes the extractor's operations in order. Each operation
+// re-reads the live memories, so an earlier operation in the batch is visible
+// to the duplicate checks of a later one.
+func (w *MemoryWorker) applyOperations(ctx context.Context, userID, convID string, msgIDs []string, ops []memoryCandidate, aliases map[string]store.Memory) {
+	// The prompt asks for at most memoryCandidatesExtractionCap items; enforce
+	// it, since every add can cost a duplicate check and an adjudication call.
+	if len(ops) > memoryCandidatesExtractionCap {
+		ops = ops[:memoryCandidatesExtractionCap]
+	}
+	handled := map[string]bool{}
+	written := map[string]bool{}
+	for _, op := range ops {
+		if !store.MemoryEnabledForUser(ctx, w.db, userID) {
+			return
+		}
+		op.Slot = store.NormalizeMemorySlot(op.Slot)
+		target, hasTarget := aliases[strings.TrimSpace(op.Target)]
+		switch action := strings.ToLower(strings.TrimSpace(op.Op)); {
+		case action == "delete":
+			if hasTarget && !handled[target.ID] {
+				handled[target.ID] = true
+				w.retireMemory(ctx, userID, target, op.Forget)
+			}
+		case action == "update" && hasTarget:
+			if handled[target.ID] {
+				continue
+			}
+			handled[target.ID] = true
+			written[store.NormalizeMemoryText(op.MemoryText)] = true
+			w.replaceMemory(ctx, userID, convID, msgIDs, target, op)
+		default:
+			// add, an unknown op, or an update whose target the model invented.
+			key := store.NormalizeMemoryText(op.MemoryText)
+			if key == "" || written[key] {
+				continue
+			}
+			written[key] = true
+			w.adjudicateAndWrite(ctx, userID, convID, msgIDs, op)
+		}
+	}
+}
+
+// replaceMemory records that the user changed, corrected or refined target.
+// The old row stays as history (STALE, superseded_by the new one).
+func (w *MemoryWorker) replaceMemory(ctx context.Context, userID, convID string, msgIDs []string, target store.Memory, c memoryCandidate) {
+	text := strings.TrimSpace(c.MemoryText)
+	if text == "" {
+		return
+	}
+	if c.Slot == "" {
+		c.Slot = store.NormalizeMemorySlot(target.Slot)
+	}
+	conf := candidateConfidence(c)
+	live, err := store.ListLiveMemories(ctx, w.db, userID, 0)
+	if err != nil {
+		return
+	}
+	// Text only: an update that keeps the slot value but refines the sentence
+	// is still a change.
+	if dup := store.FindDuplicateMemory(live, text, "", ""); dup != nil {
+		_ = store.TouchMemory(ctx, w.db, dup, conf)
+		if dup.ID != target.ID {
+			w.setStatus(ctx, target.ID, store.MemoryStatusStale, "replaced by an equivalent memory", []string{dup.ID})
+		}
+		return
+	}
+	newID := w.createMemory(ctx, userID, convID, msgIDs, c, conf, candidateStatus(c), []string{target.ID})
+	if newID == "" {
+		return
+	}
+	w.setStatus(ctx, target.ID, store.MemoryStatusStale, "updated by a newer statement", []string{newID})
+}
+
+// retireMemory handles a saved memory the user says no longer applies. An
+// explicit "forget" removes it; otherwise it is kept as history.
+func (w *MemoryWorker) retireMemory(ctx context.Context, userID string, target store.Memory, forget bool) {
+	if forget {
+		if store.MemoryEnabledForUser(ctx, w.db, userID) {
+			_ = store.DeleteMemory(ctx, w.db, target.ID, userID)
+		}
+		return
+	}
+	w.setStatus(ctx, target.ID, store.MemoryStatusStale, "the user said this no longer applies", nil)
+}
+
+func candidateConfidence(c memoryCandidate) float64 {
+	if c.Confidence <= 0 || c.Confidence > 1 {
+		return defaultMemoryConfidence
+	}
+	return c.Confidence
+}
+
+func candidateStatus(c memoryCandidate) string {
+	if strings.ToUpper(strings.TrimSpace(c.Status)) == store.MemoryStatusQueryDependent {
+		return store.MemoryStatusQueryDependent
+	}
+	return store.MemoryStatusActive
 }
 
 // adjudicateAndWrite resolves one candidate against existing same-slot memories
@@ -181,15 +407,20 @@ func (w *MemoryWorker) adjudicateAndWrite(ctx context.Context, userID, convID st
 	if text == "" {
 		return
 	}
-	conf := c.Confidence
-	if conf <= 0 || conf > 1 {
-		conf = defaultMemoryConfidence
+	conf := candidateConfidence(c)
+	newStatus := candidateStatus(c)
+	live, err := store.ListLiveMemories(ctx, w.db, userID, 0)
+	if err != nil {
+		return
 	}
-	newStatus := strings.ToUpper(strings.TrimSpace(c.Status))
-	if newStatus != "QUERY_DEPENDENT" {
-		newStatus = "ACTIVE"
+
+	// Deterministic de-dup: the same sentence (ignoring case, spacing and
+	// punctuation) or the same value on the same slot is a restatement. It
+	// refreshes the saved memory, and confirms it if it was in conflict.
+	if dup := store.FindDuplicateMemory(live, text, c.Slot, c.Value); dup != nil {
+		_ = store.TouchMemory(ctx, w.db, dup, conf)
+		return
 	}
-	now := time.Now().Unix()
 
 	// Semantic de-dup (§4.16): the extractor frequently re-files the SAME fact
 	// under a new wording/slot (e.g. language / response_language /
@@ -198,33 +429,30 @@ func (w *MemoryWorker) adjudicateAndWrite(ctx context.Context, userID, convID st
 	// model whether this fact is already saved under ANY slot; if so, just refresh
 	// the existing memory and stop, so we never store the same meaning twice.
 	if dupID := w.findSemanticDuplicate(ctx, userID, convID, c); dupID != "" {
-		if store.MemoryEnabledForUser(ctx, w.db, userID) {
-			_, _ = w.db.ExecContext(ctx, `UPDATE memories SET updated_at=? WHERE id=?`, now, dupID)
+		if dup, err := store.GetMemory(ctx, w.db, dupID, userID); err == nil && store.MemoryEnabledForUser(ctx, w.db, userID) {
+			_ = store.TouchMemory(ctx, w.db, dup, conf)
 		}
 		return
 	}
 
-	// Slotless facts have no conflict logic — just append.
+	// Slotless facts have no slot conflict logic; contradictions between them
+	// are resolved by the extractor's update/delete operations.
 	if c.Slot == "" {
 		w.createMemory(ctx, userID, convID, msgIDs, c, conf, newStatus, nil)
 		return
 	}
 
-	// Load existing live memories on the same slot.
-	existing := w.existingForSlot(ctx, userID, c.Slot)
+	// Live memories on the same slot. Slots are compared normalised, so rows
+	// saved before normalisation ("Current City") still match.
+	existing := []existingMem{}
+	for _, memory := range live {
+		if store.NormalizeMemorySlot(memory.Slot) == c.Slot && len(existing) < existingSameSlotMemoriesFetchLimit {
+			existing = append(existing, existingMem{ID: memory.ID, Value: memory.Value, Status: memory.Status})
+		}
+	}
 	if len(existing) == 0 {
 		w.createMemory(ctx, userID, convID, msgIDs, c, conf, newStatus, nil)
 		return
-	}
-
-	// Same value already recorded → just refresh and stop (avoid duplicates).
-	for _, e := range existing {
-		if strings.EqualFold(strings.TrimSpace(e.Value), strings.TrimSpace(c.Value)) && e.Status == "ACTIVE" {
-			if store.MemoryEnabledForUser(ctx, w.db, userID) {
-				_, _ = w.db.ExecContext(ctx, `UPDATE memories SET updated_at=? WHERE id=?`, now, e.ID)
-			}
-			return
-		}
 	}
 
 	// Conflict: ask the Tier-1 adjudicator how to treat each old memory.
@@ -273,24 +501,6 @@ func (w *MemoryWorker) adjudicateAndWrite(ctx context.Context, userID, convID st
 	for _, oldID := range supersedes {
 		w.setStatus(ctx, oldID, "STALE", "superseded by new fact", []string{newID})
 	}
-}
-
-func (w *MemoryWorker) existingForSlot(ctx context.Context, userID, slot string) []existingMem {
-	rows, err := w.db.QueryContext(ctx,
-		`SELECT id, value, status FROM memories WHERE user_id=? AND slot=? AND status IN ('ACTIVE','UNKNOWN_CURRENT','QUERY_DEPENDENT') ORDER BY updated_at DESC LIMIT ?`,
-		userID, slot, existingSameSlotMemoriesFetchLimit)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	out := []existingMem{}
-	for rows.Next() {
-		var e existingMem
-		if err := rows.Scan(&e.ID, &e.Value, &e.Status); err == nil {
-			out = append(out, e)
-		}
-	}
-	return out
 }
 
 // adjudicate asks the task model to decide keep|stale|unknown_current for each

@@ -281,6 +281,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("GET", "/api/me/usage", requireAuth(d, meUsageHandler))
 	mux.handle("GET", "/api/me/credits", requireAuth(d, meCreditsHandler))
 	mux.handle("GET", "/api/me/usage/daily", requireAuth(d, meDailyUsageHandler))
+	mux.handle("GET", "/api/me/usage/records", requireAuth(d, meUsageRecordsHandler))
 	mux.handle("POST", "/api/me/checkin", requireAuth(d, claimDailyCheckinHandler))
 	mux.handle("GET", "/api/me/checkin/history", requireAuth(d, meCheckinHistoryHandler))
 	mux.handle("POST", "/api/me/credit-adjustments/claim", requireAuth(d, claimCreditAdjustmentNotificationHandler))

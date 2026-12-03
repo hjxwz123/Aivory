@@ -10,8 +10,12 @@ type DocumentRouter interface {
 }
 
 type DocumentRouteInput struct {
-	Message   string              `json:"message"`
-	Documents []DocumentRouteHint `json:"documents"`
+	Message string `json:"message"`
+	// RecentConversation holds the turns before Message ("user: …" /
+	// "assistant: …", truncated). Without it a follow-up such as "and the
+	// second point?" looks unrelated to every document and routes to none.
+	RecentConversation []string            `json:"recent_conversation,omitempty"`
+	Documents          []DocumentRouteHint `json:"documents"`
 }
 
 // IDs are supplied by the already-authorized retrieval scope. Names remain

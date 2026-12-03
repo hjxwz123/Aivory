@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"aivory/server/internal/envcfg"
 	"aivory/server/internal/store"
@@ -51,7 +52,8 @@ type createMemoryReq struct {
 	Value      string `json:"value"`
 }
 
-// createMemoryHandler inserts a new ACTIVE memory.
+// createMemoryHandler saves a memory the user typed. Text that matches a
+// saved memory refreshes it instead of adding a duplicate.
 func createMemoryHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	u := authUser(r)
 	var req createMemoryReq
@@ -59,32 +61,45 @@ func createMemoryHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, errInvalidInput)
 		return
 	}
-	if req.MemoryText == "" {
+	if strings.TrimSpace(req.MemoryText) == "" {
 		writeError(w, 400, errors.New("memory_text required"))
 		return
 	}
-	m, err := store.CreateMemory(r.Context(), d.DB, store.Memory{
+	m, existed, err := store.SaveExplicitMemory(r.Context(), d.DB, store.Memory{
 		UserID:     u.ID,
 		MemoryText: req.MemoryText,
 		Slot:       req.Slot,
 		Value:      req.Value,
-		Status:     "ACTIVE",
+		Status:     store.MemoryStatusActive,
 		Confidence: defaultMemoryConfidence,
 	})
 	if err != nil {
 		writeError(w, 500, err)
 		return
 	}
-	writeJSON(w, 201, m)
+	status := http.StatusCreated
+	if existed {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, savedMemoryResponse{Memory: m, AlreadySaved: existed})
+}
+
+// savedMemoryResponse is the memory plus whether it already existed.
+type savedMemoryResponse struct {
+	*store.Memory
+	AlreadySaved bool `json:"already_saved,omitempty"`
 }
 
 type updateMemoryReq struct {
-	MemoryText string `json:"memory_text"`
-	Status     string `json:"status"`
-	Reason     string `json:"reason"`
+	MemoryText *string `json:"memory_text"`
+	Slot       *string `json:"slot"`
+	Value      *string `json:"value"`
+	Status     *string `json:"status"`
+	Reason     *string `json:"reason"`
 }
 
-// updateMemoryHandler edits the user-visible fields.
+// updateMemoryHandler edits the user-visible fields. Omitted fields keep
+// their stored value.
 func updateMemoryHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	u := authUser(r)
 	id := pathParam(r, "id")
@@ -93,7 +108,17 @@ func updateMemoryHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, errInvalidInput)
 		return
 	}
-	m, err := store.UpdateMemoryText(r.Context(), d.DB, id, u.ID, req.MemoryText, req.Status, req.Reason)
+	m, err := store.UpdateMemory(r.Context(), d.DB, id, u.ID, store.MemoryPatch{
+		MemoryText: req.MemoryText,
+		Slot:       req.Slot,
+		Value:      req.Value,
+		Status:     req.Status,
+		Reason:     req.Reason,
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, 404, errNotFound)
+		return
+	}
 	if err != nil {
 		writeError(w, 400, err)
 		return
