@@ -27,6 +27,7 @@ import { RouteFade } from '@/components/ui/route-fade'
 import { chatRouteAccessRedirect, chatRouteKeys } from '@/lib/chat-route'
 import { workspaceSwitchDestination } from '@/lib/workspace-navigation'
 import { cn } from '@/lib/utils'
+import { rememberMode } from '@/lib/desktop-agent'
 import { usePrivateChatPermission } from '@/hooks/use-private-chat-permission'
 
 export default function ChatLayout() {
@@ -48,6 +49,13 @@ export default function ChatLayout() {
   // navigation (the abrupt jumps) animates.
   const location = useLocation()
   const { pathname } = location
+  // Desktop work mode remembers the last mode, so startup returns to it. The
+  // home route is neutral: it is where both a switch and a restore land.
+  useEffect(() => {
+    if (!__AIVORY_DESKTOP_AGENT__ || !window.aivoryDesktop?.agent) return
+    if (pathname === '/work' || pathname.startsWith('/work/')) rememberMode('work')
+    else if (pathname !== '/') rememberMode('chat')
+  }, [pathname])
   const privateChat = pathname === '/private-chat'
   // Home ('/') and the chat thread ('/chat', '/chat/:id') are one section so
   // creating a conversation (/ → /chat/:id) doesn't flash a transition.

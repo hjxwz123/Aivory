@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useOpenSettings } from '@/hooks/use-open-settings'
 import { useAppViewport } from '@/hooks/use-app-viewport'
+import { DesktopHomeGate } from '@/components/work/home-gate'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toaster'
 import { NetworkStatusBanner } from '@/components/network-status-banner'
@@ -32,6 +33,8 @@ import { startReplyNotifications } from '@/lib/reply-notifications'
 const Landing = lazy(() => import('@/pages/Landing'))
 const ChatLayout = lazy(() => import('@/pages/chat/ChatLayout'))
 const ChatRoute = lazy(() => import('@/pages/chat/ChatRoute'))
+// Desktop work mode; the literal flag removes this chunk from the web build.
+const WorkRoute = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/pages/work/WorkRoute')) : null
 const ProjectsList = lazy(() => import('@/pages/projects/ProjectsList'))
 const ProjectDetail = lazy(() => import('@/pages/projects/ProjectDetail'))
 const KnowledgeBasesList = lazy(() => import('@/pages/kb/KnowledgeBasesList'))
@@ -250,7 +253,7 @@ function AppContent() {
             <Route path="/share/:token" element={<SharedConversation />} />
             <Route path="/workspace/join/:token" element={<JoinWorkspace />} />
             <Route path="/" element={<ChatLayout />}>
-              <Route index element={<ChatRoute page="home" />} />
+              <Route index element={__AIVORY_DESKTOP_AGENT__ ? <DesktopHomeGate><ChatRoute page="home" /></DesktopHomeGate> : <ChatRoute page="home" />} />
               <Route path="private-chat" element={<ChatRoute page="private" />} />
               <Route path="chat/:id" element={<ChatRoute page="thread" />} />
             </Route>
@@ -258,6 +261,12 @@ function AppContent() {
               <Route index element={<ChatRoute page="home" />} />
               <Route path=":id" element={<ChatRoute page="thread" />} />
             </Route>
+            {WorkRoute ? (
+              <Route path="/work" element={<ChatLayout />}>
+                <Route index element={<WorkRoute />} />
+                <Route path=":sessionId" element={<WorkRoute />} />
+              </Route>
+            ) : null}
             <Route path="/projects" element={<ChatLayout />}>
               <Route index element={<ProjectsList />} />
               <Route path=":id" element={<ProjectDetail />} />

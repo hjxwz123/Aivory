@@ -1,0 +1,325 @@
+import { create } from 'zustand'
+import {
+  AgentError,
+  agentCall,
+  subscribeAgent,
+  type WorkCustomApi,
+  type WorkCustomProvider,
+  type WorkEvent,
+  type WorkModel,
+  type WorkNotice,
+  type WorkProvider,
+  type WorkSessionRow,
+  type WorkSessionState,
+  type WorkSessionView,
+  type WorkStream,
+  type WorkThinkingLevel,
+  type WorkWorkspace,
+} from '@/lib/desktop-agent'
+
+/**
+ * Work mode state (desktop only). The agent host owns sessions; this store
+ * mirrors what the renderer shows: the session list, the open sessions'
+ * transcripts and their live stream.
+ */
+interface WorkState {
+  sessions: WorkSessionRow[]
+  sessionsLoaded: boolean
+  workspaces: WorkWorkspace[]
+  models: WorkModel[]
+  modelsLoaded: boolean
+  providers: WorkProvider[]
+  customProviders: WorkCustomProvider[]
+  credentialsPersistent: boolean | null
+  views: Record<string, WorkSessionView>
+  streams: Record<string, WorkStream>
+  notices: Record<string, WorkNotice | null>
+  errors: Record<string, string | null>
+  hostStopped: boolean
+  /** The model and key settings dialog (opened from the sidebar, home and pickers). */
+  settingsOpen: boolean
+
+  init: () => void
+  setSettingsOpen: (open: boolean) => void
+  loadSessions: () => Promise<void>
+  loadWorkspaces: () => Promise<void>
+  loadModels: () => Promise<void>
+  loadProviders: () => Promise<void>
+  pickWorkspace: () => Promise<WorkWorkspace | null>
+  forgetWorkspace: (path: string) => Promise<void>
+  openSession: (sessionId: string) => Promise<WorkSessionView>
+  startSession: (input: { cwd: string; text: string; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel }) => Promise<string>
+  prompt: (sessionId: string, text: string) => Promise<void>
+  abort: (sessionId: string) => Promise<void>
+  setModel: (sessionId: string, model: Pick<WorkModel, 'provider' | 'id'>) => Promise<void>
+  setThinkingLevel: (sessionId: string, level: WorkThinkingLevel) => Promise<void>
+  rename: (sessionId: string, name: string) => Promise<void>
+  remove: (sessionId: string) => Promise<void>
+  dismissError: (sessionId: string) => void
+  saveKey: (providerId: string, apiKey: string) => Promise<void>
+  deleteKey: (providerId: string) => Promise<void>
+  saveCustomProvider: (input: { id: string; name: string; baseUrl: string; api: WorkCustomApi; models: Array<{ id: string; contextWindow?: number }>; apiKey?: string }) => Promise<void>
+  deleteCustomProvider: (id: string) => Promise<void>
+}
+
+const EMPTY_STREAM: WorkStream = { message: null, tools: [] }
+/** Id of the user message shown optimistically until the host appends it. */
+export const PENDING_ID = 'pending-user'
+let unsubscribe: (() => void) | null = null
+let sessionsTimer: ReturnType<typeof setTimeout> | null = null
+
+function mergeState(view: WorkSessionView, state: WorkSessionState): WorkSessionView {
+  return {
+    ...view,
+    model: state.model,
+    thinkingLevel: state.thinkingLevel,
+    thinkingLevels: state.thinkingLevels,
+    running: state.running,
+    contextUsage: state.contextUsage,
+    name: state.name || view.name,
+  }
+}
+
+export const useWork = create<WorkState>((set, get) => {
+  /** Run a session request, reopening the session once if the host restarted. */
+  async function withSession<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run()
+    } catch (error) {
+      if (!(error instanceof AgentError) || error.code !== 'session_not_open') throw error
+      await get().openSession(sessionId)
+      return run()
+    }
+  }
+
+  function handle(event: WorkEvent) {
+    switch (event.event) {
+      case 'session.view':
+        set((s) => ({
+          views: { ...s.views, [event.data.sessionId]: event.data },
+          streams: { ...s.streams, [event.data.sessionId]: event.data.stream ?? EMPTY_STREAM },
+        }))
+        break
+      case 'session.state':
+        set((s) => {
+          const view = s.views[event.data.sessionId]
+          return view ? { views: { ...s.views, [event.data.sessionId]: mergeState(view, event.data) } } : {}
+        })
+        break
+      case 'session.append':
+        set((s) => {
+          const view = s.views[event.data.sessionId]
+          if (!view || view.messages.some((message) => message.id === event.data.message.id)) return {}
+          // The real user message replaces the optimistic one shown on send.
+          const messages = event.data.message.role === 'user' ? view.messages.filter((message) => message.id !== PENDING_ID) : view.messages
+          return { views: { ...s.views, [event.data.sessionId]: { ...view, messages: [...messages, event.data.message] } } }
+        })
+        break
+      case 'session.stream': {
+        const { sessionId, message, tools } = event.data
+        set((s) => ({ streams: { ...s.streams, [sessionId]: { message, tools } } }))
+        break
+      }
+      case 'session.error':
+        set((s) => ({ errors: { ...s.errors, [event.data.sessionId]: event.data.message } }))
+        break
+      case 'session.notice': {
+        const { sessionId, ...notice } = event.data
+        set((s) => ({ notices: { ...s.notices, [sessionId]: notice as WorkNotice } }))
+        break
+      }
+      case 'sessions.changed':
+        if (sessionsTimer) clearTimeout(sessionsTimer)
+        sessionsTimer = setTimeout(() => { sessionsTimer = null; void get().loadSessions() }, 250)
+        break
+      case 'host.exit':
+        // Open sessions are gone from the host; they reopen on the next action.
+        set((s) => ({
+          hostStopped: true,
+          views: Object.fromEntries(Object.entries(s.views).map(([id, view]) => [id, { ...view, running: false }])),
+          streams: {},
+        }))
+        break
+    }
+  }
+
+  return {
+    sessions: [],
+    sessionsLoaded: false,
+    workspaces: [],
+    models: [],
+    modelsLoaded: false,
+    providers: [],
+    customProviders: [],
+    credentialsPersistent: null,
+    views: {},
+    streams: {},
+    notices: {},
+    errors: {},
+    hostStopped: false,
+    settingsOpen: false,
+
+    setSettingsOpen: (open) => set({ settingsOpen: open }),
+
+    init: () => {
+      if (unsubscribe) return
+      unsubscribe = subscribeAgent(handle)
+    },
+
+    loadSessions: async () => {
+      const sessions = await agentCall<WorkSessionRow[]>('sessions.list')
+      set({ sessions, sessionsLoaded: true })
+    },
+
+    loadWorkspaces: async () => {
+      set({ workspaces: await agentCall<WorkWorkspace[]>('workspaces.list') })
+    },
+
+    loadModels: async () => {
+      const models = await agentCall<WorkModel[]>('models.list')
+      set({ models, modelsLoaded: true })
+    },
+
+    loadProviders: async () => {
+      const [providers, customProviders, status] = await Promise.all([
+        agentCall<WorkProvider[]>('providers.list'),
+        agentCall<WorkCustomProvider[]>('providers.customList'),
+        agentCall<{ persistent: boolean }>('credentials.status'),
+      ])
+      set({ providers, customProviders, credentialsPersistent: status.persistent })
+    },
+
+    pickWorkspace: async () => {
+      const picked = await agentCall<WorkWorkspace | null>('workspaces.pick')
+      if (picked) await get().loadWorkspaces()
+      return picked
+    },
+
+    forgetWorkspace: async (path) => {
+      await agentCall('workspaces.forget', { path })
+      await get().loadWorkspaces()
+    },
+
+    openSession: async (sessionId) => {
+      const view = await agentCall<WorkSessionView>('sessions.open', { sessionId })
+      set((s) => ({
+        hostStopped: false,
+        views: { ...s.views, [sessionId]: view },
+        streams: { ...s.streams, [sessionId]: view.stream ?? EMPTY_STREAM },
+      }))
+      return view
+    },
+
+    startSession: async ({ cwd, text, provider, modelId, thinkingLevel }) => {
+      const view = await agentCall<WorkSessionView>('sessions.create', {
+        cwd,
+        ...(provider && modelId ? { provider, modelId } : {}),
+        ...(thinkingLevel ? { thinkingLevel } : {}),
+      })
+      set((s) => ({
+        hostStopped: false,
+        views: { ...s.views, [view.sessionId]: view },
+        streams: { ...s.streams, [view.sessionId]: EMPTY_STREAM },
+      }))
+      await get().prompt(view.sessionId, text)
+      return view.sessionId
+    },
+
+    prompt: async (sessionId, text) => {
+      const pending = { id: PENDING_ID, role: 'user' as const, timestamp: new Date().toISOString(), blocks: [{ kind: 'text' as const, text }] }
+      set((s) => {
+        const view = s.views[sessionId]
+        return {
+          errors: { ...s.errors, [sessionId]: null },
+          notices: { ...s.notices, [sessionId]: null },
+          ...(view ? { views: { ...s.views, [sessionId]: { ...view, running: true, messages: [...view.messages.filter((message) => message.id !== PENDING_ID), pending] } } } : {}),
+        }
+      })
+      try {
+        await withSession(sessionId, () => agentCall('session.prompt', { sessionId, text }))
+      } catch (error) {
+        set((s) => {
+          const view = s.views[sessionId]
+          return view ? { views: { ...s.views, [sessionId]: { ...view, running: false, messages: view.messages.filter((message) => message.id !== PENDING_ID) } } } : {}
+        })
+        throw error
+      }
+    },
+
+    abort: async (sessionId) => {
+      await withSession(sessionId, () => agentCall('session.abort', { sessionId }))
+    },
+
+    setModel: async (sessionId, model) => {
+      await withSession(sessionId, () => agentCall('session.setModel', { sessionId, provider: model.provider, modelId: model.id }))
+    },
+
+    setThinkingLevel: async (sessionId, level) => {
+      await withSession(sessionId, () => agentCall('session.setThinkingLevel', { sessionId, level }))
+    },
+
+    rename: async (sessionId, name) => {
+      await agentCall('sessions.rename', { sessionId, name })
+      set((s) => {
+        const view = s.views[sessionId]
+        return {
+          sessions: s.sessions.map((row) => (row.id === sessionId ? { ...row, title: name } : row)),
+          ...(view ? { views: { ...s.views, [sessionId]: { ...view, name } } } : {}),
+        }
+      })
+    },
+
+    remove: async (sessionId) => {
+      await agentCall('sessions.delete', { sessionId })
+      set((s) => {
+        const views = { ...s.views }
+        const streams = { ...s.streams }
+        delete views[sessionId]
+        delete streams[sessionId]
+        return { views, streams, sessions: s.sessions.filter((row) => row.id !== sessionId) }
+      })
+    },
+
+    dismissError: (sessionId) => set((s) => ({ errors: { ...s.errors, [sessionId]: null } })),
+
+    saveKey: async (providerId, apiKey) => {
+      await agentCall('providers.saveKey', { providerId, apiKey })
+      await Promise.all([get().loadProviders(), get().loadModels()])
+    },
+
+    deleteKey: async (providerId) => {
+      await agentCall('providers.deleteKey', { providerId })
+      await Promise.all([get().loadProviders(), get().loadModels()])
+    },
+
+    saveCustomProvider: async (input) => {
+      await agentCall('providers.saveCustom', input)
+      await Promise.all([get().loadProviders(), get().loadModels()])
+    },
+
+    deleteCustomProvider: async (id) => {
+      await agentCall('providers.deleteCustom', { id })
+      await Promise.all([get().loadProviders(), get().loadModels()])
+    },
+  }
+})
+
+/** Last model the user picked for new tasks, remembered on this device. */
+const MODEL_KEY = 'aivory.work.model'
+
+export function rememberedModel(): { provider: string; id: string } | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(MODEL_KEY) || 'null')
+    return value && typeof value.provider === 'string' && typeof value.id === 'string' ? value : null
+  } catch {
+    return null
+  }
+}
+
+export function rememberModel(model: { provider: string; id: string }): void {
+  try {
+    localStorage.setItem(MODEL_KEY, JSON.stringify({ provider: model.provider, id: model.id }))
+  } catch {
+    /* Best effort. */
+  }
+}

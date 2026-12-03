@@ -1,6 +1,6 @@
 import { WorkspaceIcon } from '@/components/workspace/workspace-icon'
 import { useDesktopDownload } from '@/hooks/use-desktop-download'
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ReactNode, Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   Search,
@@ -115,6 +115,10 @@ interface SidebarProps {
 
 const groupOrder: DateBucket[] = ['today', 'yesterday', 'last_7', 'last_30', 'older']
 
+// Desktop work mode chunks (absent from the web build).
+const DesktopWorkSidebar = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-sidebar')) : null
+const DesktopModeSwitch = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/mode-switch')) : null
+
 function isConversationStreaming(conversation: Conversation): boolean {
   return conversation.messages.some((message) => message.streaming)
 }
@@ -153,6 +157,10 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
   const navigate = useNavigate()
   const { id: currentId } = useParams<{ id?: string }>()
   const location = useLocation()
+  // Desktop build inside the desktop shell only; the literal flag removes all
+  // of this from the web build.
+  const workModeEnabled = __AIVORY_DESKTOP_AGENT__ && typeof window !== 'undefined' && Boolean(window.aivoryDesktop?.agent)
+  const inWorkMode = workModeEnabled && (location.pathname === '/work' || location.pathname.startsWith('/work/'))
   const { t } = useTranslation('chat')
   const { t: tCommon } = useTranslation('common')
   const { t: tProjects } = useTranslation('projects')
@@ -584,6 +592,20 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
         )}
       </div>
 
+      {inWorkMode && DesktopWorkSidebar ? (
+        // Desktop work mode: its own actions and the local agent's tasks.
+        <Suspense fallback={<div className="flex-1" />}>
+          <DesktopWorkSidebar collapsed={collapsed} onClose={onClose} />
+        </Suspense>
+      ) : (
+      <>
+      {workModeEnabled && DesktopModeSwitch ? (
+        <div className={cn('mb-1.5 shrink-0 px-2', collapsed && 'flex justify-center')}>
+          <Suspense fallback={<div className="h-8" />}>
+            <DesktopModeSwitch mode="chat" variant="sidebar" collapsed={collapsed} onNavigate={onClose} />
+          </Suspense>
+        </div>
+      ) : null}
       {/* Actions — every entry is one SidebarNavItem so hover, selection and
           shortcut hints stay identical across the rail. */}
       <div className="flex max-h-[50%] min-h-0 shrink-0 flex-col gap-px overflow-y-auto overscroll-contain px-2 [&>*]:shrink-0">
@@ -963,6 +985,8 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
           )}
         </div>
       )}
+      </>
+      )}
 
       {/* Footer — the avatar plus a space switcher beside it. The switcher is a
           flat picker (personal + every workspace) shown whenever the user has
@@ -997,7 +1021,7 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
   )
 }
 
-function SidebarSectionLabel({ children, className }: { children: ReactNode; className?: string }) {
+export function SidebarSectionLabel({ children, className }: { children: ReactNode; className?: string }) {
   // Sentence case at a readable size: uppercase + wide tracking does nothing
   // for CJK labels and made 10px Latin labels hard to scan.
   return (
@@ -1020,7 +1044,7 @@ interface SidebarNavItemProps {
   iconClassName?: string
 }
 
-function SidebarNavItem({
+export function SidebarNavItem({
   icon: Icon,
   label,
   collapsed,

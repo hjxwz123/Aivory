@@ -1,0 +1,88 @@
+import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import '@/i18n/work-resources'
+import { MessageSquareText, SquareTerminal, type IconComponent } from '@/components/icons'
+import { Tooltip } from '@/components/ui/tooltip'
+import { MODE_SWITCH_STATE, rememberMode, type AppMode } from '@/lib/desktop-agent'
+import { cn } from '@/lib/utils'
+
+interface ModeSwitchProps {
+  mode: AppMode
+  /** `main` sits centered at the top of the page; `sidebar` fills the rail. */
+  variant?: 'main' | 'sidebar'
+  /** Collapsed rail: a single icon button that switches to the other mode. */
+  collapsed?: boolean
+  onNavigate?: () => void
+}
+
+const MODES: Array<{ value: AppMode; icon: IconComponent }> = [
+  { value: 'chat', icon: MessageSquareText },
+  { value: 'work', icon: SquareTerminal },
+]
+
+/** Switches between chat and the desktop work mode (local agent). */
+export function ModeSwitch({ mode, variant = 'main', collapsed = false, onNavigate }: ModeSwitchProps) {
+  const { t } = useTranslation('work')
+  const navigate = useNavigate()
+
+  const go = (next: AppMode) => {
+    if (next === mode) return
+    rememberMode(next)
+    navigate(next === 'work' ? '/work' : '/', { state: MODE_SWITCH_STATE })
+    onNavigate?.()
+  }
+
+  if (collapsed) {
+    const other = MODES.find((item) => item.value !== mode)!
+    const label = t('mode.switchTo', { mode: t(`mode.${other.value}`) })
+    return (
+      <Tooltip content={label} side="right">
+        <button
+          type="button"
+          onClick={() => go(other.value)}
+          aria-label={label}
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--color-fg-muted)] interactive hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+        >
+          <other.icon size={15} aria-hidden />
+        </button>
+      </Tooltip>
+    )
+  }
+
+  return (
+    <div
+      role="group"
+      aria-label={t('mode.label')}
+      data-mode-switch={variant}
+      className={cn(
+        'inline-flex items-center gap-0.5 rounded-[10px] p-0.5',
+        variant === 'main' ? 'bg-[var(--color-bg-muted)]' : 'w-full bg-[var(--color-sidebar-hover)]',
+      )}
+    >
+      {MODES.map((item) => {
+        const active = item.value === mode
+        return (
+          <button
+            key={item.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => go(item.value)}
+            className={cn(
+              'inline-flex items-center justify-center gap-1.5 rounded-[8px] font-medium transition-colors',
+              variant === 'main' ? 'h-8 px-3.5 text-[13px]' : 'h-7 flex-1 px-2 text-[12.5px]',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
+              active
+                ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[var(--shadow-xs)]'
+                : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]',
+            )}
+          >
+            <item.icon size={14} aria-hidden className="shrink-0" />
+            {t(`mode.${item.value}`)}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export default ModeSwitch

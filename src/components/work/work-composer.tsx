@@ -1,0 +1,161 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowUp, Brain, Cpu, KeyRound, Square } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type { WorkModel, WorkThinkingLevel } from '@/lib/desktop-agent'
+import { modelKey } from './work-model'
+import { cn } from '@/lib/utils'
+
+const PILL = 'h-8 w-auto max-w-[16rem] gap-1.5 rounded-[8px] border-transparent bg-transparent px-2.5 text-[12.5px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus:bg-[var(--color-bg-muted)]'
+
+interface WorkComposerProps {
+  placeholder: string
+  running?: boolean
+  disabled?: boolean
+  autoFocus?: boolean
+  /** Resolves true when the text was accepted; the draft is kept otherwise. */
+  onSubmit: (text: string) => Promise<boolean>
+  onStop?: () => void
+  accessories?: ReactNode
+}
+
+export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, onSubmit, onStop, accessories }: WorkComposerProps) {
+  const { t } = useTranslation('work')
+  const [value, setValue] = useState('')
+  const [sending, setSending] = useState(false)
+  const ref = useRef<HTMLTextAreaElement>(null)
+  const composing = useRef(false)
+
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node) return
+    node.style.height = 'auto'
+    node.style.height = `${Math.min(node.scrollHeight, 240)}px`
+  }, [value])
+
+  const canSend = Boolean(value.trim()) && !disabled && !running && !sending
+  const submit = async () => {
+    const text = value.trim()
+    if (!text || !canSend) return
+    setSending(true)
+    try {
+      if (await onSubmit(text)) setValue('')
+    } finally {
+      setSending(false)
+      requestAnimationFrame(() => ref.current?.focus())
+    }
+  }
+
+  return (
+    <div
+      data-work-composer
+      className="rounded-[16px] border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-sm)] transition-colors focus-within:border-[var(--color-border-strong)]"
+    >
+      <textarea
+        ref={ref}
+        rows={1}
+        value={value}
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        onChange={(event) => setValue(event.target.value)}
+        onCompositionStart={() => { composing.current = true }}
+        onCompositionEnd={() => { composing.current = false }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.shiftKey || composing.current || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          void submit()
+        }}
+        className="block max-h-60 min-h-[3rem] w-full resize-none bg-transparent px-4 pb-1.5 pt-3.5 text-[15px] leading-6 text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)]"
+      />
+      <div className="flex items-center gap-2 px-2 pb-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">{accessories}</div>
+        {running ? (
+          <Button variant="secondary" size="icon" aria-label={t('session.stop')} title={t('session.stop')} onClick={onStop} className="rounded-full">
+            <Square size={12} aria-hidden className="fill-current" />
+          </Button>
+        ) : (
+          <Button size="icon" aria-label={t('session.send')} title={t('session.send')} disabled={!canSend} loading={sending} onClick={() => void submit()} className="rounded-full">
+            <ArrowUp size={16} aria-hidden />
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+
+interface ModelPickerProps {
+  models: WorkModel[]
+  value: Pick<WorkModel, 'provider' | 'id'> | null
+  onChange: (model: WorkModel) => void
+  onConfigure: () => void
+  disabled?: boolean
+}
+
+/** Model choice grouped by provider; with no usable model it opens settings. */
+export function ModelPicker({ models, value, onChange, onConfigure, disabled }: ModelPickerProps) {
+  const { t } = useTranslation('work')
+  if (models.length === 0) {
+    return (
+      <button type="button" onClick={onConfigure} className={cn('inline-flex items-center', PILL, 'text-[var(--color-accent)]')}>
+        <KeyRound size={14} aria-hidden />
+        {t('home.configureModels')}
+      </button>
+    )
+  }
+  const groups = new Map<string, WorkModel[]>()
+  for (const model of models) groups.set(model.provider, [...(groups.get(model.provider) ?? []), model])
+  const selected = models.find((model) => modelKey(model) === modelKey(value))
+  return (
+    <Select
+      value={selected ? modelKey(selected) : undefined}
+      onValueChange={(key) => {
+        const model = models.find((item) => modelKey(item) === key)
+        if (model) onChange(model)
+      }}
+      disabled={disabled}
+    >
+      <SelectTrigger aria-label={t('session.model')} className={PILL}>
+        <Cpu size={14} aria-hidden className="shrink-0" />
+        <SelectValue placeholder={t('session.chooseModel')}>{selected?.name}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {[...groups.entries()].map(([provider, items]) => (
+          <SelectGroup key={provider}>
+            <SelectLabel>{provider}</SelectLabel>
+            {items.map((model) => (
+              <SelectItem key={modelKey(model)} value={modelKey(model)}>{model.name}</SelectItem>
+            ))}
+          </SelectGroup>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+interface ThinkingPickerProps {
+  levels: WorkThinkingLevel[]
+  value: WorkThinkingLevel | null
+  onChange: (level: WorkThinkingLevel) => void
+  disabled?: boolean
+}
+
+export function ThinkingPicker({ levels, value, onChange, disabled }: ThinkingPickerProps) {
+  const { t } = useTranslation('work')
+  if (levels.length <= 1) return null
+  return (
+    <Select value={value ?? undefined} onValueChange={(level) => onChange(level as WorkThinkingLevel)} disabled={disabled}>
+      <SelectTrigger aria-label={t('session.thinkingLevel')} className={PILL}>
+        <Brain size={14} aria-hidden className="shrink-0" />
+        <SelectValue placeholder={t('session.thinkingLevel')}>{value ? t(`session.thinkingLevels.${value}`) : null}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {levels.map((level) => (
+          <SelectItem key={level} value={level}>{t(`session.thinkingLevels.${level}`)}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}

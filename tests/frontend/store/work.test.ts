@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WorkEvent, WorkSessionView } from '@/lib/desktop-agent'
+
+const { calls, listeners, responses } = vi.hoisted(() => ({
+  calls: [] as Array<{ method: string; params: Record<string, unknown> }>,
+  listeners: [] as Array<(event: WorkEvent) => void>,
+  responses: new Map<string, Array<unknown>>(),
+}))
+
+vi.mock('@/lib/desktop-agent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/desktop-agent')>()
+  return {
+    ...actual,
+    agentCall: vi.fn(async (method: string, params: Record<string, unknown> = {}) => {
+      calls.push({ method, params })
+      const queue = responses.get(method)
+      const next = queue?.length ? queue.shift() : { ok: true }
+      if (next instanceof Error) throw next
+      return next
+    }),
+    subscribeAgent: vi.fn((listener: (event: WorkEvent) => void) => {
+      listeners.push(listener)
+      return () => {}
+    }),
+  }
+})
+
+const { useWork, PENDING_ID } = await import('@/store/work')
+const { AgentError } = await import('@/lib/desktop-agent')
+
+function view(overrides: Partial<WorkSessionView> = {}): WorkSessionView {
+  return {
+    sessionId: 's1', name: 'Task', path: '/x', cwd: '/w', model: null, thinkingLevel: 'medium', thinkingLevels: ['off', 'medium'],
+    running: false, contextUsage: null, messages: [], stream: { message: null, tools: [] }, readOnly: false, notice: null, ...overrides,
+  }
+}
+const emit = (event: WorkEvent) => listeners.forEach((listener) => listener(event))
+
+beforeEach(() => {
+  calls.length = 0
+  responses.clear()
+  useWork.setState({ views: {}, streams: {}, errors: {}, notices: {}, sessions: [], hostStopped: false })
+  useWork.getState().init()
+})
+
+describe('work store', () => {
+  it('shows the sent message at once and replaces it with the appended one', async () => {
+    responses.set('sessions.open', [view()])
+    await useWork.getState().openSession('s1')
+    await useWork.getState().prompt('s1', 'hello')
+    let current = useWork.getState().views.s1
+    expect(current.running).toBe(true)
+    expect(current.messages.map((message) => message.id)).toEqual([PENDING_ID])
+
+    emit({ event: 'session.append', data: { sessionId: 's1', message: { id: 'e1', role: 'user', timestamp: '', blocks: [{ kind: 'text', text: 'hello' }] } } })
+    emit({ event: 'session.append', data: { sessionId: 's1', message: { id: 'e1', role: 'user', timestamp: '', blocks: [] } } })
+    current = useWork.getState().views.s1
+    expect(current.messages.map((message) => message.id)).toEqual(['e1'])
+  })
+
+  it('removes the pending message when sending fails', async () => {
+    responses.set('sessions.open', [view()])
+    await useWork.getState().openSession('s1')
+    responses.set('session.prompt', [new AgentError('session_busy', 'busy')])
+    await expect(useWork.getState().prompt('s1', 'again')).rejects.toMatchObject({ code: 'session_busy' })
+    expect(useWork.getState().views.s1.messages).toEqual([])
+    expect(useWork.getState().views.s1.running).toBe(false)
+  })
+
+  it('merges live state, streams and snapshots, and marks sessions stopped when the host exits', async () => {
+    responses.set('sessions.open', [view()])
+    await useWork.getState().openSession('s1')
+    emit({ event: 'session.state', data: { sessionId: 's1', name: null, model: { provider: 'p', id: 'm', name: 'M', reasoning: false, contextWindow: 1 }, thinkingLevel: 'off', thinkingLevels: ['off'], running: true, contextUsage: null } })
+    expect(useWork.getState().views.s1).toMatchObject({ name: 'Task', running: true, thinkingLevel: 'off' })
+    emit({ event: 'session.stream', data: { sessionId: 's1', message: null, tools: [{ toolCallId: 't', toolName: 'bash', status: 'running', output: '', summary: 'ls' }] } })
+    expect(useWork.getState().streams.s1.tools).toHaveLength(1)
+    emit({ event: 'session.view', data: view({ name: 'Renamed', messages: [{ id: 'm1', role: 'user', timestamp: '', blocks: [] }] }) })
+    expect(useWork.getState().views.s1.name).toBe('Renamed')
+    expect(useWork.getState().streams.s1.tools).toEqual([])
+    emit({ event: 'session.state', data: { sessionId: 's1', name: null, model: null, thinkingLevel: null, thinkingLevels: [], running: true, contextUsage: null } })
+    emit({ event: 'host.exit', data: { code: 0 } })
+    expect(useWork.getState().hostStopped).toBe(true)
+    expect(useWork.getState().views.s1.running).toBe(false)
+  })
+
+  it('reopens a session once when the host was restarted', async () => {
+    responses.set('session.abort', [new AgentError('session_not_open', 'gone'), { ok: true }])
+    responses.set('sessions.open', [view()])
+    await useWork.getState().abort('s1')
+    expect(calls.map((call) => call.method)).toEqual(['session.abort', 'sessions.open', 'session.abort'])
+  })
+
+  it('starts a session in a folder and sends the first message', async () => {
+    responses.set('sessions.create', [view({ sessionId: 'new' })])
+    const id = await useWork.getState().startSession({ cwd: '/w', text: 'go', provider: 'p', modelId: 'm' })
+    expect(id).toBe('new')
+    expect(calls.map((call) => call.method)).toEqual(['sessions.create', 'session.prompt'])
+    expect(calls[0].params).toEqual({ cwd: '/w', provider: 'p', modelId: 'm' })
+  })
+})

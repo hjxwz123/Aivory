@@ -22,6 +22,11 @@
     "semver": "^7.7.3"
   },
   "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "node-pty": "1.1.0",
     "ws": "^8.22.0"
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true
   }
 }

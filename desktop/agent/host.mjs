@@ -1,0 +1,578 @@
+// Aivory work-mode agent host. Runs in an Electron utility process (or a
+// plain Node child process in tests) and embeds the Pi coding agent SDK.
+//
+// Protocol over the parent port:
+//   parent → host  { type: 'request', id, method, params }
+//   host → parent  { type: 'response', id, ok, result | error: { code, message } }
+//                  { type: 'event', event, data }
+//                  { type: 'ready', sdkVersion }
+//
+// Credentials never touch disk here: the main process keeps them encrypted
+// and hands them over with providers.setKey / providers.registerCustom.
+// Sessions, settings and Pi's own files live under AIVORY_AGENT_DIR, separate
+// from any Pi CLI installation in ~/.pi.
+
+import path from 'node:path'
+import { mkdir, realpath, stat, unlink } from 'node:fs/promises'
+import { partialOutput, projectEntries, projectMessage, projectSessionInfo, sessionTitle, toolSummary, truncate } from './projection.mjs'
+
+export const STREAM_INTERVAL_MS = 60
+export const MAX_OPEN_SESSIONS = 6
+export const IDLE_EXIT_MS = 20 * 60 * 1000
+const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh'])
+const CUSTOM_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages'])
+const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
+
+export class HostError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
+function text(value, field, { min = 1, max = 200 } = {}) {
+  if (typeof value !== 'string') throw new HostError('invalid_input', `${field} must be a string`)
+  const trimmed = value.trim()
+  if (trimmed.length < min || trimmed.length > max) throw new HostError('invalid_input', `${field} has an invalid length`)
+  return trimmed
+}
+
+function safe(read, fallback) {
+  try { return read() ?? fallback } catch { return fallback }
+}
+
+function modelRef(model) {
+  return model ? { provider: model.provider, id: model.id, name: model.name || model.id, reasoning: Boolean(model.reasoning), contextWindow: Number(model.contextWindow) || 0 } : null
+}
+
+async function isDirectory(dir) {
+  try { return (await stat(dir)).isDirectory() } catch { return false }
+}
+
+const emptyStream = () => ({ message: null, tools: {} })
+
+export class AgentHost {
+  constructor({ sdk, agentDir, emit, now = Date.now, onIdleExit = null, idleExitMs = IDLE_EXIT_MS }) {
+    this.sdk = sdk
+    this.agentDir = agentDir
+    this.sessionDir = path.join(agentDir, 'sessions')
+    this.emit = emit
+    this.now = now
+    this.onIdleExit = onIdleExit
+    this.idleExitMs = idleExitMs
+    this.runtimes = new Map()
+    this.known = new Map()
+    this.custom = new Set()
+    this.liveCounter = 0
+    this.lastActivity = now()
+    this.idleTimer = null
+  }
+
+  async init() {
+    await mkdir(this.sessionDir, { recursive: true })
+    this.modelRuntime = await this.sdk.ModelRuntime.create({
+      authPath: path.join(this.agentDir, 'auth.json'),
+      modelsPath: path.join(this.agentDir, 'models.json'),
+    })
+    if (this.onIdleExit) {
+      this.idleTimer = setInterval(() => this.checkIdle(), 60_000)
+      this.idleTimer.unref?.()
+    }
+  }
+
+  checkIdle() {
+    const busy = [...this.runtimes.values()].some((rt) => rt.session.isStreaming)
+    if (busy || this.now() - this.lastActivity < this.idleExitMs) return
+    this.dispose()
+    this.onIdleExit?.()
+  }
+
+  dispose() {
+    clearInterval(this.idleTimer)
+    for (const rt of [...this.runtimes.values()]) this.closeRuntime(rt)
+  }
+
+  touch() {
+    this.lastActivity = this.now()
+  }
+
+  async handle(method, params = {}) {
+    this.touch()
+    switch (method) {
+      case 'host.status':
+        return { sdkVersion: this.sdk.VERSION, openSessions: this.runtimes.size }
+      case 'providers.list':
+        return this.listProviders()
+      case 'providers.setKey':
+        await this.modelRuntime.setRuntimeApiKey(text(params.providerId, 'providerId', { max: 64 }), text(params.apiKey, 'apiKey', { max: 4096 }))
+        return { ok: true }
+      case 'providers.removeKey':
+        await this.modelRuntime.removeRuntimeApiKey(text(params.providerId, 'providerId', { max: 64 }))
+        return { ok: true }
+      case 'providers.registerCustom':
+        return this.registerCustom(params)
+      case 'providers.unregisterCustom': {
+        const id = text(params.id, 'id', { max: 64 })
+        if (this.custom.has(id)) {
+          this.modelRuntime.unregisterProvider(id)
+          this.custom.delete(id)
+        }
+        return { ok: true }
+      }
+      case 'models.list':
+        return this.listModels()
+      case 'sessions.list':
+        return this.listSessions()
+      case 'sessions.create':
+        return this.createSession(params)
+      case 'sessions.open':
+        return this.openSession(text(params.sessionId, 'sessionId'))
+      case 'sessions.close': {
+        const rt = this.runtimes.get(text(params.sessionId, 'sessionId'))
+        if (rt && !rt.session.isStreaming) this.closeRuntime(rt)
+        return { ok: true }
+      }
+      case 'sessions.delete':
+        return this.deleteSession(text(params.sessionId, 'sessionId'))
+      case 'sessions.rename':
+        return this.renameSession(text(params.sessionId, 'sessionId'), text(params.name, 'name', { max: 120 }))
+      case 'session.get':
+        return this.view(this.require(params.sessionId))
+      case 'session.prompt':
+        return this.prompt(this.require(params.sessionId), text(params.text, 'text', { max: 100_000 }))
+      case 'session.abort': {
+        const rt = this.require(params.sessionId)
+        await rt.session.abort()
+        return { ok: true }
+      }
+      case 'session.setModel': {
+        const rt = this.require(params.sessionId)
+        const model = this.modelRuntime.getModel(text(params.provider, 'provider', { max: 64 }), text(params.modelId, 'modelId'))
+        if (!model) throw new HostError('model_not_found', 'The selected model is not available')
+        await rt.session.setModel(model)
+        this.emitState(rt)
+        return this.state(rt)
+      }
+      case 'session.setThinkingLevel': {
+        const rt = this.require(params.sessionId)
+        if (!THINKING_LEVELS.has(params.level)) throw new HostError('invalid_input', 'Unknown thinking level')
+        rt.session.setThinkingLevel(params.level)
+        this.emitState(rt)
+        return this.state(rt)
+      }
+      default:
+        throw new HostError('unknown_method', `Unknown method: ${String(method)}`)
+    }
+  }
+
+  // ---- Providers and models -------------------------------------------------
+
+  listProviders() {
+    return this.modelRuntime.getProviders().map((provider) => {
+      const status = safe(() => this.modelRuntime.getProviderAuthStatus(provider.id), { configured: false })
+      return {
+        id: provider.id,
+        name: provider.name || provider.id,
+        apiKey: Boolean(provider.auth?.apiKey),
+        oauth: Boolean(provider.auth?.oauth),
+        configured: Boolean(status.configured),
+        source: typeof status.source === 'string' ? status.source : null,
+        custom: this.custom.has(provider.id),
+      }
+    })
+  }
+
+  async listModels() {
+    const available = await this.modelRuntime.getAvailable()
+    return available.map(modelRef)
+  }
+
+  registerCustom(params) {
+    const id = text(params.id, 'id', { max: 64 })
+    if (!ID_PATTERN.test(id)) throw new HostError('invalid_input', 'Provider id may use lowercase letters, digits, dot, dash and underscore')
+    if (!this.custom.has(id) && this.modelRuntime.getProviders().some((provider) => provider.id === id)) {
+      throw new HostError('provider_exists', 'A built-in provider already uses this id')
+    }
+    const api = CUSTOM_APIS.has(params.api) ? params.api : null
+    if (!api) throw new HostError('invalid_input', 'Unsupported provider API')
+    let baseUrl
+    try {
+      const url = new URL(text(params.baseUrl, 'baseUrl', { max: 2048 }))
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('bad url')
+      baseUrl = url.href.replace(/\/$/, '')
+    } catch {
+      throw new HostError('invalid_input', 'Base URL must be an http(s) address without credentials')
+    }
+    const models = Array.isArray(params.models) ? params.models.slice(0, 20) : []
+    if (models.length === 0) throw new HostError('invalid_input', 'Add at least one model id')
+    if (this.custom.has(id)) this.modelRuntime.unregisterProvider(id)
+    this.modelRuntime.registerProvider(id, {
+      name: text(params.name || id, 'name', { max: 100 }),
+      baseUrl,
+      api,
+      ...(typeof params.apiKey === 'string' && params.apiKey ? { apiKey: params.apiKey } : {}),
+      models: models.map((model) => {
+        const modelId = text(model?.id, 'model id')
+        return {
+          id: modelId,
+          name: typeof model?.name === 'string' && model.name.trim() ? model.name.trim().slice(0, 100) : modelId,
+          reasoning: Boolean(model?.reasoning),
+          input: ['text'],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: Number.isInteger(model?.contextWindow) && model.contextWindow > 0 ? model.contextWindow : 128_000,
+          maxTokens: Number.isInteger(model?.maxTokens) && model.maxTokens > 0 ? model.maxTokens : 8_192,
+        }
+      }),
+    })
+    this.custom.add(id)
+    return { ok: true }
+  }
+
+  // ---- Sessions ---------------------------------------------------------------
+
+  async listSessions() {
+    const infos = await this.sdk.SessionManager.listAll(this.sessionDir)
+    this.known = new Map(infos.map((info) => [info.id, { path: info.path, cwd: info.cwd }]))
+    return infos
+      .map((info) => {
+        const rt = this.runtimes.get(info.id)
+        return projectSessionInfo(info, { open: Boolean(rt), running: Boolean(rt?.session.isStreaming) })
+      })
+      .sort((a, b) => b.modified.localeCompare(a.modified))
+  }
+
+  resolveModel(params) {
+    if (params.provider == null && params.modelId == null) return undefined
+    const model = this.modelRuntime.getModel(text(params.provider, 'provider', { max: 64 }), text(params.modelId, 'modelId'))
+    if (!model) throw new HostError('model_not_found', 'The selected model is not available')
+    return model
+  }
+
+  async createSession(params) {
+    const cwd = path.resolve(text(params.cwd, 'cwd', { max: 4096 }))
+    if (!(await isDirectory(cwd))) throw new HostError('cwd_missing', 'The workspace folder does not exist')
+    const model = this.resolveModel(params)
+    const thinkingLevel = THINKING_LEVELS.has(params.thinkingLevel) ? params.thinkingLevel : undefined
+    const manager = this.sdk.SessionManager.create(cwd, this.sessionDir)
+    const rt = await this.attach(manager, { model, thinkingLevel })
+    return this.view(rt)
+  }
+
+  async insideSessionDir(file) {
+    let real
+    try {
+      real = await realpath(file)
+    } catch {
+      throw new HostError('session_not_found', 'The session file no longer exists')
+    }
+    const dir = await realpath(this.sessionDir)
+    if (!real.startsWith(dir + path.sep)) throw new HostError('invalid_input', 'Session file is outside the session directory')
+    return real
+  }
+
+  async locate(sessionId) {
+    let known = this.known.get(sessionId)
+    if (!known) {
+      await this.listSessions()
+      known = this.known.get(sessionId)
+    }
+    if (!known) throw new HostError('session_not_found', 'The session no longer exists')
+    return known
+  }
+
+  async openSession(sessionId) {
+    const open = this.runtimes.get(sessionId)
+    if (open) {
+      open.lastUsed = this.now()
+      return this.view(open)
+    }
+    const known = await this.locate(sessionId)
+    const file = await this.insideSessionDir(known.path)
+    if (!(await isDirectory(known.cwd))) {
+      // The project folder moved or was deleted: show the transcript read-only.
+      const manager = this.sdk.SessionManager.open(file, this.sessionDir)
+      const messages = projectEntries(manager.getBranch())
+      return {
+        sessionId, path: file, cwd: known.cwd, name: sessionTitle(manager.getSessionName(), messages),
+        model: null, thinkingLevel: null, thinkingLevels: ['off'], running: false, contextUsage: null,
+        messages, stream: emptyStream(), readOnly: true, notice: 'cwd_missing',
+      }
+    }
+    const rt = await this.attach(this.sdk.SessionManager.open(file, this.sessionDir), {})
+    return this.view(rt)
+  }
+
+  async attach(manager, { model, thinkingLevel }) {
+    const cwd = manager.getCwd()
+    const resourceLoader = new this.sdk.DefaultResourceLoader({ cwd, agentDir: this.agentDir, noExtensions: true })
+    await resourceLoader.reload()
+    const { session, modelFallbackMessage } = await this.sdk.createAgentSession({
+      cwd,
+      agentDir: this.agentDir,
+      modelRuntime: this.modelRuntime,
+      ...(model ? { model } : {}),
+      ...(thinkingLevel ? { thinkingLevel } : {}),
+      sessionManager: manager,
+      resourceLoader,
+    })
+    const rt = { session, cwd, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(), notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null }
+    rt.unsubscribe = session.subscribe((event) => this.onEvent(rt, event))
+    this.runtimes.set(session.sessionId, rt)
+    this.evict()
+    return rt
+  }
+
+  closeRuntime(rt) {
+    clearTimeout(rt.streamTimer)
+    safe(() => rt.unsubscribe?.(), null)
+    safe(() => rt.session.dispose(), null)
+    this.runtimes.delete(rt.session.sessionId)
+  }
+
+  evict() {
+    if (this.runtimes.size <= MAX_OPEN_SESSIONS) return
+    const idle = [...this.runtimes.values()].filter((rt) => !rt.session.isStreaming).sort((a, b) => a.lastUsed - b.lastUsed)
+    while (this.runtimes.size > MAX_OPEN_SESSIONS && idle.length) this.closeRuntime(idle.shift())
+  }
+
+  require(sessionId) {
+    const rt = typeof sessionId === 'string' ? this.runtimes.get(sessionId) : undefined
+    if (!rt) throw new HostError('session_not_open', 'The session is not open')
+    rt.lastUsed = this.now()
+    return rt
+  }
+
+  async deleteSession(sessionId) {
+    const rt = this.runtimes.get(sessionId)
+    let file = rt?.session.sessionFile ?? this.known.get(sessionId)?.path
+    if (!file) file = (await this.locate(sessionId).catch(() => null))?.path
+    if (rt) {
+      if (rt.session.isStreaming) await safe(() => rt.session.abort(), Promise.resolve())
+      this.closeRuntime(rt)
+    }
+    if (file) {
+      const real = await this.insideSessionDir(file).catch((error) => {
+        if (error.code === 'session_not_found') return null
+        throw error
+      })
+      if (real) await unlink(real)
+    }
+    this.known.delete(sessionId)
+    this.emit('sessions.changed', {})
+    return { ok: true }
+  }
+
+  async renameSession(sessionId, name) {
+    const rt = this.runtimes.get(sessionId)
+    if (rt) {
+      rt.session.setSessionName(name)
+      this.emitState(rt)
+    } else {
+      const known = await this.locate(sessionId)
+      this.sdk.SessionManager.open(await this.insideSessionDir(known.path), this.sessionDir).appendSessionInfo(name)
+    }
+    this.emit('sessions.changed', {})
+    return { ok: true }
+  }
+
+  prompt(rt, message) {
+    if (rt.session.isStreaming) throw new HostError('session_busy', 'The agent is still working')
+    rt.stream = emptyStream()
+    rt.session.prompt(message).catch((error) => {
+      this.emit('session.error', { sessionId: rt.session.sessionId, message: truncate(String(error?.message ?? error), 2_000) })
+      this.emitState(rt)
+    })
+    this.emitState(rt, true)
+    return { accepted: true }
+  }
+
+  // ---- Views and events ---------------------------------------------------------
+
+  state(rt, running) {
+    const session = rt.session
+    return {
+      sessionId: session.sessionId,
+      name: sessionTitle(session.sessionName, []) || null,
+      model: modelRef(session.model),
+      thinkingLevel: session.thinkingLevel ?? null,
+      thinkingLevels: safe(() => session.getAvailableThinkingLevels(), ['off']),
+      running: running ?? session.isStreaming,
+      contextUsage: safe(() => session.getContextUsage(), null),
+    }
+  }
+
+  view(rt) {
+    const session = rt.session
+    const messages = projectEntries(session.sessionManager.getBranch())
+    return {
+      ...this.state(rt),
+      name: sessionTitle(session.sessionName, messages),
+      path: session.sessionFile ?? '',
+      cwd: rt.cwd,
+      messages,
+      stream: this.streamPayload(rt),
+      readOnly: false,
+      notice: rt.notice,
+    }
+  }
+
+  streamPayload(rt) {
+    return { message: rt.stream.message, tools: Object.values(rt.stream.tools) }
+  }
+
+  emitState(rt, running) {
+    this.emit('session.state', this.state(rt, running))
+  }
+
+  emitStream(rt) {
+    rt.lastStreamAt = this.now()
+    this.emit('session.stream', { sessionId: rt.session.sessionId, ...this.streamPayload(rt) })
+  }
+
+  scheduleStream(rt, immediate = false) {
+    if (immediate) {
+      clearTimeout(rt.streamTimer)
+      rt.streamTimer = null
+      this.emitStream(rt)
+      return
+    }
+    if (rt.streamTimer) return
+    const wait = Math.max(0, STREAM_INTERVAL_MS - (this.now() - rt.lastStreamAt))
+    rt.streamTimer = setTimeout(() => {
+      rt.streamTimer = null
+      this.emitStream(rt)
+    }, wait)
+  }
+
+  entryIdFor(rt, message) {
+    const leaf = safe(() => rt.session.sessionManager.getLeafEntry(), null)
+    if (leaf?.type === 'message' && leaf.message?.role === message?.role && leaf.message?.timestamp === message?.timestamp) return leaf.id
+    this.liveCounter += 1
+    return `live-${this.liveCounter}`
+  }
+
+  onEvent(rt, event) {
+    const sessionId = rt.session.sessionId
+    this.touch()
+    switch (event.type) {
+      case 'agent_start':
+        rt.stream = emptyStream()
+        this.emitState(rt, true)
+        break
+      case 'message_start':
+      case 'message_update':
+        if (event.message?.role === 'assistant') {
+          rt.stream.message = projectMessage(event.message, 'streaming', event.message.timestamp)
+          this.scheduleStream(rt)
+        }
+        break
+      case 'message_end': {
+        const view = projectMessage(event.message, this.entryIdFor(rt, event.message), event.message?.timestamp)
+        if (event.message?.role === 'assistant') rt.stream.message = null
+        if (view) this.emit('session.append', { sessionId, message: view })
+        if (event.message?.role === 'assistant') this.scheduleStream(rt, true)
+        break
+      }
+      case 'tool_execution_start':
+        rt.stream.tools[event.toolCallId] = { toolCallId: event.toolCallId, toolName: event.toolName, status: 'running', output: '', summary: toolSummary(event.args) }
+        this.scheduleStream(rt, true)
+        break
+      case 'tool_execution_update': {
+        const tool = rt.stream.tools[event.toolCallId]
+        if (tool) {
+          tool.output = partialOutput(event.partialResult)
+          this.scheduleStream(rt)
+        }
+        break
+      }
+      case 'tool_execution_end': {
+        const tool = rt.stream.tools[event.toolCallId] ?? { toolCallId: event.toolCallId, toolName: event.toolName, output: '', summary: '' }
+        tool.status = event.isError ? 'error' : 'done'
+        if (typeof event.durationMs === 'number') tool.durationMs = Math.round(event.durationMs)
+        rt.stream.tools[event.toolCallId] = tool
+        this.scheduleStream(rt, true)
+        break
+      }
+      case 'agent_settled':
+        clearTimeout(rt.streamTimer)
+        rt.streamTimer = null
+        rt.stream = emptyStream()
+        // A full snapshot reconciles anything the live events approximated
+        // (entry ids, retried attempts removed from the branch).
+        this.emit('session.view', this.view(rt))
+        this.emit('sessions.changed', {})
+        break
+      case 'session_info_changed':
+      case 'thinking_level_changed':
+        this.emitState(rt)
+        if (event.type === 'session_info_changed') this.emit('sessions.changed', {})
+        break
+      case 'auto_retry_start':
+        this.emit('session.notice', { sessionId, kind: 'retry', attempt: event.attempt, maxAttempts: event.maxAttempts, message: truncate(String(event.errorMessage ?? ''), 400) })
+        break
+      case 'compaction_start':
+        this.emit('session.notice', { sessionId, kind: 'compacting' })
+        break
+      case 'compaction_end':
+        this.emit('session.notice', { sessionId, kind: event.errorMessage ? 'compaction_failed' : 'compacted', message: truncate(String(event.errorMessage ?? ''), 400) })
+        break
+      default:
+        break
+    }
+  }
+}
+
+// ---- Process bootstrap ------------------------------------------------------------
+
+function createTransport() {
+  if (process.parentPort) {
+    // Electron utility process.
+    return {
+      send: (message) => process.parentPort.postMessage(message),
+      onMessage: (listener) => process.parentPort.on('message', (event) => listener(event.data)),
+    }
+  }
+  if (typeof process.send === 'function') {
+    // Node child process (tests, development).
+    return {
+      send: (message) => process.send(message),
+      onMessage: (listener) => process.on('message', listener),
+    }
+  }
+  throw new Error('The agent host must run as a child process')
+}
+
+async function main() {
+  const agentDir = process.env.AIVORY_AGENT_DIR
+  if (!agentDir) throw new Error('AIVORY_AGENT_DIR is required')
+  // No automatic requests to pi.dev; the only traffic is to configured providers.
+  process.env.PI_OFFLINE = '1'
+  process.on('unhandledRejection', (reason) => console.error('agent host: unhandled rejection', reason))
+  const sdk = await import('@earendil-works/pi-coding-agent')
+  const transport = createTransport()
+  const host = new AgentHost({
+    sdk,
+    agentDir,
+    emit: (event, data) => transport.send({ type: 'event', event, data }),
+    onIdleExit: () => process.exit(0),
+    idleExitMs: Number(process.env.AIVORY_AGENT_IDLE_MS) > 0 ? Number(process.env.AIVORY_AGENT_IDLE_MS) : IDLE_EXIT_MS,
+  })
+  await host.init()
+  transport.onMessage(async (message) => {
+    if (!message || message.type !== 'request') return
+    try {
+      const result = await host.handle(message.method, message.params ?? {})
+      transport.send({ type: 'response', id: message.id, ok: true, result })
+    } catch (error) {
+      transport.send({ type: 'response', id: message.id, ok: false, error: { code: error?.code ?? 'host_error', message: truncate(String(error?.message ?? error), 2_000) } })
+    }
+  })
+  transport.send({ type: 'ready', sdkVersion: sdk.VERSION })
+}
+
+if (process.env.AIVORY_AGENT_HOST === '1') {
+  main().catch((error) => {
+    console.error('agent host failed to start', error)
+    process.exit(1)
+  })
+}

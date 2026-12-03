@@ -1,0 +1,215 @@
+/**
+ * Work mode (desktop only): typed access to the local Pi agent host through
+ * the preload bridge (window.aivoryDesktop.agent). The shapes mirror
+ * desktop/agent/projection.mjs and desktop/agent/host.mjs.
+ *
+ * Shared code must gate on the `__AIVORY_DESKTOP_AGENT__` literal rather than
+ * import this module, so the web build drops work mode entirely.
+ */
+
+export type WorkThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
+
+export interface WorkBlock {
+  kind: 'text' | 'thinking' | 'toolCall' | 'image'
+  text: string
+  toolCallId?: string
+  toolName?: string
+  summary?: string
+  error?: string
+  redacted?: boolean
+  mimeType?: string
+}
+
+export interface WorkUsage {
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
+  totalTokens: number
+  cost: number
+}
+
+export interface WorkMessage {
+  id: string
+  role: 'user' | 'assistant' | 'tool' | 'notice'
+  timestamp: string
+  blocks: WorkBlock[]
+  kind?: 'compaction' | 'custom'
+  model?: string
+  stopReason?: string
+  usage?: WorkUsage
+  error?: string
+  toolCallId?: string
+  toolName?: string
+  isError?: boolean
+}
+
+export interface WorkStreamTool {
+  toolCallId: string
+  toolName: string
+  status: 'running' | 'done' | 'error'
+  output: string
+  summary: string
+  durationMs?: number
+}
+
+export interface WorkStream {
+  message: WorkMessage | null
+  tools: WorkStreamTool[]
+}
+
+export interface WorkModel {
+  provider: string
+  id: string
+  name: string
+  reasoning: boolean
+  contextWindow: number
+}
+
+export interface WorkContextUsage {
+  tokens: number | null
+  contextWindow: number
+  percent: number | null
+}
+
+export interface WorkSessionState {
+  sessionId: string
+  name: string | null
+  model: WorkModel | null
+  thinkingLevel: WorkThinkingLevel | null
+  thinkingLevels: WorkThinkingLevel[]
+  running: boolean
+  contextUsage: WorkContextUsage | null
+}
+
+export interface WorkSessionView extends WorkSessionState {
+  name: string
+  path: string
+  cwd: string
+  messages: WorkMessage[]
+  stream: WorkStream
+  readOnly: boolean
+  notice: string | null
+}
+
+export interface WorkSessionRow {
+  id: string
+  path: string
+  cwd: string
+  title: string
+  created: string
+  modified: string
+  messageCount: number
+  open: boolean
+  running: boolean
+}
+
+export interface WorkProvider {
+  id: string
+  name: string
+  apiKey: boolean
+  oauth: boolean
+  configured: boolean
+  source: string | null
+  custom: boolean
+}
+
+export type WorkCustomApi = 'openai-completions' | 'openai-responses' | 'anthropic-messages'
+
+export interface WorkCustomProvider {
+  id: string
+  name: string
+  baseUrl: string
+  api: WorkCustomApi
+  models: Array<{ id: string; contextWindow?: number; reasoning?: boolean }>
+  hasKey: boolean
+}
+
+export interface WorkWorkspace {
+  path: string
+  name: string
+  exists: boolean
+}
+
+export type WorkNotice =
+  | { kind: 'retry'; attempt: number; maxAttempts: number; message: string }
+  | { kind: 'compacting' }
+  | { kind: 'compacted' }
+  | { kind: 'compaction_failed'; message: string }
+
+export type WorkEvent =
+  | { event: 'session.view'; data: WorkSessionView }
+  | { event: 'session.state'; data: WorkSessionState }
+  | { event: 'session.append'; data: { sessionId: string; message: WorkMessage } }
+  | { event: 'session.stream'; data: WorkStream & { sessionId: string } }
+  | { event: 'session.error'; data: { sessionId: string; message: string } }
+  | { event: 'session.notice'; data: WorkNotice & { sessionId: string } }
+  | { event: 'sessions.changed'; data: Record<string, never> }
+  | { event: 'host.exit'; data: { code: number | null } }
+
+export class AgentError extends Error {
+  readonly code: string
+  constructor(code: string, message: string) {
+    super(message)
+    this.code = code
+  }
+}
+
+type AgentBridge = NonNullable<NonNullable<Window['aivoryDesktop']>['agent']>
+
+export function agentBridge(): AgentBridge | null {
+  if (!__AIVORY_DESKTOP_AGENT__ || typeof window === 'undefined') return null
+  return window.aivoryDesktop?.agent ?? null
+}
+
+/** Work mode is usable: desktop build running inside the desktop shell. */
+export function workModeAvailable(): boolean {
+  return agentBridge() !== null
+}
+
+export async function agentCall<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  const bridge = agentBridge()
+  if (!bridge) throw new AgentError('unavailable', 'Work mode is only available in the desktop app')
+  const reply = await bridge.call(method, params)
+  if (!reply.ok) throw new AgentError(reply.error.code, reply.error.message)
+  return reply.result as T
+}
+
+export function subscribeAgent(listener: (event: WorkEvent) => void): () => void {
+  const bridge = agentBridge()
+  if (!bridge) return () => {}
+  return bridge.subscribe((message) => listener(message as WorkEvent))
+}
+
+// ---- Mode memory -------------------------------------------------------------
+
+export type AppMode = 'chat' | 'work'
+const MODE_KEY = 'aivory.desktop.mode'
+
+export function storedMode(): AppMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'work' ? 'work' : 'chat'
+  } catch {
+    return 'chat'
+  }
+}
+
+export function rememberMode(mode: AppMode): void {
+  try {
+    localStorage.setItem(MODE_KEY, mode)
+  } catch {
+    /* Storage may be unavailable; the mode then resets to chat on restart. */
+  }
+}
+
+/** Router state that marks a navigation as an explicit mode switch. */
+export const MODE_SWITCH_STATE = { modeSwitch: true } as const
+
+export function isModeSwitch(state: unknown): boolean {
+  return Boolean(state && typeof state === 'object' && (state as { modeSwitch?: unknown }).modeSwitch)
+}
+
+export function workspaceName(cwd: string): string {
+  const parts = cwd.split(/[\\/]+/).filter(Boolean)
+  return parts.at(-1) ?? cwd
+}
