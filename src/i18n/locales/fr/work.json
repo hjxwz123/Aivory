@@ -72,7 +72,8 @@
       "low": "Faible",
       "medium": "Moyenne",
       "high": "Élevée",
-      "xhigh": "Très élevée"
+      "xhigh": "Très élevée",
+      "max": "Maximum"
     },
     "context": "{{percent}} % du contexte utilisé",
     "tokens_one": "{{formatted}} jeton",
@@ -107,7 +108,7 @@
     "cancel": "Annuler",
     "oauthOnly": "Connexion requise, pas encore prise en charge",
     "custom": "Fournisseurs personnalisés",
-    "customLead": "Services avec une API compatible OpenAI ou Anthropic, comme des modèles locaux.",
+    "customLead": "Services compatibles avec les API OpenAI, Anthropic, Gemini ou DeepSeek, y compris les modèles locaux.",
     "add": "Ajouter un fournisseur",
     "edit": "Modifier",
     "id": "Identifiant",
@@ -119,7 +120,9 @@
     "apis": {
       "openai-completions": "OpenAI Chat Completions",
       "openai-responses": "OpenAI Responses",
-      "anthropic-messages": "Anthropic Messages"
+      "anthropic-messages": "Anthropic Messages",
+      "google-generative-ai": "Gemini API",
+      "deepseek": "DeepSeek API"
     },
     "contextWindow": "Fenêtre de contexte",
     "modelIds": "Identifiants de modèles",
@@ -127,7 +130,10 @@
     "keyOptional": "Clé API (facultative)",
     "keepKey": "Laisser vide pour garder la clé actuelle",
     "saved": "Enregistré",
-    "removed": "Supprimé"
+    "removed": "Supprimé",
+    "thinkingAuto": "Automatique",
+    "thinkingProviderDefault": "Valeur du fournisseur",
+    "thinkingCustom": "Niveaux pris en charge"
   },
   "errors": {
     "generic": "Une erreur est survenue",

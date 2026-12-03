@@ -49,6 +49,8 @@ export default function ChatLayout() {
   // navigation (the abrupt jumps) animates.
   const location = useLocation()
   const { pathname } = location
+  const workLayout = __AIVORY_DESKTOP_AGENT__ && !activeWsId && !domainLocked &&
+    Boolean(window.aivoryDesktop?.agent) && (pathname === '/work' || pathname.startsWith('/work/'))
   // Desktop work mode remembers the last mode, so startup returns to it. The
   // home route is neutral: it is where both a switch and a restore land.
   useEffect(() => {
@@ -102,6 +104,7 @@ export default function ChatLayout() {
 
   return (
     <div
+      {...(__AIVORY_DESKTOP_AGENT__ && workLayout ? { 'data-work-layout': true } : {})}
       className={cn(
         'app-viewport flex flex-col w-full bg-[var(--color-bg)] text-[var(--color-fg)]',
         // Keep the top/side notch inset, but intentionally let phone layouts
@@ -134,7 +137,7 @@ export default function ChatLayout() {
           <WorkspaceAnnouncementBar />
           {/* Mobile top bar — suppressed when the page renders its own combined
               header (e.g. a chat thread) so the two don't stack into two rows. */}
-          {!isDesktop && !pageOwnsTopBar && !privateChat && (
+          {!isDesktop && !pageOwnsTopBar && !privateChat && !workLayout && (
             <div className="flex shrink-0 items-center justify-between h-[var(--layout-topbar-h-mobile)] px-2 bg-[var(--color-bg)]/85 backdrop-blur-sm">
               <button
                 type="button"

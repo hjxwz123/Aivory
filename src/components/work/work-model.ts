@@ -1,4 +1,4 @@
-import type { WorkBlock, WorkMessage, WorkModel, WorkThinkingLevel } from '@/lib/desktop-agent'
+import type { WorkBlock, WorkMessage, WorkModel } from '@/lib/desktop-agent'
 
 // Pure helpers shared by the work-mode components (kept apart so the
 // component modules export components only).
@@ -6,8 +6,6 @@ import type { WorkBlock, WorkMessage, WorkModel, WorkThinkingLevel } from '@/lib
 export function modelKey(model: Pick<WorkModel, 'provider' | 'id'> | null | undefined): string {
   return model ? `${model.provider}/${model.id}` : ''
 }
-
-export const DEFAULT_THINKING_LEVELS: WorkThinkingLevel[] = ['off', 'low', 'medium', 'high']
 
 export interface WorkTurn {
   key: string

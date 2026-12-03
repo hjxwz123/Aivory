@@ -21,10 +21,13 @@ function mockProvider({
     req.on('data', (chunk) => { body += chunk })
     req.on('end', () => {
       const parsed = JSON.parse(body || '{}')
-      requests.push({ url: req.url, auth: req.headers.authorization, parsed })
+      requests.push({ url: req.url, auth: req.headers.authorization, userAgent: req.headers['user-agent'], parsed })
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       const send = (chunk) => res.write(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', ...chunk })}\n\n`)
-      if (!(parsed.messages ?? []).some((message) => message.role === 'tool')) {
+      if (parsed.messages.some((message) => message.content?.includes?.('Write a concise title'))) {
+        send({ choices: [{ index: 0, delta: { role: 'assistant', content: 'Inspect note.txt' }, finish_reason: 'stop' }] })
+        res.end('data: [DONE]\n\n')
+      } else if (!(parsed.messages ?? []).some((message) => message.role === 'tool')) {
         send({ choices: [{ index: 0, delta: { role: 'assistant', content: 'Reading.' } }] })
         send({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: toolName, arguments: JSON.stringify(args) } }] } }] })
         send({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 } })
@@ -94,6 +97,140 @@ function startHost(agentDir) {
 const cleanup = []
 after(() => { for (const fn of cleanup.reverse()) fn() })
 
+test('native Gemini streams a thought and an answer with the selected reasoning level', { timeout: 20_000 }, async (t) => {
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-gemini-'))
+  const requests = []
+  const server = http.createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    requests.push({ url: req.url, key: req.headers['x-goog-api-key'], body: JSON.parse(body) })
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    const send = (parts, finishReason) => res.write(`data: ${JSON.stringify({
+      candidates: [{ index: 0, content: { role: 'model', parts }, finishReason }],
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 3, totalTokenCount: 13 },
+    })}\n\n`)
+    send([{ text: 'Gemini thought', thought: true }])
+    send([{ text: 'Gemini answer' }], 'STOP')
+    res.end()
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const host = startHost(agentDir)
+  t.after(() => {
+    host.child.kill()
+    server.closeAllConnections()
+    server.close()
+    rmSync(agentDir, { recursive: true, force: true })
+  })
+  await host.ready
+  const modelId = 'gemini-3.1-pro-preview'
+  await host.call('providers.registerCustom', {
+    id: 'sandbox-gemini', api: 'google-generative-ai', baseUrl: `http://127.0.0.1:${server.address().port}/v1beta`,
+    apiKey: 'test-google-key', models: [{ id: modelId, thinkingLevels: ['low', 'medium', 'high'] }],
+  })
+  const model = (await host.call('models.list')).find(({ provider }) => provider === 'sandbox-gemini')
+  assert.deepEqual(model.thinkingLevels, ['low', 'medium', 'high'])
+  const { sessionId } = await host.call('sessions.create', { provider: 'sandbox-gemini', modelId, thinkingLevel: 'medium' })
+  await assert.rejects(host.call('session.setThinkingLevel', { sessionId, level: 'off' }), { code: 'invalid_input' })
+  await host.call('session.prompt', { sessionId, text: 'Say hello' })
+  const { data } = await host.waitFor(({ event, data }) => event === 'session.view' && !data.running)
+  assert.equal(data.retry, null, JSON.stringify(data.retry))
+  assert.ok(data.messages.at(-1).blocks.some((block) => block.kind === 'thinking' && block.text === 'Gemini thought'))
+  assert.ok(data.messages.at(-1).blocks.some((block) => block.kind === 'text' && block.text === 'Gemini answer'))
+  const [request] = requests
+  assert.match(request.url, /\/v1beta\/models\/gemini-3\.1-pro-preview:streamGenerateContent\?alt=sse/)
+  assert.equal(request.key, 'test-google-key')
+  assert.deepEqual(request.body.generationConfig.thinkingConfig, { includeThoughts: true, thinkingLevel: 'MEDIUM' })
+})
+
+test('a recovered upstream stream clears its retry notice', { timeout: 20_000 }, async (t) => {
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-auto-retry-'))
+  let requests = 0
+  const server = http.createServer(async (req, res) => {
+    for await (const _chunk of req) { /* Drain the request. */ }
+    requests += 1
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    const send = (delta, finish_reason) => res.write(`data: ${JSON.stringify({
+      id: 'retry-test', object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
+    })}\n\n`)
+    if (requests === 1) {
+      send({ role: 'assistant', content: 'Partial' }, null)
+      setTimeout(() => res.destroy(), 120)
+      return
+    }
+    send({ role: 'assistant', content: 'Recovered' }, 'stop')
+    res.end('data: [DONE]\n\n')
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const host = startHost(agentDir)
+  t.after(() => {
+    host.child.kill()
+    server.closeAllConnections()
+    server.close()
+    rmSync(agentDir, { recursive: true, force: true })
+  })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'retry-mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'mock-1' }],
+  })
+  const { sessionId } = await host.call('sessions.create', { provider: 'retry-mock', modelId: 'mock-1' })
+  await host.call('session.prompt', { sessionId, text: 'Retry this request' })
+  await host.waitFor(({ event, data }) => event === 'session.notice' && data.kind === 'retry')
+  await host.waitFor(({ event, data }) => event === 'session.noticeCleared' && data.kind === 'retry')
+  const { data } = await host.waitFor(({ event, data }) => event === 'session.view' && !data.running)
+  assert.equal(data.retry, null)
+  assert.equal(data.messages.at(-1).blocks[0].text, 'Recovered')
+})
+
+test('Pi compacts older context and retains the transcript and recent turns', { timeout: 20_000 }, async (t) => {
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-compaction-'))
+  writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify({
+    compaction: { reserveTokens: 1024, keepRecentTokens: 20 },
+  }))
+  const requests = []
+  const server = http.createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const { messages } = JSON.parse(body)
+    requests.push(messages)
+    const system = messages.find(({ role }) => role === 'system')?.content ?? ''
+    const title = system.includes('Write a concise title')
+    const chat = system.includes('Aivory Work Mode')
+    const content = title ? 'Session title' : chat ? 'A response with enough words to keep the recent turn.' : 'Compacted history'
+    const prompt_tokens = chat && messages.filter(({ role }) => role === 'user').length === 2 ? 3900 : 60
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.end(`data: ${JSON.stringify({
+      id: 'compaction-test', object: 'chat.completion.chunk',
+      choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage: { prompt_tokens, completion_tokens: 20, total_tokens: prompt_tokens + 20 },
+    })}\n\ndata: [DONE]\n\n`)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const host = startHost(agentDir)
+  t.after(() => {
+    host.child.kill()
+    server.closeAllConnections()
+    server.close()
+    rmSync(agentDir, { recursive: true, force: true })
+  })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'compact-mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'mock-1', contextWindow: 4096 }],
+  })
+  const { sessionId } = await host.call('sessions.create', { provider: 'compact-mock', modelId: 'mock-1' })
+  for (const [index, text] of ['Earlier prompt', 'Recent prompt', 'Follow-up'].entries()) {
+    await host.call('session.prompt', { sessionId, text })
+    await host.waitFor(({ event, data }) => event === 'session.view' && !data.running &&
+      data.messages.filter(({ role }) => role === 'user').length === index + 1)
+  }
+  const view = await host.call('session.get', { sessionId })
+  assert.ok(view.messages.some((message) => message.kind === 'compaction'))
+  assert.deepEqual(view.messages.filter(({ role }) => role === 'user').map((message) => message.blocks[0].text),
+    ['Earlier prompt', 'Recent prompt', 'Follow-up'])
+  assert.match(JSON.stringify(requests.at(-1)), /Compacted history/)
+})
+
 test('the host runs a Pi session end to end: tool call, streaming, transcript and session files', { timeout: 60_000 }, async () => {
   const { server, requests } = mockProvider()
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -150,12 +287,19 @@ test('the host runs a Pi session end to end: tool call, streaming, transcript an
   assert.equal(settled.data.running, false)
   assert.equal(settled.data.name, 'What is in note.txt?')
   assert.equal(requests[0].auth, 'Bearer test-key')
+  assert.equal(requests[0].userAgent, 'Aivory-Work')
+  const systemPrompt = JSON.stringify(requests[0].parsed.messages.filter(({ role }) => role === 'system'))
+  assert.match(systemPrompt, /Aivory Work Mode/)
+  assert.doesNotMatch(systemPrompt, /running inside pi|Pi documentation/)
+  await host.waitFor(({ event, data }) => event === 'session.state' && data.name === 'Inspect note.txt')
+  assert.equal(requests.at(-1).parsed.model, requests[0].parsed.model)
 
   const listed = await host.call('sessions.list', {})
   assert.equal(listed.length, 1)
   assert.equal(listed[0].id, view.sessionId)
   assert.equal(listed[0].cwd, workspace)
   assert.equal(listed[0].open, true)
+  assert.equal(listed[0].title, 'Inspect note.txt')
 
   await host.call('sessions.rename', { sessionId: view.sessionId, name: 'Note check' })
   assert.equal((await host.call('sessions.list', {}))[0].title, 'Note check')

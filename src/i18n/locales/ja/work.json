@@ -70,7 +70,8 @@
       "low": "低",
       "medium": "中",
       "high": "高",
-      "xhigh": "最高"
+      "xhigh": "最高",
+      "max": "最大"
     },
     "context": "コンテキスト使用率 {{percent}}%",
     "tokens": "{{formatted}} トークン",
@@ -104,7 +105,7 @@
     "cancel": "キャンセル",
     "oauthOnly": "サインインが必要（未対応）",
     "custom": "カスタムプロバイダー",
-    "customLead": "OpenAI または Anthropic 互換 API のサービス（ローカルモデルなど）。",
+    "customLead": "OpenAI、Anthropic、Gemini、DeepSeek の API に対応するサービスやローカルモデル。",
     "add": "プロバイダーを追加",
     "edit": "編集",
     "id": "ID",
@@ -116,7 +117,9 @@
     "apis": {
       "openai-completions": "OpenAI Chat Completions",
       "openai-responses": "OpenAI Responses",
-      "anthropic-messages": "Anthropic Messages"
+      "anthropic-messages": "Anthropic Messages",
+      "google-generative-ai": "Gemini API",
+      "deepseek": "DeepSeek API"
     },
     "contextWindow": "コンテキスト長",
     "modelIds": "モデル ID",
@@ -124,7 +127,10 @@
     "keyOptional": "API キー（任意）",
     "keepKey": "空欄なら現在のキーを維持",
     "saved": "保存しました",
-    "removed": "削除しました"
+    "removed": "削除しました",
+    "thinkingAuto": "自動",
+    "thinkingProviderDefault": "プロバイダーの既定値",
+    "thinkingCustom": "対応する強度"
   },
   "errors": {
     "generic": "操作に失敗しました",

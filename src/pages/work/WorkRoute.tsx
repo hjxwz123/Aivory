@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ModeSwitch } from '@/components/work/mode-switch'
 import { ModelPicker, ThinkingPicker, WorkComposer } from '@/components/work/work-composer'
-import { DEFAULT_THINKING_LEVELS, modelKey } from '@/components/work/work-model'
+import { modelKey } from '@/components/work/work-model'
 import { workErrorMessage } from '@/components/work/work-errors'
 import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
 import { WorkTranscript } from '@/components/work/work-transcript'
@@ -86,6 +86,8 @@ function WorkHome() {
   const [cwd, setCwd] = useState<string | null>(readCwd)
   const [model, chooseModel] = useModelChoice(models)
   const [thinking, setThinking] = useState<WorkThinkingLevel>('medium')
+  const thinkingLevels = model?.thinkingLevels ?? []
+  const selectedThinking = thinkingLevels.includes(thinking) ? thinking : thinkingLevels.find((level) => level !== 'off') ?? thinkingLevels[0]
   const [permission, setPermission] = useState<WorkPermission>('ask')
 
   useEffect(() => {
@@ -121,7 +123,7 @@ function WorkHome() {
         text,
         images,
         ...(model ? { provider: model.provider, modelId: model.id } : {}),
-        ...(model?.reasoning ? { thinkingLevel: thinking } : {}),
+        ...(selectedThinking ? { thinkingLevel: selectedThinking } : {}),
       })
       navigate(`/work/${encodeURIComponent(id)}`)
       return true
@@ -154,7 +156,7 @@ function WorkHome() {
             accessories={(
               <>
                 <ModelPicker models={models} value={model} onChange={chooseModel} onConfigure={() => openSettings('models')} />
-                {model?.reasoning ? <ThinkingPicker levels={DEFAULT_THINKING_LEVELS} value={thinking} onChange={setThinking} /> : null}
+                <ThinkingPicker levels={thinkingLevels} value={selectedThinking ?? null} onChange={setThinking} />
               </>
             )}
           />
@@ -320,8 +322,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               <p className="mt-4 inline-flex items-center gap-2 text-[12.5px] text-[var(--color-fg-muted)]">
                 {notice.kind === 'retry' || notice.kind === 'compacting' ? <Loader2 size={12} aria-hidden className="animate-spin" /> : null}
                 {notice.kind === 'retry' ? t('session.retry', { attempt: notice.attempt, max: notice.maxAttempts })
-                  : notice.kind === 'compacting' ? t('session.compacting')
-                    : notice.kind === 'compacted' ? t('session.compacted') : t('session.compactionFailed')}
+                  : notice.kind === 'compacting' ? t('session.compacting') : t('session.compactionFailed')}
               </p>
             ) : null}
             {error ? (

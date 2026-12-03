@@ -70,7 +70,8 @@
       "low": "低",
       "medium": "中",
       "high": "高",
-      "xhigh": "極高"
+      "xhigh": "極高",
+      "max": "最高"
     },
     "context": "已使用 {{percent}}% 上下文",
     "tokens": "{{formatted}} tokens",
@@ -104,7 +105,7 @@
     "cancel": "取消",
     "oauthOnly": "需要登入，暫不支援",
     "custom": "自訂供應商",
-    "customLead": "相容 OpenAI 或 Anthropic 介面的服務，例如本機模型。",
+    "customLead": "支援 OpenAI、Anthropic、Gemini 或 DeepSeek API 的服務，包括本機模型。",
     "add": "新增供應商",
     "edit": "編輯",
     "id": "識別碼",
@@ -116,7 +117,9 @@
     "apis": {
       "openai-completions": "OpenAI Chat Completions",
       "openai-responses": "OpenAI Responses",
-      "anthropic-messages": "Anthropic Messages"
+      "anthropic-messages": "Anthropic Messages",
+      "google-generative-ai": "Gemini API",
+      "deepseek": "DeepSeek API"
     },
     "contextWindow": "上下文長度",
     "modelIds": "模型 ID",
@@ -124,7 +127,10 @@
     "keyOptional": "API 金鑰（選填）",
     "keepKey": "留空以保留原有金鑰",
     "saved": "已儲存",
-    "removed": "已移除"
+    "removed": "已移除",
+    "thinkingAuto": "自動",
+    "thinkingProviderDefault": "供應商預設",
+    "thinkingCustom": "支援的強度"
   },
   "errors": {
     "generic": "操作失敗",

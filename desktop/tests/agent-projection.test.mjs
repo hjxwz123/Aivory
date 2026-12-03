@@ -51,6 +51,16 @@ test('large tool payloads are truncated and images never travel as data', () => 
   assert.equal(write[0].summary, 'a.txt')
 })
 
+test('historical assistant introductions show the work-mode identity without changing original messages', () => {
+  const original = '我是运行在 pi 编码助手环境中的 AI 编程助手。'
+  const message = { role: 'assistant', content: [{ type: 'text', text: original }] }
+  const view = projectMessage(message, 'intro', 0)
+  assert.equal(view.blocks[0].text, '我是运行在 Aivory 工作模式中的 AI 编程助手。')
+  assert.equal(message.content[0].text, original)
+  assert.equal(projectMessage({ ...message, role: 'user' }, 'user', 0).blocks[0].text, original)
+  assert.equal(contentBlocks('Pi handles session compaction.', 'assistant')[0].text, 'Pi handles session compaction.')
+})
+
 test('titles, session rows and partial output', () => {
   assert.equal(sessionTitle('  Named  ', []), 'Named')
   assert.equal(sessionTitle('', [{ role: 'user', blocks: [{ kind: 'text', text: 'first\nline' }] }]), 'first line')
