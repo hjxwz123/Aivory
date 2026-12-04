@@ -611,6 +611,9 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
   const showBranch = Boolean(onBranchSwitch && !editing && (!isUser || !message.streaming) &&
     message.branchCount && message.branchCount > 1 && typeof message.branchIndex === 'number')
   const showActions = !readOnly && !editing && !message.streaming && messageHasActions(message)
+  const revealUserFooter = isUser && !isPhone && showBranch && showActions
+  const branchAtEnd = isOwn && revealUserFooter
+  const branch = showBranch ? <BranchSwitcher message={message} onSwitch={onBranchSwitch} t={t} /> : null
   const attachments = message.attachments ?? []
   useEffect(() => {
     const isDeleted = (attachmentId?: string) =>
@@ -647,6 +650,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       className={cn(
+        revealUserFooter && actionStyles.message,
         'group/msg w-full flex animate-[message-in_220ms_var(--ease-out)_both]',
         isOwn ? 'justify-end' : 'justify-start',
       )}
@@ -809,6 +813,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
           </div>
         ) : isUser ? (
           <div
+            data-user-message-bubble
             className={cn(
               'w-fit min-w-0 max-w-full overflow-hidden rounded-[18px] px-4 py-2.5',
               'bg-[var(--color-user-bubble)]',
@@ -1155,11 +1160,12 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
           </div>
         )}
 
-        {/* Branches stay visible beside the action bar, including while streaming
-            and in read-only transcripts. Hovering changes opacity, never layout. */}
         {showBranch || showActions ? (
-          <div data-message-footer className={cn(actionStyles.footer, isUser && actionStyles.userFooter)}>
-            {showBranch ? <BranchSwitcher message={message} onSwitch={onBranchSwitch} t={t} /> : null}
+          <div
+            data-message-footer
+            className={cn(actionStyles.footer, isUser && actionStyles.userFooter, revealUserFooter && actionStyles.revealOnHover)}
+          >
+            {!branchAtEnd && branch}
             {showActions ? (isPhone ? (
               <div data-message-actions className={actionStyles.mobileActions}>
                 {showBranch ? <span className={actionStyles.divider} aria-hidden /> : null}
@@ -1207,9 +1213,9 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
               <div
                 data-message-actions
                 data-visible={Boolean(visible)}
-                className={actionStyles.desktopActions}
+                className={cn(actionStyles.desktopActions, !revealUserFooter && actionStyles.revealOnHover)}
               >
-                {showBranch ? <span className={actionStyles.divider} aria-hidden /> : null}
+                {showBranch && !branchAtEnd ? <span className={actionStyles.divider} aria-hidden /> : null}
                 {/* Per-reply generation time (§ 用时). It belongs with reply
                     actions rather than model identity, immediately before Copy. */}
                 {!isUser && message.genMs ? (
@@ -1386,6 +1392,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
                 ) : null}
               </div>
             )) : null}
+            {branchAtEnd && <><span className={actionStyles.divider} aria-hidden />{branch}</>}
           </div>
         ) : null}
         {!isUser && !editing && feedbackPanelOpen ? (

@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { Markdown } from '@/components/chat/markdown'
 import type { ArtifactRef } from '@/types/chat'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
 vi.mock('@/store/theme', () => ({ useTheme: (selector: (state: { resolved: string }) => unknown) => selector({ resolved: 'light' }) }))
 
 const artifacts: ArtifactRef[] = [
