@@ -184,7 +184,7 @@
   },
   "permissionDenied": {
     "title": "目前空間無法使用 AI PPT",
-    "description": "請聯絡管理員確認使用者群組、工作空間及成員權限。"
+    "description": "請聯絡管理員確認使用者群組、空間及成員權限。"
   },
   "disabled": {
     "title": "AI PPT 已關閉",

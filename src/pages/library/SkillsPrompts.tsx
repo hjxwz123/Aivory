@@ -507,7 +507,7 @@ export default function SkillsPrompts() {
     if (!resourceEnabled.mcp || !canCreateMCP) {
       toast.error(
         t('library:permissions.createMcp', {
-          defaultValue: 'You cannot create MCP services in this workspace.',
+          defaultValue: 'You cannot create MCP services in this space.',
         }),
       )
       return
@@ -652,7 +652,7 @@ export default function SkillsPrompts() {
     if (!canUseMCPServer(item.id)) {
       toast.error(
         t('library:permissions.useMcp', {
-          defaultValue: 'You cannot use MCP services in this workspace.',
+          defaultValue: 'You cannot use MCP services in this space.',
         }),
       )
       return

@@ -79,9 +79,9 @@
     "desktopVersion": "Desktop app",
     "checkUpdates": "Check for updates",
     "title": "About",
-    "tagline": "A self-hosted, open-source AI workspace for individuals and teams",
+    "tagline": "A self-hosted, open-source AI space for individuals and teams",
     "description": "Aivory brings multi-model chat, file analysis, web research, code execution, image generation, and knowledge retrieval into one continuous workflow.",
-    "descriptionDetail": "Switch models without losing context, organize work into projects and shared workspaces, and manage model providers, permissions, usage, storage, and security policies on your own infrastructure.",
+    "descriptionDetail": "Switch models without losing context, organize work into projects and shared spaces, and manage model providers, permissions, usage, storage, and security policies on your own infrastructure.",
     "version": "Version",
     "license": "License",
     "resources": "Resources & support",
@@ -281,8 +281,8 @@
         "passkey_insecure_origin": "Passkeys require HTTPS (or localhost). Open this site over a secure connection."
       }
     },
-    "workspaceTitle": "Workspace",
-    "workspaceBody": "The workspace you belong to. Leaving removes your access to its conversations and files."
+    "workspaceTitle": "Space",
+    "workspaceBody": "The space you belong to. Leaving removes your access to its conversations and files."
   },
   "appearance": {
     "homeScene": {
@@ -484,14 +484,14 @@
     "signOut": "Sign out"
   },
   "work": {
-    "subtitle": "View information about your current workspace.",
+    "subtitle": "View information about your current space.",
     "icon": "Icon",
     "description": "Description",
-    "descriptionPlaceholder": "Describe this workspace…",
+    "descriptionPlaceholder": "Describe this space…",
     "noDescription": "No description has been added.",
-    "saved": "Workspace information saved",
-    "saveFailed": "Could not save workspace information. Please try again.",
-    "leaveConfirm": "Leaving removes your access to this workspace’s conversations and resources. Leave this workspace?"
+    "saved": "Space information saved",
+    "saveFailed": "Could not save space information. Please try again.",
+    "leaveConfirm": "Leaving removes your access to this space’s conversations and resources. Leave this space?"
   },
   "devices": {
     "title": "Devices",

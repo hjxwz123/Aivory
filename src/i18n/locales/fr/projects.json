@@ -13,7 +13,7 @@
   },
   "list": {
     "title": "Projets",
-    "subtitle": "Des espaces de travail avec leurs propres instructions, fichiers et discussions.",
+    "subtitle": "Des espaces avec leurs propres instructions, fichiers et discussions.",
     "searchPlaceholder": "Rechercher des projets",
     "createCta": "Nouveau projet",
     "noMatchesTitle": "Aucun projet correspondant",
@@ -25,8 +25,8 @@
     "emptyBody": "Regroupez les discussions, fichiers et instructions liés dans un projet.",
     "filterAll": "Tous",
     "filterPinned": "Épinglés",
-    "accessDenied": "Les projets ne sont pas disponibles dans cet espace de travail.",
-    "accessDeniedBody": "L'administrateur de l'espace de travail a désactivé les bases de connaissances et les projets."
+    "accessDenied": "Les projets ne sont pas disponibles dans cet espace.",
+    "accessDeniedBody": "L'administrateur de l'espace a désactivé les bases de connaissances et les projets."
   },
   "card": {
     "files_one": "{{count}} fichier",
@@ -98,7 +98,7 @@
     "editDescription": "Mettez à jour le nom, la description, l'accent ou le marqueur.",
     "editNameLabel": "Nom",
     "editDescLabel": "Description",
-    "editDescPlaceholder": "À quoi sert cet espace de travail ?",
+    "editDescPlaceholder": "À quoi sert cet espace ?",
     "editAccentLabel": "Accent",
     "editEmojiLabel": "Marqueur",
     "editEmojiPlaceholder": "✦",
@@ -115,8 +115,8 @@
     "notFoundTitle": "Ce projet est introuvable.",
     "notFoundBody": "Il a peut-être été supprimé, ou le lien est incorrect.",
     "goToProjects": "Aller aux projets",
-    "accessDenied": "Les projets ne sont pas disponibles dans cet espace de travail.",
-    "accessDeniedBody": "L'administrateur de l'espace de travail a désactivé les bases de connaissances et les projets."
+    "accessDenied": "Les projets ne sont pas disponibles dans cet espace.",
+    "accessDeniedBody": "L'administrateur de l'espace a désactivé les bases de connaissances et les projets."
   },
   "create": {
     "title": "Nouveau projet",
@@ -133,7 +133,7 @@
     "cancel": "Annuler",
     "created": "Projet créé",
     "limitReached": "Vous avez atteint la limite de projets de votre forfait.",
-    "workspacePermissionRequired": "Vous n'avez pas l'autorisation de créer des projets dans cet espace de travail.",
+    "workspacePermissionRequired": "Vous n'avez pas l'autorisation de créer des projets dans cet espace.",
     "nameExists": "Un projet portant ce nom existe déjà."
   },
   "accent": {

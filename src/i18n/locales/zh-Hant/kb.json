@@ -76,9 +76,9 @@
     "loadFailedTitle": "無法載入此知識庫",
     "chunkCount": "{{count}} 個切片",
     "makePrivate": "設為私有",
-    "makeShared": "共享到工作空間",
+    "makeShared": "共享到空間",
     "visibilityPrivate": "知識庫已設為私有，僅你和管理員可見。",
-    "visibilityShared": "知識庫已共享給工作空間全體成員。",
+    "visibilityShared": "知識庫已共享給空間全體成員。",
     "visibilityFailed": "更新可見範圍失敗。",
     "summary": {
       "documents": "文件",
@@ -97,7 +97,7 @@
   "groupPermissionRequired": "所在使用者組無知識庫權限。",
   "accessRevokedTitle": "知識庫存取權限已移除",
   "accessRevokedBody": "此知識庫已被刪除，或已不再與你分享。",
-  "workspaceCreatePermissionRequired": "你沒有在此工作空間建立知識庫的權限。",
+  "workspaceCreatePermissionRequired": "你沒有在此空間建立知識庫的權限。",
   "fileUploadPermissionRequired": "所在使用者組沒有上傳檔案的權限。",
   "sharingPermissionRequired": "所在使用者組沒有分享知識庫的權限。",
   "permissionChanged": "你的存取權限已變更，知識庫已重新整理。",
@@ -105,7 +105,7 @@
   "access": {
     "read": "唯讀",
     "write": "可上傳",
-    "workspace": "工作空間",
+    "workspace": "空間",
     "owner": "建立者",
     "ownerName": "建立者：{{name}}",
     "sharedBy": "由 {{name}} 分享"
@@ -129,14 +129,14 @@
   "workspaceMembers": {
     "action": "成員權限",
     "title": "知識庫成員權限",
-    "description": "這些設定僅適用於目前知識庫，不得超出系統使用者群組、工作空間功能開關及成員總權限。",
+    "description": "這些設定僅適用於目前知識庫，不得超出系統使用者群組、空間功能開關及成員總權限。",
     "member": "成員",
     "addFiles": "新增檔案",
     "deleteContent": "刪除內容",
-    "manager": "工作空間擁有者或管理員",
-    "disabledByWorkspace": "系統使用者群組、工作空間或成員權限已限制",
-    "loadFailed": "無法載入工作空間成員。",
-    "empty": "工作空間目前沒有成員。"
+    "manager": "空間擁有者或管理員",
+    "disabledByWorkspace": "系統使用者群組、空間或成員權限已限制",
+    "loadFailed": "無法載入空間成員。",
+    "empty": "空間目前沒有成員。"
   },
   "deleted": "知識庫已刪除",
   "deleteAction": "刪除知識庫",
@@ -148,6 +148,6 @@
     "noMatchesBody": "換個名稱或關鍵字試試。",
     "count": "共 {{count}} 個知識庫"
   },
-  "workspaceDisabledTitle": "此工作空間未開放知識庫",
-  "workspaceDisabledBody": "工作空間管理員已關閉知識庫功能。"
+  "workspaceDisabledTitle": "此空間未開放知識庫",
+  "workspaceDisabledBody": "空間管理員已關閉知識庫功能。"
 }

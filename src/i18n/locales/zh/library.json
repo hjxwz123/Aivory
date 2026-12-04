@@ -80,11 +80,11 @@
     "notSynced": "未同步"
   },
   "permissions": {
-    "createResource": "你没有在此工作空间创建该资源的权限。",
-    "manageResource": "你没有在此工作空间管理该资源的权限。",
-    "createMcp": "你没有在此工作空间创建 MCP 服务的权限。",
+    "createResource": "你没有在此空间创建该资源的权限。",
+    "manageResource": "你没有在此空间管理该资源的权限。",
+    "createMcp": "你没有在此空间创建 MCP 服务的权限。",
     "manageMcp": "你没有管理此 MCP 服务的权限。",
-    "useMcp": "你没有在此工作空间使用 MCP 服务的权限。"
+    "useMcp": "你没有在此空间使用 MCP 服务的权限。"
   },
   "remove": {
     "title": "删除这项内容？",

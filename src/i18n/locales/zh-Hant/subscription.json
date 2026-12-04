@@ -44,7 +44,7 @@
   "switchCta": "切換",
   "upgradeCta": "升級",
   "upgradeTitle": "切換到 {{name}}",
-  "upgradeBody": "使用者組的變更由管理員處理。如需切換到此使用者組，請聯絡工作區管理員。",
+  "upgradeBody": "使用者組的變更由管理員處理。如需切換到此使用者組，請聯絡空間管理員。",
   "priceFree": "免費",
   "loadFailed": "載入使用者組失敗",
   "loadPackagesFailed": "載入永久積分方案失敗",

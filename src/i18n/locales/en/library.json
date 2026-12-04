@@ -80,11 +80,11 @@
     "notSynced": "Not synced"
   },
   "permissions": {
-    "createResource": "You cannot create this resource in the workspace.",
-    "manageResource": "You cannot manage this resource in the workspace.",
-    "createMcp": "You cannot create MCP services in this workspace.",
+    "createResource": "You cannot create this resource in the space.",
+    "manageResource": "You cannot manage this resource in the space.",
+    "createMcp": "You cannot create MCP services in this space.",
     "manageMcp": "You cannot manage this MCP service.",
-    "useMcp": "You cannot use MCP services in this workspace."
+    "useMcp": "You cannot use MCP services in this space."
   },
   "remove": {
     "title": "Delete this item?",

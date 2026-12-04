@@ -184,7 +184,7 @@
   },
   "permissionDenied": {
     "title": "このスペースでは AI PPT を利用できません",
-    "description": "管理者にグループ、ワークスペース、メンバーの権限を確認してください。"
+    "description": "管理者にグループ、スペース、メンバーの権限を確認してください。"
   },
   "disabled": {
     "title": "AI PPT は無効です",

@@ -184,7 +184,7 @@
   },
   "permissionDenied": {
     "title": "AI PPT n’est pas disponible ici",
-    "description": "Demandez à un administrateur de vérifier les droits du groupe, de l’espace de travail et du membre."
+    "description": "Demandez à un administrateur de vérifier les droits du groupe, de l’espace et du membre."
   },
   "disabled": {
     "title": "AI PPT est désactivé",

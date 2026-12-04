@@ -87,7 +87,7 @@
   "safety": {
     "eyebrow": "Safety & privacy",
     "title": "Your conversations are yours.",
-    "body": "Aivory does not train on your conversations by default. Memory is editable and exportable. Workspaces can be enterprise-isolated with custom retention rules.",
+    "body": "Aivory does not train on your conversations by default. Memory is editable and exportable. Spaces can be enterprise-isolated with custom retention rules.",
     "rows": {
       "noTraining": {
         "title": "No training on your chats",
@@ -104,7 +104,7 @@
     }
   },
   "cta": {
-    "title": "Open the workspace.",
+    "title": "Open the space.",
     "body": "A quiet place to write, reason, and read. Free to try. Yours, after.",
     "primary": "Start a conversation"
   },

@@ -13,7 +13,7 @@
   },
   "list": {
     "title": "项目",
-    "subtitle": "拥有专属指令、文件和对话的工作空间。",
+    "subtitle": "拥有专属指令、文件和对话的空间。",
     "searchPlaceholder": "搜索项目",
     "createCta": "新建项目",
     "noMatchesTitle": "没有匹配的项目",
@@ -25,8 +25,8 @@
     "emptyBody": "在项目里集中管理相关的对话、文件和指令。",
     "filterAll": "全部",
     "filterPinned": "已置顶",
-    "accessDenied": "此工作空间未开放项目",
-    "accessDeniedBody": "工作空间管理员已关闭知识库和项目功能。"
+    "accessDenied": "此空间未开放项目",
+    "accessDeniedBody": "空间管理员已关闭知识库和项目功能。"
   },
   "card": {
     "files_one": "{{count}} 个文件",
@@ -87,9 +87,9 @@
       "unpin": "取消置顶",
       "delete": "删除项目",
       "makePrivate": "设为私有",
-      "makeShared": "共享到工作空间",
+      "makeShared": "共享到空间",
       "visibilityPrivate": "项目已设为私有，仅你和管理员可见。",
-      "visibilityShared": "项目已共享给工作空间全体成员。"
+      "visibilityShared": "项目已共享给空间全体成员。"
     },
     "renameTitle": "重命名项目",
     "renameSave": "保存",
@@ -115,8 +115,8 @@
     "notFoundTitle": "找不到该项目。",
     "notFoundBody": "可能已被删除，或链接有误。",
     "goToProjects": "前往项目",
-    "accessDenied": "此工作空间未开放项目",
-    "accessDeniedBody": "工作空间管理员已关闭知识库和项目功能。"
+    "accessDenied": "此空间未开放项目",
+    "accessDeniedBody": "空间管理员已关闭知识库和项目功能。"
   },
   "create": {
     "title": "新建项目",
@@ -133,7 +133,7 @@
     "cancel": "取消",
     "created": "项目已创建",
     "limitReached": "已达到套餐的项目数量上限。",
-    "workspacePermissionRequired": "你没有在此工作空间创建项目的权限。",
+    "workspacePermissionRequired": "你没有在此空间创建项目的权限。",
     "nameExists": "已存在同名项目。"
   },
   "accent": {

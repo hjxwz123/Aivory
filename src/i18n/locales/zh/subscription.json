@@ -44,7 +44,7 @@
   "switchCta": "切换",
   "upgradeCta": "升级",
   "upgradeTitle": "切换到 {{name}}",
-  "upgradeBody": "用户组的变更由管理员处理。如需切换到此用户组，请联系工作区管理员。",
+  "upgradeBody": "用户组的变更由管理员处理。如需切换到此用户组，请联系空间管理员。",
   "priceFree": "免费",
   "loadFailed": "加载用户组失败",
   "loadPackagesFailed": "加载永久积分套餐失败",

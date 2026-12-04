@@ -78,9 +78,9 @@
     "desktopVersion": "桌面应用",
     "checkUpdates": "检查更新",
     "title": "关于",
-    "tagline": "面向个人与团队的自托管开源 AI 工作空间",
+    "tagline": "面向个人与团队的自托管开源 AI 空间",
     "description": "Aivory 将多模型对话、文件分析、网页搜索、代码执行、图像生成和知识库检索集中在同一个持续的工作流中。",
-    "descriptionDetail": "支持在保留上下文的同时切换模型、组织项目与共享工作空间；部署者可在自建基础设施上统一管理模型渠道、权限、用量、存储与安全策略。",
+    "descriptionDetail": "支持在保留上下文的同时切换模型、组织项目与共享空间；部署者可在自建基础设施上统一管理模型渠道、权限、用量、存储与安全策略。",
     "version": "版本",
     "license": "许可证",
     "resources": "资源与支持",
@@ -280,8 +280,8 @@
         "passkey_insecure_origin": "通行密钥需要 HTTPS（或 localhost）访问，请使用安全连接打开本站。"
       }
     },
-    "workspaceTitle": "工作空间",
-    "workspaceBody": "你所在的工作空间。离开后将无法访问其中的对话和文件。"
+    "workspaceTitle": "空间",
+    "workspaceBody": "你所在的空间。离开后将无法访问其中的对话和文件。"
   },
   "appearance": {
     "homeScene": {
@@ -483,14 +483,14 @@
     "signOut": "退出登录"
   },
   "work": {
-    "subtitle": "查看当前工作空间的信息。",
+    "subtitle": "查看当前空间的信息。",
     "icon": "图标",
     "description": "介绍",
-    "descriptionPlaceholder": "介绍这个工作空间…",
+    "descriptionPlaceholder": "介绍这个空间…",
     "noDescription": "暂未设置介绍。",
-    "saved": "工作空间信息已保存",
-    "saveFailed": "无法保存工作空间信息，请重试。",
-    "leaveConfirm": "退出后将无法访问此工作空间的对话和资料。确定退出吗？"
+    "saved": "空间信息已保存",
+    "saveFailed": "无法保存空间信息，请重试。",
+    "leaveConfirm": "退出后将无法访问此空间的对话和资料。确定退出吗？"
   },
   "devices": {
     "title": "设备",
