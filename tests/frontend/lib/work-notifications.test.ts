@@ -9,13 +9,21 @@ vi.mock('@/store/auth', async () => {
 
 import { useAuth } from '@/store/auth'
 import { useReplyNotificationPreferences } from '@/store/reply-notification-preferences'
-import { listenForWorkNotificationClicks, notifyApprovals, notifyTaskFinished } from '@/lib/work-notifications'
+import { listenForWorkNotificationClicks, notifyApprovals, notifyQuestions, notifyTaskFinished } from '@/lib/work-notifications'
 
 const show = vi.fn(async () => true)
 const approval = (id: string) => ({ id, toolName: 'bash', details: 'rm -rf build', truncated: false })
 
 beforeEach(() => {
   show.mockClear()
+  // Newer Node builds leave jsdom's localStorage undefined without a backing file.
+  if (typeof localStorage === 'undefined' || typeof localStorage.clear !== 'function') {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value) },
+      removeItem: (key: string) => { store.delete(key) }, clear: () => store.clear(),
+    })
+  }
   localStorage.clear()
   useAuth.setState({ user: { id: 'user-a' } as never })
   useReplyNotificationPreferences.setState({ accounts: { 'user-a': true } })
@@ -63,5 +71,13 @@ describe('work notifications', () => {
     window.dispatchEvent(new CustomEvent('aivory:desktop-work-notification', { detail: { sessionId: 42 } }))
     expect(first).not.toHaveBeenCalled()
     expect(second.mock.calls).toEqual([['s9']])
+  })
+
+  it('announces each question the agent asks once', () => {
+    notifyQuestions('task-q', [{ id: 'question-1', questions: [{ question: 'Secret plan?', header: '', multiSelect: false, options: [] }] }])
+    notifyQuestions('task-q', [{ id: 'question-1', questions: [] }])
+    expect(show).toHaveBeenCalledTimes(1)
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'task-q', kind: 'question', eventId: 'question-1' }))
+    expect(JSON.stringify(show.mock.calls)).not.toContain('Secret plan')
   })
 })

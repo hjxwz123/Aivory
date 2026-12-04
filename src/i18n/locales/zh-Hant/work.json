@@ -87,7 +87,8 @@
       "grep": "搜尋",
       "find": "尋找",
       "glob": "尋找",
-      "ls": "列出"
+      "ls": "列出",
+      "ask_user": "向你提問"
     },
     "model": "模型",
     "thinkingLevel": "思考強度",
@@ -382,7 +383,8 @@
     "allowSession": {
       "command": "本任務內一律允許此指令",
       "edits": "本任務內允許所有修改",
-      "exact": "本任務內一律允許"
+      "exact": "本任務內一律允許",
+      "tool": "本任務內一律允許此工具"
     },
     "denyWithReason": "拒絕並說明",
     "reasonLabel": "告訴 Agent 應該怎麼做",
@@ -402,6 +404,10 @@
     "approval": {
       "title": "Aivory · 需要你的確認",
       "body": "Agent 正在等待你允許一項操作。"
+    },
+    "question": {
+      "title": "Aivory · Agent 有問題",
+      "body": "Agent 正在等你回答一個問題。"
     }
   },
   "remote": {
@@ -455,7 +461,8 @@
       "approvals": "「{{name}}」上有 {{count}} 項操作等待確認，請在電腦上處理。",
       "offlinePlaceholder": "電腦離線，暫時無法傳送",
       "runningPlaceholder": "Agent 正在工作，訊息會在目前步驟後送達…",
-      "placeholder": "傳送給「{{name}}」繼續這個任務…"
+      "placeholder": "傳送給「{{name}}」繼續這個任務…",
+      "question": "Agent 在等待回答，請在「{{name}}」上作答："
     },
     "errors": {
       "device_offline": "電腦已離線，訊息沒有傳送",
@@ -478,5 +485,37 @@
     "hint": "輸入檔名來引用工作區中的檔案",
     "searching": "正在搜尋…",
     "empty": "沒有符合的檔案"
+  },
+  "questions": {
+    "title": "Agent 想問你",
+    "number": "問題 {{number}}",
+    "multi": "可複選",
+    "other": "其他回答",
+    "otherPlaceholder": "或者寫下你的回答…",
+    "answerPlaceholder": "寫下你的回答…",
+    "skip": "略過",
+    "back": "上一個",
+    "next": "下一個",
+    "submit": "送出回答"
+  },
+  "timer": {
+    "hours": "{{hours}} 小時 {{minutes}} 分",
+    "minutes": "{{minutes}} 分 {{seconds}} 秒",
+    "seconds": "{{seconds}} 秒",
+    "thisRun": "本次執行",
+    "total": "累計工作"
+  },
+  "tools": {
+    "title": "連接器",
+    "active": "已啟用 {{count}} 項",
+    "hint": "連接器、MCP 服務和技能，與對話模式共用",
+    "connectors": "連接器與 MCP",
+    "manage": "管理",
+    "emptyTitle": "還沒有連接器",
+    "emptyBody": "連接騰訊文件、釘釘、飛書等，讓 Agent 直接讀寫",
+    "loading": "載入中…",
+    "toolCount": "{{count}} 個工具",
+    "skills": "技能",
+    "footnote": "開關只影響這台電腦。技能的變更在新任務中生效。"
   }
 }

@@ -87,7 +87,8 @@
       "grep": "Recherche",
       "find": "Recherche",
       "glob": "Recherche",
-      "ls": "Liste"
+      "ls": "Liste",
+      "ask_user": "Question posée"
     },
     "model": "Modèle",
     "thinkingLevel": "Réflexion",
@@ -389,7 +390,8 @@
     "allowSession": {
       "command": "Toujours autoriser cette commande pour cette tâche",
       "edits": "Autoriser toutes les modifications pour cette tâche",
-      "exact": "Toujours autoriser pour cette tâche"
+      "exact": "Toujours autoriser pour cette tâche",
+      "tool": "Toujours autoriser cet outil pour cette tâche"
     },
     "denyWithReason": "Refuser et expliquer",
     "reasonLabel": "Dites à l'agent quoi faire à la place",
@@ -409,6 +411,10 @@
     "approval": {
       "title": "Aivory · Validation requise",
       "body": "L’agent attend votre accord pour une action."
+    },
+    "question": {
+      "title": "Aivory · L'agent a une question",
+      "body": "L'agent attend votre réponse."
     }
   },
   "remote": {
@@ -463,7 +469,8 @@
       "approvals_other": "{{count}} actions attendent une validation sur {{name}}. Traitez-les sur l'ordinateur.",
       "offlinePlaceholder": "L'ordinateur est hors ligne",
       "runningPlaceholder": "L'agent travaille. Votre message arrivera après l'étape en cours…",
-      "placeholder": "Envoyer à {{name}} pour poursuivre la tâche…"
+      "placeholder": "Envoyer à {{name}} pour poursuivre la tâche…",
+      "question": "L'agent attend une réponse. Répondez sur {{name}} :"
     },
     "errors": {
       "device_offline": "L'ordinateur s'est déconnecté. Le message n'a pas été envoyé.",
@@ -486,5 +493,38 @@
     "hint": "Tapez un nom de fichier pour mentionner un fichier de l'espace de travail",
     "searching": "Recherche…",
     "empty": "Aucun fichier correspondant"
+  },
+  "questions": {
+    "title": "L'agent a une question",
+    "number": "Question {{number}}",
+    "multi": "Plusieurs choix possibles",
+    "other": "Autre réponse",
+    "otherPlaceholder": "Ou écrivez votre réponse…",
+    "answerPlaceholder": "Écrivez votre réponse…",
+    "skip": "Ignorer",
+    "back": "Précédent",
+    "next": "Suivant",
+    "submit": "Envoyer la réponse"
+  },
+  "timer": {
+    "hours": "{{hours}} h {{minutes}} min",
+    "minutes": "{{minutes}} min {{seconds}} s",
+    "seconds": "{{seconds}} s",
+    "thisRun": "Cette exécution",
+    "total": "Temps de travail"
+  },
+  "tools": {
+    "title": "Connecteurs",
+    "active": "{{count}} actifs",
+    "hint": "Connecteurs, services MCP et compétences, partagés avec le chat",
+    "connectors": "Connecteurs et MCP",
+    "manage": "Gérer",
+    "emptyTitle": "Aucun connecteur",
+    "emptyBody": "Connectez Tencent Docs, DingTalk, Feishu et d'autres pour que l'agent les utilise",
+    "loading": "Chargement…",
+    "toolCount_one": "{{count}} outil",
+    "toolCount_other": "{{count}} outils",
+    "skills": "Compétences",
+    "footnote": "Ces interrupteurs s'appliquent à cet ordinateur. Les compétences modifiées s'appliquent aux nouvelles tâches."
   }
 }

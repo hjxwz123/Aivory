@@ -10,7 +10,8 @@
     "shortcuts": "Raccourcis",
     "about": "À propos",
     "work": "Travail",
-    "devices": "Appareils"
+    "devices": "Appareils",
+    "connectors": "Connecteurs"
   },
   "notifications": {
     "title": "Notifications",
@@ -517,6 +518,46 @@
       "permissionBody": "Pour les tâches lancées depuis le web dans un dossier vide. Avec « Toujours demander », l'écriture de fichiers et l'exécution de commandes doivent être validées sur cet ordinateur.",
       "ask": "Toujours demander",
       "full": "Accès complet"
+    }
+  },
+  "connectors": {
+    "title": "Connecteurs",
+    "intro": "Connectez les services de travail et de développement que vous utilisez. Une fois connectés, l'agent peut utiliser leurs outils dans le chat et dans le mode travail de l'application de bureau. Les identifiants restent sur le serveur et ne servent qu'à vos propres requêtes.",
+    "search": "Rechercher un connecteur",
+    "loadFailed": "Impossible de charger les connecteurs. Réessayez plus tard.",
+    "noMatch": "Aucun connecteur ne correspond.",
+    "connected": "Connectés",
+    "more": "Autres connecteurs",
+    "official": "Officiel",
+    "needsAttention": "À vérifier",
+    "connectedTools_one": "Connecté · {{count}} outil",
+    "connectedTools_other": "Connecté · {{count}} outils",
+    "notConnected": "Non connecté",
+    "manage": "Gérer",
+    "connect": "Connecter",
+    "connectedWithError": "Enregistré, mais ses outils ne sont pas encore accessibles. Vérifiez l'identifiant.",
+    "connectedToast": "{{name}} connecté",
+    "connectFailed": "Connexion impossible",
+    "disconnected": "Déconnecté",
+    "disconnectFailed": "Déconnexion impossible",
+    "usableIn": "Disponible dans le chat et le mode travail.",
+    "getCredential": "Obtenir un identifiant",
+    "optional": "(facultatif)",
+    "hide": "Masquer",
+    "show": "Afficher",
+    "privacy": "Les identifiants sont chiffrés sur le serveur. Ils ne sont jamais affichés ni envoyés à l'application de bureau.",
+    "disconnect": "Déconnecter",
+    "docs": "Documentation",
+    "reconnect": "Reconnecter",
+    "updateCredential": "Mettre à jour l'identifiant",
+    "categories": {
+      "label": "Catégorie",
+      "all": "Tous",
+      "docs": "Documents",
+      "office": "Travail",
+      "dev": "Développement",
+      "life": "Quotidien",
+      "custom": "Personnalisés"
     }
   }
 }

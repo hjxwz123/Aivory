@@ -948,6 +948,9 @@ func Migrate(db *sql.DB) error {
 		backfillUserOnboarded(db)
 		_, _ = db.Exec(`INSERT INTO settings(key, value) VALUES('user_onboarded_backfill_v1', '1') ON CONFLICT(key) DO NOTHING`)
 	}
+	if err := SeedBuiltinMCPConnectors(context.Background(), db); err != nil {
+		return err
+	}
 	return nil
 }
 

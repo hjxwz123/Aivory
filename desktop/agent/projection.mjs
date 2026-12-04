@@ -34,6 +34,8 @@ function assistantIdentity(text) {
 /** A one-line description of what a tool call does, for collapsed rows. */
 export function toolSummary(args) {
   if (!args || typeof args !== 'object') return ''
+  const question = Array.isArray(args.questions) ? args.questions[0]?.question : undefined
+  if (typeof question === 'string' && question.trim()) return truncate(question.replace(/\s+/g, ' ').trim(), LIMITS.summary)
   for (const key of ['command', 'path', 'file_path', 'pattern', 'url', 'query']) {
     const value = args[key]
     if (typeof value === 'string' && value.trim()) {

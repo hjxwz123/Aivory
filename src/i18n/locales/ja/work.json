@@ -87,7 +87,8 @@
       "grep": "検索",
       "find": "検索",
       "glob": "検索",
-      "ls": "一覧"
+      "ls": "一覧",
+      "ask_user": "質問"
     },
     "model": "モデル",
     "thinkingLevel": "思考レベル",
@@ -382,7 +383,8 @@
     "allowSession": {
       "command": "このタスク中はこのコマンドを常に許可",
       "edits": "このタスク中のすべての変更を許可",
-      "exact": "このタスク中は常に許可"
+      "exact": "このタスク中は常に許可",
+      "tool": "このタスクではこのツールを常に許可"
     },
     "denyWithReason": "拒否して指示する",
     "reasonLabel": "代わりにどうするかエージェントに伝える",
@@ -402,6 +404,10 @@
     "approval": {
       "title": "Aivory · 確認が必要です",
       "body": "Agent が操作の許可を待っています。"
+    },
+    "question": {
+      "title": "Aivory · Agent からの質問",
+      "body": "Agent が回答を待っています。"
     }
   },
   "remote": {
@@ -455,7 +461,8 @@
       "approvals": "{{name}} で {{count}} 件の操作が承認待ちです。コンピューターで対応してください。",
       "offlinePlaceholder": "コンピューターがオフラインです",
       "runningPlaceholder": "エージェントが作業中です。メッセージは現在のステップの後に届きます…",
-      "placeholder": "{{name}} に送ってタスクを続ける…"
+      "placeholder": "{{name}} に送ってタスクを続ける…",
+      "question": "Agent が回答を待っています。「{{name}}」で回答してください："
     },
     "errors": {
       "device_offline": "コンピューターがオフラインになったため、送信されませんでした",
@@ -478,5 +485,37 @@
     "hint": "ファイル名を入力してワークスペースのファイルを参照",
     "searching": "検索中…",
     "empty": "一致するファイルはありません"
+  },
+  "questions": {
+    "title": "Agent からの質問",
+    "number": "質問 {{number}}",
+    "multi": "複数選択できます",
+    "other": "その他の回答",
+    "otherPlaceholder": "または回答を入力…",
+    "answerPlaceholder": "回答を入力…",
+    "skip": "スキップ",
+    "back": "戻る",
+    "next": "次へ",
+    "submit": "回答を送信"
+  },
+  "timer": {
+    "hours": "{{hours}}時間{{minutes}}分",
+    "minutes": "{{minutes}}分{{seconds}}秒",
+    "seconds": "{{seconds}}秒",
+    "thisRun": "今回の実行",
+    "total": "作業時間"
+  },
+  "tools": {
+    "title": "コネクタ",
+    "active": "{{count}} 件オン",
+    "hint": "チャットと共通のコネクタ、MCP サービス、スキル",
+    "connectors": "コネクタと MCP",
+    "manage": "管理",
+    "emptyTitle": "コネクタがまだありません",
+    "emptyBody": "Tencent Docs、DingTalk、Feishu などをつなぐと Agent が直接使えます",
+    "loading": "読み込み中…",
+    "toolCount": "{{count}} 個のツール",
+    "skills": "スキル",
+    "footnote": "スイッチはこのコンピュータにのみ適用されます。スキルの変更は新しいタスクから反映されます。"
   }
 }

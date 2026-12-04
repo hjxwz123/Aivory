@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
+import { ASK_USER_TOOL } from './ask-user.mjs'
 
 export const DEFAULT_PERMISSION = 'ask'
 export const READ_TOOLS = ['read', 'grep', 'find', 'ls']
@@ -33,6 +34,16 @@ async function isWorkspaceRead(cwd, input) {
   } catch {
     return false
   }
+}
+
+/** Reads by absolute path inside a folder the app manages, such as shared skills. */
+async function isRootRead(roots, input) {
+  const requested = input.path
+  if (typeof requested !== 'string' || !path.isAbsolute(requested)) return false
+  for (const root of roots) {
+    if (await isWorkspaceRead(root, input)) return true
+  }
+  return false
 }
 
 /** A file that may not exist yet still has to resolve inside the workspace. */
@@ -71,9 +82,12 @@ export class ToolPermissions {
   #stopping = false
   /** Approvals the user extended to the rest of this task (until it closes). */
   #grants = new Set()
+  #extra = new Map()
 
   constructor(manager, notify, initialMode) {
     this.manager = manager
+    /** Folders outside the workspace whose files may be read without asking. */
+    this.readRoots = []
     this.cwd = manager.getCwd()
     this.notify = notify
     this.mode = initialMode ?? manager.getEntries().findLast((entry) =>
@@ -85,8 +99,16 @@ export class ToolPermissions {
     this.manager.appendCustomEntry(PERMISSION_ENTRY, this.mode)
   }
 
+  /** MCP tools shared with chat mode: name → label shown on the approval card. */
+  setExtraTools(labels) {
+    this.#extra = new Map(labels)
+  }
+
   get tools() {
-    return this.mode === 'read-only' ? READ_TOOLS : WORK_TOOLS
+    // Asking the user a question is never gated; it only pauses the agent.
+    // Connector tools can change remote data, so read-only mode leaves them out.
+    if (this.mode === 'read-only') return [...READ_TOOLS, ASK_USER_TOOL]
+    return [...WORK_TOOLS, ...this.#extra.keys(), ASK_USER_TOOL]
   }
 
   get requests() {
@@ -101,8 +123,11 @@ export class ToolPermissions {
 
   async check({ toolName, input }) {
     if (this.#stopping) return BLOCKED
+    if (toolName === ASK_USER_TOOL) return
     if (this.mode === 'full') return
-    if (READ_TOOLS.includes(toolName) && await isWorkspaceRead(this.cwd, input)) return this.#stopping ? BLOCKED : undefined
+    if (READ_TOOLS.includes(toolName) && (await isWorkspaceRead(this.cwd, input) || await isRootRead(this.readRoots, input))) {
+      return this.#stopping ? BLOCKED : undefined
+    }
     if (this.#stopping) return BLOCKED
     if (this.mode === 'read-only') return { block: true, reason: 'Read-only mode allows reading files inside the workspace.' }
 
@@ -114,12 +139,16 @@ export class ToolPermissions {
     }
     // What "allow for this task" would cover: this exact command, every file
     // edit inside the workspace, or otherwise this exact call.
+    // A connector tool is granted by name.
+    const label = this.#extra.get(toolName)
     const scope = typeof command === 'string' ? 'command'
-      : EDIT_TOOLS.includes(toolName) && await isWorkspaceWrite(this.cwd, input.path) ? 'edits' : 'exact'
-    const grant = scope === 'command' ? `command\u0000${command}` : scope === 'edits' ? 'edits' : `exact\u0000${toolName}\u0000${details}`
+      : label ? 'tool'
+        : EDIT_TOOLS.includes(toolName) && await isWorkspaceWrite(this.cwd, input.path) ? 'edits' : 'exact'
+    const grant = scope === 'command' ? `command\u0000${command}` : scope === 'edits' ? 'edits'
+      : scope === 'tool' ? `tool\u0000${toolName}` : `exact\u0000${toolName}\u0000${details}`
     if (this.#stopping) return BLOCKED
     if (this.#grants.has(grant)) return
-    const request = { id: randomUUID(), toolName, details: details.slice(0, 64_000), truncated: details.length > 64_000, scope }
+    const request = { id: randomUUID(), toolName, ...(label ? { label } : {}), details: details.slice(0, 64_000), truncated: details.length > 64_000, scope }
     return new Promise((resolve) => {
       this.#pending.set(request.id, { request, grant, resolve })
       this.notify()

@@ -87,7 +87,8 @@
       "grep": "搜索",
       "find": "查找",
       "glob": "查找",
-      "ls": "列出"
+      "ls": "列出",
+      "ask_user": "向你提问"
     },
     "model": "模型",
     "thinkingLevel": "思考强度",
@@ -382,7 +383,8 @@
     "allowSession": {
       "command": "本任务内始终允许此命令",
       "edits": "本任务内允许所有修改",
-      "exact": "本任务内始终允许"
+      "exact": "本任务内始终允许",
+      "tool": "本任务内始终允许此工具"
     },
     "denyWithReason": "拒绝并说明",
     "reasonLabel": "告诉 Agent 应该怎么做",
@@ -402,6 +404,10 @@
     "approval": {
       "title": "Aivory · 需要你的确认",
       "body": "Agent 正在等待你允许一项操作。"
+    },
+    "question": {
+      "title": "Aivory · Agent 有问题",
+      "body": "Agent 正在等你回答一个问题。"
     }
   },
   "remote": {
@@ -455,7 +461,8 @@
       "approvals": "「{{name}}」上有 {{count}} 项操作等待确认，请在电脑上处理。",
       "offlinePlaceholder": "电脑离线，暂时不能发送",
       "runningPlaceholder": "Agent 正在工作，消息会在当前步骤后送达…",
-      "placeholder": "发送给「{{name}}」继续这个任务…"
+      "placeholder": "发送给「{{name}}」继续这个任务…",
+      "question": "Agent 在等待回答，请在「{{name}}」上作答："
     },
     "errors": {
       "device_offline": "电脑已离线，消息没有发送",
@@ -478,5 +485,37 @@
     "hint": "输入文件名来引用工作区里的文件",
     "searching": "正在搜索…",
     "empty": "没有匹配的文件"
+  },
+  "questions": {
+    "title": "Agent 想问你",
+    "number": "问题 {{number}}",
+    "multi": "可多选",
+    "other": "其他回答",
+    "otherPlaceholder": "或者写下你的回答…",
+    "answerPlaceholder": "写下你的回答…",
+    "skip": "跳过",
+    "back": "上一个",
+    "next": "下一个",
+    "submit": "提交回答"
+  },
+  "timer": {
+    "hours": "{{hours}} 小时 {{minutes}} 分",
+    "minutes": "{{minutes}} 分 {{seconds}} 秒",
+    "seconds": "{{seconds}} 秒",
+    "thisRun": "本次运行",
+    "total": "累计工作"
+  },
+  "tools": {
+    "title": "连接器",
+    "active": "{{count}} 项已启用",
+    "hint": "连接器、MCP 服务和技能，与对话模式共用",
+    "connectors": "连接器与 MCP",
+    "manage": "管理",
+    "emptyTitle": "还没有连接器",
+    "emptyBody": "连接腾讯文档、钉钉、飞书等，让 Agent 直接读写",
+    "loading": "正在加载…",
+    "toolCount": "{{count}} 个工具",
+    "skills": "技能",
+    "footnote": "开关只影响这台电脑。技能的变更在新任务中生效。"
   }
 }

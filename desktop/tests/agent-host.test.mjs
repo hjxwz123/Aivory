@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AgentHost, promptImages } from '../agent/host.mjs'
+import { proxyToolName } from '../agent/work-tools.mjs'
 
 const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
 
@@ -611,4 +612,77 @@ test('a message steered during the answer reaches the real SDK as the next turn'
   assert.deepEqual(view.queue, { steering: [], followUp: [] })
   assert.equal(view.running, false)
   assert.ok(JSON.stringify(requests.at(-1).parsed.messages).includes('Also mention the file name.'))
+})
+
+test('the agent can ask the user a question in a real SDK run, and work time is tracked', { timeout: 15_000 }, async (t) => {
+  const { server, requests } = mockProvider({ toolName: 'ask_user', args: { questions: [{ question: 'Which colour?', options: [{ label: 'Blue' }, { label: 'Green' }] }] }, replyDelay: 10 })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-question-'))
+  const host = startHost(agentDir)
+  t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'mock-1' }],
+  })
+  const view = await host.call('sessions.create', { permission: 'read-only' })
+  assert.deepEqual(view.questions, [])
+  assert.equal(view.workMs, 0)
+  await host.call('session.prompt', { sessionId: view.sessionId, text: 'Pick a colour' })
+  const asked = await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === view.sessionId && data.questions.length > 0)
+  assert.equal(typeof asked.data.runStartedAt, 'number')
+  const question = asked.data.questions[0]
+  assert.deepEqual(question.questions[0].options.map(({ label }) => label), ['Blue', 'Green'])
+  assert.ok(requests[0].parsed.tools.some(({ function: fn }) => fn.name === 'ask_user'))
+  await assert.rejects(host.call('session.answer', { sessionId: view.sessionId, id: question.id, answers: [{ selected: ['Red'] }] }), { code: 'invalid_input' })
+  await assert.rejects(host.call('session.answer', { sessionId: view.sessionId, id: 'nope', answers: null }), { code: 'question_expired' })
+  await host.call('session.answer', { sessionId: view.sessionId, id: question.id, answers: [{ selected: ['Green'], text: 'dark' }] })
+  const settled = await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === view.sessionId && !data.running)
+  const toolMessage = requests.at(-1).parsed.messages.find((message) => message.role === 'tool')
+  assert.match(String(toolMessage.content), /Which colour\?\n {3}→ Green; dark/)
+  assert.deepEqual(settled.data.questions, [])
+  assert.equal(settled.data.runStartedAt, null)
+  assert.ok(settled.data.workMs > 0)
+})
+
+test('connector tools shared with chat mode relay through the renderer, and shared skills reach the prompt', { timeout: 15_000 }, async (t) => {
+  const name = proxyToolName('mcp_fetch-doc_aaaa', 'fetch-doc')
+  const { server, requests } = mockProvider({ toolName: name, args: { id: 'doc-7' }, replyDelay: 10 })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-connectors-'))
+  const host = startHost(agentDir)
+  t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'mock-1' }],
+  })
+  const view = await host.call('sessions.create', { permission: 'full' })
+  const synced = await host.call('tools.sync', {
+    servers: [{ id: 'umcp_1', kind: 'usermcp', name: 'Tencent Docs', tools: [{ name: 'mcp_fetch-doc_aaaa', title: 'fetch-doc', description: 'Fetch a document', inputSchema: { type: 'object', properties: { id: { type: 'string' } } } }] }],
+    skills: [{ id: 'sk1', name: 'Weekly Report', description: 'Write the weekly report', instructions: 'Use the template.', version: 1 }],
+  })
+  assert.deepEqual(synced.servers.map(({ tools }) => tools), [1])
+  // The open task picks up the new tool; the skill applies to new tasks.
+  await host.call('session.prompt', { sessionId: view.sessionId, text: 'Read doc 7' })
+  const call = await host.waitFor(({ event }) => event === 'tool.call')
+  assert.deepEqual(call.data.arguments, { id: 'doc-7' })
+  assert.equal(call.data.name, 'mcp_fetch-doc_aaaa')
+  assert.ok(requests[0].parsed.tools.some(({ function: fn }) => fn.name === name))
+  await host.call('tools.respond', { requestId: call.data.requestId, ok: true, output: 'Quarterly plan' })
+  await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === view.sessionId && !data.running)
+  assert.match(String(requests.at(-1).parsed.messages.find((message) => message.role === 'tool').content), /Quarterly plan/)
+
+  const next = await host.call('sessions.create', {})
+  await host.call('session.prompt', { sessionId: next.sessionId, text: 'Hello' })
+  await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === next.sessionId && data.approvals.length > 0)
+  const system = requests.at(-1).parsed.messages.find((message) => message.role === 'system' || message.role === 'developer')
+  assert.match(String(system.content), /weekly-report/)
+  assert.match(String(system.content), /Weekly Report: Write the weekly report/)
+  const approval = (await host.call('session.get', { sessionId: next.sessionId })).approvals[0]
+  assert.equal(approval.scope, 'tool')
+  assert.equal(approval.label, 'Tencent Docs · fetch-doc')
+  await host.call('session.abort', { sessionId: next.sessionId })
 })

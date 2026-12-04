@@ -1,7 +1,7 @@
 import { Fragment, Suspense, useEffect, useRef, type ComponentType } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
-import { User, Wand2, Palette, Bell, Laptop, Sparkles, ShieldCheck, Keyboard, Info, X } from '@/components/icons'
+import { User, Wand2, Palette, Bell, Laptop, Blocks, Sparkles, ShieldCheck, Keyboard, Info, X } from '@/components/icons'
 import { DialogOverlay, DialogTitle } from '@/components/ui/dialog'
 import { useSettingsModal, type SettingsTab } from '@/store/settings-modal'
 import { useAuth } from '@/store/auth'
@@ -26,6 +26,7 @@ const tabDefs = [
   { key: 'appearance', icon: Palette },
   { key: 'notifications', icon: Bell },
   { key: 'devices', icon: Laptop },
+  { key: 'connectors', icon: Blocks },
   { key: 'models', icon: Sparkles },
   { key: 'privacy', icon: ShieldCheck },
   { key: 'shortcuts', icon: Keyboard },
@@ -43,6 +44,7 @@ const tabPages: Record<SettingsTab, PreloadableLazy<ComponentType>> = {
   appearance: lazyWithPreload(() => import('./Appearance')),
   notifications: lazyWithPreload(() => import('./Notifications')),
   devices: lazyWithPreload(() => import('./Devices')),
+  connectors: lazyWithPreload(() => import('./Connectors')),
   models: lazyWithPreload(() => import('./Models')),
   privacy: lazyWithPreload(() => import('./Privacy')),
   shortcuts: lazyWithPreload(() => import('./Shortcuts')),

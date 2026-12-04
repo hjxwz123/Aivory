@@ -13,7 +13,7 @@ import { continuousRadius } from '@/lib/continuous-corners'
 import type { WorkBlock, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
 import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
-import { argPath, fileName, formatDuration, isEditTool, patchStats } from './work-format'
+import { argPath, connectorToolName, fileName, formatDuration, isEditTool, patchStats } from './work-format'
 import { buildTurns, splitTurn, type WorkStep, type WorkTurn } from './work-model'
 import { WorkPathLabel } from './work-ui'
 import { DiffStat, GitDiffView } from './workspace/git-diff-view'
@@ -201,7 +201,7 @@ function WorkLog({ steps, results, toolOf, running, elapsed }: {
       <span className="work-shimmer shrink-0">{toolSteps.length ? t('session.working') : t('session.log.thinking')}</span>
       {activeTool && (
         <span className="min-w-0 truncate text-[var(--color-fg-subtle)]">
-          {t(`session.toolNames.${activeName}`, { defaultValue: activeName })}
+          {connectorToolName(activeName) ?? t(`session.toolNames.${activeName}`, { defaultValue: activeName })}
           {activeTool.block.summary ? <span className="font-mono text-[12px]"> {activeTool.block.summary}</span> : null}
         </span>
       )}
@@ -301,7 +301,7 @@ function ToolStep({ block, result, live, turnRunning }: {
   const id = useId()
   const name = block.toolName ?? ''
   const status = result ? (result.isError ? 'error' : 'done') : live?.status ?? (turnRunning ? 'running' : 'idle')
-  const title = t(`session.toolNames.${name}`, { defaultValue: name })
+  const title = connectorToolName(name) ?? t(`session.toolNames.${name}`, { defaultValue: name })
   const path = isEditTool(name) || name === 'read' ? argPath(block.text, block.summary) : ''
   const stats = result?.patch ? patchStats(result.patch) : null
 

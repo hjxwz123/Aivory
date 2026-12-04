@@ -10,7 +10,8 @@
     "shortcuts": "ショートカット",
     "about": "について",
     "work": "仕事",
-    "devices": "デバイス"
+    "devices": "デバイス",
+    "connectors": "コネクタ"
   },
   "notifications": {
     "title": "通知",
@@ -516,6 +517,45 @@
       "permissionBody": "Web から空のフォルダーで始めたタスクに使います。「毎回確認」の場合、ファイルの書き込みやコマンドの実行にはこのコンピューターでの承認が必要です。",
       "ask": "毎回確認",
       "full": "フルアクセス"
+    }
+  },
+  "connectors": {
+    "title": "コネクタ",
+    "intro": "普段使う業務・開発サービスを Aivory につなぎます。接続すると、チャットとデスクトップの作業モードで Agent がそのツールを使えます。認証情報はサーバーに保存され、あなた自身のリクエストにのみ使われます。",
+    "search": "コネクタを検索",
+    "loadFailed": "コネクタを読み込めませんでした。後でもう一度お試しください。",
+    "noMatch": "一致するコネクタはありません。",
+    "connected": "接続済み",
+    "more": "その他のコネクタ",
+    "official": "公式",
+    "needsAttention": "要確認",
+    "connectedTools": "接続済み · {{count}} 個のツール",
+    "notConnected": "未接続",
+    "manage": "管理",
+    "connect": "接続",
+    "connectedWithError": "保存しましたが、まだツール一覧を取得できません。認証情報を確認してください。",
+    "connectedToast": "{{name}} を接続しました",
+    "connectFailed": "接続できませんでした",
+    "disconnected": "接続を解除しました",
+    "disconnectFailed": "接続を解除できませんでした",
+    "usableIn": "チャットと作業モードで使えます。",
+    "getCredential": "認証情報を取得",
+    "optional": "（任意）",
+    "hide": "非表示",
+    "show": "表示",
+    "privacy": "認証情報はサーバーに暗号化して保存され、誰にも表示されず、デスクトップアプリにも送られません。",
+    "disconnect": "接続を解除",
+    "docs": "ドキュメント",
+    "reconnect": "再接続",
+    "updateCredential": "認証情報を更新",
+    "categories": {
+      "label": "カテゴリ",
+      "all": "すべて",
+      "docs": "ドキュメント",
+      "office": "ワークプレイス",
+      "dev": "開発",
+      "life": "生活",
+      "custom": "カスタム"
     }
   }
 }

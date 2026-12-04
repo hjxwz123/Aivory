@@ -87,7 +87,8 @@
       "grep": "Search",
       "find": "Find",
       "glob": "Find",
-      "ls": "List"
+      "ls": "List",
+      "ask_user": "Asked you"
     },
     "model": "Model",
     "thinkingLevel": "Thinking",
@@ -389,7 +390,8 @@
     "allowSession": {
       "command": "Always allow this command in this task",
       "edits": "Allow all edits in this task",
-      "exact": "Always allow in this task"
+      "exact": "Always allow in this task",
+      "tool": "Always allow this tool in this task"
     },
     "denyWithReason": "Deny and explain",
     "reasonLabel": "Tell the agent what to do instead",
@@ -409,6 +411,10 @@
     "approval": {
       "title": "Aivory · Approval needed",
       "body": "The agent is waiting for you to allow an action."
+    },
+    "question": {
+      "title": "Aivory · The agent has a question",
+      "body": "The agent is waiting for your answer."
     }
   },
   "remote": {
@@ -463,7 +469,8 @@
       "approvals_other": "{{count}} actions are waiting for approval on {{name}}. Handle them on the computer.",
       "offlinePlaceholder": "The computer is offline",
       "runningPlaceholder": "The agent is working. Your message arrives after the current step…",
-      "placeholder": "Send to {{name}} to continue this task…"
+      "placeholder": "Send to {{name}} to continue this task…",
+      "question": "The agent is waiting for an answer. Reply on {{name}}:"
     },
     "errors": {
       "device_offline": "The computer went offline. Your message was not sent.",
@@ -486,5 +493,38 @@
     "hint": "Type a file name to mention a file in the workspace",
     "searching": "Searching…",
     "empty": "No matching files"
+  },
+  "questions": {
+    "title": "The agent has a question",
+    "number": "Question {{number}}",
+    "multi": "Choose any that apply",
+    "other": "Other answer",
+    "otherPlaceholder": "Or write your own answer…",
+    "answerPlaceholder": "Write your answer…",
+    "skip": "Skip",
+    "back": "Back",
+    "next": "Next",
+    "submit": "Send answer"
+  },
+  "timer": {
+    "hours": "{{hours}}h {{minutes}}m",
+    "minutes": "{{minutes}}m {{seconds}}s",
+    "seconds": "{{seconds}}s",
+    "thisRun": "This run",
+    "total": "Worked"
+  },
+  "tools": {
+    "title": "Connectors",
+    "active": "{{count}} on",
+    "hint": "Connectors, MCP services and skills, shared with chat",
+    "connectors": "Connectors & MCP",
+    "manage": "Manage",
+    "emptyTitle": "No connectors yet",
+    "emptyBody": "Connect Tencent Docs, DingTalk, Feishu and more so the agent can use them",
+    "loading": "Loading…",
+    "toolCount_one": "{{count}} tool",
+    "toolCount_other": "{{count}} tools",
+    "skills": "Skills",
+    "footnote": "These switches apply to this computer. Skill changes apply to new tasks."
   }
 }
