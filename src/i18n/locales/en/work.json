@@ -532,6 +532,20 @@
     "addMcp": "Add your own MCP service",
     "addSkill": "Add your own skill"
   },
+  "voice": {
+    "start": "Voice input",
+    "stop": "Stop recording",
+    "connecting": "Connecting…",
+    "transcribing": "Transcribing…",
+    "unavailable": "Voice input isn't configured",
+    "unsupported": "Voice input isn't supported in this browser.",
+    "permission": "Microphone access was denied.",
+    "failed": "Couldn't transcribe the recording.",
+    "insufficientCredits": "Not enough credits for model speech recognition. You can switch to browser recognition in Settings → Models.",
+    "creditsExhausted": "Your credits ran out, so voice input stopped.",
+    "no-microphone": "No microphone was found.",
+    "network": "Browser speech recognition needs a network connection. Check your connection and try again."
+  },
   "account": {
     "group": "Aivory account",
     "default": "Default",
@@ -556,6 +570,7 @@
     "now": "Now",
     "otherTimes": "Other times",
     "perMillion": "Per million tokens",
+    "spent": "Spent",
     "credits": "{{credits}} credits",
     "liveUsage": "{{credits}} credits · {{tokens}} tokens so far",
     "liveTokens": "{{tokens}} tokens so far"

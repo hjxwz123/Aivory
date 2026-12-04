@@ -2,11 +2,17 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ApiWorkCatalogModel } from '@/api/work-models'
 import type { WorkSessionView } from '@/lib/desktop-agent'
+import { EMPTY_WORK_ACCOUNT, setWorkAccountSnapshot } from '@/lib/work-account-state'
+
+const { copy } = vi.hoisted(() => ({ copy: vi.fn(async () => true) }))
 
 vi.mock('@/store/workspaces', () => ({ useWorkspaces: { getState: () => ({ activeId: null, lockedWorkspaceId: null }) } }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock('@/hooks/use-clipboard', () => ({ useCopy: () => ({ copied: false, copy: vi.fn(async () => true) }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({
+  i18n: { language: 'en' }, t: (key: string, values?: { credits?: string }) => values?.credits === undefined ? key : `${key}:${values.credits}`,
+}) }))
+vi.mock('@/hooks/use-clipboard', () => ({ useCopy: () => ({ copied: false, copy }) }))
 vi.mock('@/components/chat/image-lightbox', () => ({
   ImageLightbox: ({ src, filename }: { src: string; filename?: string }) => createElement('div', { 'data-lightbox': src, 'data-filename': filename }),
 }))
@@ -29,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  setWorkAccountSnapshot(EMPTY_WORK_ACCOUNT)
   delete (window as { aivoryDesktop?: unknown }).aivoryDesktop
 })
 
@@ -44,6 +51,29 @@ const base: WorkSessionView = {
 }
 
 describe('work transcript', () => {
+  it('shows the timestamp, configured model icon, zero credits and copy on previous replies', async () => {
+    const model: ApiWorkCatalogModel = {
+      id: 'studio-flash', label: 'Hy4 flash', description: '', icon: '🐋', api: 'openai-responses', reasoning: false, thinking_levels: [],
+      vision: false, context_window: 128000, max_output_tokens: 8192, free: true, periods: [],
+      price: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, base_price: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+    }
+    setWorkAccountSnapshot({ catalog: null, byId: new Map([[model.id, model]]), loaded: true })
+    const timestamp = '2026-11-23T14:21:00.000Z'
+    const view: WorkSessionView = { ...base, messages: [
+      base.messages[0],
+      { ...base.messages[3], timestamp, model: 'aivory/studio-flash' },
+      { id: 'u2', role: 'user', timestamp: '', blocks: [{ kind: 'text', text: 'Follow up' }] },
+    ] }
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: view.stream })))
+    const footer = container.querySelector('[data-work-reply-footer]')!
+    expect(footer.previousElementSibling?.textContent).toBe('It says hello.')
+    expect(footer.textContent).toContain('🐋Hy4 flash')
+    expect(footer.textContent).toContain('account.credits:0')
+    expect(footer.querySelector('time')?.dateTime).toBe(timestamp)
+    await act(async () => footer.querySelector<HTMLButtonElement>('button[aria-label="session.copy"]')!.click())
+    expect(copy).toHaveBeenCalledWith('It says hello.')
+  })
+
   it('shows the user message, a collapsed process with the tool, and the answer', async () => {
     await act(async () => root.render(createElement(WorkTranscript, { view: base, stream: base.stream })))
     expect(container.textContent).toContain('what is in a.txt?')

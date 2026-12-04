@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, KeyRound, Loader2, Minimize2, Paperclip, Plus, StopCircle, Undo2 } from '@/components/icons'
+import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, KeyRound, Loader2, Minimize2, Paperclip, Plus, StopCircle, Undo2 } from '@/components/icons'
 import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
 import { ModelIcon } from '@/components/chat/model-icon'
 import { ACCOUNT_PROVIDER, isAccountModel, useWorkAccount } from '@/lib/work-account-state'
@@ -10,9 +10,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { WorkImage, WorkModel, WorkThinkingLevel } from '@/lib/desktop-agent'
+import { joinTranscript } from '@/lib/browser-speech'
 import { COMPOSER_CHIP, mentionText } from './work-format'
 import { readDraft, saveDraft } from './work-drafts'
 import { modelKey } from './work-model'
+import { useWorkVoice } from './use-work-voice'
 import { toast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 
@@ -102,6 +104,17 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
   const readingRef = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const queueing = running && Boolean(onQueue)
+  const acceptsInput = !disabled && (!running || queueing)
+  const voice = useWorkVoice(acceptsInput, draftKey, (text) => {
+    setDraft((current) => current.key === draftKey ? { ...current, text: joinTranscript(current.text, text) } : current)
+    requestAnimationFrame(() => {
+      const input = ref.current
+      if (!input) return
+      input.focus()
+      input.setSelectionRange(input.value.length, input.value.length)
+    })
+  })
   const composing = useRef(false)
   const dragDepth = useRef(0)
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null)
@@ -194,9 +207,8 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
     node.style.height = `${Math.min(node.scrollHeight, 240)}px`
   }, [value])
 
-  const queueing = running && Boolean(onQueue)
   const hasDraft = Boolean(value.trim() || attachments.length)
-  const canSend = hasDraft && !disabled && (!running || queueing) && !sending && !reading
+  const canSend = hasDraft && acceptsInput && !sending && !reading && !voice.active
   const submit = async () => {
     const text = value.trim()
     const send = running ? onQueue : onSubmit
@@ -218,6 +230,9 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
   const hasFiles = (event: DragEvent<HTMLDivElement>) => event.dataTransfer.types.includes('Files')
   const actionLabel = t(running ? 'session.stop' : 'session.send')
   const attachDisabled = disabled || (running && !onQueue) || sending || reading || attachments.length >= MAX_IMAGES
+  const voiceLabel = t(voice.phase === 'transcribing' ? 'voice.transcribing'
+    : voice.phase === 'connecting' ? 'voice.connecting'
+      : voice.phase === 'recording' ? 'voice.stop' : voice.available ? 'voice.start' : 'voice.unavailable')
 
   return (
     <div
@@ -327,6 +342,7 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
         }}
         className="block max-h-60 min-h-20 w-full resize-none bg-transparent px-4 pb-1.5 pt-3.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)] disabled:cursor-not-allowed"
       />
+      {voice.preview && <p data-work-voice-preview className="max-h-24 overflow-y-auto px-4 pb-2 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg-muted)] whitespace-pre-wrap break-words">{voice.preview}</p>}
       <div className="flex min-w-0 items-center gap-1 px-2 pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-none">
           <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden onChange={(event) => {
@@ -345,6 +361,23 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
         </div>
         <div className="flex min-w-0 max-w-[70%] shrink-0 items-center gap-0.5 pl-1">
           {trailing}
+          {voice.allowed && acceptsInput && (
+            <Tooltip content={voiceLabel}>
+              <button type="button" aria-label={voice.phase === 'connecting' ? t('voice.stop') : voiceLabel}
+                aria-pressed={voice.active} aria-busy={voice.phase === 'connecting' || voice.phase === 'transcribing' || undefined}
+                disabled={!voice.available || sending || voice.phase === 'transcribing'} data-work-action="voice"
+                onClick={() => void voice.toggle()}
+                className="interactive inline-flex size-9 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] enabled:hover:opacity-90 disabled:opacity-50 max-sm:size-11">
+                <span className={cn('inline-flex size-8 items-center justify-center rounded-full',
+                  voice.phase === 'recording' ? 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]'
+                    : voice.phase === 'connecting' ? 'bg-[var(--color-secondary-soft)] text-[var(--color-secondary)]'
+                      : 'bg-[var(--color-tool-idle)] text-[var(--color-fg-muted)]')}>
+                  {voice.phase === 'transcribing' ? <Loader2 size={15} aria-hidden className="animate-spin motion-reduce:animate-none" />
+                    : <AudioWaveform size={16} strokeWidth={2.1} aria-hidden className={cn(voice.active && 'animate-[streaming-pulse_1600ms_ease-in-out_infinite] motion-reduce:animate-none')} />}
+                </span>
+              </button>
+            </Tooltip>
+          )}
           {queueing && hasDraft && (
             <Tooltip content={t('session.queueHint')}>
               <button type="button" aria-label={t('session.queue')} data-work-action="queue"

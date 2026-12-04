@@ -523,6 +523,20 @@
     "addMcp": "自分の MCP サービスを追加",
     "addSkill": "自分のスキルを追加"
   },
+  "voice": {
+    "start": "音声入力",
+    "stop": "録音を停止",
+    "connecting": "接続中…",
+    "transcribing": "文字起こし中…",
+    "unavailable": "音声入力が設定されていません",
+    "unsupported": "このブラウザでは音声入力に対応していません。",
+    "permission": "マイクへのアクセスが拒否されました。",
+    "failed": "録音を文字起こしできませんでした。",
+    "insufficientCredits": "クレジットが不足しているため、モデル音声認識を使えません。「設定 → モデル」でブラウザ認識に切り替えられます。",
+    "creditsExhausted": "クレジットがなくなったため、音声入力を停止しました。",
+    "no-microphone": "マイクが見つかりません。",
+    "network": "ブラウザ音声認識にはネットワーク接続が必要です。接続を確認して、もう一度お試しください。"
+  },
   "account": {
     "group": "Aivory アカウント",
     "default": "既定",
@@ -547,6 +561,7 @@
     "now": "現在",
     "otherTimes": "その他の時間",
     "perMillion": "100 万トークンあたり",
+    "spent": "消費",
     "credits": "{{credits}} クレジット",
     "liveUsage": "ここまで {{credits}} クレジット · {{tokens}} トークン",
     "liveTokens": "ここまで {{tokens}} トークン"
