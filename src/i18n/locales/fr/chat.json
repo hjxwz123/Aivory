@@ -461,6 +461,7 @@
     }
   },
   "share": {
+    "aiDisclaimer": "Le contenu est généré par l’IA. Vérifiez par vous-même les informations importantes.",
     "title": "Partager la conversation",
     "body": "Créez un lien public vers un instantané en lecture seule de cette conversation. Les nouveaux messages ne seront pas ajoutés automatiquement.",
     "bodyShared": "Le lien actuel affiche le dernier instantané enregistré. La mise à jour le remplace par la conversation actuelle et crée un nouveau lien.",

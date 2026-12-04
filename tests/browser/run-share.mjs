@@ -99,6 +99,7 @@ try {
         } else {
           await page.waitForSelector('#shared-conversation-title')
           assert.ok(await page.$eval('main', (node) => node.textContent.includes('Shared content remains visible')))
+          assert.ok(await page.$eval('main', (node) => node.textContent.includes('内容由 AI 生成，重要的内容请自行核验。')))
           await page.screenshot({ path: path.join(tmpdir(), `aivory-share-${scenario}-${viewport.width}.png`) })
         }
         assert.equal(shareRequests, scenario === 'retry' ? 2 : 1)
