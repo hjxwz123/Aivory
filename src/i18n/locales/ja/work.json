@@ -124,7 +124,7 @@
     "editAndSend": "編集して再送信",
     "log": {
       "thinking": "考え中…",
-      "done": "{{count}} ステップ完了",
+      "done": "完了",
       "failed": "{{count}} 件失敗",
       "elapsed": "所要 {{duration}}"
     },

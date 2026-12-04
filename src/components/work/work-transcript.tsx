@@ -125,6 +125,8 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
   const usage = useMemo(() => turnUsage(turn.assistants, live), [turn.assistants, live])
   const tokens = usage.tokens
   const answerText = textOf(answer)
+  const stopped = !running && (retry?.status === 'aborted' || last?.stopReason === 'aborted')
+  const error = retry?.error || last?.error
   const toolOf = (block: WorkBlock) => block.toolCallId ? tools[block.toolCallId] ?? retry?.tools?.find(({ toolCallId }) => toolCallId === block.toolCallId) : undefined
   const elapsed = useMemo(() => {
     const start = Date.parse(turn.user?.timestamp ?? '')
@@ -139,7 +141,8 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
         imageScope={imageScope} onLoadImage={onLoadImage} /> : null}
 
       {steps.length > 0 ? (
-        <WorkLog steps={steps} results={turn.results} toolOf={toolOf} running={running} elapsed={running ? null : elapsed} />
+        <WorkLog steps={steps} results={turn.results} toolOf={toolOf} running={running} elapsed={running ? null : elapsed}
+          interruptedLabel={stopped ? t('session.aborted') : error ? t('session.tool.failed') : undefined} />
       ) : running && !answerText ? (
         <p role="status" className="inline-flex items-center gap-2 px-1 text-[13.5px]">
           <Loader2 size={14} aria-hidden className="animate-spin text-[var(--color-fg-muted)]" />
@@ -155,16 +158,16 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
 
       {!running && <ChangeSummary steps={steps} results={turn.results} onOpenChanges={onOpenChanges} />}
 
-      {retry?.error || last?.error ? (
+      {error ? (
         <div role="alert" className="flex items-start gap-2 rounded-[12px] bg-[var(--color-danger-soft)] px-3 py-2 text-[13px] text-[var(--color-danger)]">
           <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{retry?.error || last?.error}</span>
+          <span className="min-w-0 flex-1 break-words">{error}</span>
         </div>
       ) : null}
 
-      {(!running && (retry?.status === 'aborted' || last?.stopReason === 'aborted')) || (retry && onRetry && !disabled) ? (
+      {stopped || (retry && onRetry && !disabled) ? (
         <div className="flex flex-wrap items-center gap-2">
-          {!running && (retry?.status === 'aborted' || last?.stopReason === 'aborted') && (
+          {stopped && (
             <span className="inline-flex h-6 items-center rounded-full bg-[var(--color-bg-muted)] px-2.5 text-[12px] text-[var(--color-fg-muted)]">{t('session.aborted')}</span>
           )}
           {retry && onRetry && !disabled && (
@@ -280,12 +283,13 @@ function LiveUsage({ usage }: { usage: TurnUsage }) {
 
 // ---- The work log: everything the agent did on the way to its answer -------------
 
-function WorkLog({ steps, results, toolOf, running, elapsed }: {
+function WorkLog({ steps, results, toolOf, running, elapsed, interruptedLabel }: {
   steps: WorkStep[]
   results: Record<string, WorkMessage>
   toolOf: (block: WorkBlock) => WorkStreamTool | undefined
   running: boolean
   elapsed: number | null
+  interruptedLabel?: string
 }) {
   const { t } = useTranslation('work')
   const [open, setOpen] = useState<boolean | null>(null)
@@ -309,22 +313,20 @@ function WorkLog({ steps, results, toolOf, running, elapsed }: {
     </>
   } else {
     label = <>
-      <span className="shrink-0 text-[var(--color-fg)]">{toolSteps.length ? t('session.log.done', { count: toolSteps.length }) : t('session.process.thinking')}</span>
-      {failed > 0 && <span className="shrink-0 text-[var(--color-danger)]">· {t('session.log.failed', { count: failed })}</span>}
-      {elapsed ? <span className="shrink-0 text-[var(--color-fg-subtle)]">· {formatDuration(elapsed)}</span> : null}
+      <span className="shrink-0">{interruptedLabel ?? (toolSteps.length ? t('session.log.done') : t('session.process.thinking'))}</span>
+      {elapsed ? <span className="shrink-0 tabular-nums">{formatDuration(elapsed)}</span> : null}
     </>
   }
 
   return (
-    <div data-work-log className="overflow-hidden rounded-[16px] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]">
+    <div data-work-log className="min-w-0">
       <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setOpen(!expanded)}
-        className="interactive flex min-h-10 w-full min-w-0 items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-ring)]">
-        <span className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-full',
-          running ? 'text-[var(--color-accent)]' : failed ? 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]' : 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]')}>
-          {running ? <Loader2 size={14} aria-hidden className="animate-spin" /> : failed ? <AlertTriangle size={11} aria-hidden /> : <Check size={12} aria-hidden strokeWidth={2.5} />}
-        </span>
-        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">{label}</span>
-        <ChevronRight size={14} aria-hidden className={cn('shrink-0 text-[var(--color-fg-subtle)] transition-transform duration-150 motion-reduce:transition-none', expanded && 'rotate-90')} />
+        className="interactive flex min-h-8 w-fit max-w-full items-center gap-1.5 rounded-[8px] px-1 py-1 text-left text-[13px] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+        {running ? <Loader2 size={14} aria-hidden className="shrink-0 animate-spin text-[var(--color-accent)]" /> : failed > 0 ? (
+          <AlertTriangle size={13} role="img" aria-label={t('session.log.failed', { count: failed })} className="shrink-0 text-[var(--color-danger)]" />
+        ) : null}
+        <span className="flex min-w-0 items-baseline gap-1.5">{label}</span>
+        <ChevronRight size={13} aria-hidden className={cn('shrink-0 transition-transform duration-150 motion-reduce:transition-none', expanded && 'rotate-90')} />
       </button>
       <Disclosure open={expanded} id={id}>
         <ol className="flex min-w-0 flex-col gap-0.5 px-2 pb-2">

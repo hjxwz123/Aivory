@@ -125,8 +125,7 @@
     "editAndSend": "Modifier et renvoyer",
     "log": {
       "thinking": "Réflexion…",
-      "done_one": "{{count}} étape terminée",
-      "done_other": "{{count}} étapes terminées",
+      "done": "Terminé",
       "failed_one": "{{count}} échec",
       "failed_other": "{{count}} échecs",
       "elapsed": "Durée {{duration}}"
