@@ -3148,29 +3148,38 @@
     }
   },
   "htmlPreviews": {
-    "title": "HTML プレビューリンク",
-    "lead": "完了した AI の HTML 応答から作成された公開プレビューリンクを確認し、無効化します。",
-    "total": "公開リンク {{count}} 件",
-    "searchPlaceholder": "リンク、名前、メールを検索",
-    "loadFailed": "公開 HTML プレビューリンクを読み込めませんでした。",
-    "empty": "公開 HTML プレビューリンクはありません",
+    "title": "Artifacts",
+    "lead": "メンバーがチャットやワークモードから公開した Artifact（旧 HTML プレビューリンクを含む）を確認・取り消します。取り消すとリンクだけが無効になり、ファイルはメンバーのマイファイルに残ります。",
+    "total": "Artifact {{count}} 件",
+    "searchPlaceholder": "タイトル、リンク、名前、メールで検索",
+    "loadFailed": "Artifacts を読み込めませんでした。",
+    "empty": "Artifact はまだありません",
     "emptyFiltered": "検索条件に一致するリンクはありません",
-    "emptyLead": "ユーザーが HTML 応答から公開プレビューリンクをコピーすると、ここに表示されます。",
-    "open": "プレビューを開く",
-    "copyLabel": "公開プレビューリンクをコピー",
-    "deleteLabel": "公開プレビューリンクを削除",
-    "copied": "公開プレビューリンクをコピーしました",
-    "copyFailed": "公開プレビューリンクをコピーできませんでした。",
-    "deleted": "公開プレビューリンクを削除しました",
-    "deleteFailed": "公開プレビューリンクを削除できませんでした。",
-    "deleteTitle": "この公開プレビューリンクを削除しますか?",
-    "deleteDescription": "削除すると、このリンクから直ちにアクセスできなくなります。この操作は元に戻せません。",
+    "emptyLead": "メンバーが Artifact を公開するとここに表示されます。",
+    "open": "Artifact を開く",
+    "copyLabel": "Artifact のリンクをコピー",
+    "deleteLabel": "Artifact を取り消す",
+    "copied": "Artifact のリンクをコピーしました",
+    "copyFailed": "Artifact のリンクをコピーできませんでした。",
+    "deleted": "Artifact を取り消しました",
+    "deleteFailed": "Artifact を取り消せませんでした。",
+    "deleteTitle": "この Artifact を取り消しますか？",
+    "deleteDescription": "このリンクには誰もアクセスできなくなります。ファイルはメンバーのマイファイルに残ります。この操作は元に戻せません。",
     "table": {
       "link": "公開リンク",
       "creator": "作成者",
       "created": "作成日時",
-      "actions": "操作"
-    }
+      "actions": "操作",
+      "artifact": "Artifact",
+      "contents": "内容"
+    },
+    "untitled": "無題",
+    "legacy": "旧版",
+    "source": {
+      "chat": "チャットから",
+      "work": "ワークモードから"
+    },
+    "files": "{{count}} ファイル"
   },
   "domains": {
     "permissionsNoticeTitle": "既定のユーザーグループでは全権限の有効化を推奨",

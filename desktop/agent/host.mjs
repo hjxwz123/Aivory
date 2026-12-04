@@ -23,6 +23,7 @@ import { DEFAULT_PERMISSION, isPermission, ToolPermissions, WORK_TOOLS } from '.
 import { interruptedTurn, isUser, latestDescendant, OUTCOME_ENTRY, REQUEST_ENTRY, requestForUser, SELECTION_ENTRY, userBranches, workTime } from './session-tree.mjs'
 import { ASK_USER_TOOL, askUserTool, UserQuestions } from './ask-user.mjs'
 import { WorkTools } from './work-tools.mjs'
+import { GENERATE_IMAGE_TOOL, PUBLISH_ARTIFACT_TOOL } from './work-builtins.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
@@ -86,6 +87,26 @@ async function isDirectory(dir) {
 const MAX_IMAGES = 10
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_IMAGES_BYTES = 20 * 1024 * 1024
+
+const MAX_ATTACHED_FILES = 20
+
+/**
+ * Files the user attached from the composer (absolute paths). Only the local
+ * composer sends them; each must still be a regular file.
+ */
+export async function attachedFiles(files) {
+  if (files === undefined) return []
+  if (!Array.isArray(files) || files.length > MAX_ATTACHED_FILES) throw new HostError('invalid_files', 'Attach up to 20 files')
+  const result = []
+  for (const file of files) {
+    if (typeof file !== 'string' || !path.isAbsolute(file) || file.length > 4096 || file.includes('\0')) throw new HostError('invalid_files', 'Invalid file path')
+    try {
+      const canonical = await realpath(file)
+      if ((await stat(canonical)).isFile()) result.push(canonical)
+    } catch { /* moved or deleted since it was attached */ }
+  }
+  return result
+}
 
 export function promptImages(images) {
   if (images === undefined) return []
@@ -183,6 +204,12 @@ export class AgentHost {
     this.lastActivity = this.now()
   }
 
+  /** Lets the agent read files the user attached to this message. */
+  async grantAttached(rt, files) {
+    const attached = await attachedFiles(files)
+    if (attached.length) rt.permissions.allowRead(attached)
+  }
+
   async handle(method, params = {}) {
     this.touch()
     switch (method) {
@@ -266,13 +293,18 @@ export class AgentHost {
       case 'session.get':
         return this.view(this.require(params.sessionId))
       case 'session.prompt': {
+        const rt = this.require(params.sessionId)
         const images = promptImages(params.images)
-        return this.prompt(this.require(params.sessionId), text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 }), images)
+        const message = text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 })
+        await this.grantAttached(rt, params.files)
+        return this.prompt(rt, message, images)
       }
       case 'session.steer': {
         const rt = this.require(params.sessionId)
         const images = promptImages(params.images)
-        return this.steer(rt, text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 }), images)
+        const message = text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 })
+        await this.grantAttached(rt, params.files)
+        return this.steer(rt, message, images)
       }
       case 'session.clearQueue': {
         const rt = this.require(params.sessionId)
@@ -661,7 +693,7 @@ export class AgentHost {
     let rt
     const permissions = new ToolPermissions(manager, () => { if (rt) this.emitState(rt) }, permission)
     const questions = new UserQuestions(() => { if (rt) this.emitState(rt) })
-    const definitions = this.workTools.definitions()
+    const definitions = this.workTools.definitions(cwd)
     permissions.setExtraTools(this.workTools.labels())
     permissions.readRoots = [this.workTools.skillsDir]
     const extension = { api: null }
@@ -687,7 +719,7 @@ export class AgentHost {
       resourceLoader,
       // Everything a mode can use stays registered; applyToolPermissions picks
       // the active set, so changing modes or connectors needs no new session.
-      tools: [...WORK_TOOLS, ASK_USER_TOOL, 'mcp__*'],
+      tools: [...WORK_TOOLS, ASK_USER_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, 'mcp__*'],
       customTools: [askUserTool(() => questions)],
     })
     rt = { session, cwd, scratch, permissions, questions, extension, workMs: workTime(manager.getEntries()), runStartedAt: null, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(), notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null }
@@ -708,7 +740,7 @@ export class AgentHost {
       return
     }
     rt.toolsStale = false
-    for (const definition of this.workTools.definitions()) safe(() => rt.extension.api?.registerTool(definition), null)
+    for (const definition of this.workTools.definitions(rt.cwd)) safe(() => rt.extension.api?.registerTool(definition), null)
     rt.permissions.setExtraTools(this.workTools.labels())
     this.applyToolPermissions(rt)
   }

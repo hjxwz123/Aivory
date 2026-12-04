@@ -170,7 +170,7 @@ func adminAuditClassification(r *http.Request) (eventType, action, targetType, t
 		eventType = "access"
 	case "mcp", "oauth-providers":
 		eventType = "integrations"
-	case "skills", "prompts", "image-styles", "files", "html-previews", "aippt", "notifications":
+	case "skills", "prompts", "image-styles", "files", "html-previews", "web-artifacts", "aippt", "notifications":
 		eventType = "content"
 	case "usage", "audit-logs", "tool-logs":
 		eventType = "logs"

@@ -88,7 +88,9 @@
       "find": "Find",
       "glob": "Find",
       "ls": "List",
-      "ask_user": "Asked you"
+      "ask_user": "Asked you",
+      "publish_artifact": "Publish Artifact",
+      "generate_image": "Generate image"
     },
     "model": "Model",
     "thinkingLevel": "Thinking",
@@ -148,7 +150,9 @@
     "contextTokens": "{{used}} / {{total}} tokens used",
     "revealFolder": "Show in file manager",
     "imageMissing": "The image can no longer be read",
-    "queuedIdleHint": "sent with your next message"
+    "queuedIdleHint": "sent with your next message",
+    "tokenBreakdown": "{{input}} in · {{output}} out",
+    "elapsed": "Time taken"
   },
   "settings": {
     "title": "Work models and keys",
@@ -343,7 +347,10 @@
   "attachments": {
     "add": "Attach images",
     "remove": "Remove {{name}}",
-    "limits": "Attach up to 10 PNG, JPEG, GIF or WebP images. Each can be up to 5 MB, with 20 MB total."
+    "limits": "Attach up to 10 PNG, JPEG, GIF or WebP images. Each can be up to 5 MB, with 20 MB total.",
+    "files": "Attached files",
+    "fileLimit": "Attach up to 20 files",
+    "fileFailed": "Couldn’t attach files"
   },
   "auth": {
     "title": "Provider sign-in",
@@ -530,7 +537,13 @@
     "sourceMine": "Yours",
     "sourceAdmin": "From your admin",
     "addMcp": "Add your own MCP service",
-    "addSkill": "Add your own skill"
+    "addSkill": "Add your own skill",
+    "back": "Back",
+    "builtin": "Built-in",
+    "builtinArtifacts": "Artifacts",
+    "builtinArtifactsBody": "Publish pages as shareable links",
+    "builtinImages": "Image generation",
+    "builtinImagesBody": "Uses chat’s image model and allowance"
   },
   "voice": {
     "start": "Voice input",
@@ -574,5 +587,27 @@
     "credits": "{{credits}} credits",
     "liveUsage": "{{credits}} credits · {{tokens}} tokens so far",
     "liveTokens": "{{tokens}} tokens so far"
+  },
+  "add": {
+    "title": "Add",
+    "image": "Images",
+    "imageDetail": "Or paste and drop them",
+    "file": "Files",
+    "fileDetail": "Let the agent read files on this computer",
+    "toolsDetail": "MCP, skills and built-in tools"
+  },
+  "outputs": {
+    "artifact": "Artifact",
+    "savedTo": "Saved to My files / {{folder}}",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "open": "Open",
+    "imageAlt": "Image {{index}}: {{name}}",
+    "artifactMeta_one": "{{count}} file · {{size}}",
+    "artifactMeta_other": "{{count}} files · {{size}}",
+    "images_one": "{{count}} generated image",
+    "images_other": "{{count}} generated images",
+    "imagesSaved_one": "{{count}} image saved in",
+    "imagesSaved_other": "{{count}} images saved in"
   }
 }

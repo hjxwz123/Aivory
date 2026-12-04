@@ -88,7 +88,9 @@
       "find": "検索",
       "glob": "検索",
       "ls": "一覧",
-      "ask_user": "質問"
+      "ask_user": "質問",
+      "publish_artifact": "Artifact を公開",
+      "generate_image": "画像を生成"
     },
     "model": "モデル",
     "thinkingLevel": "思考レベル",
@@ -143,7 +145,9 @@
     "contextTokens": "{{used}} / {{total}} トークン使用",
     "revealFolder": "ファイルマネージャーで開く",
     "imageMissing": "画像を読み込めなくなりました",
-    "queuedIdleHint": "次のメッセージと一緒に送信されます"
+    "queuedIdleHint": "次のメッセージと一緒に送信されます",
+    "tokenBreakdown": "入力 {{input}} · 出力 {{output}}",
+    "elapsed": "所要時間"
   },
   "settings": {
     "title": "作業モードのモデルとキー",
@@ -336,7 +340,10 @@
   "attachments": {
     "add": "画像を添付",
     "remove": "{{name}} を削除",
-    "limits": "PNG、JPEG、GIF、WebP を最大10枚、1枚5 MB、合計20 MBまで添付できます。"
+    "limits": "PNG、JPEG、GIF、WebP を最大10枚、1枚5 MB、合計20 MBまで添付できます。",
+    "files": "添付ファイル",
+    "fileLimit": "添付できるファイルは 20 個までです",
+    "fileFailed": "ファイルを追加できませんでした"
   },
   "auth": {
     "title": "プロバイダーへのログイン",
@@ -521,7 +528,13 @@
     "sourceMine": "自分",
     "sourceAdmin": "管理者が提供",
     "addMcp": "自分の MCP サービスを追加",
-    "addSkill": "自分のスキルを追加"
+    "addSkill": "自分のスキルを追加",
+    "back": "戻る",
+    "builtin": "組み込みツール",
+    "builtinArtifacts": "Artifacts",
+    "builtinArtifactsBody": "ページを共有リンクとして公開",
+    "builtinImages": "画像生成",
+    "builtinImagesBody": "チャットと同じ画像モデルと利用枠を使用"
   },
   "voice": {
     "start": "音声入力",
@@ -565,5 +578,24 @@
     "credits": "{{credits}} クレジット",
     "liveUsage": "ここまで {{credits}} クレジット · {{tokens}} トークン",
     "liveTokens": "ここまで {{tokens}} トークン"
+  },
+  "add": {
+    "title": "追加",
+    "image": "画像",
+    "imageDetail": "貼り付け・ドロップでも追加できます",
+    "file": "ファイル",
+    "fileDetail": "このコンピュータのファイルを Agent に読ませる",
+    "toolsDetail": "MCP、スキル、組み込みツール"
+  },
+  "outputs": {
+    "artifact": "Artifact",
+    "savedTo": "マイファイル / {{folder}} に保存済み",
+    "copyLink": "リンクをコピー",
+    "linkCopied": "リンクをコピーしました",
+    "open": "開く",
+    "imageAlt": "画像 {{index}}：{{name}}",
+    "artifactMeta": "{{count}} ファイル · {{size}}",
+    "images": "生成された画像 {{count}} 枚",
+    "imagesSaved": "{{count}} 枚の画像を保存しました："
   }
 }

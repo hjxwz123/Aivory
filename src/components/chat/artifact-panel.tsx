@@ -22,7 +22,8 @@ import { EditorErrorBoundary } from '@/components/files/editors/editor-error-bou
 import { documentEditorFor, type EditedContent } from '@/components/files/editors/editor-types'
 import { SandboxedHtmlFrame } from '@/components/html/sandboxed-html-frame'
 import { Tooltip } from '@/components/ui/tooltip'
-import { useHTMLPreviewShare } from '@/hooks/use-html-preview-share'
+import { useArtifactPublish } from '@/hooks/use-artifact-publish'
+import { inlineHtmlAssets, type WebArtifactAsset } from '@/lib/web-artifact-files'
 import { toast } from '@/hooks/use-toast'
 import { assertNetworkOnline, getAccessToken } from '@/api/client'
 import { authApi } from '@/api/endpoints'
@@ -84,6 +85,8 @@ export function ArtifactPanel() {
   )
 }
 
+const NO_ASSETS: WebArtifactAsset[] = []
+
 interface HtmlBodyProps {
   source: ArtifactSource | null
   onClose: () => void
@@ -91,8 +94,11 @@ interface HtmlBodyProps {
 
 function HtmlBody({ source, onClose }: HtmlBodyProps) {
   const { t } = useTranslation('chat')
-  const html = source?.type === 'html' ? source.html : ''
+  const page = source?.type === 'html' ? source.html : ''
+  const assets = source?.type === 'html' ? source.assets ?? NO_ASSETS : NO_ASSETS
   const shareable = source?.type === 'html' ? source.shareable : false
+  // The preview is one srcdoc document, so the page's CSS/JS files are inlined.
+  const html = useMemo(() => inlineHtmlAssets(page, assets), [page, assets])
 
   // Re-setting srcDoc reloads the whole document, so streaming markup is
   // applied on a trailing debounce: live enough to feel real-time, calm
@@ -106,7 +112,7 @@ function HtmlBody({ source, onClose }: HtmlBodyProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
-  const previewShare = useHTMLPreviewShare(doc)
+  const previewShare = useArtifactPublish(page, assets)
 
   // Keep local state in sync with the native fullscreen lifecycle (Esc exits).
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, KeyRound, Loader2, Minimize2, Paperclip, Plus, StopCircle, Undo2 } from '@/components/icons'
+import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, KeyRound, Loader2, Minimize2, Plus, StopCircle, Undo2 } from '@/components/icons'
 import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
 import { ModelIcon } from '@/components/chat/model-icon'
 import { ACCOUNT_PROVIDER, isAccountModel, useWorkAccount } from '@/lib/work-account-state'
@@ -11,7 +11,9 @@ import {
 import { Tooltip } from '@/components/ui/tooltip'
 import type { WorkImage, WorkModel, WorkThinkingLevel } from '@/lib/desktop-agent'
 import { joinTranscript } from '@/lib/browser-speech'
-import { COMPOSER_CHIP, mentionText } from './work-format'
+import { COMPOSER_CHIP, mentionText, withAttachedFiles } from './work-format'
+import { WorkAddMenu } from './work-add-menu'
+import { agentCall } from '@/lib/desktop-agent'
 import { readDraft, saveDraft } from './work-drafts'
 import { modelKey } from './work-model'
 import { useWorkVoice } from './use-work-voice'
@@ -23,7 +25,11 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024
 const MAX_IMAGES = 10
 
-type Attachment = WorkImage & { id: string; name: string; size: number }
+type ImageAttachment = WorkImage & { id: string; kind: 'image'; name: string; size: number }
+/** A file on this computer the agent may read; only its path is sent. */
+type FileAttachment = { id: string; kind: 'file'; name: string; size: number; path: string }
+type Attachment = ImageAttachment | FileAttachment
+const MAX_FILES = 20
 
 function readImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -48,10 +54,13 @@ interface WorkComposerProps {
   running?: boolean
   disabled?: boolean
   autoFocus?: boolean
-  /** Resolves true when the text was accepted; the draft is kept otherwise. */
-  onSubmit: (text: string, images: WorkImage[]) => Promise<boolean>
+  /**
+   * Resolves true when the text was accepted; the draft is kept otherwise.
+   * Attached files are listed in the text and their paths passed in `files`.
+   */
+  onSubmit: (text: string, images: WorkImage[], files: string[]) => Promise<boolean>
   /** While running: sends the draft to the agent's queue; resolves true when accepted. */
-  onQueue?: (text: string, images: WorkImage[]) => Promise<boolean>
+  onQueue?: (text: string, images: WorkImage[], files: string[]) => Promise<boolean>
   onStop?: () => void
   /** Chips after the attach button (folder, permission). */
   leading?: ReactNode
@@ -61,6 +70,10 @@ interface WorkComposerProps {
   prefill?: { text: string; key: number; append?: boolean }
   /** Image attachments (paste, drop, attach button); off for text-only targets. */
   attachments?: boolean
+  /** Files from this computer the agent may read (desktop only). */
+  files?: boolean
+  /** The connectors panel in the "+" menu. */
+  connectors?: boolean
   /** Keeps unsent text under this key across task switches and restarts. */
   draftKey?: string
   /** Enables @-mentions: returns workspace paths matching the typed name. */
@@ -71,7 +84,7 @@ const MENTION = /(?:^|\s)@([^\s@"]{0,120})$/
 const MAX_MENTIONS = 8
 
 
-export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true, draftKey, searchFiles }: WorkComposerProps) {
+export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true, files: allowFiles = false, connectors = false, draftKey, searchFiles }: WorkComposerProps) {
   const { t } = useTranslation('work')
   const mentionListId = useId()
   // The text and the task it belongs to change together, so a task switch
@@ -179,16 +192,17 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
     setReading(true)
     const accepted: Attachment[] = []
     let rejected = false
-    let total = attachments.reduce((sum, item) => sum + item.size, 0)
+    const images = attachments.filter((item) => item.kind === 'image')
+    let total = images.reduce((sum, item) => sum + item.size, 0)
     try {
       for (const file of files) {
         if (!IMAGE_TYPES.includes(file.type) || !file.size || file.size > MAX_IMAGE_BYTES ||
-            total + file.size > MAX_TOTAL_BYTES || attachments.length + accepted.length >= MAX_IMAGES) {
+            total + file.size > MAX_TOTAL_BYTES || images.length + accepted.length >= MAX_IMAGES) {
           rejected = true
           continue
         }
         try {
-          accepted.push({ id: crypto.randomUUID(), name: file.name, size: file.size, mimeType: file.type, data: await readImage(file) })
+          accepted.push({ id: crypto.randomUUID(), kind: 'image', name: file.name, size: file.size, mimeType: file.type, data: await readImage(file) })
           total += file.size
         } catch { rejected = true }
       }
@@ -198,6 +212,23 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
       setReading(false)
       readingRef.current = false
     }
+  }
+
+  const pickFiles = async () => {
+    if (!allowFiles || disabled || (running && !onQueue) || sending) return
+    try {
+      const picked = await agentCall<{ path: string; name: string; size: number }[]>('files.pickAttachments')
+      setAttachments((items) => {
+        const known = new Set(items.flatMap((item) => item.kind === 'file' ? [item.path] : []))
+        const room = MAX_FILES - items.filter((item) => item.kind === 'file').length
+        const added = picked.filter((file) => !known.has(file.path)).slice(0, Math.max(0, room))
+        if (added.length < picked.filter((file) => !known.has(file.path)).length) toast.error(t('attachments.fileLimit'))
+        return [...items, ...added.map((file) => ({ id: crypto.randomUUID(), kind: 'file' as const, ...file }))]
+      })
+    } catch {
+      toast.error(t('attachments.fileFailed'))
+    }
+    requestAnimationFrame(() => ref.current?.focus())
   }
 
   useLayoutEffect(() => {
@@ -215,7 +246,9 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
     if (!canSend || !send) return
     setSending(true)
     try {
-      if (await send(text, attachments.map(({ data, mimeType }) => ({ data, mimeType })))) {
+      const images = attachments.flatMap((item) => item.kind === 'image' ? [{ data: item.data, mimeType: item.mimeType }] : [])
+      const files = attachments.flatMap((item) => item.kind === 'file' ? [item.path] : [])
+      if (await send(withAttachedFiles(text, files), images, files)) {
         setValue('')
         setAttachments([])
         saveDraft(draftKey, '')
@@ -229,7 +262,8 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
 
   const hasFiles = (event: DragEvent<HTMLDivElement>) => event.dataTransfer.types.includes('Files')
   const actionLabel = t(running ? 'session.stop' : 'session.send')
-  const attachDisabled = disabled || (running && !onQueue) || sending || reading || attachments.length >= MAX_IMAGES
+  const attachDisabled = disabled || (running && !onQueue) || sending || reading || attachments.filter((item) => item.kind === 'image').length >= MAX_IMAGES
+  const fileDisabled = disabled || (running && !onQueue) || sending || attachments.filter((item) => item.kind === 'file').length >= MAX_FILES
   const voiceLabel = t(voice.phase === 'transcribing' ? 'voice.transcribing'
     : voice.phase === 'connecting' ? 'voice.connecting'
       : voice.phase === 'recording' ? 'voice.stop' : voice.available ? 'voice.start' : 'voice.unavailable')
@@ -260,7 +294,9 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
     >
       {attachments.length > 0 && <div className="flex items-stretch gap-1.5 overflow-x-auto px-3 pb-1 pt-2.5 scrollbar-none">
         {attachments.map((item) => <AttachmentChip key={item.id}
-          attachment={{ id: item.id, name: item.name, size: item.size, kind: 'image', previewUrl: `data:${item.mimeType};base64,${item.data}` }}
+          attachment={item.kind === 'image'
+            ? { id: item.id, name: item.name, size: item.size, kind: 'image', previewUrl: `data:${item.mimeType};base64,${item.data}` }
+            : { id: item.id, name: item.name, size: item.size, kind: 'other' }}
           manyAttachments={attachments.length > 4}
           onRemove={(removed) => { if (!sending) setAttachments((items) => items.filter(({ id }) => id !== removed)) }}
           onRetryIngest={() => {}}
@@ -349,14 +385,10 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
             void addFiles(Array.from(event.target.files ?? []))
             event.target.value = ''
           }} />
-          {allowImages && <Tooltip content={t('attachments.add')}>
-            <button type="button" aria-label={t('attachments.add')}
-              className="interactive inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-tool-idle)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:pointer-events-none disabled:opacity-40"
-              disabled={attachDisabled}
-              onClick={() => fileInput.current?.click()}>
-              {reading ? <Loader2 size={15} aria-hidden className="animate-spin" /> : <Paperclip size={15} aria-hidden />}
-            </button>
-          </Tooltip>}
+          <WorkAddMenu disabled={disabled}
+            images={allowImages ? { onPick: () => fileInput.current?.click(), disabled: attachDisabled, busy: reading } : undefined}
+            files={allowFiles ? { onPick: () => void pickFiles(), disabled: fileDisabled } : undefined}
+            connectors={connectors} />
           {leading}
         </div>
         <div className="flex min-w-0 max-w-[70%] shrink-0 items-center gap-0.5 pl-1">

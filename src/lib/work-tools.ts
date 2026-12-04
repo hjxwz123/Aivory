@@ -5,6 +5,8 @@
  * credential and re-checks access on each call.
  */
 import { api } from '@/api/client'
+import { webArtifactsApi } from '@/api/web-artifacts'
+import { rewriteRestrictedResources } from '@/lib/html-preview-document'
 import { useAuth } from '@/store/auth'
 import type { WorkEvent } from '@/lib/desktop-agent'
 
@@ -36,13 +38,24 @@ export interface WorkSkill {
   version: number
 }
 
+/** Server-backed tools work mode can offer (the member's group decides). */
+export interface WorkToolFeatures {
+  artifacts?: boolean
+  image_generation?: boolean
+}
+
 export interface WorkToolCatalog {
   servers: WorkToolServer[]
   skills: WorkSkill[]
+  features?: WorkToolFeatures
 }
 
+/** Built-in tools listed in the menu with their own on/off switch. */
+export type WorkBuiltin = 'artifacts' | 'image_generation'
+export const builtinKey = (id: WorkBuiltin) => `builtin:${id}`
+
 const OFF_KEY = 'aivory.work.toolsOff'
-const EMPTY: WorkToolCatalog = { servers: [], skills: [] }
+const EMPTY: WorkToolCatalog = { servers: [], skills: [], features: {} }
 
 type Bridge = NonNullable<NonNullable<Window['aivoryDesktop']>['agent']>
 type Listener = () => void
@@ -107,7 +120,11 @@ async function push(agent: Bridge, value: WorkToolCatalog) {
     tools: server.tools.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.input_schema })),
   }))
   const skills = value.skills.filter((skill) => !off.has(skillKey(skill.id)))
-  const reply = await agent.call('tools.sync', { servers, skills })
+  const features = {
+    artifacts: value.features?.artifacts === true && !off.has(builtinKey('artifacts')),
+    imageGeneration: value.features?.image_generation === true && !off.has(builtinKey('image_generation')),
+  }
+  const reply = await agent.call('tools.sync', { servers, skills, features })
   if (!reply.ok) return
   const needFiles = (reply.result as { needFiles?: unknown }).needFiles
   // Packaged skill files are fetched one skill at a time to keep memory flat.
@@ -156,10 +173,58 @@ export function syncWorkTools(): Promise<void> {
   return syncing
 }
 
+function base64Blob(data: string): Blob {
+  const binary = atob(data)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+  return new Blob([bytes])
+}
+
+const TEXT_ASSET = /\.(?:html?|css)$/i
+
+/** publish_artifact: the host read the page's files; upload them as one Artifact. */
+async function publishArtifact(input: { title?: unknown; entry?: unknown; files?: unknown }) {
+  const files = Array.isArray(input.files) ? input.files.filter((file): file is { path: string; data: string } =>
+    typeof file?.path === 'string' && typeof file?.data === 'string') : []
+  const prepared = await Promise.all(files.map(async (file) => {
+    const blob = base64Blob(file.data)
+    if (!TEXT_ASSET.test(file.path)) return { path: file.path, data: blob }
+    // Google Fonts are unreachable for some visitors; use the same mirror as chat previews.
+    const text = await blob.text()
+    const rewritten = rewriteRestrictedResources(text)
+    return { path: file.path, data: rewritten === text ? blob : rewritten }
+  }))
+  const created = await webArtifactsApi.publish({
+    title: typeof input.title === 'string' ? input.title : '',
+    entry: typeof input.entry === 'string' ? input.entry : '',
+    source: 'work',
+    files: prepared,
+  })
+  return { id: created.id, url: created.absoluteUrl, title: created.title, entry: created.entry, folder: created.folder }
+}
+
 async function relay(agent: Bridge, data: { requestId: string; name: string; arguments: unknown }) {
   try {
+    const args = (data.arguments ?? {}) as Record<string, unknown>
+    if (data.name === 'aivory:publish_artifact') {
+      const result = await publishArtifact(args)
+      await agent.call('tools.respond', { requestId: data.requestId, ok: true, result })
+      return
+    }
+    if (data.name === 'aivory:generate_image') {
+      const reply = await api<{ ok: boolean; error?: string; images?: { name: string; mime_type: string; data: string }[]; credits?: number }>('/work/images', {
+        method: 'POST', body: { prompt: args.prompt, n: args.n, size: args.size },
+      })
+      if (!reply.ok) {
+        await agent.call('tools.respond', { requestId: data.requestId, ok: false, error: reply.error ?? '' })
+        return
+      }
+      const images = (reply.images ?? []).map((image) => ({ name: image.name, mimeType: image.mime_type, data: image.data }))
+      await agent.call('tools.respond', { requestId: data.requestId, ok: true, result: { images, credits: reply.credits ?? 0 } })
+      return
+    }
     const result = await api<{ ok: boolean; output?: string; error?: string }>('/work/tools/call', {
-      method: 'POST', body: { name: data.name, arguments: data.arguments ?? {} },
+      method: 'POST', body: { name: data.name, arguments: args },
     })
     await agent.call('tools.respond', { requestId: data.requestId, ok: result.ok, output: result.output ?? '', error: result.error ?? '' })
   } catch (error) {

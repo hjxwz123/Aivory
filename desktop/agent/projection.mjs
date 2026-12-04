@@ -93,6 +93,29 @@ function isoTime(value) {
   return new Date(0).toISOString()
 }
 
+/** What the transcript shows for a published Artifact or generated images. */
+function builtinDetails(message) {
+  const details = message.details
+  if (!details || typeof details !== 'object' || message.isError) return {}
+  if (message.toolName === 'publish_artifact' && details.artifact && typeof details.artifact.url === 'string') {
+    const artifact = details.artifact
+    return {
+      artifact: {
+        url: truncate(artifact.url, 2_000), title: truncate(String(artifact.title ?? ''), 200), entry: truncate(String(artifact.entry ?? ''), 300),
+        files: Number(artifact.files) || 0, size: Number(artifact.size) || 0, folder: truncate(String(artifact.folder ?? ''), 400),
+      },
+    }
+  }
+  if (message.toolName === 'generate_image' && Array.isArray(details.images)) {
+    const images = details.images
+      .filter((image) => typeof image?.path === 'string')
+      .slice(0, 8)
+      .map((image) => ({ path: truncate(image.path, 1_000), mimeType: typeof image.mimeType === 'string' ? image.mimeType : '', size: Number(image.size) || 0 }))
+    return images.length ? { images } : {}
+  }
+  return {}
+}
+
 /**
  * One Pi message → a view message, or null for messages the transcript does
  * not show (system prompts and unknown roles).
@@ -127,6 +150,7 @@ export function projectMessage(message, id, timestamp) {
       isError: Boolean(message.isError),
       ...(message.toolName === 'edit' && typeof message.details?.patch === 'string'
         ? { patch: truncate(message.details.patch, 64 * 1024) } : {}),
+      ...builtinDetails(message),
     }
   }
   return null

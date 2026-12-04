@@ -24,6 +24,7 @@ const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthrop
 const MAX_ACCOUNT_MODELS = 100
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const MAX_WORKSPACES = 30
+const MAX_ATTACHMENTS = 20
 const REQUEST_TIMEOUT_MS = 120_000
 const WORK_KEY_HEADERS = ['authorization', 'x-device-id', 'x-client-id', 'x-req-ts', 'x-req-nonce', 'x-req-content-sha256', 'x-req-token']
 
@@ -51,12 +52,13 @@ function cleanId(value, field = 'id') {
 }
 
 class AgentBridge {
-  constructor({ fork, hostPath, agentDir, legacySafeStorage, pickDirectory, openPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
+  constructor({ fork, hostPath, agentDir, legacySafeStorage, pickDirectory, pickFiles = null, openPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
     this.fork = fork
     this.hostPath = hostPath
     this.agentDir = agentDir
     this.legacySafeStorage = legacySafeStorage
     this.pickDirectory = pickDirectory
+    this.pickFiles = pickFiles
     this.openPath = openPath
     this.send = send
     this.fs = fs
@@ -87,6 +89,7 @@ class AgentBridge {
       case 'workspaces.pick': return this.pickWorkspace()
       case 'workspaces.forget': return this.forgetWorkspace(params.path)
       case 'workspaces.reveal': return this.revealWorkspace(params.path)
+      case 'files.pickAttachments': return this.pickAttachments()
       case 'credentials.status': return { persistent: true }
       case 'providers.customList': return this.listCustomProviders()
       case 'providers.saveKey': return this.saveKey(cleanId(params.providerId, 'providerId'), cleanKey(params.apiKey))
@@ -513,6 +516,21 @@ class AgentBridge {
     this.workspaces = list.filter((item) => item !== dir)
     await this.saveWorkspaces()
     return { ok: true }
+  }
+
+  /** Files from the computer the user attaches to a message (paths only). */
+  async pickAttachments() {
+    if (!this.pickFiles) throw new BridgeError('unavailable', 'Attaching files is not available')
+    const picked = await this.pickFiles()
+    const files = []
+    for (const file of (Array.isArray(picked) ? picked : []).slice(0, MAX_ATTACHMENTS)) {
+      if (typeof file !== 'string' || !path.isAbsolute(file)) continue
+      try {
+        const info = await this.fs.stat(file)
+        if (info.isFile()) files.push({ path: path.resolve(file), name: path.basename(file), size: info.size })
+      } catch { /* moved or unreadable */ }
+    }
+    return files
   }
 
   /** Opens a folder the user chose earlier in the system file manager. */

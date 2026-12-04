@@ -3148,29 +3148,38 @@
     }
   },
   "htmlPreviews": {
-    "title": "HTML 預覽連結",
-    "lead": "檢視並撤銷使用者從已完成的 AI HTML 回覆中建立的公開預覽連結。",
-    "total": "共 {{count}} 個公開連結",
-    "searchPlaceholder": "搜尋連結、姓名或電子郵件",
-    "loadFailed": "無法載入公開 HTML 預覽連結。",
-    "empty": "尚無公開 HTML 預覽連結",
+    "title": "Artifacts",
+    "lead": "查看並撤銷成員從對話或工作模式發布的 Artifact（含舊版 HTML 預覽連結）。撤銷只會讓連結失效，檔案仍保留在成員的我的檔案中。",
+    "total": "共 {{count}} 個 Artifact",
+    "searchPlaceholder": "搜尋標題、連結、姓名或電子郵件",
+    "loadFailed": "無法載入 Artifacts。",
+    "empty": "還沒有 Artifact",
     "emptyFiltered": "沒有符合搜尋條件的連結",
-    "emptyLead": "使用者從 HTML 回覆複製公開預覽連結後，連結會顯示於此。",
-    "open": "開啟預覽",
-    "copyLabel": "複製公開預覽連結",
-    "deleteLabel": "刪除公開預覽連結",
-    "copied": "已複製公開預覽連結",
-    "copyFailed": "無法複製公開預覽連結。",
-    "deleted": "公開預覽連結已刪除",
-    "deleteFailed": "無法刪除公開預覽連結。",
-    "deleteTitle": "刪除這個公開預覽連結？",
-    "deleteDescription": "刪除後，任何人都會立即無法透過此連結存取預覽。此操作無法復原。",
+    "emptyLead": "成員發布 Artifact 後會顯示在這裡。",
+    "open": "開啟 Artifact",
+    "copyLabel": "複製 Artifact 連結",
+    "deleteLabel": "撤銷 Artifact",
+    "copied": "已複製 Artifact 連結",
+    "copyFailed": "無法複製 Artifact 連結。",
+    "deleted": "Artifact 已撤銷",
+    "deleteFailed": "無法撤銷 Artifact。",
+    "deleteTitle": "撤銷這個 Artifact？",
+    "deleteDescription": "撤銷後，任何人都將立即無法透過此連結存取。成員我的檔案中的檔案會保留。此操作無法復原。",
     "table": {
       "link": "公開連結",
       "creator": "建立者",
       "created": "建立時間",
-      "actions": "操作"
-    }
+      "actions": "操作",
+      "artifact": "Artifact",
+      "contents": "內容"
+    },
+    "untitled": "未命名",
+    "legacy": "舊版",
+    "source": {
+      "chat": "來自對話",
+      "work": "來自工作模式"
+    },
+    "files": "{{count}} 個檔案"
   },
   "domains": {
     "permissionsNoticeTitle": "建議預設使用者群組開啟全部權限",

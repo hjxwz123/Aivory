@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ run: vi.fn(), preview: vi.fn(), copy: vi.fn(),
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@/components/ui/tooltip', () => ({ Tooltip: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/hooks/use-clipboard', () => ({ useCopy: () => ({ copied: false, copy: mocks.copy }) }))
-vi.mock('@/hooks/use-html-preview-share', () => ({ useHTMLPreviewShare: () => ({ sharing: false, copied: false, copyLink: vi.fn() }) }))
+vi.mock('@/hooks/use-artifact-publish', () => ({ useArtifactPublish: () => ({ sharing: false, copied: false, copyLink: vi.fn() }) }))
 vi.mock('@/store/theme', () => ({ useTheme: () => 'light' }))
 vi.mock('@/lib/syntax/use-code-highlight', () => ({ useCodeHighlight: mocks.highlight }))
 vi.mock('@/lib/pyodide-runner', () => ({ runPython: mocks.run }))

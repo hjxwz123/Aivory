@@ -88,7 +88,9 @@
       "find": "查找",
       "glob": "查找",
       "ls": "列出",
-      "ask_user": "向你提问"
+      "ask_user": "向你提问",
+      "publish_artifact": "发布 Artifact",
+      "generate_image": "生成图片"
     },
     "model": "模型",
     "thinkingLevel": "思考强度",
@@ -143,7 +145,9 @@
     "contextTokens": "已用 {{used}} / {{total}} tokens",
     "revealFolder": "在文件管理器中打开",
     "imageMissing": "图片已无法读取",
-    "queuedIdleHint": "将随下一条消息一起发送"
+    "queuedIdleHint": "将随下一条消息一起发送",
+    "tokenBreakdown": "输入 {{input}} · 输出 {{output}}",
+    "elapsed": "用时"
   },
   "settings": {
     "title": "工作模型与密钥",
@@ -336,7 +340,10 @@
   "attachments": {
     "add": "添加图片",
     "remove": "移除 {{name}}",
-    "limits": "最多可添加 10 张 PNG、JPEG、GIF 或 WebP 图片，每张不超过 5 MB，总计不超过 20 MB。"
+    "limits": "最多可添加 10 张 PNG、JPEG、GIF 或 WebP 图片，每张不超过 5 MB，总计不超过 20 MB。",
+    "files": "附加的文件",
+    "fileLimit": "最多附加 20 个文件",
+    "fileFailed": "无法添加文件"
   },
   "auth": {
     "title": "供应商登录",
@@ -521,7 +528,13 @@
     "sourceMine": "我的",
     "sourceAdmin": "管理员提供",
     "addMcp": "添加我的 MCP 服务",
-    "addSkill": "添加我的技能"
+    "addSkill": "添加我的技能",
+    "back": "返回",
+    "builtin": "内置工具",
+    "builtinArtifacts": "Artifacts",
+    "builtinArtifactsBody": "把网页发布为可分享的链接",
+    "builtinImages": "图片生成",
+    "builtinImagesBody": "与对话模式共用图片模型和额度"
   },
   "voice": {
     "start": "语音输入",
@@ -565,5 +578,24 @@
     "credits": "{{credits}} 积分",
     "liveUsage": "已消耗 {{credits}} 积分 · {{tokens}} tokens",
     "liveTokens": "已用 {{tokens}} tokens"
+  },
+  "add": {
+    "title": "添加",
+    "image": "图片",
+    "imageDetail": "也可直接粘贴或拖入",
+    "file": "文件",
+    "fileDetail": "让 Agent 读取这台电脑上的文件",
+    "toolsDetail": "MCP、技能与内置工具"
+  },
+  "outputs": {
+    "artifact": "Artifact",
+    "savedTo": "已保存到我的文件 / {{folder}}",
+    "copyLink": "复制链接",
+    "linkCopied": "链接已复制",
+    "open": "打开",
+    "imageAlt": "第 {{index}} 张图片：{{name}}",
+    "artifactMeta": "{{count}} 个文件 · {{size}}",
+    "images": "{{count}} 张生成的图片",
+    "imagesSaved": "已生成 {{count}} 张图片，保存在"
   }
 }

@@ -245,7 +245,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       { to: '/admin/conversation-shares', labelKey: 'admin:conversationShares.title', defaultLabel: 'Shared conversations', keywords: ['share link', '分享链接'] },
       { to: '/admin/resources', labelKey: 'admin:resources.title', defaultLabel: 'Content resources', keywords: ['gallery', 'library', '图库', '资源库'] },
       { to: '/admin/files', labelKey: 'admin:files.title', defaultLabel: 'Files', keywords: ['uploads', 'attachments', '附件', '上传'] },
-      { to: '/admin/html-previews', labelKey: 'admin:htmlPreviews.title', defaultLabel: 'HTML previews', keywords: ['artifact', 'page', '网页'] },
+      { to: '/admin/html-previews', labelKey: 'admin:htmlPreviews.title', defaultLabel: 'Artifacts', keywords: ['artifact', 'html', 'preview', 'page', '网页', '预览'] },
     ],
   },
   {

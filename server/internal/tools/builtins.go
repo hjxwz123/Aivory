@@ -2101,6 +2101,12 @@ func (t *imageGenerateTool) Execute(ctx context.Context, input []byte, tc *llm.T
 	for i, img := range images {
 		ext := extForMime(img.mime)
 		name := fmt.Sprintf("image_%d%s", i+1, ext)
+		if tc != nil && tc.ImageSink != nil {
+			if saveErr := tc.ImageSink(persistCtx, name, img.mime, img.data); saveErr != nil {
+				return "", nil, fmt.Errorf("persist generated image %d: %w", i+1, saveErr)
+			}
+			continue
+		}
 		if _, saveErr := saveArtifact(persistCtx, tc, t.artifactDir, name, img.mime, store.ArtifactSourceImageGenerate, img.data); saveErr != nil {
 			return "", nil, fmt.Errorf("persist generated image %d: %w", i+1, saveErr)
 		}

@@ -651,7 +651,7 @@ func listWorkToolsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"servers": servers, "skills": skills})
+	writeJSON(w, http.StatusOK, map[string]any{"servers": servers, "skills": skills, "features": workFeatures(r.Context(), d, authUser(r).ID)})
 }
 
 // callWorkToolHandler runs one MCP function for the desktop agent. The tool

@@ -23,7 +23,6 @@ import type {
   ApiAdminFile,
   ApiAdminGeneratedImagePage,
   ApiAdminGeneratedImageResource,
-  ApiAdminHTMLPreviewSharePage,
   ApiAdminConversationSharePage,
   ApiAdminKnowledgeBaseResource,
   ApiAdminKnowledgeBaseResourceDetail,
@@ -1722,17 +1721,6 @@ export const adminApi = {
     if (params.offset) qs.set('offset', String(params.offset))
     return api<ApiAdminConversationSharePage>(`/admin/conversation-shares${qs.toString() ? `?${qs}` : ''}`)
   },
-  htmlPreviewShares: (params: { q?: string; limit?: number; offset?: number } = {}) => {
-    const qs = new URLSearchParams()
-    if (params.q) qs.set('q', params.q)
-    if (params.limit) qs.set('limit', String(params.limit))
-    if (params.offset) qs.set('offset', String(params.offset))
-    return api<ApiAdminHTMLPreviewSharePage>(
-      `/admin/html-previews${qs.toString() ? `?${qs}` : ''}`,
-    )
-  },
-  removeHTMLPreviewShare: (id: string) =>
-    api<{ ok: true }>(`/admin/html-previews/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   // Raw bytes for the preview dialog. The object URL created by the caller
   // cannot carry an auth header, so the authenticated fetch happens first.
   fileContentBlob: (source: 'file' | 'document', id: string, signal?: AbortSignal): Promise<Blob> =>

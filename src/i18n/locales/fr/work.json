@@ -88,7 +88,9 @@
       "find": "Recherche",
       "glob": "Recherche",
       "ls": "Liste",
-      "ask_user": "Question posée"
+      "ask_user": "Question posée",
+      "publish_artifact": "Publier un Artifact",
+      "generate_image": "Générer une image"
     },
     "model": "Modèle",
     "thinkingLevel": "Réflexion",
@@ -148,7 +150,9 @@
     "contextTokens": "{{used}} / {{total}} tokens utilisés",
     "revealFolder": "Afficher dans le gestionnaire de fichiers",
     "imageMissing": "L’image ne peut plus être lue",
-    "queuedIdleHint": "envoyé avec votre prochain message"
+    "queuedIdleHint": "envoyé avec votre prochain message",
+    "tokenBreakdown": "{{input}} en entrée · {{output}} en sortie",
+    "elapsed": "Durée"
   },
   "settings": {
     "title": "Modèles de travail et clés",
@@ -343,7 +347,10 @@
   "attachments": {
     "add": "Joindre des images",
     "remove": "Retirer {{name}}",
-    "limits": "Joignez jusqu’à 10 images PNG, JPEG, GIF ou WebP, de 5 Mo chacune et 20 Mo au total."
+    "limits": "Joignez jusqu’à 10 images PNG, JPEG, GIF ou WebP, de 5 Mo chacune et 20 Mo au total.",
+    "files": "Fichiers joints",
+    "fileLimit": "Jusqu’à 20 fichiers",
+    "fileFailed": "Impossible de joindre les fichiers"
   },
   "auth": {
     "title": "Connexion au fournisseur",
@@ -530,7 +537,13 @@
     "sourceMine": "Personnel",
     "sourceAdmin": "Fourni par l'administrateur",
     "addMcp": "Ajouter votre service MCP",
-    "addSkill": "Ajouter votre compétence"
+    "addSkill": "Ajouter votre compétence",
+    "back": "Retour",
+    "builtin": "Intégrés",
+    "builtinArtifacts": "Artifacts",
+    "builtinArtifactsBody": "Publier des pages en liens partageables",
+    "builtinImages": "Génération d’images",
+    "builtinImagesBody": "Utilise le modèle d’image et le quota du chat"
   },
   "voice": {
     "start": "Saisie vocale",
@@ -574,5 +587,27 @@
     "credits": "{{credits}} crédits",
     "liveUsage": "{{credits}} crédits · {{tokens}} tokens jusqu’ici",
     "liveTokens": "{{tokens}} tokens jusqu’ici"
+  },
+  "add": {
+    "title": "Ajouter",
+    "image": "Images",
+    "imageDetail": "Ou collez-les et déposez-les",
+    "file": "Fichiers",
+    "fileDetail": "Laisser l’agent lire des fichiers de cet ordinateur",
+    "toolsDetail": "MCP, compétences et outils intégrés"
+  },
+  "outputs": {
+    "artifact": "Artifact",
+    "savedTo": "Enregistré dans Mes fichiers / {{folder}}",
+    "copyLink": "Copier le lien",
+    "linkCopied": "Lien copié",
+    "open": "Ouvrir",
+    "imageAlt": "Image {{index}} : {{name}}",
+    "artifactMeta_one": "{{count}} fichier · {{size}}",
+    "artifactMeta_other": "{{count}} fichiers · {{size}}",
+    "images_one": "{{count}} image générée",
+    "images_other": "{{count}} images générées",
+    "imagesSaved_one": "{{count}} image enregistrée dans",
+    "imagesSaved_other": "{{count}} images enregistrées dans"
   }
 }

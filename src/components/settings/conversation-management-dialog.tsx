@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ArchiveRestore, ChevronLeft, ChevronRight, Copy, ExternalLink, Trash2, Unlink } from '@/components/icons'
-import { apiUrl, conversationsApi } from '@/api'
+import { conversationsApi } from '@/api'
 import { userLinksApi } from '@/api/user-links'
+import { artifactPublicUrl, webArtifactsApi } from '@/api/web-artifacts'
 import { useAuth } from '@/store/auth'
 import { useConversations } from '@/store/conversations'
 import { useSettingsModal } from '@/store/settings-modal'
 import { useLanguage } from '@/store/language'
 import { userCan } from '@/lib/user-permissions'
-import { copyText } from '@/lib/utils'
+import { copyText, formatBytes } from '@/lib/utils'
 import { publicServerUrl } from '@/lib/server-url'
 import { toast } from '@/hooks/use-toast'
 import { Button } from '@/components/ui/button'
@@ -20,7 +21,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 type View = 'archived' | 'shared' | 'html'
-type Entry = { id: string; title: string; createdAt: number; url?: string }
+type Entry = { id: string; title: string; createdAt: number; url?: string; meta?: string }
 type Confirmation = { row: Entry; action: 'delete' | 'revoke' }
 const PAGE_SIZE = 20
 
@@ -126,13 +127,23 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
           const result = await conversationsApi.listArchived(PAGE_SIZE + 1, page * PAGE_SIZE)
           entries = result.conversations.slice(0, PAGE_SIZE).map((row) => ({ id: row.id, title: row.title, createdAt: row.updated_at }))
           hasMore = result.conversations.length > PAGE_SIZE
-        } else {
-          const result = view === 'shared'
-            ? await userLinksApi.conversations(PAGE_SIZE, page * PAGE_SIZE)
-            : await userLinksApi.htmlPreviews(PAGE_SIZE, page * PAGE_SIZE)
+        } else if (view === 'shared') {
+          const result = await userLinksApi.conversations(PAGE_SIZE, page * PAGE_SIZE)
           entries = result.items.map((row) => ({
             id: row.id, title: row.title || row.id, createdAt: row.created_at,
-            url: publicServerUrl(view === 'shared' ? `/share/${encodeURIComponent(row.id)}` : apiUrl(`/public/html-previews/${encodeURIComponent(row.id)}`)),
+            url: publicServerUrl(`/share/${encodeURIComponent(row.id)}`),
+          }))
+          hasMore = result.has_more
+        } else {
+          const result = await webArtifactsApi.list(PAGE_SIZE, page * PAGE_SIZE)
+          entries = result.items.map((row) => ({
+            id: row.id, title: row.title || t('settings:conversations.untitledArtifact'), createdAt: row.created_at,
+            url: artifactPublicUrl(row.url),
+            meta: [
+              t('settings:conversations.artifactFiles', { count: row.file_count || 1 }),
+              row.size_bytes ? formatBytes(row.size_bytes) : '',
+              t(`settings:conversations.artifactSource.${row.kind === 'legacy' ? 'legacy' : row.source}`),
+            ].filter(Boolean).join(' · '),
           }))
           hasMore = result.has_more
         }
@@ -151,7 +162,7 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
     }
     void load()
     return () => { requestRef.current += 1 }
-  }, [key, page, revision, userId, version, view])
+  }, [key, page, revision, userId, version, view, t])
 
   async function mutate(row: Entry, action: 'restore' | 'delete' | 'revoke') {
     if (busyRef.current) return
@@ -166,7 +177,7 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
       } else if (view === 'shared') {
         await userLinksApi.revokeConversation(row.id)
       } else {
-        await userLinksApi.revokeHTMLPreview(row.id)
+        await webArtifactsApi.revoke(row.id)
       }
       if (!mountedRef.current || useAuth.getState().user?.id !== userId) return
       setConfirmation(null)
@@ -258,7 +269,7 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
                   ) : <span className="block truncate" title={row.title}>{row.title}</span>}
                   description={
                     <>
-                      <span className="block">{dateFormat.format(new Date(row.createdAt * 1000))}</span>
+                      <span className="block">{dateFormat.format(new Date(row.createdAt * 1000))}{row.meta ? ` · ${row.meta}` : ''}</span>
                       {row.url && <span className="mt-0.5 block truncate" title={row.url}>{row.url}</span>}
                     </>
                   }

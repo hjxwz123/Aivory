@@ -11,7 +11,11 @@ const mocks = vi.hoisted(() => ({
   auth: { user: { id: 'owner', role: 'admin' } },
 }))
 vi.mock('@/api', () => ({ conversationsApi: { listArchived: mocks.archived, update: mocks.update }, apiUrl: (path: string) => `/api${path}` }))
-vi.mock('@/api/user-links', () => ({ userLinksApi: { conversations: mocks.shared, htmlPreviews: mocks.html, revokeConversation: mocks.revokeShared, revokeHTMLPreview: mocks.revokeHTML } }))
+vi.mock('@/api/user-links', () => ({ userLinksApi: { conversations: mocks.shared, revokeConversation: mocks.revokeShared } }))
+vi.mock('@/api/web-artifacts', () => ({
+  webArtifactsApi: { list: mocks.html, revoke: mocks.revokeHTML },
+  artifactPublicUrl: (url: string) => new URL(url, window.location.origin).href,
+}))
 vi.mock('@/store/conversations', () => ({ useConversations: { getState: () => ({ load: mocks.load, deleteConversation: mocks.remove }) } }))
 vi.mock('@/store/auth', () => {
   const useAuth = Object.assign((selector: (state: typeof mocks.auth) => unknown) => selector(mocks.auth), { getState: () => mocks.auth })
@@ -39,7 +43,7 @@ beforeEach(() => {
   mocks.auth.user.id = 'owner'
   mocks.archived.mockReset().mockResolvedValue({ conversations: [{ id: 'archived-1', title: 'Archived conversation', updated_at: 1775001600 }], has_more: false })
   mocks.shared.mockReset().mockResolvedValue({ items: [{ id: 'sh_own', title: 'Shared conversation', created_at: 1775001600 }], has_more: false })
-  mocks.html.mockReset().mockResolvedValue({ items: [{ id: 'hp_own', created_at: 1775001600 }], has_more: false })
+  mocks.html.mockReset().mockResolvedValue({ items: [{ id: 'hp_own', kind: 'legacy', title: '', source: 'chat', file_count: 1, size_bytes: 0, created_at: 1775001600, url: '/api/public/html-previews/hp_own' }], has_more: false })
   mocks.update.mockReset().mockResolvedValue({ archived: false })
   mocks.revokeHTML.mockReset().mockResolvedValue({ ok: true })
   mocks.revokeShared.mockReset().mockResolvedValue({ ok: true })

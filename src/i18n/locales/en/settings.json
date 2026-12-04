@@ -32,22 +32,22 @@
   },
   "conversations": {
     "title": "Chats & links",
-    "subtitle": "Manage archived conversations, shared chats, and HTML preview links.",
+    "subtitle": "Manage archived conversations, shared chats, and Artifacts.",
     "descriptions": {
       "archived": "View archived conversations or restore them to your chat list.",
       "shared": "Manage links to your shared conversations. Revoke a link to end public access.",
-      "html": "Manage public HTML preview links. Copy or revoke them at any time."
+      "html": "Manage the Artifacts you published. Copy or revoke their links at any time; the files stay in My files."
     },
     "refreshLabel": "Refresh",
     "views": {
       "archived": "Archived chats",
       "shared": "Shared chats",
-      "html": "HTML links"
+      "html": "Artifacts"
     },
     "empty": {
       "archived": "No archived conversations",
       "shared": "No shared conversations",
-      "html": "No HTML preview links"
+      "html": "No Artifacts yet"
     },
     "refresh": "Refresh list",
     "restore": "Unarchive",
@@ -64,7 +64,15 @@
     "actionFailed": "The action failed. Please try again.",
     "deleteConfirm": "Delete “{{title}}”? This permanently deletes the conversation and all its messages.",
     "revokeConfirm": "Revoke this public link? Others will lose access through this link. The original content will be kept.",
-    "sharingDisabled": "Sharing is disabled for this account."
+    "sharingDisabled": "Sharing is disabled for this account.",
+    "untitledArtifact": "Untitled Artifact",
+    "artifactSource": {
+      "chat": "Chat",
+      "work": "Work mode",
+      "legacy": "Older HTML preview"
+    },
+    "artifactFiles_one": "{{count}} file",
+    "artifactFiles_other": "{{count}} files"
   },
   "about": {
     "desktopVersion": "Desktop app",
@@ -405,9 +413,9 @@
       "archivedTitle": "Archived conversations",
       "archivedDescription": "View, unarchive, or delete archived conversations.",
       "linksTitle": "Shared links",
-      "linksDescription": "Manage conversation and HTML sharing links.",
+      "linksDescription": "Manage conversation links and Artifacts.",
       "conversationLinks": "Conversation links",
-      "htmlLinks": "HTML links"
+      "htmlLinks": "Artifacts"
     },
     "title": "Privacy & data",
     "subtitle": "Your conversations are yours.",

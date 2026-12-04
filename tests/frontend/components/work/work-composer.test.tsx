@@ -9,6 +9,7 @@ import type { BrowserSpeechHandlers } from '@/lib/browser-speech'
 const voice = vi.hoisted(() => ({
   user: null as { id: string; role: string; settings?: Record<string, unknown>; permissions?: { allow_voice_transcription: boolean } } | null,
   capabilities: vi.fn(), transcribe: vi.fn(), encodeWav: vi.fn(), startStream: vi.fn(), startBrowser: vi.fn(), browserSupported: false,
+  agentCall: vi.fn(),
 }))
 
 vi.mock('react-i18next', async (load) => ({
@@ -16,7 +17,11 @@ vi.mock('react-i18next', async (load) => ({
   useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => values?.count !== undefined ? `${key}:${values.count}` : key }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ toast: { error: vi.fn() } }))
-vi.mock('@/store/auth', () => ({ useAuth: (select: (state: { user: typeof voice.user }) => unknown) => select({ user: voice.user }) }))
+vi.mock('@/store/auth', () => ({
+  useAuth: Object.assign((select: (state: { user: typeof voice.user }) => unknown) => select({ user: voice.user }), {
+    getState: () => ({ user: voice.user }), subscribe: () => () => {},
+  }),
+}))
 vi.mock('@/api/endpoints', async (load) => ({
   ...await load<typeof import('@/api/endpoints')>(),
   audioApi: { capabilities: voice.capabilities, transcribe: voice.transcribe },
@@ -27,6 +32,11 @@ vi.mock('@/lib/browser-speech', async (load) => ({
   ...await load<typeof import('@/lib/browser-speech')>(),
   browserSpeechSupported: () => voice.browserSupported,
   startBrowserSpeech: voice.startBrowser,
+}))
+
+vi.mock('@/lib/desktop-agent', async (load) => ({
+  ...await load<typeof import('@/lib/desktop-agent')>(),
+  agentCall: voice.agentCall,
 }))
 
 const { WorkComposer, QueuedMessages, ContextMeter } = await import('@/components/work/work-composer')
@@ -70,13 +80,13 @@ describe('work composer', () => {
     await type('  also check tests  ')
     expect(action('queue')).not.toBeNull()
     await act(async () => action('queue')!.click())
-    expect(onQueue).toHaveBeenCalledWith('also check tests', [])
+    expect(onQueue).toHaveBeenCalledWith('also check tests', [], [])
     expect(onSubmit).not.toHaveBeenCalled()
     expect(textarea().value).toBe('')
 
     await type('second')
     await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    expect(onQueue).toHaveBeenLastCalledWith('second', [])
+    expect(onQueue).toHaveBeenLastCalledWith('second', [], [])
     await act(async () => action('stop')!.click())
     expect(onStop).toHaveBeenCalledTimes(1)
   })
@@ -229,7 +239,7 @@ describe('work composer drafts and mentions', () => {
     await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, draftKey: 'task-b' }))
     expect(textarea().value).toBe('other task')
     await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    expect(onSubmit).toHaveBeenCalledWith('other task', [])
+    expect(onSubmit).toHaveBeenCalledWith('other task', [], [])
     await wait(350)
     expect(JSON.parse(localStorage.getItem('aivory.work.drafts') ?? '{}')).toEqual({ 'task-a': expect.objectContaining({ text: 'half a thought' }) })
     vi.unstubAllGlobals()
@@ -258,5 +268,29 @@ describe('work composer drafts and mentions', () => {
     await type('see @x')
     await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     expect(container.querySelector('[data-work-mentions]')).toBeNull()
+  })
+
+  it('keeps images, files and connectors behind the "+" and sends attached files with the message', async () => {
+    voice.agentCall.mockResolvedValue([{ path: '/Users/me/Reports/q3 plan.pdf', name: 'q3 plan.pdf', size: 2048 }])
+    const onSubmit = vi.fn(async () => true)
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, files: true }))
+    expect(container.querySelector('[aria-label="attachments.add"]')).toBeNull()
+    const plus = container.querySelector<HTMLButtonElement>('[data-work-add-menu]')!
+    await act(async () => { plus.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); plus.click() })
+    const menu = document.querySelector('[data-work-add-panel]')!
+    expect([...menu.querySelectorAll('[data-work-add]')].map((item) => item.getAttribute('data-work-add'))).toEqual(['image', 'file'])
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-work-add="file"]')!.click())
+    expect(voice.agentCall).toHaveBeenCalledWith('files.pickAttachments')
+    expect(container.textContent).toContain('q3 plan.pdf')
+    await type('summarize it')
+    await act(async () => action('send')!.click())
+    expect(onSubmit).toHaveBeenCalledWith(
+      'summarize it\n\n<attached_files>\n- /Users/me/Reports/q3 plan.pdf\n</attached_files>', [], ['/Users/me/Reports/q3 plan.pdf'],
+    )
+  })
+
+  it('hides the "+" for targets that take only text', async () => {
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit: vi.fn(async () => true), attachments: false }))
+    expect(container.querySelector('[data-work-add-menu]')).toBeNull()
   })
 })

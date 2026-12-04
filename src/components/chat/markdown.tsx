@@ -11,6 +11,7 @@ import {
 import { GenerativeUI } from './generative-ui'
 import { generativeLanguage } from '@/lib/generative-ui'
 import { CodeBlock } from './code-block'
+import { isHtmlCode, matchHtmlAssets, sameAssets, type WebArtifactAsset } from '@/lib/web-artifact-files'
 import { MermaidDiagram } from './mermaid-diagram'
 import { NestedMarkdown } from './nested-markdown'
 import { cn, safeHref } from '@/lib/utils'
@@ -76,6 +77,8 @@ interface MarkdownBlockViewProps {
   cites: CiteRef[]
   breaks: boolean
   mathCopyLabels: MathCopyLabels
+  /** HTML code blocks: the CSS/JS blocks of the same reply the page loads by name. */
+  assets?: WebArtifactAsset[]
 }
 
 /**
@@ -96,6 +99,7 @@ const MarkdownBlockView = memo(
     cites,
     breaks,
     mathCopyLabels,
+    assets,
   }: MarkdownBlockViewProps) {
     const blockAnim = live ? 'animate-[fade-in_500ms_var(--ease-out)_backwards]' : undefined
 
@@ -145,6 +149,7 @@ const MarkdownBlockView = memo(
             className={blockAnim}
             previewKey={blockKeyPrefix ? `${blockKeyPrefix}#${index}` : undefined}
             allowPublicShare={allowHtmlShare}
+            assets={assets}
           />
         )
       case 'blockquote':
@@ -209,7 +214,8 @@ const MarkdownBlockView = memo(
     prev.block.type === next.block.type &&
     prev.block.content === next.block.content &&
     prev.block.depth === next.block.depth &&
-    prev.block.lang === next.block.lang,
+    prev.block.lang === next.block.lang &&
+    sameAssets(prev.assets, next.assets),
 )
 
 /**
@@ -251,6 +257,11 @@ export const Markdown = memo(function Markdown({
   )
   const throttled = useThrottledContent(contentWithArtifactLinks)
   const blocks = useMemo(() => tokenizeMarkdown(throttled, breaks, allowGenerativeUI), [throttled, breaks, allowGenerativeUI])
+  // A page split across code blocks (HTML + the CSS/JS it loads) previews and publishes as one.
+  const htmlAssets = useMemo(() => {
+    const code = blocks.filter((block) => block.type === 'code').map((block) => ({ lang: block.lang, code: block.content }))
+    return blocks.map((block) => block.type === 'code' && isHtmlCode(block.content, block.lang) ? matchHtmlAssets(block.content, code) : undefined)
+  }, [blocks])
   // Map citations to the lib's CiteRef shape once; `inline`/`block` helpers thread
   // them into the HTML so `[n]` markers become source links.
   const cites = useMemo<CiteRef[]>(
@@ -307,6 +318,7 @@ export const Markdown = memo(function Markdown({
           cites={cites}
           breaks={breaks}
           mathCopyLabels={mathCopyLabels}
+          assets={htmlAssets[index]}
         />
       ))}
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">

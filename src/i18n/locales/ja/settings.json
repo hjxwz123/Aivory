@@ -32,22 +32,22 @@
   },
   "conversations": {
     "title": "会話とリンク",
-    "subtitle": "アーカイブした会話、共有した会話、HTML プレビューリンクを管理します。",
+    "subtitle": "アーカイブした会話、共有した会話、Artifacts を管理します。",
     "descriptions": {
       "archived": "アーカイブした会話を確認し、会話一覧に戻せます。",
       "shared": "共有した会話のリンクを管理します。リンクを無効化すると公開アクセスが終了します。",
-      "html": "HTML プレビューの公開リンクを管理し、いつでもコピーや無効化ができます。"
+      "html": "公開した Artifacts を管理し、いつでもリンクをコピー・無効化できます。ファイルはマイファイルに残ります。"
     },
     "refreshLabel": "更新",
     "views": {
       "archived": "アーカイブ",
       "shared": "共有した会話",
-      "html": "HTML リンク"
+      "html": "Artifacts"
     },
     "empty": {
       "archived": "アーカイブした会話はありません",
       "shared": "共有した会話はありません",
-      "html": "HTML プレビューリンクはありません"
+      "html": "Artifact はまだありません"
     },
     "refresh": "一覧を更新",
     "restore": "アーカイブを解除",
@@ -64,7 +64,14 @@
     "actionFailed": "操作に失敗しました。もう一度お試しください。",
     "deleteConfirm": "「{{title}}」を削除しますか？会話とすべてのメッセージが完全に削除されます。",
     "revokeConfirm": "この公開リンクを無効化しますか？他のユーザーはこのリンクからアクセスできなくなります。元の内容は保持されます。",
-    "sharingDisabled": "このアカウントの共有機能は無効です。"
+    "sharingDisabled": "このアカウントの共有機能は無効です。",
+    "untitledArtifact": "無題の Artifact",
+    "artifactSource": {
+      "chat": "チャット",
+      "work": "ワークモード",
+      "legacy": "旧 HTML プレビュー"
+    },
+    "artifactFiles": "{{count}} ファイル"
   },
   "about": {
     "desktopVersion": "デスクトップアプリ",
@@ -405,9 +412,9 @@
       "archivedTitle": "アーカイブした会話",
       "archivedDescription": "アーカイブした会話の確認、復元、削除ができます。",
       "linksTitle": "共有リンク",
-      "linksDescription": "会話と HTML の共有リンクを管理します。",
+      "linksDescription": "会話の共有リンクと Artifacts を管理します。",
       "conversationLinks": "会話の共有リンク",
-      "htmlLinks": "HTML の共有リンク"
+      "htmlLinks": "Artifacts"
     },
     "title": "プライバシーとデータ",
     "subtitle": "あなたの会話はあなたのものです。",
