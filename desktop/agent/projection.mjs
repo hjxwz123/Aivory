@@ -36,7 +36,7 @@ export function toolSummary(args) {
   if (!args || typeof args !== 'object') return ''
   const question = Array.isArray(args.questions) ? args.questions[0]?.question : undefined
   if (typeof question === 'string' && question.trim()) return truncate(question.replace(/\s+/g, ' ').trim(), LIMITS.summary)
-  for (const key of ['command', 'path', 'file_path', 'pattern', 'url', 'query']) {
+  for (const key of ['command', 'path', 'file_path', 'pattern', 'url', 'query', 'prompt', 'text', 'old_text']) {
     const value = args[key]
     if (typeof value === 'string' && value.trim()) {
       return truncate(value.replace(/\s+/g, ' ').trim(), LIMITS.summary)
@@ -93,7 +93,7 @@ function isoTime(value) {
   return new Date(0).toISOString()
 }
 
-/** What the transcript shows for a published Artifact or generated images. */
+/** What the transcript shows for a published Artifact, generated images or a memory change. */
 function builtinDetails(message) {
   const details = message.details
   if (!details || typeof details !== 'object' || message.isError) return {}
@@ -112,6 +112,18 @@ function builtinDetails(message) {
       .slice(0, 8)
       .map((image) => ({ path: truncate(image.path, 1_000), mimeType: typeof image.mimeType === 'string' ? image.mimeType : '', size: Number(image.size) || 0 }))
     return images.length ? { images } : {}
+  }
+  if (message.toolName === 'memory' && details.memory && typeof details.memory === 'object') {
+    const memory = details.memory
+    return {
+      memory: {
+        scope: memory.scope === 'project' ? 'project' : 'global',
+        action: ['add', 'replace', 'remove'].includes(memory.action) ? memory.action : 'add',
+        file: truncate(String(memory.file ?? ''), 400),
+        text: truncate(String(memory.text ?? ''), 1_000),
+        previous: truncate(String(memory.previous ?? ''), 1_000),
+      },
+    }
   }
   return {}
 }

@@ -11,7 +11,8 @@
     "about": "について",
     "work": "仕事",
     "devices": "デバイス",
-    "connectors": "コネクタ"
+    "connectors": "コネクタ",
+    "memory": "作業メモリ"
   },
   "notifications": {
     "title": "通知",

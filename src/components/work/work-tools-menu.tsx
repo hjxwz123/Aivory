@@ -1,12 +1,12 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { AppWindow, Blocks, ChevronLeft, Image as ImageIcon, Plus, Settings2, Sparkles } from '@/components/icons'
+import { AppWindow, Blocks, Brain, ChevronLeft, Image as ImageIcon, Plus, Settings2, Sparkles } from '@/components/icons'
 import { Switch } from '@/components/ui/switch'
 import { LucideGlyph } from '@/components/ui/lucide-icon'
 import { useOpenSettings } from '@/hooks/use-open-settings'
 import { userPermissions } from '@/lib/user-permissions'
-import { builtinKey, serverKey, setWorkToolEnabled, skillKey, subscribeWorkTools, workToolsSnapshot, type WorkBuiltin, type WorkToolServer } from '@/lib/work-tools'
+import { builtinKey, serverKey, setWorkToolEnabled, skillKey, subscribeWorkTools, workToolsSnapshot, type WorkBuiltin, type WorkToolCatalog, type WorkToolServer } from '@/lib/work-tools'
 import { ADD_PERSONAL_MCP_PATH, ADD_PERSONAL_SKILL_PATH } from '@/lib/work-tools-refresh'
 import { useAuth } from '@/store/auth'
 
@@ -16,12 +16,17 @@ const serverSource = (server: WorkToolServer) =>
 const BUILTINS: { id: WorkBuiltin; icon: typeof AppWindow; title: string; body: string }[] = [
   { id: 'artifacts', icon: AppWindow, title: 'tools.builtinArtifacts', body: 'tools.builtinArtifactsBody' },
   { id: 'image_generation', icon: ImageIcon, title: 'tools.builtinImages', body: 'tools.builtinImagesBody' },
+  { id: 'memory', icon: Brain, title: 'tools.builtinMemory', body: 'tools.builtinMemoryBody' },
 ]
+
+/** Server-backed tools follow the member's features; memory lives on this computer. */
+const builtinAvailable = (catalog: WorkToolCatalog, id: WorkBuiltin) =>
+  id === 'memory' ? __AIVORY_DESKTOP_AGENT__ : catalog.features?.[id] === true
 
 /** How many connectors, skills and built-in tools are switched on. */
 export function useWorkToolsCount() {
   const { catalog, off } = useSyncExternalStore(subscribeWorkTools, workToolsSnapshot)
-  const builtins = BUILTINS.filter(({ id }) => catalog.features?.[id] && !off.has(builtinKey(id))).length
+  const builtins = BUILTINS.filter(({ id }) => builtinAvailable(catalog, id) && !off.has(builtinKey(id))).length
   return catalog.servers.filter((server) => !off.has(serverKey(server.id))).length
     + catalog.skills.filter((skill) => !off.has(skillKey(skill.id))).length + builtins
 }
@@ -76,7 +81,7 @@ export function WorkToolsPanel({ onBack, onClose }: { onBack?: () => void; onClo
   const go = (path: string) => { onClose(); navigate(path) }
   const manage = () => { onClose(); openSettings('connectors') }
   const { catalog, off, loaded } = useSyncExternalStore(subscribeWorkTools, workToolsSnapshot)
-  const builtins = BUILTINS.filter(({ id }) => catalog.features?.[id])
+  const builtins = BUILTINS.filter(({ id }) => builtinAvailable(catalog, id))
 
   return (
     <div data-work-tools-menu className="flex max-h-[min(30rem,70vh)] flex-col">

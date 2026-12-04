@@ -14,6 +14,8 @@ export const SETTINGS_TABS = [
   'devices',
   'connectors',
   'models',
+  // Work-mode memory (desktop app only).
+  'memory',
   'privacy',
   'shortcuts',
   'about',
@@ -26,6 +28,7 @@ export function normalizeSettingsTab(tab: string | null | undefined): SettingsTa
   if (tab === 'conversations') return 'privacy'
   // Workspace membership moved into Account.
   if (tab === 'work') return 'account'
+  if (tab === 'memory' && !__AIVORY_DESKTOP_AGENT__) return 'account'
   return (SETTINGS_TABS as readonly string[]).includes(tab ?? '') ? (tab as SettingsTab) : 'account'
 }
 

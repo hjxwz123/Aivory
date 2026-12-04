@@ -11,7 +11,8 @@
     "about": "About",
     "work": "Work",
     "devices": "Devices",
-    "connectors": "Connectors"
+    "connectors": "Connectors",
+    "memory": "Work memory"
   },
   "notifications": {
     "title": "Notifications",

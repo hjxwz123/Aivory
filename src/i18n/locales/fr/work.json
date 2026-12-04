@@ -90,7 +90,8 @@
       "ls": "Liste",
       "ask_user": "Question posée",
       "publish_artifact": "Publier un Artifact",
-      "generate_image": "Générer une image"
+      "generate_image": "Générer une image",
+      "memory": "Mémoire"
     },
     "model": "Modèle",
     "thinkingLevel": "Réflexion",
@@ -543,7 +544,9 @@
     "builtinArtifacts": "Artifacts",
     "builtinArtifactsBody": "Publier des pages en liens partageables",
     "builtinImages": "Génération d’images",
-    "builtinImagesBody": "Utilise le modèle d’image et le quota du chat"
+    "builtinImagesBody": "Utilise le modèle d’image et le quota du chat",
+    "builtinMemory": "Mémoire",
+    "builtinMemoryBody": "Retient vos préférences et le savoir du projet"
   },
   "voice": {
     "start": "Saisie vocale",
@@ -608,6 +611,42 @@
     "images_one": "{{count}} image générée",
     "images_other": "{{count}} images générées",
     "imagesSaved_one": "{{count}} image enregistrée dans",
-    "imagesSaved_other": "{{count}} images enregistrées dans"
+    "imagesSaved_other": "{{count}} images enregistrées dans",
+    "memoryTitle": "Changements de mémoire",
+    "memoryAdd": "Mémorisé",
+    "memoryReplace": "Mémoire mise à jour",
+    "memoryRemove": "Mémoire supprimée",
+    "memoryGlobal": "Mémoire globale",
+    "memoryProject": "Mémoire du projet",
+    "memoryView": "Voir"
+  },
+  "memory": {
+    "intro": "Ce dont l’agent se souvient en mode travail. Elle est conservée en fichiers Markdown sur cet ordinateur, jamais envoyée, et distincte de la mémoire du chat.",
+    "globalTitle": "Mémoire globale",
+    "globalBody": "Vos préférences et habitudes de travail, lues par chaque tâche. L’agent la met à jour quand vous le demandez ou quand il apprend quelque chose de durable ; vous pouvez aussi la modifier ici.",
+    "enabled": "Utiliser la mémoire",
+    "enabledBody": "Désactivée, la mémoire globale n’est pas chargée et l’agent ne peut pas modifier la mémoire. Le AGENTS.md d’un dossier reste chargé comme instructions du projet.",
+    "globalPlaceholder": "Par exemple :\n- Répondre en français\n- Commentaires de code en anglais\n- Préférer pnpm",
+    "reveal": "Afficher dans le dossier",
+    "projectTitle": "Mémoire du projet",
+    "projectBody": "Conservée dans le AGENTS.md de chaque dossier de tâche (ou son CLAUDE.md s’il en a un) : commandes, conventions et pièges du projet. Les autres agents de code la lisent aussi.",
+    "projectHint": "S’applique uniquement aux tâches de ce dossier",
+    "projectPlaceholder": "Par exemple :\n- Tests : pnpm test\n- Ne jamais modifier generated/",
+    "projectEditor": "Mémoire du projet {{name}}",
+    "revealFolder": "Ouvrir le dossier",
+    "noProjects": "Aucun dossier pour l’instant. Choisissez un dossier en mode travail et sa mémoire de projet apparaîtra ici.",
+    "folderMissing": "Le dossier n’existe plus",
+    "empty": "Aucune",
+    "size": "{{size}} / {{limit}}",
+    "notCreated": "pas encore créée",
+    "revert": "Annuler",
+    "save": "Enregistrer",
+    "saved": "Mémoire enregistrée",
+    "conflict": "La mémoire a changé ailleurs ; la dernière version est chargée",
+    "tooLarge": "La mémoire est limitée à {{size}}",
+    "saveFailed": "Échec de l’enregistrement. Réessayez.",
+    "loadFailed": "Impossible de lire le fichier de mémoire",
+    "retry": "Réessayer",
+    "revealFailed": "Impossible d’ouvrir le dossier"
   }
 }

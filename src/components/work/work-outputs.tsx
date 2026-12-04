@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AppWindow, ArrowUpRight, Check, Image as ImageIcon, Link2, Loader2 } from '@/components/icons'
+import { AppWindow, ArrowUpRight, Brain, Check, Image as ImageIcon, Link2, Loader2 } from '@/components/icons'
 import { ImageLightbox } from '@/components/chat/image-lightbox'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useCopy } from '@/hooks/use-clipboard'
-import type { WorkArtifact, WorkGeneratedImage, WorkImage, WorkMessage } from '@/lib/desktop-agent'
+import { useOpenSettings } from '@/hooks/use-open-settings'
+import type { WorkArtifact, WorkGeneratedImage, WorkImage, WorkMemoryChange, WorkMessage } from '@/lib/desktop-agent'
 import { cn, formatBytes } from '@/lib/utils'
 import type { WorkStep } from './work-model'
 
 /** Loads an image the agent saved in the task's folder (workspace-relative path). */
 export type LoadWorkFile = (path: string) => Promise<WorkImage>
 
-/** The Artifacts and images a turn produced, shown under the answer. */
+/** The Artifacts, images and memory changes a turn produced, shown under the answer. */
 export function TurnOutputs({ steps, results, onLoadFile }: {
   steps: WorkStep[]
   results: Record<string, WorkMessage>
@@ -19,19 +20,63 @@ export function TurnOutputs({ steps, results, onLoadFile }: {
 }) {
   const artifacts: { id: string; artifact: WorkArtifact }[] = []
   const images: WorkGeneratedImage[] = []
+  const memories: { id: string; memory: WorkMemoryChange }[] = []
   for (const step of steps) {
     if (step.type !== 'tool' || !step.block.toolCallId) continue
     const result = results[step.block.toolCallId]
     if (!result || result.isError) continue
     if (result.artifact) artifacts.push({ id: step.block.toolCallId, artifact: result.artifact })
     if (result.images?.length) images.push(...result.images)
+    if (result.memory) memories.push({ id: step.block.toolCallId, memory: result.memory })
   }
-  if (!artifacts.length && !images.length) return null
+  if (!artifacts.length && !images.length && !memories.length) return null
   return (
     <div className="flex flex-col gap-2.5" data-work-outputs>
       {artifacts.map(({ id, artifact }) => <ArtifactCard key={id} artifact={artifact} />)}
       {images.length > 0 && <GeneratedImages images={images} onLoadFile={onLoadFile} />}
+      {memories.length > 0 && <MemoryChanges changes={memories} />}
     </div>
+  )
+}
+
+const MEMORY_ACTION = { add: 'outputs.memoryAdd', replace: 'outputs.memoryReplace', remove: 'outputs.memoryRemove' } as const
+
+/** What the agent saved to, changed in or removed from memory — always visible. */
+function MemoryChanges({ changes }: { changes: { id: string; memory: WorkMemoryChange }[] }) {
+  const { t } = useTranslation('work')
+  const openSettings = useOpenSettings()
+  return (
+    <section data-work-memory aria-label={t('outputs.memoryTitle')} className="w-full max-w-[36rem] rounded-[18px] bg-[var(--color-bg-muted)] p-1">
+      <ul className="flex flex-col">
+        {changes.map(({ id, memory }) => (
+          <li key={id} data-work-memory-change={memory.action} className="flex min-w-0 items-start gap-3 rounded-[14px] px-2.5 py-2">
+            <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-surface)] text-[var(--color-accent)] shadow-[var(--shadow-xs)]">
+              <Brain size={15} aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="flex min-w-0 items-center gap-1.5 text-[12px] leading-5 text-[var(--color-fg-muted)]">
+                <span className="shrink-0 font-medium text-[var(--color-fg)]">{t(MEMORY_ACTION[memory.action])}</span>
+                <span aria-hidden className="text-[var(--color-fg-faint)]">·</span>
+                <span className="min-w-0 truncate" title={memory.file}>{t(memory.scope === 'global' ? 'outputs.memoryGlobal' : 'outputs.memoryProject')}</span>
+                <span className="min-w-0 truncate font-mono text-[11px] text-[var(--color-fg-faint)]" title={memory.file}>{memory.file}</span>
+              </p>
+              {memory.action !== 'remove' && memory.text && (
+                <p className="mt-0.5 break-words text-[13.5px] leading-snug text-[var(--color-fg)]">{memory.text}</p>
+              )}
+              {memory.action !== 'add' && memory.previous && (
+                <p className="mt-0.5 break-words text-[12.5px] leading-snug text-[var(--color-fg-subtle)] line-through decoration-[var(--color-fg-faint)]">{memory.previous}</p>
+              )}
+            </div>
+            {memory.scope === 'global' && __AIVORY_DESKTOP_AGENT__ && (
+              <button type="button" onClick={() => openSettings('memory')} data-work-memory-view
+                className="interactive inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[12px] text-[var(--color-fg-muted)] hover:bg-[var(--color-tool-idle)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+                {t('outputs.memoryView')}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

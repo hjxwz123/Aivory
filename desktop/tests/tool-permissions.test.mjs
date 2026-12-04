@@ -152,3 +152,22 @@ test('files the user attached are readable without asking, and nothing beside th
   assert.equal((await gate.check({ toolName: 'read', input: { path: path.join(dir, 'Reports') } })).block, true)
   assert.equal((await gate.check({ toolName: 'edit', input: { path: attached } })).block, true)
 })
+
+test('memory runs without asking, but not in read-only mode', async () => {
+  const entries = []
+  const manager = {
+    getCwd: () => tmpdir(),
+    getEntries: () => entries,
+    appendCustomEntry: (customType, data) => entries.push({ type: 'custom', customType, data }),
+  }
+  const gate = new ToolPermissions(manager, () => { throw new Error('no approval expected') })
+  gate.setFreeTools(['memory'])
+  assert.ok(gate.tools.includes('memory'))
+  assert.equal(await gate.check({ toolName: 'memory', input: { action: 'add', scope: 'global', text: 'x' } }), undefined)
+  gate.setMode('read-only')
+  assert.ok(!gate.tools.includes('memory'))
+  assert.equal((await gate.check({ toolName: 'memory', input: { action: 'add', scope: 'global', text: 'x' } })).block, true)
+  gate.setMode('ask')
+  gate.setFreeTools([])
+  assert.ok(!gate.tools.includes('memory'), 'switched off, the tool is not offered')
+})

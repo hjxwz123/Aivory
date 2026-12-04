@@ -100,6 +100,34 @@ describe('work transcript', () => {
     expect(container.querySelector('[data-work-generated-image] img')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=')
   })
 
+  it('shows what the agent saved to, changed in or removed from memory', async () => {
+    const view: WorkSessionView = { ...base, messages: [
+      { id: 'u', role: 'user', timestamp: '', blocks: [{ kind: 'text', text: 'Remember: reply in Chinese, and tests use pnpm' }] },
+      { id: 'a1', role: 'assistant', timestamp: '', blocks: [
+        { kind: 'toolCall', text: '{}', toolCallId: 'm1', toolName: 'memory', summary: 'Reply in Chinese' },
+        { kind: 'toolCall', text: '{}', toolCallId: 'm2', toolName: 'memory', summary: 'pnpm' },
+        { kind: 'toolCall', text: '{}', toolCallId: 'm3', toolName: 'memory', summary: 'npm' },
+      ] },
+      { id: 'r1', role: 'tool', timestamp: '', toolCallId: 'm1', toolName: 'memory', blocks: [{ kind: 'text', text: 'Saved' }],
+        memory: { scope: 'global', action: 'add', file: '~/.aivory/AGENTS.md', text: 'Reply in Chinese', previous: '' } },
+      { id: 'r2', role: 'tool', timestamp: '', toolCallId: 'm2', toolName: 'memory', blocks: [{ kind: 'text', text: 'Updated' }],
+        memory: { scope: 'project', action: 'replace', file: 'CLAUDE.md', text: 'Tests: pnpm test', previous: 'Tests: npm test' } },
+      { id: 'r3', role: 'tool', timestamp: '', toolCallId: 'm3', toolName: 'memory', isError: true, blocks: [{ kind: 'text', text: 'not found' }] },
+      { id: 'a2', role: 'assistant', timestamp: '', blocks: [{ kind: 'text', text: 'Noted.' }] },
+    ] }
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: view.stream })))
+    const changes = [...container.querySelectorAll('[data-work-memory] [data-work-memory-change]')]
+    expect(changes.map((item) => item.getAttribute('data-work-memory-change'))).toEqual(['add', 'replace'])
+    expect(changes[0].textContent).toContain('outputs.memoryAdd')
+    expect(changes[0].textContent).toContain('outputs.memoryGlobal')
+    expect(changes[0].textContent).toContain('Reply in Chinese')
+    expect(changes[1].textContent).toContain('outputs.memoryProject')
+    expect(changes[1].textContent).toContain('CLAUDE.md')
+    expect(changes[1].querySelector('.line-through')?.textContent).toBe('Tests: npm test')
+    // Settings → Work memory exists in the desktop app only.
+    expect(container.querySelector('[data-work-memory-view]')).toBeNull()
+  })
+
   it('shows the user message, a collapsed process with the tool, and the answer', async () => {
     await act(async () => root.render(createElement(WorkTranscript, { view: base, stream: base.stream })))
     expect(container.textContent).toContain('what is in a.txt?')

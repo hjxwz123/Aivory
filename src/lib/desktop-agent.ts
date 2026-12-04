@@ -91,6 +91,40 @@ export interface WorkMessage {
   artifact?: WorkArtifact
   /** generate_image: images saved in the workspace (workspace-relative paths). */
   images?: WorkGeneratedImage[]
+  /** memory: what the agent saved, changed or removed. */
+  memory?: WorkMemoryChange
+}
+
+export interface WorkMemoryChange {
+  scope: 'global' | 'project'
+  action: 'add' | 'replace' | 'remove'
+  /** ~/.aivory/AGENTS.md, or the folder's file name (AGENTS.md / CLAUDE.md). */
+  file: string
+  text: string
+  previous: string
+}
+
+/** A memory file as the settings page edits it (memory.get / memory.put). */
+export interface WorkMemoryFile {
+  scope: 'global' | 'project'
+  path: string
+  display: string
+  name: string
+  text: string
+  exists: boolean
+  version: string
+  size: number
+  limit: number
+}
+
+/** A folder the user chose, and whether it has project memory (memory.projects). */
+export interface WorkMemoryProject {
+  path: string
+  name: string
+  exists: boolean
+  file: string
+  size: number
+  hasMemory: boolean
 }
 
 export interface WorkArtifact {

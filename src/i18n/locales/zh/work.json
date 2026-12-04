@@ -90,7 +90,8 @@
       "ls": "列出",
       "ask_user": "向你提问",
       "publish_artifact": "发布 Artifact",
-      "generate_image": "生成图片"
+      "generate_image": "生成图片",
+      "memory": "记忆"
     },
     "model": "模型",
     "thinkingLevel": "思考强度",
@@ -534,7 +535,9 @@
     "builtinArtifacts": "Artifacts",
     "builtinArtifactsBody": "把网页发布为可分享的链接",
     "builtinImages": "图片生成",
-    "builtinImagesBody": "与对话模式共用图片模型和额度"
+    "builtinImagesBody": "与对话模式共用图片模型和额度",
+    "builtinMemory": "记忆",
+    "builtinMemoryBody": "记住你的偏好和项目经验"
   },
   "voice": {
     "start": "语音输入",
@@ -596,6 +599,42 @@
     "imageAlt": "第 {{index}} 张图片：{{name}}",
     "artifactMeta": "{{count}} 个文件 · {{size}}",
     "images": "{{count}} 张生成的图片",
-    "imagesSaved": "已生成 {{count}} 张图片，保存在"
+    "imagesSaved": "已生成 {{count}} 张图片，保存在",
+    "memoryTitle": "记忆变更",
+    "memoryAdd": "已记住",
+    "memoryReplace": "已更新记忆",
+    "memoryRemove": "已删除记忆",
+    "memoryGlobal": "全局记忆",
+    "memoryProject": "项目记忆",
+    "memoryView": "查看"
+  },
+  "memory": {
+    "intro": "工作模式中 Agent 长期记住的内容，以 Markdown 文件保存在这台电脑上，不会上传，也与对话模式的记忆分开。",
+    "globalTitle": "全局记忆",
+    "globalBody": "你的偏好和工作习惯，每个任务都会读取。Agent 会在你要求或发现长期有用的信息时更新它，你也可以直接编辑。",
+    "enabled": "启用记忆",
+    "enabledBody": "关闭后不再加载全局记忆，Agent 也不能修改记忆。文件夹中的 AGENTS.md 仍作为项目说明加载。",
+    "globalPlaceholder": "例如：\n- 回复使用简体中文\n- 代码注释用英文\n- 包管理器优先用 pnpm",
+    "reveal": "在文件夹中显示",
+    "projectTitle": "项目记忆",
+    "projectBody": "保存在每个任务文件夹的 AGENTS.md 中（已有 CLAUDE.md 时使用它），记录项目的命令、约定和注意事项。其他编码 Agent 也能读取。",
+    "projectHint": "只对这个文件夹里的任务生效",
+    "projectPlaceholder": "例如：\n- 测试命令：pnpm test\n- 不要修改 generated/ 目录",
+    "projectEditor": "{{name}} 项目记忆",
+    "revealFolder": "打开文件夹",
+    "noProjects": "还没有选择过文件夹。在工作模式中选择文件夹后，这里会显示它的项目记忆。",
+    "folderMissing": "文件夹已不存在",
+    "empty": "暂无",
+    "size": "{{size}} / {{limit}}",
+    "notCreated": "尚未创建",
+    "revert": "还原",
+    "save": "保存",
+    "saved": "记忆已保存",
+    "conflict": "记忆已在别处修改，已载入最新内容",
+    "tooLarge": "记忆不能超过 {{size}}",
+    "saveFailed": "保存失败，请重试",
+    "loadFailed": "无法读取记忆文件",
+    "retry": "重试",
+    "revealFailed": "无法打开文件夹"
   }
 }
