@@ -140,6 +140,7 @@ import McMessageCircleQuestionMark from '@mingcute/react/core-regular/message-ci
 import McMessageSquareText from '@mingcute/react/core-regular/message-square-text'
 import McMinimize from '@mingcute/react/core-regular/minimize'
 import McMonitor from '@mingcute/react/core-regular/monitor'
+import McLaptop from '@mingcute/react/core-regular/laptop'
 import McMoon from '@mingcute/react/core-regular/moon'
 import McMore1 from '@mingcute/react/core-regular/more-1'
 import McNotification from '@mingcute/react/core-regular/notification'
@@ -393,6 +394,7 @@ export const MessageSquare = /* @__PURE__ */ named(McMessage4, 'message-square')
 export const MessageSquareText = /* @__PURE__ */ named(McMessageSquareText, 'message-square-text')
 export const Minimize2 = /* @__PURE__ */ named(McFullscreenExit, 'minimize-2')
 export const Minus = /* @__PURE__ */ named(McMinimize, 'minus')
+export const Laptop = /* @__PURE__ */ named(McLaptop, 'laptop')
 export const Monitor = /* @__PURE__ */ named(McMonitor, 'monitor')
 export const MonitorUp = /* @__PURE__ */ named(McMonitor, 'monitor-up')
 export const Moon = /* @__PURE__ */ named(McMoon, 'moon')

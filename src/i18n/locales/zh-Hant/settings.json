@@ -9,7 +9,8 @@
     "privacy": "隱私",
     "shortcuts": "快捷鍵",
     "about": "關於",
-    "work": "工作"
+    "work": "工作",
+    "devices": "裝置"
   },
   "notifications": {
     "title": "通知",
@@ -481,5 +482,40 @@
     "saved": "工作空間資訊已儲存",
     "saveFailed": "無法儲存工作空間資訊，請重試。",
     "leaveConfirm": "退出後將無法存取此工作空間的對話和資料。確定退出嗎？"
+  },
+  "devices": {
+    "title": "裝置",
+    "listTitle": "我的電腦",
+    "listBody": "登入了 Aivory 桌面版的電腦。網頁可以查看它們的工作任務；電腦在線時，還可以傳訊息讓它繼續工作。任務始終在電腦本機執行。",
+    "loadFailed": "裝置清單載入失敗",
+    "empty": "還沒有電腦登入桌面版。在電腦上安裝並登入 Aivory 桌面版後，會顯示在這裡。",
+    "download": "下載桌面版",
+    "tasks": "{{count}} 個任務",
+    "thisDevice": "此裝置",
+    "online": "在線",
+    "lastSeen": "離線 · 上次在線 {{time}}",
+    "openTasks": "查看任務",
+    "remove": "移除",
+    "removed": "已移除裝置",
+    "removeFailed": "移除失敗",
+    "removeConfirm": "移除「{{name}}」？",
+    "removeBody": "網頁保存的任務紀錄會被刪除，電腦上的任務和檔案不受影響。如果這台電腦正在執行，它會停止同步，需要在電腦上重新開啟。",
+    "sync": {
+      "title": "此電腦",
+      "body": "決定網頁能否看到這台電腦上的工作任務。",
+      "enabled": "允許網頁存取",
+      "status": {
+        "online": "已連線，網頁可以看到這台電腦",
+        "connecting": "正在連線…",
+        "offline": "暫時離線，連網後會自動重新連線",
+        "off": "已關閉",
+        "unavailable": "目前無法使用"
+      },
+      "revoked": "已從網頁移除，重新開啟後恢復",
+      "permission": "網頁新建任務的權限",
+      "permissionBody": "用於從網頁在空資料夾中新建的任務。選擇「每次詢問」時，寫入檔案和執行指令需要在這台電腦上確認。",
+      "ask": "每次詢問",
+      "full": "完全存取"
+    }
   }
 }

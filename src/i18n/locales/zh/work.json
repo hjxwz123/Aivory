@@ -392,5 +392,74 @@
       "title": "Aivory · 需要你的确认",
       "body": "Agent 正在等待你允许一项操作。"
     }
+  },
+  "remote": {
+    "devices": "设备",
+    "loadFailed": "设备加载失败，请稍后重试",
+    "noDevicesShort": "还没有电脑。在电脑上登录 Aivory 桌面端后会显示在这里。",
+    "manageDevices": "管理设备",
+    "online": "在线",
+    "offline": "离线",
+    "collapse": "收起 {{name}}",
+    "expand": "展开 {{name}}",
+    "noTasks": "还没有任务",
+    "chooseDevice": "选择电脑",
+    "deviceMissing": "找不到这台电脑，它可能已被移除。",
+    "unknownDevice": "电脑",
+    "noDevices": "还没有可用的电脑",
+    "noDevicesBody": "在电脑上安装并登录 Aivory 桌面端后，就能在这里查看它的工作任务；电脑在线时，还可以远程发送任务。",
+    "download": "下载桌面端",
+    "home": {
+      "prompt": "让你的电脑开始工作。",
+      "placeholder": "描述要在「{{name}}」上完成的任务…",
+      "offlinePlaceholder": "电脑离线，暂时不能发送",
+      "offline": "「{{name}}」当前离线。打开这台电脑上的 Aivory 后就能发送任务，已同步的任务仍可查看。",
+      "emptyFolder": "新的空文件夹",
+      "emptyFolderHint": "从网页端发起的任务会在电脑上的一个新空文件夹中运行",
+      "recent": "「{{name}}」上的最近任务",
+      "footnote": "任务在你的电脑本地运行，网页端只同步显示对话、转发你发送的消息。",
+      "suggestions": {
+        "script": {
+          "title": "写个脚本",
+          "prompt": "写一个 Python 脚本："
+        },
+        "page": {
+          "title": "做个网页",
+          "prompt": "做一个单页网页，内容是："
+        },
+        "report": {
+          "title": "整理文档",
+          "prompt": "调研下面的主题，整理成一份 Markdown 文档："
+        }
+      }
+    },
+    "session": {
+      "running": "运行中",
+      "synced": "已同步 · {{time}}",
+      "truncated": "较早的 {{count}} 条消息只保存在电脑上。",
+      "readOnly": "电脑上的项目文件夹已移动或删除，这个任务只能查看。",
+      "syncing": "正在从「{{name}}」同步对话…",
+      "notSynced": "这个任务的对话还没有同步。「{{name}}」上线后会自动同步。",
+      "offline": "「{{name}}」当前离线，可以查看已同步的对话，电脑上线后才能发送消息。",
+      "approvals": "「{{name}}」上有 {{count}} 项操作等待确认，请在电脑上处理。",
+      "offlinePlaceholder": "电脑离线，暂时不能发送",
+      "runningPlaceholder": "Agent 正在工作，消息会在当前步骤后送达…",
+      "placeholder": "发送给「{{name}}」继续这个任务…"
+    },
+    "errors": {
+      "device_offline": "电脑已离线，消息没有发送",
+      "device_timeout": "电脑没有响应，请确认它已联网后重试",
+      "device_rejected": "电脑拒绝了这条消息",
+      "session_busy": "任务正在忙，请稍后再发",
+      "session_read_only": "这个任务只能查看，不能继续",
+      "session_not_found": "电脑上已找不到这个任务",
+      "session_not_open": "电脑上的任务没有打开，请重试",
+      "model_not_found": "电脑上没有可用的模型，请先在桌面端配置",
+      "cwd_missing": "电脑上的项目文件夹不存在",
+      "unavailable": "这台电脑暂时不能接收任务",
+      "device_not_found": "找不到这台电脑",
+      "rate_limited": "发送太频繁，请稍后再试",
+      "generic": "发送失败，请重试"
+    }
   }
 }

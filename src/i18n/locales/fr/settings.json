@@ -9,7 +9,8 @@
     "privacy": "Confidentialité",
     "shortcuts": "Raccourcis",
     "about": "À propos",
-    "work": "Travail"
+    "work": "Travail",
+    "devices": "Appareils"
   },
   "notifications": {
     "title": "Notifications",
@@ -481,5 +482,41 @@
     "saved": "Informations enregistrées",
     "saveFailed": "Impossible d’enregistrer les informations. Réessayez.",
     "leaveConfirm": "En quittant cet espace, vous perdez l’accès à ses conversations et ressources. Voulez-vous continuer ?"
+  },
+  "devices": {
+    "title": "Appareils",
+    "listTitle": "Mes ordinateurs",
+    "listBody": "Ordinateurs connectés à l'application de bureau Aivory. Vous pouvez consulter leurs tâches ici et, quand l'un d'eux est en ligne, lui envoyer un message pour qu'il continue. Les tâches s'exécutent toujours sur l'ordinateur.",
+    "loadFailed": "Impossible de charger les appareils",
+    "empty": "Aucun ordinateur pour l'instant. Installez l'application de bureau Aivory sur un ordinateur et connectez-vous pour le voir ici.",
+    "download": "Télécharger l'application",
+    "tasks_one": "{{count}} tâche",
+    "tasks_other": "{{count}} tâches",
+    "thisDevice": "Cet appareil",
+    "online": "En ligne",
+    "lastSeen": "Hors ligne · vu {{time}}",
+    "openTasks": "Voir les tâches",
+    "remove": "Retirer",
+    "removed": "Appareil retiré",
+    "removeFailed": "Impossible de retirer l'appareil",
+    "removeConfirm": "Retirer {{name}} ?",
+    "removeBody": "L'historique des tâches enregistré pour le web est supprimé. Les tâches et fichiers de l'ordinateur ne sont pas touchés. Si l'ordinateur est allumé, il arrête la synchronisation jusqu'à ce que vous la réactiviez sur place.",
+    "sync": {
+      "title": "Cet ordinateur",
+      "body": "Choisissez si le web peut voir les tâches de cet ordinateur.",
+      "enabled": "Autoriser l'accès depuis le web",
+      "status": {
+        "online": "Connecté. Le web voit cet ordinateur.",
+        "connecting": "Connexion…",
+        "offline": "Hors ligne pour le moment. Reconnexion automatique.",
+        "off": "Désactivé",
+        "unavailable": "Indisponible"
+      },
+      "revoked": "Retiré du web. Activez pour vous reconnecter.",
+      "permission": "Autorisation des tâches lancées depuis le web",
+      "permissionBody": "Pour les tâches lancées depuis le web dans un dossier vide. Avec « Toujours demander », l'écriture de fichiers et l'exécution de commandes doivent être validées sur cet ordinateur.",
+      "ask": "Toujours demander",
+      "full": "Accès complet"
+    }
   }
 }

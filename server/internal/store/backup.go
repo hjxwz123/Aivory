@@ -47,6 +47,8 @@ var backupTableOrder = []string{
 	"site_notifications", "site_notification_states", "pending_storage_cleanup", "pending_sandbox_cleanup",
 	"avatar_objects", "pending_vector_cleanup", "document_vector_writes",
 	"resource_lifecycle_migrations", "daily_checkins",
+	// Desktop devices and their display-only work-session mirrors.
+	"user_devices", "device_work_sessions",
 }
 
 // configTableOrder is the non-user, non-conversation admin configuration slice.
@@ -455,6 +457,8 @@ var tablePrimaryKeys = map[string][]string{
 	"pending_vector_cleanup":          {"document_id"},
 	"document_vector_writes":          {"write_id"},
 	"resource_lifecycle_migrations":   {"key"},
+	"user_devices":                    {"user_id", "id"},
+	"device_work_sessions":            {"user_id", "device_id", "id"},
 }
 
 // UpsertTable merges rows from a JSONL table dump by primary key. Config import

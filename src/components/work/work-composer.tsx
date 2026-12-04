@@ -54,9 +54,11 @@ interface WorkComposerProps {
   trailing?: ReactNode
   /** Replaces the draft (or adds to it with `append`), e.g. from a suggestion; change `key` to apply again. */
   prefill?: { text: string; key: number; append?: boolean }
+  /** Image attachments (paste, drop, attach button); off for text-only targets. */
+  attachments?: boolean
 }
 
-export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, onSubmit, onQueue, onStop, leading, trailing, prefill }: WorkComposerProps) {
+export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true }: WorkComposerProps) {
   const { t } = useTranslation('work')
   const [value, setValue] = useState('')
   const [sending, setSending] = useState(false)
@@ -81,7 +83,7 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
   }, [prefill])
 
   const addFiles = async (files: File[]) => {
-    if (disabled || (running && !onQueue) || sending || readingRef.current || !files.length) return
+    if (!allowImages || disabled || (running && !onQueue) || sending || readingRef.current || !files.length) return
     readingRef.current = true
     setReading(true)
     const accepted: Attachment[] = []
@@ -199,14 +201,14 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
             void addFiles(Array.from(event.target.files ?? []))
             event.target.value = ''
           }} />
-          <Tooltip content={t('attachments.add')}>
+          {allowImages && <Tooltip content={t('attachments.add')}>
             <button type="button" aria-label={t('attachments.add')}
               className="interactive inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-tool-idle)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:pointer-events-none disabled:opacity-40"
               disabled={attachDisabled}
               onClick={() => fileInput.current?.click()}>
               {reading ? <Loader2 size={15} aria-hidden className="animate-spin" /> : <Paperclip size={15} aria-hidden />}
             </button>
-          </Tooltip>
+          </Tooltip>}
           {leading}
         </div>
         <div className="flex min-w-0 max-w-[70%] shrink-0 items-center gap-0.5 pl-1">

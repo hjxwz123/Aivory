@@ -9,7 +9,8 @@
     "privacy": "Privacy",
     "shortcuts": "Shortcuts",
     "about": "About",
-    "work": "Work"
+    "work": "Work",
+    "devices": "Devices"
   },
   "notifications": {
     "title": "Notifications",
@@ -481,5 +482,41 @@
     "saved": "Workspace information saved",
     "saveFailed": "Could not save workspace information. Please try again.",
     "leaveConfirm": "Leaving removes your access to this workspace’s conversations and resources. Leave this workspace?"
+  },
+  "devices": {
+    "title": "Devices",
+    "listTitle": "My computers",
+    "listBody": "Computers signed in to the Aivory desktop app. You can view their work tasks here, and send a message to keep one working while it is online. Tasks always run on the computer.",
+    "loadFailed": "Couldn't load devices",
+    "empty": "No computers yet. Install and sign in to the Aivory desktop app on a computer and it will appear here.",
+    "download": "Download desktop app",
+    "tasks_one": "{{count}} task",
+    "tasks_other": "{{count}} tasks",
+    "thisDevice": "This device",
+    "online": "Online",
+    "lastSeen": "Offline · last seen {{time}}",
+    "openTasks": "View tasks",
+    "remove": "Remove",
+    "removed": "Device removed",
+    "removeFailed": "Couldn't remove the device",
+    "removeConfirm": "Remove {{name}}?",
+    "removeBody": "The task history stored for the web is deleted. Tasks and files on the computer aren't affected. If the computer is running, it stops syncing until you turn it back on there.",
+    "sync": {
+      "title": "This computer",
+      "body": "Choose whether the web can see the work tasks on this computer.",
+      "enabled": "Allow access from the web",
+      "status": {
+        "online": "Connected. The web can see this computer.",
+        "connecting": "Connecting…",
+        "offline": "Offline for now. Reconnects automatically.",
+        "off": "Off",
+        "unavailable": "Unavailable"
+      },
+      "revoked": "Removed from the web. Turn it on to reconnect.",
+      "permission": "Permission for tasks started from the web",
+      "permissionBody": "Used for tasks started from the web in an empty folder. With \"Ask every time\", writing files and running commands need approval on this computer.",
+      "ask": "Ask every time",
+      "full": "Full access"
+    }
   }
 }

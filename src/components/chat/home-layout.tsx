@@ -384,8 +384,8 @@ function HomeRecentConversations() {
   )
 }
 
-// Desktop work mode chunk (absent from the web build).
-const DesktopModeSwitch = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/mode-switch')) : null
+// Chat/work switch: the local agent on desktop, device tasks on the web.
+const DesktopModeSwitch = lazy(() => import('@/components/work/mode-switch'))
 
 interface HomeLayoutProps {
   /** `private` renders the same screen with the private toggle engaged. */
@@ -404,7 +404,7 @@ interface HomeLayoutProps {
  * entering private mode swaps the composer and nothing else.
  */
 export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayoutProps) {
-  const inPersonalSpace = useWorkspaces((s) => __AIVORY_DESKTOP_AGENT__ && !s.activeId && !s.lockedWorkspaceId)
+  const inPersonalSpace = useWorkspaces((s) => !s.activeId && !s.lockedWorkspaceId)
   const { t } = useTranslation('chat')
   const scene = useAccent(s => s.scene)
   const navigate = useNavigate()
@@ -485,8 +485,9 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
       {scene !== 'plain' && <HomeSceneCanvas scene={scene} />}
       {/* Desktop work mode: the chat/work switch sits centered at the top of
           the main area, at the same height as on the work home. */}
-      {__AIVORY_DESKTOP_AGENT__ && inPersonalSpace && variant === 'chat' && DesktopModeSwitch && window.aivoryDesktop?.agent ? (
-        <div className="absolute left-1/2 top-1.5 z-30 -translate-x-1/2">
+      {inPersonalSpace && variant === 'chat' && (__AIVORY_DESKTOP_AGENT__ ? window.aivoryDesktop?.agent : true) ? (
+        // On narrow web screens the sidebar drawer carries the switch instead.
+        <div className={cn('absolute left-1/2 top-1.5 z-30 -translate-x-1/2', !__AIVORY_DESKTOP_AGENT__ && 'max-sm:hidden')}>
           <Suspense fallback={null}><DesktopModeSwitch mode="chat" /></Suspense>
         </div>
       ) : null}

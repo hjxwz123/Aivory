@@ -4,7 +4,8 @@ declare global {
   interface Window {
     aivoryDesktop?: {
       serverBaseUrl?: string
-      getInfo: () => Promise<{ version: string; platform: string }>
+      /** deviceId/deviceName identify this install on the web's device list. */
+      getInfo: () => Promise<{ version: string; platform: string; deviceId?: string; deviceName?: string }>
       loginInBrowser: () => Promise<{ status: DesktopLoginStatus }>
       cancelBrowserLogin: () => Promise<{ status: 'cancelled' }>
       checkUpdates: () => Promise<{ status: 'available' | 'current' | 'failed'; version?: string }>
