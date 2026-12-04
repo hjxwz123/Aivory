@@ -525,6 +525,11 @@
     "toolCount_one": "{{count}} outil",
     "toolCount_other": "{{count}} outils",
     "skills": "Compétences",
-    "footnote": "Ces interrupteurs s'appliquent à cet ordinateur. Les compétences modifiées s'appliquent aux nouvelles tâches."
+    "footnote": "Ces interrupteurs s'appliquent à cet ordinateur. Vos services MCP et compétences sont partagés avec le chat et se gèrent dans la Bibliothèque ; les compétences modifiées s'appliquent aux nouvelles tâches.",
+    "sourceConnector": "Connecteur",
+    "sourceMine": "Personnel",
+    "sourceAdmin": "Fourni par l'administrateur",
+    "addMcp": "Ajouter votre service MCP",
+    "addSkill": "Ajouter votre compétence"
   }
 }

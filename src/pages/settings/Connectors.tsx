@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, ArrowUpRight, CheckCircle2, Eye, EyeOff, Search } from '@/components/icons'
+import { useNavigate } from 'react-router-dom'
+import { AlertCircle, ArrowUpRight, CheckCircle2, ChevronRight, Eye, EyeOff, Plus, Search } from '@/components/icons'
 import { SettingsPageHeader } from '@/components/settings/settings-section'
 import { ConnectorTile } from '@/components/connectors/connector-tile'
 import { Badge } from '@/components/ui/badge'
@@ -11,15 +12,11 @@ import { ApiError } from '@/api/client'
 import { connectConnector, disconnectConnector, listConnectors, type ApiConnector } from '@/api/connectors'
 import { toast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
+import { ADD_PERSONAL_MCP_PATH, refreshWorkTools } from '@/lib/work-tools-refresh'
+import { useSettingsModal } from '@/store/settings-modal'
 
 const CATEGORIES = ['all', 'docs', 'office', 'dev', 'life', 'custom'] as const
 type Category = (typeof CATEGORIES)[number]
-
-/** Work mode picks up a new or removed connector on the next sync. */
-function refreshWorkTools() {
-  if (!__AIVORY_DESKTOP_AGENT__) return
-  void import('@/lib/work-tools').then((tools) => tools.syncWorkTools()).catch(() => {})
-}
 
 function errorText(error: unknown, fallback: string) {
   return error instanceof ApiError && error.message ? error.message : fallback
@@ -104,8 +101,30 @@ export default function Connectors() {
         </>
       )}
 
+      {connectors !== null && <CustomMCPRow />}
+
       <ConnectorDialog connector={selected} onClose={() => setSelected(null)} onChange={replace} />
     </div>
+  )
+}
+
+/** Any other remote MCP service is added to the personal library shared with chat. */
+function CustomMCPRow() {
+  const { t } = useTranslation('settings')
+  const navigate = useNavigate()
+  return (
+    <button type="button" data-connector-custom
+      onClick={() => { useSettingsModal.getState().close(); navigate(ADD_PERSONAL_MCP_PATH) }}
+      className="interactive group flex w-full items-center gap-3 rounded-[18px] bg-[var(--color-bg-muted)] p-4 text-left hover:bg-[var(--color-tool-idle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--color-surface)] text-[var(--color-fg-muted)] shadow-[var(--shadow-xs)] group-hover:text-[var(--color-accent)]">
+        <Plus size={18} aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-semibold text-[var(--color-fg)]">{t('connectors.customTitle')}</span>
+        <span className="mt-0.5 block text-pretty text-[12.5px] leading-snug text-[var(--color-fg-muted)]">{t('connectors.customBody')}</span>
+      </span>
+      <ChevronRight size={16} aria-hidden className="shrink-0 text-[var(--color-fg-subtle)] group-hover:text-[var(--color-fg)]" />
+    </button>
   )
 }
 

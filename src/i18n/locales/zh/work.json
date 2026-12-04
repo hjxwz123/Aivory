@@ -516,6 +516,11 @@
     "loading": "正在加载…",
     "toolCount": "{{count}} 个工具",
     "skills": "技能",
-    "footnote": "开关只影响这台电脑。技能的变更在新任务中生效。"
+    "footnote": "开关只影响这台电脑。我的 MCP 和技能与对话模式共用，在「资源库」中管理；技能的变更在新任务中生效。",
+    "sourceConnector": "连接器",
+    "sourceMine": "我的",
+    "sourceAdmin": "管理员提供",
+    "addMcp": "添加我的 MCP 服务",
+    "addSkill": "添加我的技能"
   }
 }
