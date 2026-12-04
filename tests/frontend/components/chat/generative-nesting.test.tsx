@@ -8,7 +8,10 @@ import { parseUIMarkup } from '@/lib/generative-markup'
 import { nestedComponents, nestedDiagram } from '../../fixtures/generative-nesting'
 import { weeklyProgress } from '../../fixtures/generative-inline'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
 vi.mock('@/store/theme', () => ({ useTheme: (selector: (state: { resolved: string }) => unknown) => selector({ resolved: 'light' }) }))
 
 function render(source: string) {

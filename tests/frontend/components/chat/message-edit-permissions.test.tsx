@@ -2,20 +2,27 @@
 import { act, createElement, forwardRef, useImperativeHandle, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageRow } from '@/components/chat/message-row'
 import { useAuth } from '@/store/auth'
 import { DEFAULT_USER_PERMISSIONS } from '@/lib/user-permissions'
 import type { ApiUser } from '@/api/types'
 import type { Message } from '@/types/chat'
 
-const viewport = vi.hoisted(() => {
+const { viewport, storage } = vi.hoisted(() => {
+  // Theme initializes during import, before the first test's beforeEach.
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => { storage.set(key, value) },
+    removeItem: (key: string) => { storage.delete(key) },
+  })
   window.matchMedia = vi.fn((media: string) => ({
     matches: false, media, onchange: null,
     addListener: vi.fn(), removeListener: vi.fn(),
     addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
   }))
-  return { phone: false }
+  return { viewport: { phone: false }, storage }
 })
 vi.mock('@/hooks/use-media-query', () => ({ useMediaQuery: () => viewport.phone }))
 vi.mock('react-i18next', () => ({
@@ -32,6 +39,8 @@ vi.mock('@/components/chat/rich-composer-editor', () => ({
     return createElement('textarea', { 'aria-label': 'user editor', value, readOnly: true })
   }),
 }))
+
+afterAll(() => vi.unstubAllGlobals())
 
 let root: Root
 let container: HTMLDivElement
@@ -71,7 +80,7 @@ describe.each([false, true])('message editing permission (phone=%s)', (phone) =>
     act(() => root.unmount())
     container.remove()
     useAuth.setState({ user: null })
-    vi.unstubAllGlobals()
+    storage.clear()
   })
 
   it('hides assistant editing when denied', () => {

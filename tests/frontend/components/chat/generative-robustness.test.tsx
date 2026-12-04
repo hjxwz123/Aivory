@@ -7,7 +7,10 @@ import { PrivateMarkdown } from '@/components/chat/private-markdown'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { evolvingState, recoveredComponents } from '../../fixtures/generative-robustness'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
 vi.mock('@/store/theme', () => ({ useTheme: (selector: (state: { resolved: string }) => unknown) => selector({ resolved: 'light' }) }))
 
 function render(source: string, mode: 'ordinary' | 'private' | 'fenced' = 'ordinary', live = false) {
