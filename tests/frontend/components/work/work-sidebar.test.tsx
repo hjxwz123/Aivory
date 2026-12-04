@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ApiDevice, ApiDeviceSession } from '@/api/devices'
+import type { WorkSessionRow } from '@/lib/desktop-agent'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import WorkSidebar from '@/components/work/work-sidebar'
+import RemoteWorkSidebar from '@/components/work/remote-work-sidebar'
+
+const { local, remote } = vi.hoisted(() => ({
+  local: { sessions: [] as WorkSessionRow[], sessionsLoaded: true, unread: {}, init: vi.fn(), loadSessions: vi.fn(async () => {}) },
+  remote: { devices: [] as ApiDevice[], devicesLoaded: true, devicesFailed: false, sessions: {} as Record<string, ApiDeviceSession[]>,
+    loadDevices: vi.fn(async () => {}), loadSessions: vi.fn(async () => {}) },
+}))
+vi.mock('@/store/work', () => ({ useWork: Object.assign((select: (s: typeof local) => unknown) => select(local), { getState: () => local }) }))
+vi.mock('@/store/remote-work', () => ({
+  useRemoteWork: Object.assign((select: (s: typeof remote) => unknown) => select(remote), { getState: () => remote }),
+  listenForDeviceUpdates: vi.fn(),
+}))
+vi.mock('@/components/sidebar/sidebar', () => ({ SidebarNavItem: () => null }))
+vi.mock('@/components/work/mode-switch', () => ({ ModeSwitch: () => null }))
+vi.mock('@/hooks/use-open-settings', () => ({ useOpenSettings: () => vi.fn() }))
+vi.mock('@/i18n/work-resources', () => ({}))
+vi.mock('react-i18next', async (load) => ({
+  ...await load<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+}))
+
+function session(id: string, modified: number, scratch: boolean): WorkSessionRow {
+  return {
+    id, title: id, path: '', cwd: scratch ? '/private/scratch' : '/projects/site', scratch,
+    created: new Date(0).toISOString(), modified: new Date(modified).toISOString(), messageCount: 1, open: false, running: false,
+  }
+}
+
+let container: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  })
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+})
+
+async function render(sidebar: ReactNode, path: string) {
+  await act(async () => root.render(<TooltipProvider><MemoryRouter initialEntries={[path]}>{sidebar}</MemoryRouter></TooltipProvider>))
+}
+
+it('places local folderless tasks alongside folders, even with a saved collapsed folderless group', async () => {
+  localStorage.setItem('aivory.work.sidebar.collapsed', '[""]')
+  local.sessions = [session('older', 10, true), session('nested', 20, false), session('recent', 30, true)]
+  await render(<WorkSidebar collapsed={false} />, '/work/recent')
+
+  const folder = container.querySelector('section[aria-label="site"]')!
+  const recent = container.querySelector('a[href="/work/recent"]')!
+  const older = container.querySelector('a[href="/work/older"]')!
+  expect(recent.parentElement?.parentElement).toBe(folder.parentElement)
+  expect(older.parentElement?.parentElement).toBe(folder.parentElement)
+  expect(recent.getAttribute('aria-current')).toBe('page')
+  expect(container.textContent).not.toContain('home.noWorkspace')
+  expect([...container.querySelectorAll('a')].map((row) => row.getAttribute('href'))).toEqual(['/work/recent', '/work/nested', '/work/older'])
+
+  await act(async () => folder.querySelector('button[aria-expanded]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  expect(folder.querySelector('a')).toBeNull()
+  expect(container.contains(recent)).toBe(true)
+})
+
+it('places mirrored folderless tasks directly under their device alongside real folders', async () => {
+  remote.devices = [{ id: 'studio', name: 'Studio', platform: 'darwin', app_version: '1.0.0', created_at: 1, last_seen_at: 2, session_count: 3, online: true }]
+  remote.sessions = { studio: [session('recent', 30, true), session('nested', 20, false), session('older', 10, true)].map((row) => ({
+    id: row.id, title: row.title, workspace: row.scratch ? '' : 'site', scratch: Boolean(row.scratch), running: false,
+    message_count: row.messageCount, modified_at: Date.parse(row.modified), has_view: true, view_rev: 1, synced_at: 1,
+  })) }
+  await render(<RemoteWorkSidebar collapsed={false} />, '/work/studio/recent')
+
+  const device = container.querySelector('[data-remote-device="studio"]')!
+  const recent = device.querySelector('a[href="/work/studio/recent"]')!
+  const folder = device.querySelector('a[href="/work/studio/nested"]')!.parentElement!
+  expect(recent.parentElement).toBe(device)
+  expect(folder.parentElement).toBe(device)
+  expect(folder.textContent).toContain('site')
+  expect(recent.getAttribute('aria-current')).toBe('page')
+  expect(device.textContent).not.toContain('home.noWorkspace')
+  expect([...device.querySelectorAll('a')].map((row) => row.getAttribute('href'))).toEqual([
+    '/work/studio/recent', '/work/studio/nested', '/work/studio/older',
+  ])
+})
