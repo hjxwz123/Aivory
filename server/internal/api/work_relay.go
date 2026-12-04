@@ -23,12 +23,9 @@ import (
 	"aivory/server/internal/store"
 )
 
-// Work-mode relay (/api/work/v1). The desktop agent talks to Aivory models in
-// their standard wire format (Chat Completions, Responses or Anthropic
-// Messages). The relay picks an upstream channel, forwards the request
-// unchanged except for the model id (and, for streamed Chat Completions, asking
-// the upstream to include usage), streams the answer back, and charges the
-// token usage the upstream reports in credits. Nothing else is added.
+// The work relay proxies each model's native wire format and settles credits
+// from upstream usage. It maps the public model ID to the selected channel's
+// upstream model and requests usage on streamed Chat Completions.
 
 const (
 	workRelayBodyCap      = 64 << 20
@@ -76,6 +73,8 @@ func workEndpointServes(endpoint, api string) bool {
 		return api == store.WorkAPIResponses
 	case workEndpointMessages:
 		return api == store.WorkAPIMessages
+	case workEndpointGemini:
+		return api == store.WorkAPIGemini
 	}
 	return false
 }
@@ -84,6 +83,10 @@ func writeWorkRelayError(w http.ResponseWriter, endpoint string, status int, cod
 	w.Header().Set("Cache-Control", "no-store")
 	if endpoint == workEndpointMessages {
 		writeJSON(w, status, map[string]any{"type": "error", "error": map[string]any{"type": code, "message": message}})
+		return
+	}
+	if endpoint == workEndpointGemini {
+		writeJSON(w, status, map[string]any{"error": map[string]any{"code": status, "status": workGeminiStatus(status), "message": message}})
 		return
 	}
 	writeJSON(w, status, map[string]any{"error": map[string]any{"message": message, "type": code, "code": code}})
@@ -193,6 +196,15 @@ func workOutputLimit(fields map[string]json.RawMessage, model store.WorkModel) i
 	if limit <= 0 {
 		limit = workDefaultOutputCap
 	}
+	if model.API == store.WorkAPIGemini {
+		var config struct {
+			MaxOutputTokens int `json:"maxOutputTokens"`
+		}
+		if json.Unmarshal(fields["generationConfig"], &config) == nil && config.MaxOutputTokens > 0 {
+			return config.MaxOutputTokens
+		}
+		return limit
+	}
 	for _, key := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
 		var value int
 		if raw, ok := fields[key]; ok && json.Unmarshal(raw, &value) == nil && value > 0 {
@@ -284,9 +296,19 @@ func workRetryable(status int) bool {
 		status == http.StatusTooManyRequests || status >= 500
 }
 
-func workUpstreamRequest(ctx context.Context, route store.WorkRoute, endpoint string, body []byte, client *http.Request) (*http.Request, error) {
+func workUpstreamRequest(ctx context.Context, route store.WorkRoute, endpoint string, body []byte, client *http.Request, stream bool) (*http.Request, error) {
 	url := strings.TrimRight(route.Channel.BaseURL, "/") + "/" + endpoint
-	if client.URL.RawQuery != "" {
+	if endpoint == workEndpointGemini {
+		if !validWorkGeminiID(route.UpstreamModel, 200) {
+			return nil, errors.New("invalid Gemini upstream model ID")
+		}
+		url += "/" + route.UpstreamModel + ":"
+		if stream {
+			url += workGeminiStream + "?alt=sse"
+		} else {
+			url += workGeminiGenerate
+		}
+	} else if client.URL.RawQuery != "" {
 		// Passed through as-is (the Anthropic SDK sends ?beta=true).
 		url += "?" + client.URL.RawQuery
 	}
@@ -309,6 +331,8 @@ func workUpstreamRequest(ctx context.Context, route store.WorkRoute, endpoint st
 		if beta := client.Header.Get("anthropic-beta"); beta != "" {
 			req.Header.Set("anthropic-beta", beta)
 		}
+	} else if endpoint == workEndpointGemini {
+		req.Header.Set("x-goog-api-key", route.Channel.APIKey)
 	} else if route.Channel.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+route.Channel.APIKey)
 	}
@@ -389,7 +413,18 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			return
 		}
 		var modelName string
-		_ = json.Unmarshal(fields["model"], &modelName)
+		var stream bool
+		if endpoint == workEndpointGemini {
+			var valid bool
+			modelName, stream, valid = workGeminiOperation(r)
+			if !valid {
+				writeWorkRelayError(w, endpoint, http.StatusBadRequest, "invalid_request_error", "Use generateContent or streamGenerateContent with alt=sse.")
+				return
+			}
+		} else {
+			_ = json.Unmarshal(fields["model"], &modelName)
+			_ = json.Unmarshal(fields["stream"], &stream)
+		}
 		model, err := store.GetWorkModelByName(r.Context(), d.DB, modelName)
 		if err != nil || !model.Enabled {
 			writeWorkRelayError(w, endpoint, http.StatusNotFound, "model_not_found", fmt.Sprintf("Model %q is not available.", modelName))
@@ -399,9 +434,6 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			writeWorkRelayError(w, endpoint, http.StatusBadRequest, "invalid_request_error", fmt.Sprintf("Model %q uses the %s format.", model.Model, model.API))
 			return
 		}
-		var stream bool
-		_ = json.Unmarshal(fields["stream"], &stream)
-
 		price, period := model.PriceAt(started, store.SystemLocation(d.DB))
 		periodLabel := ""
 		if period != nil {
@@ -453,18 +485,27 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 		}
 
 		client := workRelayClient(d)
+		if endpoint == workEndpointGemini {
+			// Redirecting could send the channel's x-goog-api-key to another host.
+			geminiClient := *client
+			geminiClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+			client = &geminiClient
+		}
 		lastStatus, lastError := http.StatusBadGateway, "no upstream response"
 		for _, route := range routes {
 			if r.Context().Err() != nil {
 				break
 			}
-			upstreamBody, err := workRequestBody(fields, endpoint, route.UpstreamModel, stream)
-			if err != nil {
-				lastError = err.Error()
-				break
+			upstreamBody := body
+			if endpoint != workEndpointGemini {
+				upstreamBody, err = workRequestBody(fields, endpoint, route.UpstreamModel, stream)
+				if err != nil {
+					lastError = err.Error()
+					break
+				}
 			}
 			ctx, cancel := context.WithCancel(r.Context())
-			req, err := workUpstreamRequest(ctx, route, endpoint, upstreamBody, r)
+			req, err := workUpstreamRequest(ctx, route, endpoint, upstreamBody, r, stream)
 			if err != nil {
 				cancel()
 				lastError = err.Error()
@@ -485,7 +526,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 				}
 				continue
 			}
-			if workRetryable(resp.StatusCode) {
+			if workRetryable(resp.StatusCode) || (endpoint == workEndpointGemini && resp.StatusCode >= 300 && resp.StatusCode < 400) {
 				detail, _ := io.ReadAll(io.LimitReader(resp.Body, workRelayErrorBodyCap))
 				_ = resp.Body.Close()
 				cancel()
@@ -552,6 +593,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 
 // workCopyResponse streams the upstream answer to the client while metering it.
 func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMeter, usage *store.WorkUsage, started time.Time) {
+	defer meter.Close()
 	header := w.Header()
 	for _, name := range []string{"Content-Type", "Retry-After", "X-Request-Id", "Request-Id"} {
 		if value := resp.Header.Get(name); value != "" {
@@ -580,7 +622,6 @@ func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMet
 			}
 		}
 		if err != nil {
-			meter.Close()
 			return
 		}
 	}
@@ -598,6 +639,7 @@ type workMeter struct {
 	tokens       workTokens
 	seen         bool
 	contentBytes int
+	gemini       workGeminiUsage
 }
 
 func newWorkMeter(endpoint string, sse bool) *workMeter {
@@ -711,6 +753,8 @@ func (m *workMeter) applyMessagesUsage(usage *workMessagesUsage) {
 
 func (m *workMeter) event(data []byte, document bool) {
 	switch m.endpoint {
+	case workEndpointGemini:
+		m.geminiEvent(data)
 	case workEndpointChat:
 		var chunk struct {
 			Usage   *workChatUsage `json:"usage"`

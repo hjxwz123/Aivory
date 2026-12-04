@@ -28,7 +28,7 @@ import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
 import { partialOutput, projectEntries, projectMessage, projectSessionInfo, sessionTitle, toolSummary, truncate } from './projection.mjs'
 import { AIVORY_IDENTITY, loadWorkSdk } from './sdk-identity.mjs'
-import { createWorkRelayFetch } from './work-relay.mjs'
+import { createWorkRelayFetch, streamGeminiAlias } from './work-relay.mjs'
 
 export const STREAM_INTERVAL_MS = 60
 export const MAX_OPEN_SESSIONS = 6
@@ -38,7 +38,8 @@ const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 // The signed-in Aivory account's models. Requests go to the server's work-mode
 // relay, which forwards them upstream and charges credits.
 export const ACCOUNT_PROVIDER = 'aivory'
-const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'deepseek'])
+const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])
+const GEMINI_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const MAX_ACCOUNT_MODELS = 100
 
 export class HostError extends Error {
@@ -129,6 +130,7 @@ export class AgentHost {
     this.custom = new Set()
     this.account = false
     this.accountFetch = null
+    this.accountGeminiModels = new Map()
     this.liveCounter = 0
     this.lastActivity = now()
     this.idleTimer = null
@@ -145,10 +147,12 @@ export class AgentHost {
     this.modelRuntime.streamSimple = (model, context, options) => {
       if (model.provider !== ACCOUNT_PROVIDER) return streamSimple(model, context, options)
       const accountFetch = this.accountFetch
-      return streamSimple(model, context, { ...options, fetch: (input, init) => {
+      const relayOptions = { ...options, fetch: (input, init) => {
         if (!accountFetch || this.accountFetch !== accountFetch) throw new Error('Aivory work authorization changed')
         return accountFetch(input, init)
-      } })
+      } }
+      const geminiModel = model.api === 'google-generative-ai' && this.accountGeminiModels.get(model.id)
+      return geminiModel ? streamGeminiAlias(streamSimple, model, geminiModel, context, relayOptions) : streamSimple(model, context, relayOptions)
     }
     if (this.onIdleExit) {
       this.idleTimer = setInterval(() => this.checkIdle(), 60_000)
@@ -230,6 +234,7 @@ export class AgentHost {
         if (this.account) this.modelRuntime.unregisterProvider(ACCOUNT_PROVIDER)
         this.account = false
         this.accountFetch = null
+        this.accountGeminiModels.clear()
         return { ok: true }
       case 'providers.unregisterCustom': {
         const id = text(params.id, 'id', { max: 64 })
@@ -418,9 +423,8 @@ export class AgentHost {
 
   /**
    * Registers the account's models. Chat Completions and Responses models use
-   * `<server>/api/work/v1`; Anthropic models use `<server>/api/work`, because
-   * that SDK appends /v1/messages. Cost is in credits per million tokens, so a
-   * message's usage cost is the credits it used.
+   * `/api/work/v1`, Gemini uses `/api/work/v1beta`, and Anthropic uses
+   * `/api/work` because its SDK appends `/v1/messages`.
    */
   registerAccount(params) {
     let server
@@ -434,18 +438,30 @@ export class AgentHost {
     const apiKey = text(params.apiKey, 'apiKey', { max: 4096 })
     const relayFetch = createWorkRelayFetch(server, apiKey, text(params.signingKey, 'signingKey', { max: 512 }))
     const price = (value) => (Number.isFinite(value) && value >= 0 ? value : 0)
+    const geminiModels = new Map()
     const models = (Array.isArray(params.models) ? params.models : []).slice(0, MAX_ACCOUNT_MODELS).flatMap((model) => {
       const api = ACCOUNT_APIS.has(model?.api) ? model.api : null
       if (!api || typeof model.id !== 'string' || !model.id.trim()) return []
       const id = model.id.trim().slice(0, 128)
-      const baseUrl = api === 'anthropic-messages' ? `${server}/api/work` : `${server}/api/work/v1`
+      let baseUrl = `${server}/api/work/v1`
+      let sdkId = id
+      if (api === 'anthropic-messages') baseUrl = `${server}/api/work`
+      if (api === 'google-generative-ai') {
+        if (!GEMINI_MODEL_ID.test(id) || id.includes('..')) return []
+        baseUrl = `${server}/api/work/v1beta`
+        const upstream = model.geminiModel
+        if (typeof upstream === 'string' && upstream !== id && upstream.length <= 200 && GEMINI_MODEL_ID.test(upstream) && !upstream.includes('..')) {
+          sdkId = upstream
+          geminiModels.set(id, upstream)
+        }
+      }
       const levels = model.reasoning && Array.isArray(model.thinkingLevels) && model.thinkingLevels.length ? model.thinkingLevels : undefined
       const saved = savedModelOptions({ contextWindow: model.contextWindow, reasoning: Boolean(model.reasoning), thinkingLevels: levels })
       let options
       try {
-        options = modelOptions(api, { id, ...saved }, this.modelRuntime, baseUrl)
+        options = modelOptions(api, { id: sdkId, ...saved }, this.modelRuntime, baseUrl)
       } catch {
-        options = modelOptions(api, { id, ...saved, reasoning: false, thinkingLevels: undefined }, this.modelRuntime, baseUrl)
+        options = modelOptions(api, { id: sdkId, ...saved, reasoning: api === 'google-generative-ai' && Boolean(model.reasoning), thinkingLevels: undefined }, this.modelRuntime, baseUrl)
       }
       const cost = model.cost ?? {}
       return [{
@@ -462,6 +478,7 @@ export class AgentHost {
     if (this.account) this.modelRuntime.unregisterProvider(ACCOUNT_PROVIDER)
     this.account = false
     this.accountFetch = null
+    this.accountGeminiModels = geminiModels
     if (models.length === 0) return { ok: true, models: 0 }
     this.modelRuntime.registerProvider(ACCOUNT_PROVIDER, {
       name: 'Aivory',

@@ -18,10 +18,11 @@ import { useProviderLogin } from './use-provider-login'
 import { workErrorMessage } from './work-errors'
 import { AccountModels } from './work-account-models'
 import { ACCOUNT_PROVIDER } from '@/lib/work-account-state'
+import { GEMINI_BASE_URL, geminiThinkingLevels } from '@/lib/work-gemini'
 
 const APIS: WorkCustomApi[] = ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek']
 const DEFAULT_URLS: Partial<Record<WorkCustomApi, string>> = {
-  'google-generative-ai': 'https://generativelanguage.googleapis.com/v1beta',
+  'google-generative-ai': GEMINI_BASE_URL,
   deepseek: 'https://api.deepseek.com',
 }
 
@@ -29,15 +30,7 @@ function configurableLevels(api: WorkCustomApi, id: string): WorkThinkingLevel[]
   if (api === 'deepseek' || (api === 'openai-completions' && /(?:^|[/_-])deepseek(?:[/_-]|$)/i.test(id))) {
     return /deepseek-(?:v4|flash|pro)(?:[-.]|$)/i.test(id) ? ['off', 'low', 'high', 'max'] : ['off', 'high']
   }
-  if (api === 'google-generative-ai') {
-    if (/gemini-3-pro/i.test(id)) return ['low', 'high']
-    if (/gemini-3\.1-flash-lite-image/i.test(id)) return ['minimal', 'high']
-    if (/gemini-4-(?:neon|hydrogen)/i.test(id)) return ['low', 'medium', 'high', 'xhigh']
-    if (/gemini-(?:3\.\d+-pro|3\.8-flash|[4-9])/i.test(id)) return ['low', 'medium', 'high']
-    if (/gemini-2\.5-pro/i.test(id)) return ['minimal', 'low', 'medium', 'high']
-    if (/gemini-2\.5/i.test(id)) return ['off', 'minimal', 'low', 'medium', 'high']
-    return ['minimal', 'low', 'medium', 'high']
-  }
+  if (api === 'google-generative-ai') return geminiThinkingLevels(id)
   return ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', ...(api === 'anthropic-messages' ? ['max' as const] : [])]
 }
 

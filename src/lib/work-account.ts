@@ -44,6 +44,7 @@ function agentModel(model: ApiWorkCatalogModel) {
     id: model.id,
     name: model.label,
     api: model.api,
+    ...(model.gemini_model ? { geminiModel: model.gemini_model } : {}),
     reasoning: model.reasoning,
     thinkingLevels: model.thinking_levels,
     vision: model.vision,

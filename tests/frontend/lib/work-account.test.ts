@@ -111,6 +111,18 @@ describe('work account models', () => {
     expect(mocks.api).toHaveBeenCalledTimes(1)
   })
 
+  it('syncs the Gemini format and native model name while preserving the public alias', async () => {
+    const calls = installAgent()
+    const model = catalogModel({ id: 'studio-pro', label: 'Gemini Pro', api: 'google-generative-ai',
+      gemini_model: 'gemini-3.1-pro-preview', thinking_levels: ['low', 'medium', 'high'], vision: true })
+    mocks.api.mockResolvedValue({ models: [model], time_zone: 'UTC', credits_enabled: true })
+    await activateWorkAccount()
+    expect(calls[1].params.models).toEqual([expect.objectContaining({
+      id: model.id, api: 'google-generative-ai', geminiModel: 'gemini-3.1-pro-preview', thinkingLevels: ['low', 'medium', 'high'], vision: true,
+    })])
+    expect(workAccountSnapshot().byId.get('studio-pro')).toEqual(model)
+  })
+
   it('formats context windows and credits compactly', () => {
     expect(formatContextWindow(128000)).toBe('128K')
     expect(formatContextWindow(131072)).toBe('128K')

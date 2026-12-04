@@ -1,8 +1,8 @@
 import { api } from './client'
 
 /** The wire format a work-mode model speaks; the desktop agent sends requests in it unchanged. */
-export type WorkModelAPI = 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'deepseek'
-export const WORK_MODEL_APIS: readonly WorkModelAPI[] = ['openai-responses', 'openai-completions', 'anthropic-messages', 'deepseek']
+export type WorkModelAPI = 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai' | 'deepseek'
+export const WORK_MODEL_APIS: readonly WorkModelAPI[] = ['openai-responses', 'openai-completions', 'anthropic-messages', 'google-generative-ai', 'deepseek']
 export const WORK_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 export type WorkModelThinkingLevel = typeof WORK_THINKING_LEVELS[number]
 
@@ -98,6 +98,8 @@ export interface ApiWorkCatalogModel {
   description: string
   icon: string
   api: WorkModelAPI
+  /** Native model name for SDK capabilities when the public ID is an alias. */
+  gemini_model?: string
   reasoning: boolean
   thinking_levels: WorkModelThinkingLevel[]
   vision: boolean

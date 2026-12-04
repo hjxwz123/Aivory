@@ -3482,6 +3482,7 @@
     "fields": {
       "model": "Model ID",
       "modelHint": "The ID clients request, such as gpt-5.2.",
+      "geminiModelHint": "Use a Gemini model name or an alias with letters, numbers, dots, hyphens and underscores. For an alias, enter the native model name in the channel binding.",
       "label": "Display name",
       "labelPlaceholder": "e.g. GPT-5.2",
       "api": "API format",
@@ -3497,6 +3498,7 @@
       "vision": "Image input",
       "thinkingLevels": "Reasoning levels",
       "thinkingLevelsHint": "Members can switch between these levels in the desktop app.",
+      "geminiThinkingHint": "Choose levels for this Gemini model version. Leave empty to use the model’s supported defaults.",
       "price": "Price (in / out)",
       "channels": "Channels",
       "enabled": "Enabled"
@@ -3505,6 +3507,7 @@
       "openai-responses": "POST /responses — OpenAI Responses (newer OpenAI models).",
       "openai-completions": "POST /chat/completions — the OpenAI-compatible format most providers support.",
       "anthropic-messages": "POST /messages — the Anthropic Messages format.",
+      "google-generative-ai": "Native Gemini API with streaming, thinking, tool calls and image input. Bind fallback channels to Gemini models with compatible capabilities.",
       "deepseek": "POST /chat/completions with DeepSeek reasoning fields."
     },
     "periodsBadge": "{{count}} periods",
@@ -3555,7 +3558,7 @@
       "name": "Name",
       "namePlaceholder": "e.g. OpenAI",
       "baseUrl": "Base URL",
-      "baseUrlHint": "Include the version path, such as https://api.openai.com/v1 or https://api.anthropic.com/v1; /chat/completions, /responses or /messages is appended.",
+      "baseUrlHint": "Include the API version, for example https://api.openai.com/v1. For native Gemini, use {{gemini}} and enter a Google AI Studio API key.",
       "key": "API key",
       "keyKeep": "Current key {{key}}; leave empty to keep it.",
       "keyKeepPlaceholder": "Leave empty to keep the current key",

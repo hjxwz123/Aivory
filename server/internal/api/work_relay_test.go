@@ -63,6 +63,33 @@ func startWorkUpstream(t *testing.T) *workUpstream {
 		case "/good/responses":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"error":{"message":"bad tool schema"}}`)
+		case "/bad/models/gemini-3.1-pro-preview:streamGenerateContent":
+			http.Redirect(w, r, "/good/models/gemini-3.1-pro-preview:streamGenerateContent?alt=sse", http.StatusTemporaryRedirect)
+		case "/bad/models/gemini-3.1-pro-preview:generateContent":
+			http.Error(w, `{"error":{"message":"busy"}}`, http.StatusTooManyRequests)
+		case "/good/models/gemini-3.1-pro-preview:streamGenerateContent", "/good/models/gemini-3.1-pro-preview:generateContent":
+			if r.Header.Get("x-goog-api-key") != "sk-good" || r.Header.Get("Authorization") != "" || r.Header.Get("X-Aivory-Work-Proof") != "" ||
+				r.Header.Get("x-api-key") != "" || r.Header.Get("X-Team") != "core" {
+				http.Error(w, "invalid upstream headers", http.StatusBadRequest)
+				return
+			}
+			if strings.HasSuffix(r.URL.Path, ":streamGenerateContent") {
+				if r.URL.RawQuery != "alt=sse" {
+					http.Error(w, "invalid upstream query", http.StatusBadRequest)
+					return
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				for _, frame := range []string{
+					`{"candidates":[{"content":{"role":"model","parts":[{"thought":true,"text":"Thinking"}]}}],"usageMetadata":{"promptTokenCount":1000,"cachedContentTokenCount":200,"thoughtsTokenCount":30}}`,
+					`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"read","args":{"path":"README.md"}},"thoughtSignature":"opaque"}]}}],"usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":70,"toolUsePromptTokenCount":40}}`,
+				} {
+					_, _ = io.WriteString(w, "data: "+frame+"\n\n")
+					w.(http.Flusher).Flush()
+				}
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"Hello"}]}}],"usageMetadata":{"promptTokenCount":120,"cachedContentTokenCount":20,"candidatesTokenCount":25,"thoughtsTokenCount":5}}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -122,6 +149,16 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := store.CreateWorkModel(ctx, db, store.WorkModel{
+		Model: "aivory-gemini", Label: "Aivory Gemini", API: store.WorkAPIGemini, ContextWindow: 1000000, Enabled: true,
+		Price: store.WorkPrice{Input: 2, Output: 8, CacheRead: 0.5},
+		Channels: []store.WorkModelChannel{
+			{ChannelID: bad.ID, UpstreamModel: "gemini-3.1-pro-preview", Priority: 1, Weight: 1},
+			{ChannelID: good.ID, UpstreamModel: "gemini-3.1-pro-preview", Priority: 2, Weight: 1},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -132,6 +169,7 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 	mx.handle(http.MethodPost, "/api/work/v1/chat/completions", wrap(d, workRelayHandler(workEndpointChat)))
 	mx.handle(http.MethodPost, "/api/work/v1/messages", wrap(d, workRelayHandler(workEndpointMessages)))
 	mx.handle(http.MethodPost, "/api/work/v1/responses", wrap(d, workRelayHandler(workEndpointResponses)))
+	mx.handle(http.MethodPost, "/api/work/v1beta/models/:operation", wrap(d, workRelayHandler(workEndpointGemini)))
 	send := func(req *http.Request) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
 		mx.ServeHTTP(recorder, req)
@@ -352,12 +390,59 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 		t.Fatalf("admin with credits: %d %s", rec.Code, rec.Body.String())
 	}
 
+	const geminiPath = "/api/work/v1beta/models/aivory-gemini:streamGenerateContent?alt=sse"
+	const geminiBody = `{"contents":[{"role":"user","parts":[{"text":"hello"},{"inlineData":{"mimeType":"image/png","data":"AA=="}}]}],"generationConfig":{"maxOutputTokens":512,"thinkingConfig":{"thinkingLevel":"MEDIUM"}},"tools":[{"functionDeclarations":[{"name":"read"}]}]}`
+	geminiHeaders := map[string]string{"Authorization": "Bearer " + memberKey, "x-goog-api-key": "client-key"}
+	unsigned := httptest.NewRequest(http.MethodPost, geminiPath, strings.NewReader(geminiBody))
+	unsigned.Header.Set("Authorization", "Bearer "+memberKey)
+	if rec := send(unsigned); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"status":"UNAUTHENTICATED"`) {
+		t.Fatalf("unsigned Gemini request: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, path := range []string{
+		"/api/work/v1beta/models/aivory-gemini:countTokens",
+		"/api/work/v1beta/models/aivory-gemini:streamGenerateContent?alt=sse&key=client-key",
+		"/api/work/v1beta/models/aivory-chat:generateContent",
+		"/api/work/v1/chat/completions",
+	} {
+		if rec := relay(path, `{"model":"aivory-gemini","contents":[]}`, geminiHeaders); rec.Code != http.StatusBadRequest {
+			t.Fatalf("unexpected Gemini operation accepted at %s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := relay(geminiPath, geminiBody, geminiHeaders); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"thoughtSignature":"opaque"`) {
+		t.Fatalf("Gemini stream: %d %s", rec.Code, rec.Body.String())
+	}
+	if calls := upstream.calls("/good/models/gemini-3.1-pro-preview:streamGenerateContent"); len(calls) != 1 || calls[0]["model"] != nil ||
+		calls[0]["generationConfig"].(map[string]any)["thinkingConfig"].(map[string]any)["thinkingLevel"] != "MEDIUM" ||
+		calls[0]["contents"].([]any)[0].(map[string]any)["parts"].([]any)[1].(map[string]any)["inlineData"] == nil || calls[0]["tools"] == nil {
+		t.Fatalf("Gemini upstream request: %+v", calls)
+	}
+	if rec := relay("/api/work/v1beta/models/aivory-gemini:generateContent", geminiBody, geminiHeaders); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"text":"Hello"`) {
+		t.Fatalf("Gemini non-stream: %d %s", rec.Code, rec.Body.String())
+	}
+	geminiUsage := map[bool]store.WorkUsage{}
+	for _, usage := range usageRows() {
+		if usage.API == store.WorkAPIGemini {
+			geminiUsage[usage.Stream] = usage
+		}
+	}
+	if usage := geminiUsage[true]; usage.InputTokens != 840 || usage.CacheReadTokens != 200 || usage.OutputTokens != 100 ||
+		math.Abs(usage.Credits-0.0258) > 1e-9 || usage.Estimated || usage.ChannelID != good.ID {
+		t.Fatalf("Gemini stream usage: %+v", usage)
+	}
+	if usage := geminiUsage[false]; usage.InputTokens != 100 || usage.CacheReadTokens != 20 || usage.OutputTokens != 30 ||
+		math.Abs(usage.Credits-0.0045) > 1e-9 || usage.Estimated {
+		t.Fatalf("Gemini non-stream usage: %+v", usage)
+	}
+
 	// Signing out of the session invalidates its work key.
 	if _, err := db.Exec(`UPDATE refresh_tokens SET revoked=1 WHERE user_id='u1'`); err != nil {
 		t.Fatal(err)
 	}
 	if recorder := relay("/api/work/v1/messages", `{"model":"aivory-claude","messages":[]}`, map[string]string{"x-api-key": memberKey}); recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked session: %d", recorder.Code)
+	}
+	if recorder := relay(geminiPath, geminiBody, geminiHeaders); recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("Gemini revoked session: %d", recorder.Code)
 	}
 }
 
@@ -395,6 +480,21 @@ func TestWorkRelayMetersStreamedMessagesAndResponses(t *testing.T) {
 	stopped.Close()
 	if stopped.seen || stopped.contentBytes != len("partial answer") {
 		t.Fatalf("stopped meter = %+v", stopped)
+	}
+}
+
+func TestWorkRelayGeminiEstimates(t *testing.T) {
+	model := store.WorkModel{API: store.WorkAPIGemini, MaxOutputTokens: 8192}
+	fields := map[string]json.RawMessage{"generationConfig": json.RawMessage(`{"maxOutputTokens":512}`)}
+	if limit := workOutputLimit(fields, model); limit != 512 || workOutputLimit(nil, model) != 8192 {
+		t.Fatalf("Gemini output reservation limit: %d", limit)
+	}
+	meter := newWorkMeter(workEndpointGemini, true)
+	const call = `{"name":"read","args":{"path":"README.md"}}`
+	meter.Write([]byte(`data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"abc"},{"functionCall":` + call + `,"thoughtSignature":"opaque"}]}}]}`))
+	meter.Close()
+	if meter.seen || meter.contentBytes != 3+len(call) {
+		t.Fatalf("incomplete Gemini response: seen=%v content=%d", meter.seen, meter.contentBytes)
 	}
 }
 
@@ -529,6 +629,37 @@ func TestWorkModelAdminAndMemberCatalog(t *testing.T) {
 	}
 	if strings.Contains(recorder.Body.String(), "z-ai/glm-4.6") || strings.Contains(recorder.Body.String(), channel.ID) {
 		t.Fatalf("catalog leaks routing: %s", recorder.Body.String())
+	}
+	const geminiKey = "gemini-server-only-fixture"
+	recorder = request(http.MethodPost, "/api/admin/work/channels", `{"name":"Gemini","base_url":"https://generativelanguage.googleapis.com/v1beta","api_key":"`+geminiKey+`"}`)
+	var geminiChannel struct{ ID string }
+	if recorder.Code != http.StatusCreated || json.Unmarshal(recorder.Body.Bytes(), &geminiChannel) != nil || strings.Contains(recorder.Body.String(), geminiKey) {
+		t.Fatalf("create Gemini channel: %d %s", recorder.Code, recorder.Body.String())
+	}
+	geminiModel := `{"model":"studio-pro","label":"Gemini Pro","api":"google-generative-ai","reasoning":true,"vision":true,
+		"thinking_levels":["low","medium","high"],"context_window":1000000,"max_output_tokens":64000,
+		"channels":[{"channel_id":"` + geminiChannel.ID + `","upstream_model":"gemini-3.1-pro-preview","priority":1,"weight":100}]}`
+	for _, invalid := range []string{
+		strings.Replace(geminiModel, "studio-pro", "models/studio-pro", 1),
+		strings.Replace(geminiModel, "gemini-3.1-pro-preview", "gemini-3.1-pro-preview:countTokens", 1),
+	} {
+		if rec := request(http.MethodPost, "/api/admin/work/models", invalid); rec.Code != http.StatusBadRequest {
+			t.Fatalf("invalid Gemini model: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	if rec := request(http.MethodPost, "/api/admin/work/models", geminiModel); rec.Code != http.StatusCreated {
+		t.Fatalf("create Gemini model: %d %s", rec.Code, rec.Body.String())
+	}
+	recorder = request(http.MethodGet, "/api/work/models", "")
+	if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &catalog) != nil || len(catalog.Models) != 2 ||
+		strings.Contains(recorder.Body.String(), geminiKey) || strings.Contains(recorder.Body.String(), geminiChannel.ID) {
+		t.Fatalf("Gemini catalog: %d %s", recorder.Code, recorder.Body.String())
+	}
+	for _, item := range catalog.Models {
+		if item.ID == "studio-pro" && (item.API != store.WorkAPIGemini || item.GeminiModel != "gemini-3.1-pro-preview" ||
+			!item.Vision || strings.Join(item.ThinkingLevels, ",") != "low,medium,high") {
+			t.Fatalf("Gemini catalog item: %+v", item)
+		}
 	}
 
 	if err := store.InsertWorkUsage(context.Background(), db, store.WorkUsage{UserID: "u1", ModelID: created.ID, Model: "glm-4.6", ChannelID: channel.ID,
