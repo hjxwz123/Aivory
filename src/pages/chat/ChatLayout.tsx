@@ -104,7 +104,6 @@ export default function ChatLayout() {
 
   return (
     <div
-      {...(__AIVORY_DESKTOP_AGENT__ && workLayout ? { 'data-work-layout': true } : {})}
       className={cn(
         'app-viewport flex flex-col w-full bg-[var(--color-bg)] text-[var(--color-fg)]',
         // Keep the top/side notch inset, but intentionally let phone layouts
