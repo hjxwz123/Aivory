@@ -1574,7 +1574,7 @@ var settingsKeys = []string{
 	// cost conversion. User-facing group and permanent-credit prices share one
 	// deployment-wide settlement currency; card_purchase_url is the only external
 	// checkout link outside the configured payment methods.
-	"credits_per_usd", "settlement_currency", "card_purchase_url",
+	"credits_per_usd", "settlement_currency", "card_purchase_url", store.AdminCreditChargingKey,
 	store.DailyCheckinKey, store.SystemTimeZoneKey,
 	// §B6 partial: JSON array of tool names disabled platform-wide (kill-switch),
 	// e.g. ["python_execute","image_generate"].
@@ -1960,6 +1960,10 @@ func applyAdminSettingsPatch(ctx context.Context, d Deps, body map[string]json.R
 					return 0, errInvalidInput
 				}
 				if k == "compaction_request_max_tokens" && n < 8192 {
+					return 0, errInvalidInput
+				}
+			case store.AdminCreditChargingKey:
+				if value := strings.TrimSpace(string(v)); value != "true" && value != "false" {
 					return 0, errInvalidInput
 				}
 			case "credits_per_usd":

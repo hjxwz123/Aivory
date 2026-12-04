@@ -1,12 +1,10 @@
 /**
  * Work mode's default models come from the signed-in Aivory account. This
- * module (desktop only) fetches the account's catalog and a relay key and
- * hands both to the local agent, which then calls the server's work-mode relay
- * like any other provider. The relay forwards the request upstream and charges
- * credits. Prices change by time of day, so the catalog is synced again when
- * the current price period ends.
+ * module (desktop only) syncs the model catalog and authorizes the native
+ * bridge to renew its private, key-bound relay credential.
  */
-import { issueWorkKey, listWorkCatalog, type ApiWorkCatalog, type ApiWorkCatalogModel } from '@/api/work-models'
+import { authenticatedRequestHeaders, captureAccountRequestGuard } from '@/api/client'
+import { listWorkCatalog, type ApiWorkCatalog, type ApiWorkCatalogModel } from '@/api/work-models'
 import { useAuth } from '@/store/auth'
 import { EMPTY_WORK_ACCOUNT, resetWorkAccountStateForTests, setWorkAccountSnapshot } from './work-account-state'
 
@@ -16,12 +14,12 @@ export {
 } from './work-account-state'
 
 const RESYNC_MS = 6 * 60 * 60 * 1000
-const KEY_MARGIN_S = 24 * 60 * 60
+const RENEW_MARGIN_MS = 60_000
+const RETRY_MS = 30_000
 
 type Bridge = NonNullable<NonNullable<Window['aivoryDesktop']>['agent']>
 type Listener = () => void
 
-let key: { value: string; expiresAt: number; userId: string } | null = null
 let active = false
 let started = false
 let syncing: Promise<void> | null = null
@@ -55,23 +53,16 @@ function agentModel(model: ApiWorkCatalogModel) {
   }
 }
 
-function schedule(catalog: ApiWorkCatalog | null) {
+function schedule(catalog: ApiWorkCatalog | null, expiresAt?: number) {
   if (timer) clearTimeout(timer)
   timer = null
   if (!catalog) return
   const now = Date.now()
   const changes = catalog.models.map((model) => (model.next_change_at ?? 0) * 1000).filter((at) => at > now)
   // A second after the period boundary, so the server already applies the new price.
-  const at = Math.min(now + RESYNC_MS, ...changes.map((change) => change + 1000))
+  const renewAt = expiresAt ? expiresAt * 1000 - RENEW_MARGIN_MS : Infinity
+  const at = Math.min(now + RESYNC_MS, renewAt, ...changes.map((change) => change + 1000))
   timer = setTimeout(() => void syncWorkAccount(), Math.max(at - now, 5_000))
-}
-
-async function relayKey(userId: string): Promise<string> {
-  const now = Date.now() / 1000
-  if (key && key.userId === userId && key.expiresAt - KEY_MARGIN_S > now) return key.value
-  const issued = await issueWorkKey()
-  key = { value: issued.key, expiresAt: issued.expires_at, userId }
-  return issued.key
 }
 
 async function runSync() {
@@ -79,29 +70,32 @@ async function runSync() {
   if (!agent) return
   const user = useAuth.getState().user
   if (!user) {
-    key = null
     schedule(null)
     setWorkAccountSnapshot(EMPTY_WORK_ACCOUNT)
     await agent.call('account.clear', {})
     for (const listener of changeListeners) listener()
     return
   }
-  let catalog: ApiWorkCatalog
-  let relay: string
-  try {
-    catalog = await listWorkCatalog()
-    relay = catalog.models.length ? await relayKey(user.id) : ''
-  } catch {
-    // Offline or signed out mid-way: keep what the agent has and try again later.
-    schedule({ models: [], time_zone: '', credits_enabled: false })
-    return
+  const stillCurrent = captureAccountRequestGuard()
+  const catalog = await listWorkCatalog()
+  if (!stillCurrent()) return
+  let expiresAt: number | undefined
+  if (catalog.models.length) {
+    const binding = await agent.call('account.binding', {})
+    const publicKey = binding.ok && (binding.result as { publicKey?: string })?.publicKey
+    if (!publicKey) throw new Error('The desktop work binding is unavailable')
+    const headers = await authenticatedRequestHeaders('/work/key', 'POST', JSON.stringify({ public_key: publicKey }))
+    if (!stillCurrent()) return
+    const registered = await agent.call('account.sync', { headers, models: catalog.models.map(agentModel) })
+    if (!registered.ok) throw new Error('The desktop work credential could not be authorized')
+    expiresAt = (registered.result as { expiresAt?: number })?.expiresAt
+  } else {
+    await agent.call('account.clear', {})
   }
+  if (!stillCurrent()) return
   setWorkAccountSnapshot({ catalog, byId: new Map(catalog.models.map((model) => [model.id, model])), loaded: true })
-  schedule(catalog)
-  const reply = catalog.models.length
-    ? await agent.call('account.sync', { key: relay, models: catalog.models.map(agentModel) })
-    : await agent.call('account.clear', {})
-  if (reply.ok) for (const listener of changeListeners) listener()
+  schedule(catalog, expiresAt)
+  for (const listener of changeListeners) listener()
 }
 
 /** Fetches the account catalog and syncs it into the agent; concurrent calls coalesce. */
@@ -111,7 +105,10 @@ export function syncWorkAccount(): Promise<void> {
     again = true
     return syncing
   }
-  syncing = runSync().catch(() => {}).finally(() => {
+  syncing = runSync().catch(() => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => void syncWorkAccount(), RETRY_MS)
+  }).finally(() => {
     syncing = null
     if (again) {
       again = false
@@ -131,7 +128,8 @@ export function activateWorkAccount(): Promise<void> {
       const next = state.user?.id ?? null
       if (next === userId) return
       userId = next
-      key = null
+      void bridge()?.call('account.clear', {}).catch(() => {})
+      setWorkAccountSnapshot(EMPTY_WORK_ACCOUNT)
       void syncWorkAccount()
     })
   }
@@ -142,7 +140,6 @@ export function activateWorkAccount(): Promise<void> {
 export function resetWorkAccountForTests() {
   if (timer) clearTimeout(timer)
   timer = null
-  key = null
   active = false
   started = false
   syncing = null

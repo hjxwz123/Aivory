@@ -428,7 +428,7 @@ func listWorkModelsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	ratio := workCreditsPerUSD(d)
 	loc := store.SystemLocation(d.DB)
 	now := time.Now()
-	admin := authUser(r).Role == "admin"
+	billable := store.CreditBillingApplies(d.DB, authUser(r).Role)
 	out := []workCatalogModel{}
 	for _, model := range models {
 		if len(model.Channels) == 0 {
@@ -440,7 +440,7 @@ func listWorkModelsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 			Reasoning: model.Reasoning, ThinkingLevels: model.ThinkingLevels, Vision: model.Vision,
 			ContextWindow: model.ContextWindow, MaxOutputTokens: model.MaxOutputTokens,
 			Price: workCreditPrice(current, ratio), BasePrice: workCreditPrice(model.Price, ratio), Periods: []workCatalogPeriod{},
-			Free: admin || workPriceZero(current),
+			Free: !billable || workPriceZero(current),
 		}
 		for _, p := range model.PricePeriods {
 			item.Periods = append(item.Periods, workCatalogPeriod{Label: p.Label, Start: p.Start, End: p.End, Price: workCreditPrice(p.WorkPrice, ratio)})
@@ -460,40 +460,37 @@ func listWorkModelsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 // issueWorkKeyHandler gives the desktop agent a relay key bound to this login
 // session.
 func issueWorkKeyHandler(d Deps, w http.ResponseWriter, r *http.Request) {
-	claims, err := d.Auth.ParseAccess(readAccessToken(r))
+	token := readAccessToken(r)
+	claims, err := d.Auth.ParseAccess(token)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, errAuthRequired)
 		return
 	}
 	user := authUser(r)
-	key, expires, err := d.Auth.IssueWorkKey(user.ID, user.TokenVer, claims.SessionID, workKeyTTL)
+	r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	// Minting a relay credential always requires the session's browser proof,
+	// even on installations that allow ordinary bearer-only API requests.
+	if !d.Config.RequestSignaturesRequired {
+		requestKey, err := d.Auth.RequestSigningKey(claims.SessionID)
+		if err != nil || verifyRequestSignature(d, token, requestKey, user.ID, claims.SessionID, r) != nil {
+			writeError(w, http.StatusForbidden, errAuthRequired)
+			return
+		}
+	}
+	var body struct {
+		PublicKey string `json:"public_key"`
+	}
+	if decodeJSON(r, &body) != nil {
+		writeError(w, http.StatusBadRequest, errInvalidInput)
+		return
+	}
+	key, expires, err := d.Auth.IssueWorkKey(user.ID, user.TokenVer, claims.SessionID, body.PublicKey, workKeyTTL)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		writeError(w, http.StatusBadRequest, errInvalidInput)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"key": key, "expires_at": expires.Unix(), "path": "/api/work"})
-}
-
-// workRelayModelsHandler lists relay models in the OpenAI format for clients
-// that discover models.
-func workRelayModelsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
-	if _, err := workRelayUser(d, r); err != nil {
-		writeWorkRelayError(w, workEndpointChat, http.StatusUnauthorized, "authentication_error", "Sign in to Aivory again to use account models.")
-		return
-	}
-	models, err := store.ListWorkModels(r.Context(), d.DB, true)
-	if err != nil {
-		writeWorkRelayError(w, workEndpointChat, http.StatusInternalServerError, "api_error", "Models could not be listed.")
-		return
-	}
-	data := []map[string]any{}
-	for _, model := range models {
-		if len(model.Channels) > 0 {
-			data = append(data, map[string]any{"id": model.Model, "object": "model", "created": model.CreatedAt, "owned_by": "aivory"})
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "data": data})
+	writeJSON(w, http.StatusOK, map[string]any{"key": key, "expires_at": expires.Unix()})
 }
 
 // ---- Usage ----------------------------------------------------------------------

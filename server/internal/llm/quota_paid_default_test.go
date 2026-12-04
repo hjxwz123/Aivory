@@ -50,6 +50,49 @@ func TestModelWithoutAnyFreeGrantUsesCredits(t *testing.T) {
 	}
 }
 
+func TestAdminUsageCreditChargingFollowsSetting(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "quota-admin.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := store.Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO users(id,email,password_hash,role) VALUES('admin_paid','admin@example.test','hash','admin')`); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := store.SetSetting(db, "credits_per_usd", 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetPermanentCredits(ctx, db, "admin_paid", 5); err != nil {
+		t.Fatal(err)
+	}
+	o := &Orchestrator{db: db}
+	for _, charge := range []bool{false, true} {
+		if err := store.SetSetting(db, store.AdminCreditChargingKey, charge); err != nil {
+			t.Fatal(err)
+		}
+		for _, scope := range []string{store.QuotaScopeModelChat, store.QuotaScopeModelImage} {
+			id := scope + "-admin"
+			admission, message, err := o.reserveUsageBilling(ctx, "admin_paid", &store.Model{ID: "paid"},
+				scope, 1, 0.1, 0, "admin-billing-test", id)
+			if err != nil || admission == nil || message != "" || admission.PayCredits != charge {
+				t.Fatalf("charge=%v scope=%s admission=%+v message=%q err=%v", charge, scope, admission, message, err)
+			}
+			debit, err := o.settleUsageBilling(ctx, admission, 1, 0.1, 0)
+			if err != nil || (debit.Total > 0) != charge {
+				t.Fatalf("charge=%v scope=%s debit=%+v err=%v", charge, scope, debit, err)
+			}
+		}
+	}
+	balance, err := store.GetCreditBalance(ctx, db, "admin_paid")
+	if err != nil || balance.Available != 3 {
+		t.Fatalf("available=%v err=%v, want 3 after two billable operations", balance.Available, err)
+	}
+}
+
 func TestExplicitUnlimitedGrantRemainsFree(t *testing.T) {
 	db, err := store.Open(filepath.Join(t.TempDir(), "quota-explicit-free.db"))
 	if err != nil {

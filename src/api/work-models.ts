@@ -204,4 +204,3 @@ export const listAdminWorkUsage = (params: WorkUsageQuery) => api<ApiWorkUsagePa
 export const listMyWorkUsage = (params: WorkUsageQuery) => api<ApiWorkUsagePage>(`/me/work-usage${query(params)}`)
 
 export const listWorkCatalog = () => api<ApiWorkCatalog>('/work/models')
-export const issueWorkKey = () => api<{ key: string; expires_at: number }>('/work/key', { method: 'POST' })

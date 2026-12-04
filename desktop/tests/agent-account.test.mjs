@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { fork } from 'node:child_process'
+import { createHash, createPublicKey, generateKeyPairSync, verify } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -57,11 +58,25 @@ function startHost(agentDir) {
 test('account models go to the server relay with the work key and report credits as cost', { timeout: 30_000 }, async (t) => {
   const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-account-'))
   const requests = []
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const signingKey = privateKey.export({ type: 'pkcs8', format: 'pem' })
+  const digest = (data) => createHash('sha256').update(data).digest('hex')
   const server = http.createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
     const parsed = JSON.parse(body || '{}')
-    requests.push({ url: req.url, auth: req.headers.authorization, key: req.headers['x-api-key'], body: parsed })
+    const token = req.headers['x-api-key'] ?? req.headers.authorization?.slice(7)
+    const timestamp = req.headers['x-aivory-work-time']
+    const nonce = req.headers['x-aivory-work-nonce']
+    const signature = req.headers['x-aivory-work-proof']
+    const message = ['aivory/work-proof/v1', timestamp, nonce, req.method, req.url, digest(token ?? ''), digest(body)].join('\0')
+    const signed = signature && req.headers['x-aivory-work-body-sha256'] === digest(body)
+      && verify(null, Buffer.from(message), publicKey, Buffer.from(signature, 'base64url'))
+    requests.push({ url: req.url, auth: req.headers.authorization, key: req.headers['x-api-key'], body: parsed, nonce, signed })
+    if (!signed) {
+      res.writeHead(401, { 'content-type': 'application/json' })
+      return res.end('{"error":{"message":"No valid work proof"}}')
+    }
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     if (req.url.startsWith('/api/work/v1/messages')) {
       const event = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
@@ -95,7 +110,7 @@ test('account models go to the server relay with the work key and report credits
   }), { code: 'provider_exists' })
 
   const registered = await host.call('providers.registerAccount', {
-    server: origin + '/', apiKey: 'work-key-1',
+    server: origin + '/', apiKey: 'work-key-1', signingKey,
     models: [
       { id: 'aivory-chat', name: 'Aivory Chat', api: 'openai-completions', contextWindow: 256000, maxTokens: 32000, cost: { input: 2, output: 8 } },
       { id: 'aivory-claude', name: 'Aivory Claude', api: 'anthropic-messages', reasoning: true, thinkingLevels: ['off', 'low', 'high'], vision: true, contextWindow: 200000, cost: { input: 30, output: 150 } },
@@ -123,6 +138,7 @@ test('account models go to the server relay with the work key and report credits
   assert.ok(Math.abs(chatReply.usage.cost - (2000 * 2 + 1000 * 8) / 1e6) < 1e-9, String(chatReply.usage.cost))
   const chatRequest = requests.find(({ url }) => url === '/api/work/v1/chat/completions')
   assert.equal(chatRequest.auth, 'Bearer work-key-1')
+  assert.equal(chatRequest.signed, true)
   assert.equal(chatRequest.body.model, 'aivory-chat')
 
   // Anthropic models use /api/work so the SDK's /v1/messages lands on the relay.
@@ -134,10 +150,12 @@ test('account models go to the server relay with the work key and report credits
   assert.ok(Math.abs(claudeReply.usage.cost - (1000 * 30 + 500 * 150) / 1e6) < 1e-9, String(claudeReply.usage.cost))
   const claudeRequest = requests.find(({ url }) => url.startsWith('/api/work/v1/messages'))
   assert.equal(claudeRequest.key, 'work-key-1')
+  assert.equal(claudeRequest.signed, true)
+  assert.notEqual(chatRequest.nonce, claudeRequest.nonce)
   assert.equal(claudeRequest.body.model, 'aivory-claude')
 
   // A new key replaces the old one; clearing the account removes its models.
-  await host.call('providers.registerAccount', { server: origin, apiKey: 'work-key-2', models: [{ id: 'aivory-chat', api: 'openai-completions' }] })
+  await host.call('providers.registerAccount', { server: origin, apiKey: 'work-key-2', signingKey, models: [{ id: 'aivory-chat', api: 'openai-completions' }] })
   assert.deepEqual((await host.call('models.list')).filter(({ provider }) => provider === 'aivory').map(({ id }) => id), ['aivory-chat'])
   await host.call('providers.unregisterAccount', {})
   assert.equal((await host.call('models.list')).some(({ provider }) => provider === 'aivory'), false)
@@ -146,24 +164,38 @@ test('account models go to the server relay with the work key and report credits
 test('the bridge keeps the synced account for the connected server and replays it', async () => {
   const calls = []
   let server = 'https://aivory.example.test'
+  let minted
+  const expiresAt = Math.floor(Date.now() / 1000) + 900
   const bridge = new AgentBridge({
     fork: () => { throw new Error('not started') }, hostPath: '', agentDir: '/nonexistent', pickDirectory: async () => null,
     send: () => {}, log: { warn: () => {} }, serverBaseUrl: () => server,
+    fetchWorkKey: async (url, options) => {
+      minted = { url: url.href, ...options }
+      return Response.json({ key: 'work-key', expires_at: expiresAt })
+    },
   })
   bridge.loadCredentials = async () => ({ keys: {}, oauth: {}, custom: [] })
   bridge.send_ = async (_child, method, params) => { calls.push([method, params]) }
 
   // Without a running host, nothing starts; the account is kept for replay.
+  const { publicKey } = await bridge.request('account.binding')
+  const headers = Object.fromEntries(['authorization', 'x-device-id', 'x-client-id', 'x-req-ts', 'x-req-nonce', 'x-req-content-sha256', 'x-req-token']
+    .map((name) => [name, `fixture-${name}`]))
   const result = await bridge.request('account.sync', {
-    key: 'work-key', server: 'https://evil.example.test',
+    headers: { ...headers, 'x-untrusted': 'drop this' }, server: 'https://other.example.test',
     models: [{ id: 'aivory-chat', name: 'Chat', api: 'openai-responses', contextWindow: 400000, cost: { input: 1.25, output: -3 } }, { id: 'bad', api: 'gemini' }],
   })
-  assert.deepEqual(result, { ok: true, models: 1 })
+  assert.deepEqual(result, { ok: true, models: 1, expiresAt })
+  assert.equal(minted.url, 'https://aivory.example.test/api/work/key')
+  assert.equal(minted.redirect, 'error')
+  assert.deepEqual(JSON.parse(minted.body), { public_key: publicKey })
+  assert.equal(minted.headers['x-untrusted'], undefined)
   await bridge.replayCredentials({})
   const [[method, account]] = calls
   assert.equal(method, 'providers.registerAccount')
   assert.equal(account.server, 'https://aivory.example.test')
   assert.equal(account.apiKey, 'work-key')
+  assert.equal(createPublicKey(account.signingKey).export({ format: 'jwk' }).x, publicKey)
   assert.deepEqual(account.models[0].cost, { input: 1.25, output: 0, cacheRead: 0, cacheWrite: 0 })
   assert.equal(account.models[0].contextWindow, 400000)
 

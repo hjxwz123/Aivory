@@ -47,7 +47,8 @@ vi.mock('@/store/ui', () => ({ useUI: {} }))
 vi.mock('@/store/work', () => {
   const state = {
     init: mocks.init, loadWorkspaces: mocks.loadWorkspaces, loadModels: mocks.loadModels,
-    models: mocks.models, modelsLoaded: true, workspaces: [], sessions: [],
+    loadProviders: vi.fn(async () => {}),
+    models: mocks.models, modelsLoaded: true, providers: [], customProviders: [], workspaces: [], sessions: [],
     views: { task: mocks.view }, streams: {}, notices: {}, errors: {},
     respondPermission: mocks.respondPermission,
     unread: {}, viewing: null as string | null,

@@ -7,6 +7,7 @@
 package auth
 
 import (
+	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -27,16 +28,18 @@ const (
 	refreshTokenUse  = "refresh"
 	workKeyType      = "wk+jwt"
 	workKeyUse       = "work"
+	workKeyAudience  = "aivory-work-relay"
 )
 
 // Claims is the access-token payload.
 type Claims struct {
 	jwt.RegisteredClaims
-	UID       string `json:"uid"`
-	Role      string `json:"role"`
-	TV        int    `json:"tv"`
-	SessionID string `json:"sid,omitempty"`
-	TokenUse  string `json:"token_use"`
+	UID           string `json:"uid"`
+	Role          string `json:"role"`
+	TV            int    `json:"tv"`
+	SessionID     string `json:"sid,omitempty"`
+	TokenUse      string `json:"token_use"`
+	WorkPublicKey string `json:"work_public_key,omitempty"`
 }
 
 // RefreshClaims is the refresh-token payload (sub == uid; jti = id).
@@ -189,23 +192,28 @@ func (s *Service) ParseAccess(token string) (*Claims, error) {
 // (/api/work/v1). It is signed with its own derived key, so it cannot stand in
 // for an access token, and it is bound to the login session: signing out or
 // revoking the session invalidates it before it expires.
-func (s *Service) IssueWorkKey(uid string, tokenVer int, sessionID string, ttl time.Duration) (string, time.Time, error) {
+func (s *Service) IssueWorkKey(uid string, tokenVer int, sessionID, publicKey string, ttl time.Duration) (string, time.Time, error) {
 	sessionID = strings.TrimSpace(sessionID)
 	if uid == "" || sessionID == "" {
 		return "", time.Time{}, errors.New("missing work-key session")
+	}
+	if _, err := ParseWorkPublicKey(publicKey); err != nil {
+		return "", time.Time{}, err
 	}
 	exp := time.Now().Add(ttl)
 	claims := Claims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   uid,
+			Audience:  jwt.ClaimStrings{workKeyAudience},
 			ExpiresAt: jwt.NewNumericDate(exp),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			ID:        uuid.NewString(),
 		},
-		UID:       uid,
-		TV:        tokenVer,
-		SessionID: sessionID,
-		TokenUse:  workKeyUse,
+		UID:           uid,
+		TV:            tokenVer,
+		SessionID:     sessionID,
+		TokenUse:      workKeyUse,
+		WorkPublicKey: publicKey,
 	}
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	tok.Header["typ"] = workKeyType
@@ -224,16 +232,31 @@ func (s *Service) ParseWorkKey(token string) (*Claims, error) {
 	}
 	parsed, err := jwt.ParseWithClaims(token, &Claims{}, func(_ *jwt.Token) (any, error) {
 		return s.workKey, nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired(), jwt.WithIssuedAt())
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithAudience(workKeyAudience), jwt.WithExpirationRequired(), jwt.WithIssuedAt())
 	if err != nil {
 		return nil, err
 	}
 	claims, ok := parsed.Claims.(*Claims)
 	if !ok || !parsed.Valid || parsed.Header["typ"] != workKeyType || claims.TokenUse != workKeyUse ||
-		claims.UID == "" || claims.Subject != claims.UID || strings.TrimSpace(claims.SessionID) == "" {
+		claims.UID == "" || claims.Subject != claims.UID || claims.ID == "" || strings.TrimSpace(claims.SessionID) == "" {
 		return nil, errors.New("invalid token")
 	}
+	if _, err := ParseWorkPublicKey(claims.WorkPublicKey); err != nil {
+		return nil, err
+	}
 	return claims, nil
+}
+
+func ParseWorkPublicKey(value string) (ed25519.PublicKey, error) {
+	encoding := base64.RawURLEncoding.Strict()
+	if len(value) != encoding.EncodedLen(ed25519.PublicKeySize) {
+		return nil, errors.New("invalid work public key")
+	}
+	key, err := encoding.DecodeString(value)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return nil, errors.New("invalid work public key")
+	}
+	return ed25519.PublicKey(key), nil
 }
 
 // ParseRefresh validates the refresh JWT and returns the claims.

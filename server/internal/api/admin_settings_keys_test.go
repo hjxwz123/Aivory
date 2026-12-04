@@ -503,6 +503,32 @@ func TestAdminRerankSettingsRejectInvalidEffectivePatchAtomically(t *testing.T) 
 	}
 }
 
+func TestAdminSettingsAdminCreditChargingToggle(t *testing.T) {
+	db := openMigrated(t, filepath.Join(t.TempDir(), "admin-credit-charging.db"))
+	t.Cleanup(func() { _ = db.Close() })
+	if store.CreditBillingApplies(db, "admin") {
+		t.Fatal("administrator charging should default to off")
+	}
+	for _, tc := range []struct {
+		value string
+		code  int
+		bills bool
+	}{
+		{"true", http.StatusOK, true},
+		{`"false"`, http.StatusBadRequest, true},
+		{"null", http.StatusOK, true},
+		{"false", http.StatusOK, false},
+	} {
+		req := httptest.NewRequest(http.MethodPatch, "/api/admin/settings", strings.NewReader(
+			fmt.Sprintf(`{"%s":%s}`, store.AdminCreditChargingKey, tc.value)))
+		rec := httptest.NewRecorder()
+		adminSettingsSet(Deps{DB: db}, rec, req)
+		if rec.Code != tc.code || store.CreditBillingApplies(db, "admin") != tc.bills || !store.CreditBillingApplies(db, "user") {
+			t.Fatalf("setting=%s status=%d body=%s", tc.value, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 func TestAdminSettingsRejectNegativeNumericValues(t *testing.T) {
 	db := openMigrated(t, filepath.Join(t.TempDir(), "negative-admin-settings.db"))
 	defer db.Close()

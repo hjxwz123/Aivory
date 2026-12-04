@@ -3,6 +3,10 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,9 +14,11 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
+	"aivory/server/internal/auth"
 	"aivory/server/internal/requestheaders"
 	"aivory/server/internal/store"
 )
@@ -27,7 +33,8 @@ import (
 const (
 	workRelayBodyCap      = 64 << 20
 	workRelayMeterCap     = 16 << 20
-	workKeyTTL            = 7 * 24 * time.Hour
+	workKeyTTL            = 15 * time.Minute
+	workProofWindow       = 60 * time.Second
 	workReservationTTL    = 2 * time.Hour
 	workDefaultFirstByte  = 180 * time.Second
 	workDefaultOutputCap  = 16_384
@@ -93,14 +100,7 @@ func workRelayKey(r *http.Request) string {
 
 // workRelayUser authenticates a relay request. The key must belong to an
 // active account and a still-active login session.
-func workRelayUser(d Deps, r *http.Request) (*store.User, error) {
-	if d.Auth == nil {
-		return nil, errAuthRequired
-	}
-	claims, err := d.Auth.ParseWorkKey(workRelayKey(r))
-	if err != nil {
-		return nil, errAuthRequired
-	}
+func workRelayUser(d Deps, r *http.Request, claims *auth.Claims) (*store.User, error) {
 	state, err := store.GetUserAuthStateForSession(r.Context(), d.DB, claims.UID, claims.SessionID)
 	if err != nil || state.Status != "active" || state.TokenVer != claims.TV || !state.SessionActive {
 		return nil, errSessionExpired
@@ -111,6 +111,50 @@ func workRelayUser(d Deps, r *http.Request) (*store.User, error) {
 	}
 	user.Role, user.Status = state.Role, state.Status
 	return user, nil
+}
+
+func workBodyDigest(body []byte) string {
+	digest := sha256.Sum256(body)
+	return hex.EncodeToString(digest[:])
+}
+
+func workProofMessage(timestamp, nonce, method, target, token, bodyDigest string) string {
+	return strings.Join([]string{
+		"aivory/work-proof/v1", timestamp, nonce, method, target,
+		requestAccessTokenDigest(token), bodyDigest,
+	}, "\x00")
+}
+
+func verifyWorkRelayProof(d Deps, r *http.Request, claims *auth.Claims, token, bodyDigest string, now time.Time) error {
+	timestamp := r.Header.Get("X-Aivory-Work-Time")
+	nonce := r.Header.Get("X-Aivory-Work-Nonce")
+	proof := r.Header.Get("X-Aivory-Work-Proof")
+	seconds, err := strconv.ParseInt(timestamp, 10, 64)
+	window := int64(workProofWindow / time.Second)
+	if err != nil || seconds < now.Unix()-window || seconds > now.Unix()+window ||
+		!validRequestProofIdentifier(nonce, 24, 24) ||
+		len(proof) != base64.RawURLEncoding.EncodedLen(ed25519.SignatureSize) || len(bodyDigest) != sha256.Size*2 {
+		return errAuthRequired
+	}
+	sig, err := base64.RawURLEncoding.Strict().DecodeString(proof)
+	if err != nil {
+		return errAuthRequired
+	}
+	key, err := auth.ParseWorkPublicKey(claims.WorkPublicKey)
+	if err != nil || !ed25519.Verify(key, []byte(workProofMessage(timestamp, nonce, r.Method, r.URL.RequestURI(), token, bodyDigest)), sig) {
+		return errAuthRequired
+	}
+	if d.Cache == nil {
+		return errRequestSignatureUnavailable
+	}
+	inserted, err := d.Cache.SetNXResult("worknonce:"+claims.ID+":"+nonce, "1", 2*workProofWindow+time.Second)
+	if err != nil {
+		return errRequestSignatureUnavailable
+	}
+	if !inserted {
+		return errAuthRequired
+	}
+	return nil
 }
 
 // workCreditsPerUSD is the global USD→credit rate; 0 means credits are off.
@@ -306,7 +350,26 @@ func workUpstreamMessage(status int, body []byte) string {
 func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Request) {
 	return func(d Deps, w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
-		user, err := workRelayUser(d, r)
+		token := workRelayKey(r)
+		if d.Auth == nil || r.Header.Get("X-Aivory-Work-Proof") == "" {
+			writeWorkRelayError(w, endpoint, http.StatusUnauthorized, "authentication_error", "Use the Aivory desktop work mode to access account models.")
+			return
+		}
+		claims, err := d.Auth.ParseWorkKey(token)
+		if err != nil {
+			writeWorkRelayError(w, endpoint, http.StatusUnauthorized, "authentication_error", "Sign in to Aivory again to use account models.")
+			return
+		}
+		bodyDigest := r.Header.Get("X-Aivory-Work-Body-Sha256")
+		if err := verifyWorkRelayProof(d, r, claims, token, bodyDigest, started); err != nil {
+			status := http.StatusUnauthorized
+			if errors.Is(err, errRequestSignatureUnavailable) {
+				status = http.StatusServiceUnavailable
+			}
+			writeWorkRelayError(w, endpoint, status, "authentication_error", "The Aivory work request could not be verified.")
+			return
+		}
+		user, err := workRelayUser(d, r, claims)
 		if err != nil {
 			writeWorkRelayError(w, endpoint, http.StatusUnauthorized, "authentication_error", "Sign in to Aivory again to use account models.")
 			return
@@ -314,6 +377,10 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, workRelayBodyCap))
 		if err != nil {
 			writeWorkRelayError(w, endpoint, http.StatusRequestEntityTooLarge, "invalid_request_error", "Request is too large.")
+			return
+		}
+		if workBodyDigest(body) != bodyDigest {
+			writeWorkRelayError(w, endpoint, http.StatusUnauthorized, "authentication_error", "The work request body does not match its signature.")
 			return
 		}
 		var fields map[string]json.RawMessage
@@ -344,7 +411,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			}
 		}
 		ratio := workCreditsPerUSD(d)
-		charge := user.Role != "admin" && !workPriceZero(price)
+		charge := !workPriceZero(price) && store.CreditBillingApplies(d.DB, user.Role)
 		requestID := store.NewWorkUsageID()
 		usage := store.WorkUsage{
 			ID: requestID, UserID: user.ID, ModelID: model.ID, Model: model.Model, ModelLabel: model.Label, API: model.API,
