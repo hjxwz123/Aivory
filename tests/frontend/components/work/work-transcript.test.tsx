@@ -128,12 +128,19 @@ describe('work transcript', () => {
     expect(container.querySelector('[data-work-memory-view]')).toBeNull()
   })
 
-  it('shows the user message, a collapsed process with the tool, and the answer', async () => {
-    await act(async () => root.render(createElement(WorkTranscript, { view: base, stream: base.stream })))
+  it('shows the completed process and elapsed time in a compact expandable row', async () => {
+    const view = { ...base, messages: base.messages.map((message, index) => ({
+      ...message, timestamp: new Date(Date.UTC(2026, 10, 23, 14, 21, index * 3)).toISOString(),
+    })) }
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: view.stream })))
     expect(container.textContent).toContain('what is in a.txt?')
     expect(container.querySelector('[data-markdown]')?.textContent).toBe('It says hello.')
     expect(container.querySelector('[data-work-tool]')?.closest('[inert]')).not.toBeNull()
-    const toggle = container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!
+    const log = container.querySelector('[data-work-log]')!
+    const toggle = log.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!
+    expect(toggle.textContent?.replace('session.log.done', '').trim()).toBe('9.0s')
+    expect(log.className).not.toMatch(/\bbg-/)
+    expect(toggle.className).not.toMatch(/\bbg-/)
     await act(async () => toggle.click())
     const row = container.querySelector('[data-work-tool="read"]')!
     expect(row.getAttribute('data-state')).toBe('done')
@@ -144,7 +151,6 @@ describe('work transcript', () => {
     expect(details.getAttribute('aria-expanded')).toBe('true')
     // A read shows what came back; its arguments are already in the row.
     expect(Array.from(row.querySelectorAll('pre'), (body) => body.textContent?.trim())).toEqual(['hello'])
-    expect(container.querySelector('[data-work-log]')?.textContent).toContain('session.log.done')
   })
 
   it('summarizes the files a finished turn edited and opens the changes panel', async () => {

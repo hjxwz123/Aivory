@@ -124,7 +124,7 @@
     "editAndSend": "編輯並重新傳送",
     "log": {
       "thinking": "正在思考…",
-      "done": "已完成 {{count}} 個步驟",
+      "done": "已完成",
       "failed": "{{count}} 個失敗",
       "elapsed": "用時 {{duration}}"
     },
