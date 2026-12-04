@@ -152,6 +152,7 @@ function registerDesktopBridge() {
         return result.canceled ? null : result.filePaths[0] ?? null
       },
       openPath: (dir) => shell.openPath(dir),
+      serverBaseUrl: () => baseUrl || '',
       send: (event, data) => {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:agent-event', { event, data })
       },

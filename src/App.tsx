@@ -102,6 +102,8 @@ const SkillsPrompts = lazy(() => import('@/pages/library/SkillsPrompts'))
 const AdminTools = lazy(() => import('@/pages/admin/AdminTools'))
 const AdminMCP = lazy(() => import('@/pages/admin/AdminMCP'))
 const AdminConnectors = lazy(() => import('@/pages/admin/AdminConnectors'))
+const AdminWorkModels = lazy(() => import('@/pages/admin/AdminWorkModels'))
+const AdminWorkUsage = lazy(() => import('@/pages/admin/AdminWorkUsage'))
 const AdminAudio = lazy(() => import('@/pages/admin/AdminAudio'))
 const AdminOAuth = lazy(() => import('@/pages/admin/AdminOAuth'))
 const AdminRedeemCodes = lazy(() => import('@/pages/admin/AdminRedeemCodes'))
@@ -355,6 +357,7 @@ function AppContent() {
               <Route path="logs/usage" element={<AdminUsage />} />
               <Route path="logs/audit" element={<AdminAuditLogs />} />
               <Route path="logs/tools" element={<AdminToolLogs />} />
+              <Route path="logs/work" element={<AdminWorkUsage />} />
               <Route path="analytics" element={<AdminAnalytics />} />
               <Route path="documents" element={<AdminDocuments />} />
               <Route path="resources" element={<AdminResources />} />
@@ -365,6 +368,7 @@ function AppContent() {
               <Route path="tools" element={<AdminTools />} />
               <Route path="mcp" element={<AdminMCP />} />
               <Route path="connectors" element={<AdminConnectors />} />
+              <Route path="work-models" element={<AdminWorkModels />} />
               <Route path="audio" element={<AdminAudio />} />
               <Route path="ai-ppt" element={<AdminAiPPT />} />
               <Route path="oauth" element={<AdminOAuth />} />

@@ -5,7 +5,9 @@ import { authApi } from '@/api'
 import type { ApiPersonalUsageRecord } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Pagination } from '@/components/ui/pagination'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
+import { WorkUsageRecords } from './WorkUsageRecords'
 
 const PAGE_SIZE = 20
 const ROUTING = new Set(['task.router', 'task.tool_route', 'task.search_queries', 'task.image_intent'])
@@ -37,6 +39,7 @@ export function UsageRecords({ className, timeZone }: { className: string; timeZ
   const { t, i18n } = useTranslation(['usage', 'common'])
   const [page, setPage] = useState(1)
   const [reload, setReload] = useState(0)
+  const [kind, setKind] = useState<'chat' | 'work'>('chat')
   const [result, setResult] = useState<{ key: string; records: ApiPersonalUsageRecord[]; total: number }>()
   const [failedKey, setFailedKey] = useState('')
   const key = `${page}:${reload}`
@@ -86,23 +89,34 @@ export function UsageRecords({ className, timeZone }: { className: string; timeZ
             <h2 id="usage-records-heading" className="text-[15px] font-semibold leading-tight">{t('usage:records.title')}</h2>
             <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--color-fg-muted)]">
               <Info size={12} className="shrink-0" aria-hidden />
-              {t('usage:records.note')}
+              {kind === 'work' ? t('usage:work.note') : t('usage:records.note')}
             </p>
           </div>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('common:actions.retry')}
-          title={t('common:actions.retry')}
-          disabled={loading}
-          onClick={() => setReload((value) => value + 1)}
-        >
-          <RefreshCw size={15} className={loading ? 'animate-spin' : undefined} />
-        </Button>
+        <div className="flex items-center gap-1">
+          <SegmentedControl<'chat' | 'work'>
+            compact
+            label={t('usage:work.kind')}
+            value={kind}
+            onChange={setKind}
+            options={[{ value: 'chat', label: t('usage:work.kinds.chat') }, { value: 'work', label: t('usage:work.kinds.work') }]}
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('common:actions.retry')}
+            title={t('common:actions.retry')}
+            disabled={loading && kind === 'chat'}
+            onClick={() => setReload((value) => value + 1)}
+          >
+            <RefreshCw size={15} className={loading && kind === 'chat' ? 'animate-spin' : undefined} />
+          </Button>
+        </div>
       </div>
 
-      {failedKey === key ? (
+      {kind === 'work' ? (
+        <WorkUsageRecords timeZone={timeZone} reload={reload} />
+      ) : failedKey === key ? (
         <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-[var(--color-bg-muted)] px-3 py-2.5">
           <p className="text-sm text-[var(--color-fg-muted)]">{t('usage:records.loadError')}</p>
           <Button variant="secondary" size="sm" onClick={() => setReload((value) => value + 1)}>{t('common:actions.tryAgain')}</Button>

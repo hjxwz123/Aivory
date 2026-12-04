@@ -36,13 +36,14 @@ var backupTableOrder = []string{
 	"payment_channels", "payment_methods", "payment_orders", "payment_order_attempts", "payment_events",
 	"channels", "channel_models", "mcp_servers", "mcp_connectors", "skills", "prompts", "user_skills", "user_prompts", "user_mcp_servers", "user_connectors", "oauth_providers",
 	"models", "model_channel_bindings", "model_group_quotas", "model_tags", "image_styles",
+	"work_channels", "work_models", "work_model_channels",
 	"redeem_codes", "redeem_redemptions",
 	"model_skills", "knowledge_bases", "knowledge_base_shares", "workspace_kb_member_permissions", "projects", "conversations", "conversation_compaction_leases", "conversation_generation_leases", "messages", "message_feedback", "user_feedback",
 	"conversation_shares", "html_preview_shares", "files", "documents", "chunks", "vector_points", "memories",
 	// AI PPT decks reference users and (via file_id, without a FK) the mirrored
 	// file above, so they restore after both.
 	"aippt_decks",
-	"usage_stats", "usage_logs", "tool_call_logs", "artifacts", "refresh_tokens", "oauth_identities", "passkeys",
+	"usage_stats", "usage_logs", "work_usage_logs", "tool_call_logs", "artifacts", "refresh_tokens", "oauth_identities", "passkeys",
 	"workspace_invites", "workspace_policies", "workspace_announcements", "workspace_audit_logs", "admin_audit_logs",
 	"site_notifications", "site_notification_states", "pending_storage_cleanup", "pending_sandbox_cleanup",
 	"avatar_objects", "pending_vector_cleanup", "document_vector_writes",
@@ -75,6 +76,9 @@ var configTableOrder = []string{
 	"model_channel_bindings",
 	"model_group_quotas",
 	"model_skills",
+	"work_channels",
+	"work_models",
+	"work_model_channels",
 	"redeem_codes",
 }
 
@@ -423,6 +427,10 @@ var tablePrimaryKeys = map[string][]string{
 	"user_mcp_servers":                {"id"},
 	"mcp_connectors":                  {"id"},
 	"user_connectors":                 {"user_id", "connector_id"},
+	"work_channels":                   {"id"},
+	"work_models":                     {"id"},
+	"work_model_channels":             {"model_id", "channel_id"},
+	"work_usage_logs":                 {"id"},
 	"oauth_providers":                 {"id"},
 	"models":                          {"id"},
 	"model_channel_bindings":          {"id"},

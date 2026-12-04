@@ -522,5 +522,33 @@
     "sourceAdmin": "管理者が提供",
     "addMcp": "自分の MCP サービスを追加",
     "addSkill": "自分のスキルを追加"
+  },
+  "account": {
+    "group": "Aivory アカウント",
+    "default": "既定",
+    "context": "コンテキスト {{size}}",
+    "priceLine": "入力 {{input}} · 出力 {{output}}",
+    "free": "無料",
+    "freeHint": "これらのモデルはクレジットを消費しません。",
+    "title": "アカウントのモデル",
+    "lead": "既定ではアカウントのモデルを使い、実際のトークン使用量に応じてクレジットを消費します（価格は 100 万トークンあたりのクレジット）。自分のプロバイダーにいつでも切り替えられます。",
+    "empty": "管理者がまだ作業モードのモデルを設定していません。下で自分のプロバイダーを接続できます。",
+    "loading": "アカウントのモデルを読み込み中…",
+    "footnote": "価格は 100 万トークンあたりのクレジットです。キャッシュ読み取り・書き込みはそれぞれの単価で課金されます。",
+    "timeZone": "時間帯別価格は {{zone}} 時間です。",
+    "vision": "画像入力",
+    "priceCaption": "{{model}} の価格",
+    "period": "時間帯",
+    "unitPrice": "単価",
+    "input": "入力",
+    "output": "出力",
+    "cacheRead": "キャッシュ読取",
+    "cacheWrite": "キャッシュ書込",
+    "now": "現在",
+    "otherTimes": "その他の時間",
+    "perMillion": "100 万トークンあたり",
+    "credits": "{{credits}} クレジット",
+    "liveUsage": "ここまで {{credits}} クレジット · {{tokens}} トークン",
+    "liveTokens": "ここまで {{tokens}} トークン"
   }
 }

@@ -77,6 +77,12 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
         keywords: ['tags', 'pricing', 'price', 'visibility', 'feedback', '标签', '价格', '定价', '可见'],
       },
       {
+        to: '/admin/work-models',
+        labelKey: 'admin:workModels.title',
+        defaultLabel: 'Work mode models',
+        keywords: ['work mode', 'desktop', 'agent', 'relay', 'responses', 'messages', 'context window', '工作模式', '桌面', '转发', '上下文', '分时'],
+      },
+      {
         to: '/admin/settings/model-policy',
         labelKey: 'admin:menu.modelPolicy',
         defaultLabel: 'Model policy',
@@ -316,6 +322,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       { to: '/admin/logs/usage', labelKey: 'admin:logs.callLogs', defaultLabel: 'Call logs', keywords: ['request', 'usage log', 'error', '请求', '调用', '错误'] },
       { to: '/admin/logs/audit', labelKey: 'admin:logs.auditLogs', defaultLabel: 'Audit logs', keywords: ['operation', 'admin action', '操作记录'] },
       { to: '/admin/logs/tools', labelKey: 'admin:toolLogs.title', defaultLabel: 'Tool (MCP) calls', keywords: ['mcp', 'tool call', '工具调用'] },
+      { to: '/admin/logs/work', labelKey: 'admin:workUsage.title', defaultLabel: 'Work mode usage', keywords: ['work mode', 'desktop', 'agent', 'relay', '工作模式', '桌面', '转发', '用量'] },
     ],
   },
 ]

@@ -86,5 +86,27 @@
     "minAmount": "Minimum credits",
     "maxAmount": "Maximum credits",
     "rewardError": "Enter a valid reward amount from 0.01 to 1,000,000 with up to two decimal places. The maximum must be at least the minimum."
+  },
+  "work": {
+    "note": "Requests desktop work mode made with account models.",
+    "kind": "Record type",
+    "kinds": {
+      "chat": "Chat",
+      "work": "Work mode"
+    },
+    "tokens": "In {{input}} · Out {{output}}",
+    "tokensHeader": "Tokens",
+    "estimated": "estimated",
+    "empty": "No work mode usage yet.",
+    "status": {
+      "error": "Failed",
+      "aborted": "Stopped"
+    },
+    "totals": {
+      "requests": "Requests",
+      "input": "Input tokens",
+      "output": "Output tokens",
+      "credits": "Credits used"
+    }
   }
 }

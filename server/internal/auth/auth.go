@@ -25,6 +25,8 @@ const (
 	refreshTokenType = "rt+jwt"
 	accessTokenUse   = "access"
 	refreshTokenUse  = "refresh"
+	workKeyType      = "wk+jwt"
+	workKeyUse       = "work"
 )
 
 // Claims is the access-token payload.
@@ -50,6 +52,7 @@ type Service struct {
 	accessKey  []byte
 	refreshKey []byte
 	requestKey []byte
+	workKey    []byte
 	accessTTL  time.Duration
 	refreshTTL time.Duration
 	cache      cache.Cache
@@ -62,6 +65,7 @@ func New(secret string, accessTTL, refreshTTL time.Duration, c cache.Cache) *Ser
 		accessKey:  deriveSigningKey(master, accessTokenUse),
 		refreshKey: deriveSigningKey(master, refreshTokenUse),
 		requestKey: deriveSigningKey(master, "request-proof"),
+		workKey:    deriveSigningKey(master, workKeyUse),
 		accessTTL:  accessTTL,
 		refreshTTL: refreshTTL,
 		cache:      c,
@@ -176,6 +180,57 @@ func (s *Service) ParseAccess(token string) (*Claims, error) {
 		claims.TokenUse != accessTokenUse || claims.UID == "" ||
 		claims.Subject != claims.UID || claims.ID == "" || claims.IssuedAt == nil ||
 		strings.TrimSpace(claims.SessionID) == "" {
+		return nil, errors.New("invalid token")
+	}
+	return claims, nil
+}
+
+// IssueWorkKey mints the key the desktop agent sends to the work-mode relay
+// (/api/work/v1). It is signed with its own derived key, so it cannot stand in
+// for an access token, and it is bound to the login session: signing out or
+// revoking the session invalidates it before it expires.
+func (s *Service) IssueWorkKey(uid string, tokenVer int, sessionID string, ttl time.Duration) (string, time.Time, error) {
+	sessionID = strings.TrimSpace(sessionID)
+	if uid == "" || sessionID == "" {
+		return "", time.Time{}, errors.New("missing work-key session")
+	}
+	exp := time.Now().Add(ttl)
+	claims := Claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   uid,
+			ExpiresAt: jwt.NewNumericDate(exp),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			ID:        uuid.NewString(),
+		},
+		UID:       uid,
+		TV:        tokenVer,
+		SessionID: sessionID,
+		TokenUse:  workKeyUse,
+	}
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	tok.Header["typ"] = workKeyType
+	signed, err := tok.SignedString(s.workKey)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return signed, exp, nil
+}
+
+// ParseWorkKey validates a work-mode relay key.
+func (s *Service) ParseWorkKey(token string) (*Claims, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return nil, errors.New("missing token")
+	}
+	parsed, err := jwt.ParseWithClaims(token, &Claims{}, func(_ *jwt.Token) (any, error) {
+		return s.workKey, nil
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired(), jwt.WithIssuedAt())
+	if err != nil {
+		return nil, err
+	}
+	claims, ok := parsed.Claims.(*Claims)
+	if !ok || !parsed.Valid || parsed.Header["typ"] != workKeyType || claims.TokenUse != workKeyUse ||
+		claims.UID == "" || claims.Subject != claims.UID || strings.TrimSpace(claims.SessionID) == "" {
 		return nil, errors.New("invalid token")
 	}
 	return claims, nil

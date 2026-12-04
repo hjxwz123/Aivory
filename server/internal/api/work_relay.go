@@ -1,0 +1,707 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"aivory/server/internal/requestheaders"
+	"aivory/server/internal/store"
+)
+
+// Work-mode relay (/api/work/v1). The desktop agent talks to Aivory models in
+// their standard wire format (Chat Completions, Responses or Anthropic
+// Messages). The relay picks an upstream channel, forwards the request
+// unchanged except for the model id (and, for streamed Chat Completions, asking
+// the upstream to include usage), streams the answer back, and charges the
+// token usage the upstream reports in credits. Nothing else is added.
+
+const (
+	workRelayBodyCap      = 64 << 20
+	workRelayMeterCap     = 16 << 20
+	workKeyTTL            = 7 * 24 * time.Hour
+	workReservationTTL    = 2 * time.Hour
+	workDefaultFirstByte  = 180 * time.Second
+	workDefaultOutputCap  = 16_384
+	workRelayErrorBodyCap = 16 << 10
+)
+
+// Relay endpoints, keyed by the path suffix appended to a channel's base URL.
+const (
+	workEndpointChat      = "chat/completions"
+	workEndpointResponses = "responses"
+	workEndpointMessages  = "messages"
+)
+
+var workRelayTransport = &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+	TLSHandshakeTimeout:   15 * time.Second,
+	MaxIdleConnsPerHost:   16,
+	IdleConnTimeout:       90 * time.Second,
+	ExpectContinueTimeout: time.Second,
+	ForceAttemptHTTP2:     true,
+}
+
+// workRelayClient has no overall timeout: an agent turn can stream for
+// minutes. The wait for the first byte is bounded per channel instead.
+func workRelayClient(d Deps) *http.Client {
+	if d.WorkHTTPClient != nil {
+		return d.WorkHTTPClient
+	}
+	return &http.Client{Transport: workRelayTransport}
+}
+
+// workEndpointServes reports whether a model's wire format is served on endpoint.
+func workEndpointServes(endpoint, api string) bool {
+	switch endpoint {
+	case workEndpointChat:
+		return api == store.WorkAPIChat || api == store.WorkAPIDeepSeek
+	case workEndpointResponses:
+		return api == store.WorkAPIResponses
+	case workEndpointMessages:
+		return api == store.WorkAPIMessages
+	}
+	return false
+}
+
+func writeWorkRelayError(w http.ResponseWriter, endpoint string, status int, code, message string) {
+	w.Header().Set("Cache-Control", "no-store")
+	if endpoint == workEndpointMessages {
+		writeJSON(w, status, map[string]any{"type": "error", "error": map[string]any{"type": code, "message": message}})
+		return
+	}
+	writeJSON(w, status, map[string]any{"error": map[string]any{"message": message, "type": code, "code": code}})
+}
+
+// workRelayKey reads the key from Authorization (OpenAI clients) or x-api-key
+// (Anthropic clients).
+func workRelayKey(r *http.Request) string {
+	if header := strings.TrimSpace(r.Header.Get("Authorization")); len(header) > 7 && strings.EqualFold(header[:7], "bearer ") {
+		return strings.TrimSpace(header[7:])
+	}
+	return strings.TrimSpace(r.Header.Get("x-api-key"))
+}
+
+// workRelayUser authenticates a relay request. The key must belong to an
+// active account and a still-active login session.
+func workRelayUser(d Deps, r *http.Request) (*store.User, error) {
+	if d.Auth == nil {
+		return nil, errAuthRequired
+	}
+	claims, err := d.Auth.ParseWorkKey(workRelayKey(r))
+	if err != nil {
+		return nil, errAuthRequired
+	}
+	state, err := store.GetUserAuthStateForSession(r.Context(), d.DB, claims.UID, claims.SessionID)
+	if err != nil || state.Status != "active" || state.TokenVer != claims.TV || !state.SessionActive {
+		return nil, errSessionExpired
+	}
+	user, err := cachedAuthUser(r.Context(), d, claims.UID)
+	if err != nil {
+		return nil, errAuthRequired
+	}
+	user.Role, user.Status = state.Role, state.Status
+	return user, nil
+}
+
+// workCreditsPerUSD is the global USD→credit rate; 0 means credits are off.
+func workCreditsPerUSD(d Deps) float64 {
+	raw, err := store.GetSetting(d.DB, "credits_per_usd")
+	if err != nil {
+		return 0
+	}
+	var ratio float64
+	if json.Unmarshal(raw, &ratio) != nil || math.IsNaN(ratio) || math.IsInf(ratio, 0) || ratio < 0 {
+		return 0
+	}
+	return ratio
+}
+
+func workPriceZero(price store.WorkPrice) bool {
+	return price.Input == 0 && price.Output == 0 && price.CacheRead == 0 && price.CacheWrite == 0
+}
+
+// workTokens is usage in the client's accounting: Input excludes cached reads.
+type workTokens struct {
+	Input      int
+	Output     int
+	CacheRead  int
+	CacheWrite int
+}
+
+func (t workTokens) cost(price store.WorkPrice) float64 {
+	return (float64(t.Input)*price.Input + float64(t.Output)*price.Output +
+		float64(t.CacheRead)*price.CacheRead + float64(t.CacheWrite)*price.CacheWrite) / 1_000_000
+}
+
+// workOutputLimit is the most output tokens the request may produce.
+func workOutputLimit(fields map[string]json.RawMessage, model store.WorkModel) int {
+	limit := model.MaxOutputTokens
+	if limit <= 0 {
+		limit = workDefaultOutputCap
+	}
+	for _, key := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
+		var value int
+		if raw, ok := fields[key]; ok && json.Unmarshal(raw, &value) == nil && value > 0 {
+			return value
+		}
+	}
+	return limit
+}
+
+// workEstimatedInput approximates input tokens from the request size, capped at
+// the model's context window (base64 images make the body much larger than
+// their token cost).
+func workEstimatedInput(bodyBytes int, model store.WorkModel) int {
+	tokens := bodyBytes / 4
+	if model.ContextWindow > 0 {
+		tokens = min(tokens, model.ContextWindow)
+	}
+	return tokens
+}
+
+// reserveWorkCredits holds credits for the request: the estimate, or what is
+// left when the balance is smaller. The settled charge never exceeds what the
+// account can cover.
+func reserveWorkCredits(ctx context.Context, d Deps, userID, sourceID string, estimate float64) (float64, error) {
+	balance, err := store.GetCreditBalance(ctx, d.DB, userID)
+	if err != nil {
+		return 0, err
+	}
+	if balance.Available <= 0 {
+		return 0, store.ErrInsufficientCredits
+	}
+	amount := min(math.Max(estimate, 0.000001), balance.Available)
+	if _, err := store.ReserveCredits(ctx, d.DB, userID, amount, store.WorkUsageSourceType, sourceID, workReservationTTL); err != nil {
+		return 0, err
+	}
+	return amount, nil
+}
+
+// settleWorkCredits charges actual credits against the reservation. When the
+// account cannot cover the full amount, the reserved amount is charged.
+func settleWorkCredits(ctx context.Context, d Deps, sourceID string, actual, reserved float64) float64 {
+	if reserved <= 0 {
+		return 0
+	}
+	if actual <= 0 {
+		_ = store.ReleaseCreditReservation(ctx, d.DB, store.WorkUsageSourceType, sourceID)
+		return 0
+	}
+	if debit, err := store.SettleCreditReservation(ctx, d.DB, store.WorkUsageSourceType, sourceID, actual); err == nil {
+		return debit.Total
+	} else if !errors.Is(err, store.ErrInsufficientCredits) {
+		if d.Logger != nil {
+			d.Logger.Printf("work relay: settle %s: %v", sourceID, err)
+		}
+		_ = store.ReleaseCreditReservation(ctx, d.DB, store.WorkUsageSourceType, sourceID)
+		return 0
+	}
+	debit, err := store.SettleCreditReservation(ctx, d.DB, store.WorkUsageSourceType, sourceID, reserved)
+	if err != nil {
+		_ = store.ReleaseCreditReservation(ctx, d.DB, store.WorkUsageSourceType, sourceID)
+		return 0
+	}
+	return debit.Total
+}
+
+// workRequestBody returns the upstream body: the client's fields with the
+// upstream model id, and usage requested on streamed Chat Completions.
+func workRequestBody(fields map[string]json.RawMessage, endpoint, upstreamModel string, stream bool) ([]byte, error) {
+	out := make(map[string]json.RawMessage, len(fields)+1)
+	for key, value := range fields {
+		out[key] = value
+	}
+	model, _ := json.Marshal(upstreamModel)
+	out["model"] = model
+	if endpoint == workEndpointChat && stream {
+		options := map[string]json.RawMessage{}
+		if raw, ok := fields["stream_options"]; ok {
+			_ = json.Unmarshal(raw, &options)
+		}
+		options["include_usage"] = json.RawMessage("true")
+		raw, _ := json.Marshal(options)
+		out["stream_options"] = raw
+	}
+	return json.Marshal(out)
+}
+
+func workRetryable(status int) bool {
+	return status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusRequestTimeout ||
+		status == http.StatusTooManyRequests || status >= 500
+}
+
+func workUpstreamRequest(ctx context.Context, route store.WorkRoute, endpoint string, body []byte, client *http.Request) (*http.Request, error) {
+	url := strings.TrimRight(route.Channel.BaseURL, "/") + "/" + endpoint
+	if client.URL.RawQuery != "" {
+		// Passed through as-is (the Anthropic SDK sends ?beta=true).
+		url += "?" + client.URL.RawQuery
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "Aivory-Work-Relay")
+	if accept := client.Header.Get("Accept"); accept != "" {
+		req.Header.Set("Accept", accept)
+	}
+	if endpoint == workEndpointMessages {
+		req.Header.Set("x-api-key", route.Channel.APIKey)
+		version := client.Header.Get("anthropic-version")
+		if version == "" {
+			version = "2023-06-01"
+		}
+		req.Header.Set("anthropic-version", version)
+		if beta := client.Header.Get("anthropic-beta"); beta != "" {
+			req.Header.Set("anthropic-beta", beta)
+		}
+	} else if route.Channel.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+route.Channel.APIKey)
+	}
+	requestheaders.Apply(req, requestheaders.Headers(route.Channel.Headers))
+	return req, nil
+}
+
+func workUpstreamMessage(status int, body []byte) string {
+	var parsed struct {
+		Error   json.RawMessage `json:"error"`
+		Message string          `json:"message"`
+	}
+	if json.Unmarshal(body, &parsed) == nil {
+		var nested struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(parsed.Error, &nested) == nil && nested.Message != "" {
+			return fmt.Sprintf("upstream %d: %s", status, nested.Message)
+		}
+		var text string
+		if json.Unmarshal(parsed.Error, &text) == nil && text != "" {
+			return fmt.Sprintf("upstream %d: %s", status, text)
+		}
+		if parsed.Message != "" {
+			return fmt.Sprintf("upstream %d: %s", status, parsed.Message)
+		}
+	}
+	text := strings.TrimSpace(string(body))
+	if len(text) > 300 {
+		text = text[:300]
+	}
+	if text == "" {
+		return fmt.Sprintf("upstream %d", status)
+	}
+	return fmt.Sprintf("upstream %d: %s", status, text)
+}
+
+// workRelayHandler serves one relay endpoint.
+func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Request) {
+	return func(d Deps, w http.ResponseWriter, r *http.Request) {
+		started := time.Now()
+		user, err := workRelayUser(d, r)
+		if err != nil {
+			writeWorkRelayError(w, endpoint, http.StatusUnauthorized, "authentication_error", "Sign in to Aivory again to use account models.")
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, workRelayBodyCap))
+		if err != nil {
+			writeWorkRelayError(w, endpoint, http.StatusRequestEntityTooLarge, "invalid_request_error", "Request is too large.")
+			return
+		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(body, &fields) != nil || fields == nil {
+			writeWorkRelayError(w, endpoint, http.StatusBadRequest, "invalid_request_error", "Request body must be a JSON object.")
+			return
+		}
+		var modelName string
+		_ = json.Unmarshal(fields["model"], &modelName)
+		model, err := store.GetWorkModelByName(r.Context(), d.DB, modelName)
+		if err != nil || !model.Enabled {
+			writeWorkRelayError(w, endpoint, http.StatusNotFound, "model_not_found", fmt.Sprintf("Model %q is not available.", modelName))
+			return
+		}
+		if !workEndpointServes(endpoint, model.API) {
+			writeWorkRelayError(w, endpoint, http.StatusBadRequest, "invalid_request_error", fmt.Sprintf("Model %q uses the %s format.", model.Model, model.API))
+			return
+		}
+		var stream bool
+		_ = json.Unmarshal(fields["stream"], &stream)
+
+		price, period := model.PriceAt(started, store.SystemLocation(d.DB))
+		periodLabel := ""
+		if period != nil {
+			periodLabel = period.Start + "-" + period.End
+			if period.Label != "" {
+				periodLabel = period.Label + " " + periodLabel
+			}
+		}
+		ratio := workCreditsPerUSD(d)
+		charge := user.Role != "admin" && !workPriceZero(price)
+		requestID := store.NewWorkUsageID()
+		usage := store.WorkUsage{
+			ID: requestID, UserID: user.ID, ModelID: model.ID, Model: model.Model, ModelLabel: model.Label, API: model.API,
+			Period: periodLabel, Stream: stream, CreatedAt: started.Unix(),
+		}
+		background := func() (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Second)
+		}
+		var reserved float64
+		if charge {
+			if ratio <= 0 {
+				writeWorkRelayError(w, endpoint, http.StatusPaymentRequired, "insufficient_credits", "Credits are not enabled on this Aivory server.")
+				return
+			}
+			estimate := workTokens{Input: workEstimatedInput(len(body), *model), Output: workOutputLimit(fields, *model)}.cost(price) * ratio
+			reserved, err = reserveWorkCredits(r.Context(), d, user.ID, requestID, estimate)
+			if err != nil {
+				if errors.Is(err, store.ErrInsufficientCredits) {
+					writeWorkRelayError(w, endpoint, http.StatusPaymentRequired, "insufficient_credits", "Not enough credits. Top up your Aivory credits to keep using account models.")
+					return
+				}
+				writeWorkRelayError(w, endpoint, http.StatusInternalServerError, "api_error", "Credits could not be reserved.")
+				return
+			}
+		}
+		release := func() {
+			if reserved > 0 {
+				ctx, cancel := background()
+				defer cancel()
+				_ = store.ReleaseCreditReservation(ctx, d.DB, store.WorkUsageSourceType, requestID)
+			}
+		}
+
+		routes, err := store.WorkRoutes(r.Context(), d.DB, *model, started.Unix(), nil)
+		if err != nil || len(routes) == 0 {
+			release()
+			writeWorkRelayError(w, endpoint, http.StatusServiceUnavailable, "overloaded_error", "No channel is available for this model right now.")
+			return
+		}
+
+		client := workRelayClient(d)
+		lastStatus, lastError := http.StatusBadGateway, "no upstream response"
+		for _, route := range routes {
+			if r.Context().Err() != nil {
+				break
+			}
+			upstreamBody, err := workRequestBody(fields, endpoint, route.UpstreamModel, stream)
+			if err != nil {
+				lastError = err.Error()
+				break
+			}
+			ctx, cancel := context.WithCancel(r.Context())
+			req, err := workUpstreamRequest(ctx, route, endpoint, upstreamBody, r)
+			if err != nil {
+				cancel()
+				lastError = err.Error()
+				continue
+			}
+			firstByte := workDefaultFirstByte
+			if route.Channel.TimeoutSec > 0 {
+				firstByte = time.Duration(route.Channel.TimeoutSec) * time.Second
+			}
+			timer := time.AfterFunc(firstByte, cancel)
+			resp, err := client.Do(req)
+			timer.Stop()
+			if err != nil {
+				cancel()
+				lastStatus, lastError = http.StatusBadGateway, "upstream unreachable: "+err.Error()
+				if r.Context().Err() == nil {
+					store.RecordWorkRouteResult(context.WithoutCancel(r.Context()), d.DB, model.ID, route.Channel, false)
+				}
+				continue
+			}
+			if workRetryable(resp.StatusCode) {
+				detail, _ := io.ReadAll(io.LimitReader(resp.Body, workRelayErrorBodyCap))
+				_ = resp.Body.Close()
+				cancel()
+				lastStatus, lastError = resp.StatusCode, workUpstreamMessage(resp.StatusCode, detail)
+				store.RecordWorkRouteResult(context.WithoutCancel(r.Context()), d.DB, model.ID, route.Channel, false)
+				continue
+			}
+			usage.ChannelID, usage.HTTPStatus = route.Channel.ID, resp.StatusCode
+			meter := newWorkMeter(endpoint, strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream"))
+			workCopyResponse(w, resp, meter, &usage, started)
+			_ = resp.Body.Close()
+			cancel()
+			aborted := r.Context().Err() != nil
+			if resp.StatusCode < 400 {
+				store.RecordWorkRouteResult(context.WithoutCancel(r.Context()), d.DB, model.ID, route.Channel, true)
+			}
+
+			tokens, measured := meter.tokens, meter.seen
+			if !measured && resp.StatusCode < 400 && meter.contentBytes > 0 {
+				// The stream ended before the upstream reported usage (usually
+				// the user stopped the turn): charge an estimate.
+				tokens = workTokens{Input: workEstimatedInput(len(body), *model), Output: (meter.contentBytes + 3) / 4}
+				usage.Estimated = true
+			}
+			usage.InputTokens, usage.OutputTokens = tokens.Input, tokens.Output
+			usage.CacheReadTokens, usage.CacheWriteTokens = tokens.CacheRead, tokens.CacheWrite
+			usage.Cost = tokens.cost(price)
+			switch {
+			case resp.StatusCode >= 400:
+				usage.Status, usage.Error = "error", workUpstreamMessage(resp.StatusCode, meter.raw.Bytes())
+			case aborted:
+				usage.Status = "aborted"
+			default:
+				usage.Status = "ok"
+			}
+			usage.DurationMS = time.Since(started).Milliseconds()
+			ctxBG, cancelBG := background()
+			if charge {
+				usage.Credits = settleWorkCredits(ctxBG, d, requestID, usage.Cost*ratio, reserved)
+			}
+			if err := store.InsertWorkUsage(ctxBG, d.DB, usage); err != nil && d.Logger != nil {
+				d.Logger.Printf("work relay: usage log %s: %v", requestID, err)
+			}
+			cancelBG()
+			return
+		}
+
+		release()
+		usage.Status, usage.HTTPStatus, usage.Error = "error", lastStatus, lastError
+		usage.DurationMS = time.Since(started).Milliseconds()
+		ctxBG, cancelBG := background()
+		_ = store.InsertWorkUsage(ctxBG, d.DB, usage)
+		cancelBG()
+		if r.Context().Err() != nil {
+			return
+		}
+		status := http.StatusBadGateway
+		if lastStatus == http.StatusTooManyRequests {
+			status = http.StatusTooManyRequests
+		}
+		writeWorkRelayError(w, endpoint, status, "upstream_error", "The model's upstream service failed: "+lastError)
+	}
+}
+
+// workCopyResponse streams the upstream answer to the client while metering it.
+func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMeter, usage *store.WorkUsage, started time.Time) {
+	header := w.Header()
+	for _, name := range []string{"Content-Type", "Retry-After", "X-Request-Id", "Request-Id"} {
+		if value := resp.Header.Get(name); value != "" {
+			header.Set(name, value)
+		}
+	}
+	header.Set("Cache-Control", "no-cache")
+	if meter.sse {
+		header.Set("X-Accel-Buffering", "no")
+	}
+	w.WriteHeader(resp.StatusCode)
+	flusher, _ := w.(http.Flusher)
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			if usage.FirstByteMS == 0 {
+				usage.FirstByteMS = max(time.Since(started).Milliseconds(), 1)
+			}
+			meter.Write(buf[:n])
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return
+			}
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		if err != nil {
+			meter.Close()
+			return
+		}
+	}
+}
+
+// ---- Usage metering ---------------------------------------------------------------
+
+// workMeter reads token usage out of the upstream answer as it streams by: SSE
+// events for streamed answers, the JSON document otherwise.
+type workMeter struct {
+	endpoint     string
+	sse          bool
+	pending      []byte
+	raw          bytes.Buffer
+	tokens       workTokens
+	seen         bool
+	contentBytes int
+}
+
+func newWorkMeter(endpoint string, sse bool) *workMeter {
+	return &workMeter{endpoint: endpoint, sse: sse}
+}
+
+func (m *workMeter) Write(chunk []byte) {
+	if !m.sse {
+		if m.raw.Len()+len(chunk) <= workRelayMeterCap {
+			m.raw.Write(chunk)
+		}
+		return
+	}
+	if m.raw.Len() < workRelayErrorBodyCap {
+		m.raw.Write(chunk[:min(len(chunk), workRelayErrorBodyCap-m.raw.Len())])
+	}
+	m.pending = append(m.pending, chunk...)
+	for {
+		index := bytes.IndexByte(m.pending, '\n')
+		if index < 0 {
+			if len(m.pending) > workRelayMeterCap {
+				m.pending = m.pending[:0]
+			}
+			return
+		}
+		m.line(bytes.TrimRight(m.pending[:index], "\r"))
+		m.pending = m.pending[index+1:]
+	}
+}
+
+func (m *workMeter) Close() {
+	if m.sse {
+		if len(m.pending) > 0 {
+			m.line(bytes.TrimRight(m.pending, "\r"))
+			m.pending = nil
+		}
+		return
+	}
+	m.event(m.raw.Bytes(), true)
+}
+
+func (m *workMeter) line(line []byte) {
+	data, ok := bytes.CutPrefix(line, []byte("data:"))
+	if !ok {
+		return
+	}
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 || bytes.Equal(data, []byte("[DONE]")) {
+		return
+	}
+	m.event(data, false)
+}
+
+type workChatUsage struct {
+	PromptTokens        int `json:"prompt_tokens"`
+	CompletionTokens    int `json:"completion_tokens"`
+	PromptCacheHit      int `json:"prompt_cache_hit_tokens"`
+	PromptTokensDetails struct {
+		CachedTokens     int `json:"cached_tokens"`
+		CacheWriteTokens int `json:"cache_write_tokens"`
+	} `json:"prompt_tokens_details"`
+}
+
+func (u workChatUsage) tokens() workTokens {
+	cached := u.PromptTokensDetails.CachedTokens
+	if cached == 0 {
+		cached = u.PromptCacheHit
+	}
+	write := u.PromptTokensDetails.CacheWriteTokens
+	return workTokens{Input: max(u.PromptTokens-cached-write, 0), Output: u.CompletionTokens, CacheRead: cached, CacheWrite: write}
+}
+
+type workResponsesUsage struct {
+	InputTokens        int `json:"input_tokens"`
+	OutputTokens       int `json:"output_tokens"`
+	InputTokensDetails struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"input_tokens_details"`
+}
+
+func (u workResponsesUsage) tokens() workTokens {
+	cached := u.InputTokensDetails.CachedTokens
+	return workTokens{Input: max(u.InputTokens-cached, 0), Output: u.OutputTokens, CacheRead: cached}
+}
+
+type workMessagesUsage struct {
+	InputTokens              *int `json:"input_tokens"`
+	OutputTokens             *int `json:"output_tokens"`
+	CacheCreationInputTokens *int `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     *int `json:"cache_read_input_tokens"`
+}
+
+func (m *workMeter) applyMessagesUsage(usage *workMessagesUsage) {
+	if usage == nil {
+		return
+	}
+	m.seen = true
+	if usage.InputTokens != nil {
+		m.tokens.Input = *usage.InputTokens
+	}
+	if usage.OutputTokens != nil {
+		m.tokens.Output = *usage.OutputTokens
+	}
+	if usage.CacheCreationInputTokens != nil {
+		m.tokens.CacheWrite = *usage.CacheCreationInputTokens
+	}
+	if usage.CacheReadInputTokens != nil {
+		m.tokens.CacheRead = *usage.CacheReadInputTokens
+	}
+}
+
+func (m *workMeter) event(data []byte, document bool) {
+	switch m.endpoint {
+	case workEndpointChat:
+		var chunk struct {
+			Usage   *workChatUsage `json:"usage"`
+			Choices []struct {
+				Delta struct {
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					Reasoning        string `json:"reasoning"`
+				} `json:"delta"`
+			} `json:"choices"`
+		}
+		if json.Unmarshal(data, &chunk) != nil {
+			return
+		}
+		if chunk.Usage != nil && (chunk.Usage.PromptTokens > 0 || chunk.Usage.CompletionTokens > 0) {
+			m.tokens, m.seen = chunk.Usage.tokens(), true
+		}
+		for _, choice := range chunk.Choices {
+			m.contentBytes += len(choice.Delta.Content) + len(choice.Delta.ReasoningContent) + len(choice.Delta.Reasoning)
+		}
+	case workEndpointResponses:
+		var event struct {
+			Type     string              `json:"type"`
+			Delta    json.RawMessage     `json:"delta"`
+			Usage    *workResponsesUsage `json:"usage"`
+			Response *struct {
+				Usage *workResponsesUsage `json:"usage"`
+			} `json:"response"`
+		}
+		if json.Unmarshal(data, &event) != nil {
+			return
+		}
+		if event.Response != nil && event.Response.Usage != nil {
+			m.tokens, m.seen = event.Response.Usage.tokens(), true
+		} else if document && event.Usage != nil {
+			m.tokens, m.seen = event.Usage.tokens(), true
+		}
+		m.contentBytes += len(event.Delta)
+	case workEndpointMessages:
+		var event struct {
+			Type    string             `json:"type"`
+			Usage   *workMessagesUsage `json:"usage"`
+			Message *struct {
+				Usage *workMessagesUsage `json:"usage"`
+			} `json:"message"`
+			Delta struct {
+				Text        string `json:"text"`
+				Thinking    string `json:"thinking"`
+				PartialJSON string `json:"partial_json"`
+			} `json:"delta"`
+		}
+		if json.Unmarshal(data, &event) != nil {
+			return
+		}
+		if event.Message != nil {
+			m.applyMessagesUsage(event.Message.Usage)
+		}
+		m.applyMessagesUsage(event.Usage)
+		m.contentBytes += len(event.Delta.Text) + len(event.Delta.Thinking) + len(event.Delta.PartialJSON)
+	}
+}

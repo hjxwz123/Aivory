@@ -531,5 +531,33 @@
     "sourceAdmin": "From your admin",
     "addMcp": "Add your own MCP service",
     "addSkill": "Add your own skill"
+  },
+  "account": {
+    "group": "Aivory account",
+    "default": "Default",
+    "context": "{{size}} context",
+    "priceLine": "In {{input}} · Out {{output}}",
+    "free": "Free",
+    "freeHint": "These models do not use credits.",
+    "title": "Account models",
+    "lead": "Work mode uses your account's models by default and charges credits for the tokens used (prices are credits per million tokens). You can switch to your own providers at any time.",
+    "empty": "Your administrator has not set up work-mode models yet. You can connect your own provider below.",
+    "loading": "Loading account models…",
+    "footnote": "Prices are credits per million tokens. Cache reads and writes have their own rates.",
+    "timeZone": "Time-of-day prices follow {{zone}}.",
+    "vision": "Images",
+    "priceCaption": "Prices for {{model}}",
+    "period": "Time",
+    "unitPrice": "Rate",
+    "input": "Input",
+    "output": "Output",
+    "cacheRead": "Cache read",
+    "cacheWrite": "Cache write",
+    "now": "Now",
+    "otherTimes": "Other times",
+    "perMillion": "Per million tokens",
+    "credits": "{{credits}} credits",
+    "liveUsage": "{{credits}} credits · {{tokens}} tokens so far",
+    "liveTokens": "{{tokens}} tokens so far"
   }
 }

@@ -658,6 +658,88 @@ CREATE TABLE IF NOT EXISTS user_connectors (
   PRIMARY KEY (user_id, connector_id)
 );
 
+-- Work mode (desktop agent) channels and models are managed apart from chat's.
+-- The server relays the client's standard request upstream and bills the usage
+-- the upstream reports; prices are USD per million tokens like chat models.
+CREATE TABLE IF NOT EXISTS work_channels (
+  id                   TEXT PRIMARY KEY,
+  name                 TEXT NOT NULL,
+  base_url             TEXT NOT NULL,
+  api_key              TEXT NOT NULL DEFAULT '',
+  headers              TEXT NOT NULL DEFAULT '{}',
+  enabled              INTEGER NOT NULL DEFAULT 1,
+  auto_disable_errors  INTEGER NOT NULL DEFAULT 0,
+  auto_disable_minutes INTEGER NOT NULL DEFAULT 0,
+  timeout_sec          INTEGER NOT NULL DEFAULT 0,
+  sort_order           INTEGER NOT NULL DEFAULT 0,
+  created_at           INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+  updated_at           INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_work_channels_name_unique ON work_channels(lower(trim(name)));
+
+CREATE TABLE IF NOT EXISTS work_models (
+  id                TEXT PRIMARY KEY,
+  model             TEXT NOT NULL,                 -- the id clients send
+  label             TEXT NOT NULL,
+  description       TEXT NOT NULL DEFAULT '',
+  icon              TEXT NOT NULL DEFAULT '',
+  api               TEXT NOT NULL,                 -- openai-completions | openai-responses | anthropic-messages | deepseek
+  reasoning         INTEGER NOT NULL DEFAULT 0,
+  thinking_levels   TEXT NOT NULL DEFAULT '[]',
+  vision            INTEGER NOT NULL DEFAULT 0,
+  context_window    INTEGER NOT NULL DEFAULT 128000,
+  max_output_tokens INTEGER NOT NULL DEFAULT 0,
+  price_input       REAL NOT NULL DEFAULT 0,
+  price_output      REAL NOT NULL DEFAULT 0,
+  price_cache_read  REAL NOT NULL DEFAULT 0,
+  price_cache_write REAL NOT NULL DEFAULT 0,
+  price_periods     TEXT NOT NULL DEFAULT '[]',    -- [{label,start,end,input,output,cache_read,cache_write}] in the system time zone
+  enabled           INTEGER NOT NULL DEFAULT 1,
+  sort_order        INTEGER NOT NULL DEFAULT 0,
+  created_at        INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+  updated_at        INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_work_models_model_unique ON work_models(lower(trim(model)));
+
+CREATE TABLE IF NOT EXISTS work_model_channels (
+  model_id           TEXT NOT NULL REFERENCES work_models(id) ON DELETE CASCADE,
+  channel_id         TEXT NOT NULL REFERENCES work_channels(id) ON DELETE CASCADE,
+  upstream_model     TEXT NOT NULL DEFAULT '',
+  priority           INTEGER NOT NULL DEFAULT 1,
+  weight             INTEGER NOT NULL DEFAULT 100,
+  consecutive_errors INTEGER NOT NULL DEFAULT 0,
+  disabled_until     BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (model_id, channel_id)
+);
+CREATE INDEX IF NOT EXISTS idx_work_model_channels_channel ON work_model_channels(channel_id);
+
+CREATE TABLE IF NOT EXISTS work_usage_logs (
+  id                 TEXT PRIMARY KEY,
+  user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  model_id           TEXT NOT NULL DEFAULT '',
+  model              TEXT NOT NULL DEFAULT '',
+  model_label        TEXT NOT NULL DEFAULT '',
+  channel_id         TEXT NOT NULL DEFAULT '',
+  api                TEXT NOT NULL DEFAULT '',
+  input_tokens       INTEGER NOT NULL DEFAULT 0,
+  output_tokens      INTEGER NOT NULL DEFAULT 0,
+  cache_read_tokens  INTEGER NOT NULL DEFAULT 0,
+  cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+  cost               REAL NOT NULL DEFAULT 0,
+  credits            REAL NOT NULL DEFAULT 0,
+  status             TEXT NOT NULL DEFAULT 'ok',   -- ok | error | aborted
+  error              TEXT NOT NULL DEFAULT '',
+  http_status        INTEGER NOT NULL DEFAULT 0,
+  first_byte_ms      BIGINT NOT NULL DEFAULT 0,
+  duration_ms        BIGINT NOT NULL DEFAULT 0,
+  period             TEXT NOT NULL DEFAULT '',
+  stream             INTEGER NOT NULL DEFAULT 0,
+  estimated          INTEGER NOT NULL DEFAULT 0,
+  created_at         INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_work_usage_logs_user_time ON work_usage_logs(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_work_usage_logs_time ON work_usage_logs(created_at);
+
 CREATE TABLE IF NOT EXISTS model_skills (
   model_id TEXT NOT NULL REFERENCES models(id) ON DELETE CASCADE,
   skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,

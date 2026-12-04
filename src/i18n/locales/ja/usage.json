@@ -85,5 +85,27 @@
     "minAmount": "最小クレジット数",
     "maxAmount": "最大クレジット数",
     "rewardError": "0.01〜1,000,000 の範囲で小数第2位まで入力してください。最大値は最小値以上にしてください。"
+  },
+  "work": {
+    "note": "デスクトップの作業モードがアカウントのモデルを使った記録です。",
+    "kind": "記録の種類",
+    "kinds": {
+      "chat": "チャット",
+      "work": "作業モード"
+    },
+    "tokens": "入力 {{input}} · 出力 {{output}}",
+    "tokensHeader": "トークン",
+    "estimated": "見積もり",
+    "empty": "作業モードの使用量はまだありません。",
+    "status": {
+      "error": "失敗",
+      "aborted": "停止"
+    },
+    "totals": {
+      "requests": "リクエスト",
+      "input": "入力トークン",
+      "output": "出力トークン",
+      "credits": "消費クレジット"
+    }
   }
 }
