@@ -71,6 +71,11 @@ test('titles, session rows and partial output', () => {
   assert.equal(partialOutput(null), '')
   assert.equal(toolSummary({ query: 'find me' }), 'find me')
   assert.equal(toolSummary(null), '')
+  // subagent calls name their agents.
+  assert.equal(toolSummary({ agent: 'scout', task: 'Find\n the auth code' }), 'scout · Find the auth code')
+  assert.equal(toolSummary({ tasks: [{ agent: 'scout', task: 'a' }, { agent: 'reviewer', task: 'b' }] }), 'scout, reviewer')
+  assert.equal(toolSummary({ chain: [{ agent: 'scout', task: 'a' }, { agent: 'planner', task: '{previous}' }] }), 'scout → planner')
+  assert.equal(toolSummary({ tasks: ['not', 'agents'], query: 'q' }), 'q')
   assert.equal(truncate('abc', 5), 'abc')
 })
 

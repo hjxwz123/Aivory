@@ -270,6 +270,36 @@ describe('work composer drafts and mentions', () => {
     expect(container.querySelector('[data-work-mentions]')).toBeNull()
   })
 
+  it('offers extension commands and workflows after "/" at the start, and completes or sends them', async () => {
+    const commands = [
+      { name: 'implement', description: 'Scout, plan, build', kind: 'prompt' as const },
+      { name: 'wave', description: 'Wave at someone', kind: 'extension' as const },
+      { name: 'scout-and-plan', description: 'Plan only', kind: 'prompt' as const },
+    ]
+    const onSubmit = vi.fn(async () => true)
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, commands }))
+    await type('/')
+    expect([...container.querySelectorAll('[data-work-command-option]')].map((node) => node.getAttribute('data-work-command-option'))).toEqual(['implement', 'wave', 'scout-and-plan'])
+    await type('/pl')
+    // Names containing the text are listed; those starting with it would come first.
+    expect([...container.querySelectorAll('[data-work-command-option]')].map((node) => node.getAttribute('data-work-command-option'))).toEqual(['implement', 'scout-and-plan'])
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(textarea().value).toBe('/scout-and-plan ')
+    expect(container.querySelector('[data-work-commands]')).toBeNull()
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    // A command typed out in full sends on Enter; Escape closes the list; "/" mid-text never opens it.
+    await type('/wave')
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(onSubmit).toHaveBeenCalledWith('/wave', [], [])
+    await type('/w')
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(container.querySelector('[data-work-commands]')).toBeNull()
+    await type('a /w')
+    expect(container.querySelector('[data-work-commands]')).toBeNull()
+  })
+
   it('keeps images, files and connectors behind the "+" and sends attached files with the message', async () => {
     voice.agentCall.mockResolvedValue([{ path: '/Users/me/Reports/q3 plan.pdf', name: 'q3 plan.pdf', size: 2048 }])
     const onSubmit = vi.fn(async () => true)

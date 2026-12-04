@@ -12,7 +12,8 @@
     "work": "Work",
     "devices": "Devices",
     "connectors": "Connectors",
-    "memory": "Work memory"
+    "memory": "Work memory",
+    "extensions": "Extensions"
   },
   "notifications": {
     "title": "Notifications",

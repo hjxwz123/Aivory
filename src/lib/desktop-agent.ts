@@ -19,6 +19,8 @@ export interface WorkApproval {
   scope?: 'command' | 'edits' | 'tool' | 'exact'
   /** For a connector tool: the service and tool, such as "腾讯文档 · fetch-doc". */
   label?: string
+  /** The subagent making the call, such as "scout". */
+  agent?: string
 }
 
 /** A question the agent asked with its ask_user tool; the run waits for the answer. */
@@ -27,11 +29,26 @@ export interface WorkQuestionItem {
   header: string
   multiSelect: boolean
   options: { label: string; description: string }[]
+  /**
+   * An extension's dialog (ctx.ui): a choice, yes/no (options "yes" and "no"),
+   * a line of text or a multi-line editor. Absent for the agent's questions.
+   */
+  kind?: 'select' | 'confirm' | 'input' | 'editor'
+  /** Body text under the question (confirm). */
+  detail?: string
+  placeholder?: string
+  /** The editor's starting text. */
+  prefill?: string
+  /** False when only the options can answer. */
+  allowText?: boolean
+  maxText?: number
 }
 
 export interface WorkQuestion {
   id: string
   questions: WorkQuestionItem[]
+  /** Asked by an extension rather than the agent. */
+  source?: 'extension'
 }
 
 /** One answer per question: chosen option labels and/or free text. */
@@ -78,7 +95,9 @@ export interface WorkMessage {
   role: 'user' | 'assistant' | 'tool' | 'notice'
   timestamp: string
   blocks: WorkBlock[]
-  kind?: 'compaction' | 'custom'
+  /** Notices: a compaction, an extension command the user ran, or an extension's message (`source` is its type). */
+  kind?: 'compaction' | 'custom' | 'command'
+  source?: string
   model?: string
   stopReason?: string
   usage?: WorkUsage
@@ -93,6 +112,29 @@ export interface WorkMessage {
   images?: WorkGeneratedImage[]
   /** memory: what the agent saved, changed or removed. */
   memory?: WorkMemoryChange
+  /** subagent: the agents that ran and what each returned. */
+  subagent?: WorkSubagentRun
+}
+
+export type WorkSubagentStatus = 'pending' | 'running' | 'done' | 'error' | 'aborted' | 'skipped'
+
+export interface WorkSubagentTask {
+  agent: string
+  source: 'builtin' | 'user' | 'project'
+  task: string
+  status: WorkSubagentStatus
+  /** The latest tool calls (up to 12); `stepCount` counts them all. */
+  steps: { tool: string; summary: string; status: 'running' | 'done' | 'error' }[]
+  stepCount: number
+  output: string
+  error: string
+  model: string
+  usage: { input: number; output: number; cost: number; turns: number }
+}
+
+export interface WorkSubagentRun {
+  mode: 'single' | 'parallel' | 'chain'
+  tasks: WorkSubagentTask[]
 }
 
 export interface WorkMemoryChange {
@@ -149,6 +191,8 @@ export interface WorkStreamTool {
   output: string
   summary: string
   durationMs?: number
+  /** A subagent run in progress. */
+  subagent?: WorkSubagentRun
 }
 
 export interface WorkStream {
@@ -188,6 +232,71 @@ export interface WorkSessionState {
   runStartedAt?: number | null
   /** Messages sent while the agent works, waiting for the next model call. */
   queue?: WorkQueue
+  /** Pi extensions in this task: what loaded, what waits for review, and what they show. */
+  extensions?: WorkTaskExtensions
+}
+
+/** An extension as the settings page and review dialog list it. */
+export interface WorkExtension {
+  id: string
+  scope: 'global' | 'project'
+  kind: 'file' | 'directory'
+  name: string
+  path: string
+  files: { path: string; size: number }[]
+  fileCount: number
+  size: number
+  hash: string
+  /** Has node_modules, which the review does not cover. */
+  dependencies: boolean
+  error: string | null
+  /** trusted: approved and unchanged; changed: approved, then its files changed. */
+  status: 'trusted' | 'changed' | 'new' | 'invalid'
+}
+
+export interface WorkTaskExtensions {
+  enabled: boolean
+  loaded: { name: string; scope: 'global' | 'project'; tools: string[]; commands: number; terminalOnly: boolean }[]
+  pending: WorkExtension[]
+  errors: { name: string; message: string }[]
+  statuses: { key: string; text: string }[]
+  widgets: { key: string; lines: string[]; placement: 'aboveEditor' | 'belowEditor' }[]
+}
+
+/** What "/" offers in the composer: extension commands and prompt templates. */
+export interface WorkCommand {
+  name: string
+  description: string
+  kind: 'extension' | 'prompt'
+}
+
+export interface WorkAgentDefinition {
+  name: string
+  description: string
+  tools: string[] | null
+  model: string
+  source: 'builtin' | 'user' | 'project'
+  file: string
+}
+
+/** extensions.list: the switch, global extensions and agents, and each chosen folder's own. */
+export interface WorkExtensionsCatalog {
+  enabled: boolean
+  extensionsDir: string
+  agentsDir: string
+  global: WorkExtension[]
+  agents: WorkAgentDefinition[]
+  folders: { path: string; name: string; extensions: WorkExtension[]; agents: WorkAgentDefinition[] }[]
+}
+
+/** An extension's ctx.ui.notify, or a note that it needs Pi's terminal UI (`unsupported`). */
+export interface WorkExtensionNotice {
+  sessionId: string
+  level: 'info' | 'warning' | 'error'
+  message: string
+  extension?: string
+  unsupported?: 'custom' | 'widget'
+  reload?: boolean
 }
 
 export interface WorkQueue {
@@ -217,6 +326,7 @@ export interface WorkSessionView extends WorkSessionState {
   stream: WorkStream
   readOnly: boolean
   notice: string | null
+  commands?: WorkCommand[]
 }
 
 export interface WorkSessionRow {
@@ -304,6 +414,8 @@ export type WorkEvent =
   | { event: 'session.error'; data: { sessionId: string; message: string } }
   | { event: 'session.notice'; data: WorkNotice & { sessionId: string } }
   | { event: 'session.noticeCleared'; data: { sessionId: string; kind: 'retry' | 'compacting' } }
+  | { event: 'session.extensionNotice'; data: WorkExtensionNotice }
+  | { event: 'session.editorText'; data: { sessionId: string; text: string } }
   | { event: 'session.finished'; data: { sessionId: string; runId: string; status: 'done' | 'error' | 'aborted' } }
   | { event: 'sessions.changed'; data: Record<string, never> }
   | { event: 'workspace.changed'; data: { sessionId: string } }

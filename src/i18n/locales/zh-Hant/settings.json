@@ -12,7 +12,8 @@
     "work": "工作",
     "devices": "裝置",
     "connectors": "連接器",
-    "memory": "工作記憶"
+    "memory": "工作記憶",
+    "extensions": "擴充功能"
   },
   "notifications": {
     "title": "通知",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTurns, modelKey, splitTurn } from '@/components/work/work-model'
+import { buildTurns, matchCommands, modelKey, splitTurn } from '@/components/work/work-model'
 import type { WorkMessage } from '@/lib/desktop-agent'
 
 const user = (id: string, text: string): WorkMessage => ({ id, role: 'user', timestamp: '', blocks: [{ kind: 'text', text }] })
@@ -41,5 +41,24 @@ describe('work transcript model', () => {
   it('keys models by provider and id', () => {
     expect(modelKey({ provider: 'p', id: 'm' })).toBe('p/m')
     expect(modelKey(null)).toBe('')
+  })
+
+  it('gives an extension command its own turn, with the messages it adds', () => {
+    const message = (id: string, role: WorkMessage['role'], extra: Partial<WorkMessage> = {}): WorkMessage => ({ id, role, timestamp: '', blocks: [{ kind: 'text', text: id }], ...extra })
+    const turns = buildTurns([
+      message('u1', 'user'), message('a1', 'assistant'),
+      message('c1', 'notice', { kind: 'command' }), message('m1', 'notice', { kind: 'custom', source: 'greeter' }),
+      message('u2', 'user'),
+    ])
+    expect(turns.map((turn) => [turn.key, turn.user?.id ?? null, turn.command?.id ?? null, turn.notices.map(({ id }) => id)])).toEqual([
+      ['u1', 'u1', null, []], ['c1', null, 'c1', ['m1']], ['u2', 'u2', null, []],
+    ])
+  })
+
+  it('matches commands by name, those starting with the text first', () => {
+    const commands = ['scout-and-plan', 'plan', 'implement'].map((name) => ({ name, description: '', kind: 'prompt' as const }))
+    expect(matchCommands(commands, 'PL').map(({ name }) => name)).toEqual(['plan', 'scout-and-plan', 'implement'])
+    expect(matchCommands(commands, '')).toHaveLength(3)
+    expect(matchCommands(commands, 'zzz')).toEqual([])
   })
 })

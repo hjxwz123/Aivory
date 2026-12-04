@@ -78,6 +78,7 @@ export function normalizeCatalog(input) {
     artifacts: input?.features?.artifacts === true,
     imageGeneration: input?.features?.imageGeneration === true,
     memory: input?.features?.memory !== false,
+    subagent: input?.features?.subagent !== false,
   }
   return { servers, skills, features }
 }
@@ -103,7 +104,7 @@ async function writeAtomic(file, data) {
 }
 
 export class WorkTools {
-  #catalog = { servers: [], skills: [], features: { memory: true } }
+  #catalog = { servers: [], skills: [], features: { memory: true, subagent: true } }
   #pending = new Map()
 
   constructor({ dir, emit, timeoutMs = CALL_TIMEOUT_MS }) {
@@ -117,7 +118,7 @@ export class WorkTools {
     try {
       this.#catalog = normalizeCatalog(JSON.parse(await readFile(path.join(this.dir, 'catalog.json'), 'utf8')))
     } catch {
-      this.#catalog = { servers: [], skills: [], features: { memory: true } }
+      this.#catalog = { servers: [], skills: [], features: { memory: true, subagent: true } }
     }
   }
 

@@ -110,6 +110,47 @@ test('settings read and save global memory and chosen folders\' memory without s
   }
 })
 
+test('extension approvals are written by the bridge only, for the files the user reviewed', async () => {
+  const ctx = setup()
+  try {
+    const listed = await ctx.bridge.request('extensions.list', {})
+    assert.equal(listed.enabled, false)
+    assert.deepEqual(listed.global, [])
+    assert.deepEqual(listed.agents.map(({ name, source }) => [name, source]), [['scout', 'builtin'], ['planner', 'builtin'], ['reviewer', 'builtin'], ['worker', 'builtin']])
+    assert.equal((await ctx.bridge.request('extensions.setEnabled', { enabled: true })).enabled, true)
+
+    const project = path.join(ctx.agentDir, 'repo')
+    mkdirSync(path.join(project, '.pi', 'extensions'), { recursive: true })
+    mkdirSync(path.join(project, '.pi', 'agents'), { recursive: true })
+    const file = path.join(project, '.pi', 'extensions', 'lint.ts')
+    writeFileSync(file, 'export default () => {}\n')
+    writeFileSync(path.join(project, '.pi', 'agents', 'docs.md'), '---\ndescription: Docs\n---\nWrite docs.\n')
+    // A folder the user never chose cannot be approved from.
+    await assert.rejects(ctx.bridge.request('extensions.trust', { path: file, hash: 'x' }), { code: 'workspace_not_allowed' })
+    ctx.setPick(project)
+    await ctx.bridge.request('workspaces.pick', {})
+    const [folder] = (await ctx.bridge.request('extensions.list', {})).folders
+    assert.deepEqual(folder.agents.map(({ name }) => name), ['docs'])
+    const [lint] = folder.extensions
+    assert.equal(lint.status, 'new')
+
+    // The approval names the hash the user saw; a file changed since then is refused.
+    await assert.rejects(ctx.bridge.request('extensions.trust', { path: file, hash: '0'.repeat(64) }), { code: 'extension_changed' })
+    assert.equal((await ctx.bridge.request('extensions.trust', { path: file, hash: lint.hash })).status, 'trusted')
+    const stored = JSON.parse(readFileSync(path.join(ctx.agentDir, 'extensions-trust.json'), 'utf8'))
+    assert.equal(stored.enabled, true)
+    assert.equal(stored.trusted[file].hash, lint.hash)
+    writeFileSync(file, 'export default () => { /* new */ }\n')
+    assert.equal((await ctx.bridge.request('extensions.list', {})).folders[0].extensions[0].status, 'changed')
+    await ctx.bridge.request('extensions.revoke', { path: file })
+    assert.equal((await ctx.bridge.request('extensions.list', {})).folders[0].extensions[0].status, 'new')
+    await assert.rejects(ctx.bridge.request('extensions.trust', { path: path.join(project, 'elsewhere.ts'), hash: lint.hash }), { code: 'extension_not_found' })
+    assert.equal(ctx.children.length, 0, 'none of this starts the agent')
+  } finally {
+    ctx.cleanup()
+  }
+})
+
 test('the host starts on first use and receives stored credentials before the first request', async () => {
   const ctx = setup()
   try {

@@ -33,6 +33,9 @@ import McBook6 from '@mingcute/react/core-regular/book-6'
 import McBookText from '@mingcute/react/core-regular/book-text'
 import McBox from '@mingcute/react/core-regular/box'
 import McBrain from '@mingcute/react/core-regular/brain'
+import McCommand from '@mingcute/react/core-regular/command'
+import McPlugin from '@mingcute/react/core-regular/plugin'
+import McRobot from '@mingcute/react/core-regular/robot'
 import McBriefcase from '@mingcute/react/core-regular/briefcase'
 import McBrush from '@mingcute/react/core-regular/brush'
 import McBug from '@mingcute/react/core-regular/bug'
@@ -273,6 +276,9 @@ export const Ban = /* @__PURE__ */ named(McBan, 'ban')
 export const BarChart3 = /* @__PURE__ */ named(McChartBar, 'bar-chart-3')
 export const Bell = /* @__PURE__ */ named(McNotification, 'bell')
 export const Blocks = /* @__PURE__ */ named(McPlugin2, 'blocks')
+export const Bot = /* @__PURE__ */ named(McRobot, 'bot')
+export const Command = /* @__PURE__ */ named(McCommand, 'command')
+export const Puzzle = /* @__PURE__ */ named(McPlugin, 'puzzle')
 export const BookOpen = /* @__PURE__ */ named(McBook6, 'book-open')
 export const BookText = /* @__PURE__ */ named(McBookText, 'book-text')
 export const Box = /* @__PURE__ */ named(McBox, 'box')

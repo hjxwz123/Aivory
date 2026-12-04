@@ -1,8 +1,8 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  AlertTriangle, AppWindow, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Coins, Copy, FileSearch, FileText, Folder, GitBranch,
-  Globe, Image as ImageIcon, Loader2, Pencil, RefreshCw, Search, Terminal, Wrench, type IconComponent,
+  AlertTriangle, AppWindow, Bot, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Coins, Command, Copy, FileSearch, FileText, Folder, GitBranch,
+  Globe, Image as ImageIcon, Loader2, Pencil, Puzzle, RefreshCw, Search, Terminal, Wrench, type IconComponent,
 } from '@/components/icons'
 import { ImageLightbox } from '@/components/chat/image-lightbox'
 import { Markdown } from '@/components/chat/markdown'
@@ -29,11 +29,13 @@ function textOf(message: WorkMessage | null | undefined, kind: WorkBlock['kind']
 // Narration and thinking are secondary: the prose rule is unlayered, so its
 // size and colour are scoped through tokens.
 const NARRATION_STYLE = { '--text-base': '13.5px', '--color-fg': 'var(--color-fg-muted)' } as CSSProperties
+/** An extension's message: narration-sized text, headings only a little larger. */
+const EXTENSION_PROSE = { ...NARRATION_STYLE, '--text-md': '13.5px', '--text-lg': '14px', '--text-xl': '14.5px', '--text-2xl': '15px' } as CSSProperties
 
 const TOOL_ICONS: Record<string, IconComponent> = {
   bash: Terminal, pwsh: Terminal, powershell: Terminal, read: FileText, write: Pencil, edit: Pencil,
   grep: Search, find: FileSearch, glob: FileSearch, ls: Folder, fetch: Globe, web_fetch: Globe, web_search: Globe,
-  publish_artifact: AppWindow, generate_image: ImageIcon,
+  publish_artifact: AppWindow, generate_image: ImageIcon, memory: Brain, subagent: Bot,
 }
 const SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell'])
 const OUTPUT_TOOLS = new Set(['read', 'grep', 'find', 'glob', 'ls'])
@@ -139,6 +141,7 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
     <section className="group/turn flex flex-col gap-3" data-work-turn>
       {turn.user ? <UserBubble message={turn.user} branch={branch} disabled={disabled} onSwitchBranch={onSwitchBranch} onEdit={onEdit}
         imageScope={imageScope} onLoadImage={onLoadImage} /> : null}
+      {turn.command ? <CommandChip message={turn.command} /> : null}
 
       {steps.length > 0 ? (
         <WorkLog steps={steps} results={turn.results} toolOf={toolOf} running={running} elapsed={running ? null : elapsed}
@@ -151,7 +154,8 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
       ) : null}
 
       {answerText ? <Markdown content={answerText} live={answer === live} className="prose-full" /> : null}
-      <TurnOutputs steps={steps} results={turn.results} onLoadFile={onLoadFile} />
+      <TurnOutputs steps={steps} results={turn.results} toolOf={toolOf} onLoadFile={onLoadFile} />
+      {turn.notices.filter((notice) => notice.kind === 'custom').map((notice) => <ExtensionMessage key={notice.id} message={notice} />)}
       {!running && (answerText || tokens > 0 || usage.account) ? (
         <TurnFooter text={answerText} usage={usage} modelName={modelName} modelIcon={modelIcon} timestamp={last?.timestamp} elapsed={steps.length ? null : elapsed} />
       ) : null}
@@ -184,6 +188,38 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
     </section>
   )
 })
+
+/** An extension command the user ran from the composer. */
+function CommandChip({ message }: { message: WorkMessage }) {
+  const { t } = useTranslation('work')
+  return (
+    <div className="flex justify-end" data-work-command>
+      <p aria-label={t('session.commandRan')} className="inline-flex max-w-[85%] items-center gap-2 rounded-[16px] bg-[var(--color-bg-muted)] px-3 py-1.5">
+        <Command size={13} aria-hidden className="shrink-0 text-[var(--color-fg-subtle)]" />
+        <span className="min-w-0 truncate font-mono text-[12.5px] text-[var(--color-fg)]">{textOf(message)}</span>
+      </p>
+    </div>
+  )
+}
+
+/** A message an extension added to the conversation (pi.sendMessage with display). */
+function ExtensionMessage({ message }: { message: WorkMessage }) {
+  const { t } = useTranslation('work')
+  const text = textOf(message)
+  if (!text.trim()) return null
+  return (
+    <section data-work-extension-message={message.source ?? ''} aria-label={t('session.extensionMessage')}
+      className="w-full max-w-[40rem] rounded-[18px] bg-[var(--color-bg-muted)] p-1">
+      <p className="flex min-h-8 items-center gap-2 px-2.5 pt-1 text-[12px] text-[var(--color-fg-muted)]">
+        <Puzzle size={13} aria-hidden className="shrink-0 text-[var(--color-accent)]" />
+        <span className="truncate font-medium">{message.source || t('session.extensionMessage')}</span>
+      </p>
+      <div className="rounded-[14px] bg-[var(--color-surface)] px-3.5 py-2.5 shadow-[var(--shadow-xs)] [&_.prose-aivory>:first-child]:mt-0" style={EXTENSION_PROSE}>
+        <Markdown content={text} className="prose-full" />
+      </div>
+    </section>
+  )
+}
 
 const FOOTER_ACTION = 'interactive inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--color-fg-subtle)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-sm:size-9'
 

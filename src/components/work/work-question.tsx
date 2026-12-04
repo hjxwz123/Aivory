@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, MessageCircleQuestion } from '@/components/icons'
+import { Check, MessageCircleQuestion, Puzzle } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import type { WorkQuestion, WorkQuestionAnswer } from '@/lib/desktop-agent'
 import { cn } from '@/lib/utils'
@@ -9,6 +9,9 @@ import { cn } from '@/lib/utils'
  * A question the agent asked with ask_user, docked above the composer. Several
  * questions page like tabs; options pick with a click or their number key, and
  * a free answer is always possible. The run continues once it is answered.
+ *
+ * Extensions ask through the same card (Pi's ctx.ui dialogs): a choice without
+ * free text, yes/no, a line of text, or a multi-line editor.
  */
 export function WorkQuestionCard({ request, onAnswer }: {
   request: WorkQuestion
@@ -17,13 +20,25 @@ export function WorkQuestionCard({ request, onAnswer }: {
   const { t } = useTranslation('work')
   const count = request.questions.length
   const [index, setIndex] = useState(0)
-  const [answers, setAnswers] = useState<WorkQuestionAnswer[]>(() => request.questions.map(() => ({ selected: [], text: '' })))
+  const [answers, setAnswers] = useState<WorkQuestionAnswer[]>(() => request.questions.map((question) => ({ selected: [], text: question.prefill ?? '' })))
+  const extension = request.source === 'extension'
   const [busy, setBusy] = useState<'answer' | 'skip' | null>(null)
   const questionText = useRef<HTMLParagraphElement>(null)
   const item = request.questions[index]
   const answer = answers[index]
-  const answered = (value: WorkQuestionAnswer) => value.selected.length > 0 || Boolean(value.text?.trim())
-  const complete = answers.every(answered)
+  const textOnly = item.kind === 'input' || item.kind === 'editor'
+  const showText = item.allowText !== false
+  // An extension's text prompt accepts an empty answer; cancelling is the skip button.
+  const answered = (value: WorkQuestionAnswer, position = index) => {
+    const kind = request.questions[position]?.kind
+    return kind === 'input' || kind === 'editor' || value.selected.length > 0 || Boolean(value.text?.trim())
+  }
+  const complete = answers.every((value, position) => answered(value, position))
+  // An extension's single choice is answered by one click, so it needs no send
+  // button; a yes/no needs no cancel either, since "no" is the same answer.
+  const oneClick = extension && count === 1 && !showText && !item.multiSelect && item.options.length > 0
+  const showSkip = !(oneClick && item.kind === 'confirm')
+  const optionLabel = (label: string) => item.kind === 'confirm' && (label === 'yes' || label === 'no') ? t(label === 'yes' ? 'questions.yes' : 'questions.no') : label
 
   const update = (patch: Partial<WorkQuestionAnswer>) => {
     setAnswers((current) => current.map((value, position) => position === index ? { ...value, ...patch } : value))
@@ -32,7 +47,13 @@ export function WorkQuestionCard({ request, onAnswer }: {
     if (busy) return
     setBusy(value ? 'answer' : 'skip')
     try {
-      await onAnswer(request.id, value && value.map(({ selected, text }) => ({ selected, ...(text?.trim() ? { text: text.trim() } : {}) })))
+      await onAnswer(request.id, value && value.map(({ selected, text }, position) => {
+        const kind = request.questions[position]?.kind
+        // An editor keeps its text exactly; an input may be empty.
+        if (kind === 'editor') return { selected: [], text: text ?? '' }
+        if (kind === 'input') return { selected: [], text: (text ?? '').trim() }
+        return { selected, ...(text?.trim() ? { text: text.trim() } : {}) }
+      }))
     } finally { setBusy(null) }
   }
   const goToQuestion = (position: number) => {
@@ -42,7 +63,7 @@ export function WorkQuestionCard({ request, onAnswer }: {
   const next = (updatedAnswers: WorkQuestionAnswer[]) => {
     if (busy || !answered(updatedAnswers[index])) return
     if (index < count - 1) goToQuestion(index + 1)
-    else if (updatedAnswers.every(answered)) void send(updatedAnswers)
+    else if (updatedAnswers.every((value, position) => answered(value, position))) void send(updatedAnswers)
   }
   const choose = (label: string) => {
     if (busy) return
@@ -56,7 +77,7 @@ export function WorkQuestionCard({ request, onAnswer }: {
   }
 
   return (
-    <section aria-label={t('questions.title')} data-work-question
+    <section aria-label={extension ? t('questions.extensionTitle') : t('questions.title')} data-work-question={extension ? 'extension' : 'agent'}
       onKeyDown={(event) => {
         if (event.target instanceof HTMLTextAreaElement || event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.nativeEvent.isComposing) return
         const option = item.options[Number(event.key) - 1]
@@ -65,11 +86,11 @@ export function WorkQuestionCard({ request, onAnswer }: {
       className="rounded-[18px] bg-[var(--color-surface)] p-3 shadow-[var(--shadow-md)]">
       <div className="flex items-start gap-2.5">
         <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
-          <MessageCircleQuestion size={15} aria-hidden />
+          {extension ? <Puzzle size={15} aria-hidden /> : <MessageCircleQuestion size={15} aria-hidden />}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[12px] font-medium text-[var(--color-fg-muted)]">{t('questions.title')}</span>
+            <span className="text-[12px] font-medium text-[var(--color-fg-muted)]">{extension ? t('questions.extensionTitle') : t('questions.title')}</span>
             {count > 1 && (
               <div role="tablist" aria-label={t('questions.title')} className="flex flex-wrap items-center gap-1">
                 {request.questions.map((question, position) => (
@@ -85,6 +106,7 @@ export function WorkQuestionCard({ request, onAnswer }: {
             )}
           </div>
           <p ref={questionText} tabIndex={-1} role="status" className="mt-0.5 whitespace-pre-wrap text-[14px] font-medium leading-relaxed text-[var(--color-fg)] outline-none [overflow-wrap:anywhere]">{item.question}</p>
+          {item.detail && <p className="mt-0.5 whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--color-fg-muted)] [overflow-wrap:anywhere]">{item.detail}</p>}
           {item.multiSelect && <p className="mt-0.5 text-[12px] text-[var(--color-fg-muted)]">{t('questions.multi')}</p>}
         </div>
       </div>
@@ -104,7 +126,7 @@ export function WorkQuestionCard({ request, onAnswer }: {
                   {selected ? <Check size={12} /> : position + 1}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={cn('block text-[13.5px] leading-5', selected ? 'font-medium text-[var(--color-fg)]' : 'text-[var(--color-fg)]')}>{option.label}</span>
+                  <span className={cn('block text-[13.5px] leading-5', selected ? 'font-medium text-[var(--color-fg)]' : 'text-[var(--color-fg)]')}>{optionLabel(option.label)}</span>
                   {option.description && <span className="mt-0.5 block text-[12.5px] leading-snug text-[var(--color-fg-muted)]">{option.description}</span>}
                 </span>
               </button>
@@ -113,29 +135,37 @@ export function WorkQuestionCard({ request, onAnswer }: {
         </div>
       )}
 
-      <textarea
-        rows={1}
-        value={answer.text ?? ''}
-        maxLength={4000}
-        readOnly={busy !== null}
-        aria-label={t('questions.other')}
-        placeholder={item.options.length ? t('questions.otherPlaceholder') : t('questions.answerPlaceholder')}
-        onChange={(event) => update({ text: event.target.value })}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); next(answers) }
-        }}
-        className="mt-2 block max-h-28 min-h-9 w-full resize-none rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2 text-[13px] leading-relaxed text-[var(--color-fg)] [field-sizing:content] placeholder:text-[var(--color-fg-subtle)] focus-visible:bg-[var(--color-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
-      />
+      {showText && (
+        <textarea
+          rows={item.kind === 'editor' ? 8 : 1}
+          value={answer.text ?? ''}
+          maxLength={item.maxText ?? 4000}
+          readOnly={busy !== null}
+          spellCheck={item.kind === 'editor' ? false : undefined}
+          aria-label={textOnly ? item.question : t('questions.other')}
+          placeholder={item.placeholder || (item.options.length ? t('questions.otherPlaceholder') : t('questions.answerPlaceholder'))}
+          onChange={(event) => update({ text: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            // The editor takes new lines; ⌘/Ctrl+Enter sends it.
+            if (item.kind === 'editor' ? (event.metaKey || event.ctrlKey) : !event.shiftKey) { event.preventDefault(); next(answers) }
+          }}
+          className={cn('mt-2 block w-full rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2 text-[13px] leading-relaxed text-[var(--color-fg)] placeholder:text-[var(--color-fg-subtle)] focus-visible:bg-[var(--color-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
+            item.kind === 'editor' ? 'max-h-[40vh] min-h-40 resize-y font-mono text-[12.5px]' : 'max-h-28 min-h-9 resize-none [field-sizing:content]')}
+        />
+      )}
 
-      <div className="mt-2.5 flex items-center gap-1.5">
-        <Button type="button" size="sm" variant="ghost" disabled={busy !== null} loading={busy === 'skip'} onClick={() => void send(null)}
-          data-work-question-action="skip" className="mr-auto text-[var(--color-fg-muted)]">
-          {t('questions.skip')}
-        </Button>
+      {(showSkip || !oneClick) && <div className="mt-2.5 flex items-center gap-1.5">
+        {showSkip && (
+          <Button type="button" size="sm" variant="ghost" disabled={busy !== null} loading={busy === 'skip'} onClick={() => void send(null)}
+            data-work-question-action="skip" className="mr-auto text-[var(--color-fg-muted)]">
+            {extension ? t('questions.cancel') : t('questions.skip')}
+          </Button>
+        )}
         {count > 1 && index > 0 && (
           <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => goToQuestion(index - 1)}>{t('questions.back')}</Button>
         )}
-        {index < count - 1 ? (
+        {oneClick ? null : index < count - 1 ? (
           <Button type="button" size="sm" variant="secondary" disabled={busy !== null || !answered(answer)} onClick={() => next(answers)} data-work-question-action="next">
             {t('questions.next')}
           </Button>
@@ -144,7 +174,7 @@ export function WorkQuestionCard({ request, onAnswer }: {
             {t('questions.submit')}
           </Button>
         )}
-      </div>
+      </div>}
     </section>
   )
 }

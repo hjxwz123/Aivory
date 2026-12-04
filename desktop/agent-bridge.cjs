@@ -4,6 +4,7 @@ const { generateKeyPairSync, randomUUID } = require('node:crypto')
 const { getShellEnv } = require('./shell-env.cjs')
 const { CUSTOM_APIS, DEFAULT_URLS, savedModelOptions } = require('./work-providers.cjs')
 const memory = require('./agent/work-memory.cjs')
+const extensions = require('./agent/work-extensions.cjs')
 
 // Work mode bridge (main process). The renderer reaches the Pi agent host only
 // through this allowlist. The host is a utility process started on first use;
@@ -18,7 +19,7 @@ const FORWARDED = new Set([
   'sessions.list', 'sessions.open', 'sessions.snapshot', 'sessions.close', 'sessions.delete', 'sessions.rename',
   'session.get', 'session.prompt', 'session.abort', 'session.setModel', 'session.setThinkingLevel',
   'session.setPermission', 'session.respondPermission', 'session.branch', 'session.editPrompt', 'session.retry',
-  'session.steer', 'session.clearQueue', 'session.compact', 'session.image', 'session.answer',
+  'session.steer', 'session.clearQueue', 'session.compact', 'session.image', 'session.answer', 'session.reloadExtensions',
   'tools.sync', 'tools.putSkillFiles', 'tools.respond', 'tools.summary',
 ])
 const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])
@@ -97,6 +98,12 @@ class AgentBridge {
       case 'memory.put': return this.putMemory(params)
       case 'memory.projects': return this.memoryProjects()
       case 'memory.reveal': return this.revealMemory()
+      // Extension approvals are written here only, never by the agent host.
+      case 'extensions.list': return this.listExtensions()
+      case 'extensions.setEnabled': return this.setExtensionsEnabled(params)
+      case 'extensions.trust': return this.trustExtension(params)
+      case 'extensions.revoke': return this.revokeExtension(params)
+      case 'extensions.reveal': return this.revealAgentFolder(params.folder)
       case 'credentials.status': return { persistent: true }
       case 'providers.customList': return this.listCustomProviders()
       case 'providers.saveKey': return this.saveKey(cleanId(params.providerId, 'providerId'), cleanKey(params.apiKey))
@@ -609,6 +616,94 @@ class AgentBridge {
     if (!this.openPath) throw new BridgeError('unavailable', 'Opening folders is not available')
     await this.fs.mkdir(this.homeDir, { recursive: true, mode: 0o700 })
     const failure = await this.openPath(this.homeDir)
+    if (failure) throw new BridgeError('open_failed', String(failure).slice(0, 400))
+    return { ok: true }
+  }
+
+  // ---- Extensions and subagents (agent/work-extensions.cjs) ------------------
+
+  async isDirectory(dir) {
+    try { return (await this.fs.stat(dir)).isDirectory() } catch { return false }
+  }
+
+  /** The switch, global extensions and agents, and each chosen folder's own. */
+  async listExtensions() {
+    const trust = await extensions.readTrust(this.agentDir)
+    const view = (item) => extensions.extensionView(trust, item)
+    const agentView = ({ name, description, tools, model, source, file }) => ({ name, description, tools, model, source, file })
+    const folders = []
+    for (const dir of await this.loadWorkspaces()) {
+      if (!(await this.isDirectory(dir))) continue
+      const items = (await extensions.discoverExtensions({ cwd: dir })).map(view)
+      const agents = (await extensions.discoverAgents({ agentDir: this.agentDir, cwd: dir })).filter((agent) => agent.source === 'project').map(agentView)
+      if (items.length || agents.length) folders.push({ path: dir, name: path.basename(dir) || dir, extensions: items, agents })
+    }
+    return {
+      enabled: trust.enabled,
+      extensionsDir: extensions.globalExtensionsDir(this.agentDir),
+      agentsDir: extensions.globalAgentsDir(this.agentDir),
+      global: (await extensions.discoverExtensions({ agentDir: this.agentDir })).map(view),
+      agents: (await extensions.discoverAgents({ agentDir: this.agentDir })).map(agentView),
+      folders,
+    }
+  }
+
+  async setExtensionsEnabled(params) {
+    if (typeof params.enabled !== 'boolean') throw new BridgeError('invalid_input', 'Expected on or off')
+    const next = await extensions.updateTrust(this.agentDir, (trust) => ({ ...trust, enabled: params.enabled }))
+    return { enabled: next.enabled }
+  }
+
+  /**
+   * The extension at `params.path`, found again on disk: a global one, or one
+   * in the `.pi/extensions` of a folder the user chose.
+   */
+  async findExtension(params) {
+    if (typeof params.path !== 'string' || !path.isAbsolute(params.path)) throw new BridgeError('invalid_input', 'Expected an extension path')
+    const target = path.resolve(params.path)
+    const globalDir = path.resolve(extensions.globalExtensionsDir(this.agentDir))
+    let candidates = []
+    if (path.dirname(target) === globalDir) {
+      candidates = await extensions.discoverExtensions({ agentDir: this.agentDir })
+    } else {
+      const folder = path.dirname(path.dirname(path.dirname(target)))
+      if (path.resolve(extensions.projectExtensionsDir(folder)) !== path.dirname(target)) throw new BridgeError('extension_not_found', 'Not an extension location')
+      if (!(await this.loadWorkspaces()).includes(folder)) throw new BridgeError('workspace_not_allowed', 'Choose this folder again to use it')
+      candidates = await extensions.discoverExtensions({ cwd: folder })
+    }
+    return candidates.find((item) => path.resolve(item.path) === target) ?? null
+  }
+
+  /** Approves the files the user reviewed: the hash must still match them. */
+  async trustExtension(params) {
+    const found = await this.findExtension(params)
+    if (!found) throw new BridgeError('extension_not_found', 'The extension no longer exists')
+    if (found.error) throw new BridgeError('extension_invalid', found.error)
+    if (params.hash !== found.hash) throw new BridgeError('extension_changed', 'The extension changed since you reviewed it')
+    const next = await extensions.updateTrust(this.agentDir, (trust) => ({
+      ...trust,
+      trusted: { ...trust.trusted, [found.realPath]: { hash: found.hash, scope: found.scope, name: found.name, approvedAt: Date.now() } },
+    }))
+    return extensions.extensionView(next, found)
+  }
+
+  async revokeExtension(params) {
+    if (typeof params.path !== 'string' || !path.isAbsolute(params.path)) throw new BridgeError('invalid_input', 'Expected an extension path')
+    const found = await this.findExtension(params).catch(() => null)
+    const keys = new Set([path.resolve(params.path), ...(found ? [found.realPath] : [])])
+    await extensions.updateTrust(this.agentDir, (trust) => ({
+      ...trust,
+      trusted: Object.fromEntries(Object.entries(trust.trusted).filter(([key]) => !keys.has(key))),
+    }))
+    return { ok: true }
+  }
+
+  /** Opens ~/.aivory/agent/extensions or ~/.aivory/agent/agents, creating it first. */
+  async revealAgentFolder(folder) {
+    if (!this.openPath) throw new BridgeError('unavailable', 'Opening folders is not available')
+    const dir = folder === 'agents' ? extensions.globalAgentsDir(this.agentDir) : extensions.globalExtensionsDir(this.agentDir)
+    await this.fs.mkdir(dir, { recursive: true })
+    const failure = await this.openPath(dir)
     if (failure) throw new BridgeError('open_failed', String(failure).slice(0, 400))
     return { ok: true }
   }

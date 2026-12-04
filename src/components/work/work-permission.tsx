@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronDown, Eye, MessageSquare, ShieldAlert, ShieldCheck, Zap, type IconComponent } from '@/components/icons'
+import { Bot, Check, ChevronDown, Eye, MessageSquare, ShieldAlert, ShieldCheck, Zap, type IconComponent } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -90,7 +90,14 @@ export function WorkApprovalRequest({ request, onRespond }: {
           <ShieldAlert size={15} aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p role="status" className="text-[13.5px] font-medium leading-7 text-[var(--color-fg)]">{t('permissions.requestTool', { tool })}</p>
+          <p role="status" className="flex flex-wrap items-center gap-x-2 text-[13.5px] font-medium leading-7 text-[var(--color-fg)]">
+            {request.agent && (
+              <span data-work-approval-agent className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--color-surface)] px-2 text-[11.5px] font-medium text-[var(--color-fg-muted)] shadow-[var(--shadow-xs)]">
+                <Bot size={12} aria-hidden />{t('permissions.fromAgent', { agent: request.agent })}
+              </span>
+            )}
+            <span>{request.toolName === 'subagent' ? t('permissions.requestAgent', { tool }) : t('permissions.requestTool', { tool })}</span>
+          </p>
           {request.details && (
             <pre className="mt-1 max-h-36 overflow-auto whitespace-pre-wrap rounded-[10px] bg-[var(--color-surface)] px-3 py-2 font-mono text-[12px] leading-relaxed [overflow-wrap:anywhere] text-[var(--color-fg)]">{request.details}</pre>
           )}

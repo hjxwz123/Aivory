@@ -55,7 +55,7 @@ export interface WorkToolCatalog {
  * Built-in tools listed in the menu with their own on/off switch. Memory is
  * local to this computer, so it does not depend on the server's features.
  */
-export type WorkBuiltin = 'artifacts' | 'image_generation' | 'memory'
+export type WorkBuiltin = 'artifacts' | 'image_generation' | 'memory' | 'subagent'
 export const builtinKey = (id: WorkBuiltin) => `builtin:${id}`
 
 const OFF_KEY = 'aivory.work.toolsOff'
@@ -128,6 +128,7 @@ async function push(agent: Bridge, value: WorkToolCatalog) {
     artifacts: value.features?.artifacts === true && !off.has(builtinKey('artifacts')),
     imageGeneration: value.features?.image_generation === true && !off.has(builtinKey('image_generation')),
     memory: !off.has(builtinKey('memory')),
+    subagent: !off.has(builtinKey('subagent')),
   }
   const reply = await agent.call('tools.sync', { servers, skills, features })
   if (!reply.ok) return
