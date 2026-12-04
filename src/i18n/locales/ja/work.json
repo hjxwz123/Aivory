@@ -90,7 +90,8 @@
       "ls": "一覧",
       "ask_user": "質問",
       "publish_artifact": "Artifact を公開",
-      "generate_image": "画像を生成"
+      "generate_image": "画像を生成",
+      "memory": "メモリ"
     },
     "model": "モデル",
     "thinkingLevel": "思考レベル",
@@ -534,7 +535,9 @@
     "builtinArtifacts": "Artifacts",
     "builtinArtifactsBody": "ページを共有リンクとして公開",
     "builtinImages": "画像生成",
-    "builtinImagesBody": "チャットと同じ画像モデルと利用枠を使用"
+    "builtinImagesBody": "チャットと同じ画像モデルと利用枠を使用",
+    "builtinMemory": "メモリ",
+    "builtinMemoryBody": "好みやプロジェクトの知見を記憶します"
   },
   "voice": {
     "start": "音声入力",
@@ -596,6 +599,42 @@
     "imageAlt": "画像 {{index}}：{{name}}",
     "artifactMeta": "{{count}} ファイル · {{size}}",
     "images": "生成された画像 {{count}} 枚",
-    "imagesSaved": "{{count}} 枚の画像を保存しました："
+    "imagesSaved": "{{count}} 枚の画像を保存しました：",
+    "memoryTitle": "メモリの変更",
+    "memoryAdd": "記憶しました",
+    "memoryReplace": "メモリを更新しました",
+    "memoryRemove": "メモリを削除しました",
+    "memoryGlobal": "グローバルメモリ",
+    "memoryProject": "プロジェクトメモリ",
+    "memoryView": "表示"
+  },
+  "memory": {
+    "intro": "ワークモードでエージェントが長期的に覚えておく内容です。このコンピューターに Markdown ファイルとして保存され、アップロードされず、チャットのメモリとは別です。",
+    "globalTitle": "グローバルメモリ",
+    "globalBody": "あなたの好みや作業スタイル。すべてのタスクで読み込まれます。依頼されたときや長く役立つ情報を得たときにエージェントが更新し、ここで直接編集もできます。",
+    "enabled": "メモリを使う",
+    "enabledBody": "オフにするとグローバルメモリは読み込まれず、エージェントはメモリを変更できません。フォルダーの AGENTS.md は引き続きプロジェクトの説明として読み込まれます。",
+    "globalPlaceholder": "例:\n- 日本語で返信する\n- コードコメントは英語\n- パッケージマネージャーは pnpm を優先",
+    "reveal": "フォルダーに表示",
+    "projectTitle": "プロジェクトメモリ",
+    "projectBody": "各タスクフォルダーの AGENTS.md（CLAUDE.md があればそれ）に保存され、プロジェクトのコマンド、規約、注意点を記録します。他のコーディングエージェントも読み込みます。",
+    "projectHint": "このフォルダーのタスクにのみ適用されます",
+    "projectPlaceholder": "例:\n- テスト: pnpm test\n- generated/ は編集しない",
+    "projectEditor": "{{name}} のプロジェクトメモリ",
+    "revealFolder": "フォルダーを開く",
+    "noProjects": "まだフォルダーがありません。ワークモードでフォルダーを選ぶと、ここにプロジェクトメモリが表示されます。",
+    "folderMissing": "フォルダーが見つかりません",
+    "empty": "まだありません",
+    "size": "{{size}} / {{limit}}",
+    "notCreated": "未作成",
+    "revert": "元に戻す",
+    "save": "保存",
+    "saved": "メモリを保存しました",
+    "conflict": "メモリが別の場所で変更されたため、最新の内容を読み込みました",
+    "tooLarge": "メモリは {{size}} までです",
+    "saveFailed": "保存できませんでした。もう一度お試しください。",
+    "loadFailed": "メモリファイルを読み込めません",
+    "retry": "再試行",
+    "revealFailed": "フォルダーを開けません"
   }
 }

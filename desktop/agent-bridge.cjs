@@ -3,6 +3,7 @@ const fsp = require('node:fs/promises')
 const { generateKeyPairSync, randomUUID } = require('node:crypto')
 const { getShellEnv } = require('./shell-env.cjs')
 const { CUSTOM_APIS, DEFAULT_URLS, savedModelOptions } = require('./work-providers.cjs')
+const memory = require('./agent/work-memory.cjs')
 
 // Work mode bridge (main process). The renderer reaches the Pi agent host only
 // through this allowlist. The host is a utility process started on first use;
@@ -52,10 +53,12 @@ function cleanId(value, field = 'id') {
 }
 
 class AgentBridge {
-  constructor({ fork, hostPath, agentDir, legacySafeStorage, pickDirectory, pickFiles = null, openPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
+  constructor({ fork, hostPath, agentDir, homeDir = null, legacySafeStorage, pickDirectory, pickFiles = null, openPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
     this.fork = fork
     this.hostPath = hostPath
     this.agentDir = agentDir
+    // Aivory's folder (~/.aivory by default): global work-mode memory.
+    this.homeDir = homeDir ?? path.dirname(agentDir)
     this.legacySafeStorage = legacySafeStorage
     this.pickDirectory = pickDirectory
     this.pickFiles = pickFiles
@@ -90,6 +93,10 @@ class AgentBridge {
       case 'workspaces.forget': return this.forgetWorkspace(params.path)
       case 'workspaces.reveal': return this.revealWorkspace(params.path)
       case 'files.pickAttachments': return this.pickAttachments()
+      case 'memory.get': return this.getMemory(params)
+      case 'memory.put': return this.putMemory(params)
+      case 'memory.projects': return this.memoryProjects()
+      case 'memory.reveal': return this.revealMemory()
       case 'credentials.status': return { persistent: true }
       case 'providers.customList': return this.listCustomProviders()
       case 'providers.saveKey': return this.saveKey(cleanId(params.providerId, 'providerId'), cleanKey(params.apiKey))
@@ -117,7 +124,7 @@ class AgentBridge {
       if (this.hostReady !== ready) return reject(new BridgeError('host_exited', 'The agent stopped'))
       const child = this.fork(this.hostPath, [], {
         serviceName: 'Aivory Agent',
-        env: { ...env, AIVORY_AGENT_HOST: '1', AIVORY_AGENT_DIR: this.agentDir },
+        env: { ...env, AIVORY_AGENT_HOST: '1', AIVORY_AGENT_DIR: this.agentDir, AIVORY_HOME: this.homeDir },
       })
       this.child = child
       child.on('message', (message) => this.onHostMessage(child, message, () => resolve(child)))
@@ -548,6 +555,64 @@ class AgentBridge {
     return { ok: true }
   }
 
+  // ---- Work-mode memory (agent/work-memory.cjs) ------------------------------
+
+  /** The memory file a settings request names: global, or a chosen folder's. */
+  async memoryFile(params) {
+    if (params.scope !== 'project') return { scope: 'global', file: memory.globalMemoryFile(this.homeDir), root: null }
+    if (typeof params.path !== 'string' || !path.isAbsolute(params.path)) throw new BridgeError('invalid_input', 'Choose a workspace folder')
+    const dir = path.resolve(params.path)
+    if (!(await this.loadWorkspaces()).includes(dir)) throw new BridgeError('workspace_not_allowed', 'Choose this folder again to use it')
+    let directory = false
+    try { directory = (await this.fs.stat(dir)).isDirectory() } catch { /* moved or deleted */ }
+    if (!directory) throw new BridgeError('cwd_missing', 'The folder no longer exists')
+    return { scope: 'project', file: await memory.projectMemoryFile(dir), root: dir }
+  }
+
+  async getMemory(params) {
+    const { scope, file } = await this.memoryFile(params)
+    const current = await memoryCall(() => memory.readMemory(file))
+    return {
+      scope, path: file, display: memory.displayPath(file), name: path.basename(file),
+      text: current.text, exists: current.exists, version: current.version, size: current.size, limit: memory.MAX_MEMORY_BYTES,
+    }
+  }
+
+  async putMemory(params) {
+    if (typeof params.text !== 'string') throw new BridgeError('invalid_input', 'Memory must be text')
+    const { scope, file, root } = await this.memoryFile(params)
+    const expected = typeof params.version === 'string' ? params.version : null
+    await memoryCall(() => memory.writeMemory(file, params.text, { root, expected, mode: scope === 'global' ? 0o600 : null }))
+    return this.getMemory(params)
+  }
+
+  /** The folders the user chose, and whether each has project memory yet. */
+  async memoryProjects() {
+    const list = await this.loadWorkspaces()
+    return Promise.all(list.map(async (dir) => {
+      const entry = { path: dir, name: path.basename(dir) || dir, exists: false, file: memory.MEMORY_FILE, size: 0, hasMemory: false }
+      try { entry.exists = (await this.fs.stat(dir)).isDirectory() } catch { /* moved or deleted */ }
+      if (!entry.exists) return entry
+      const file = await memory.projectMemoryFile(dir)
+      entry.file = path.basename(file)
+      try {
+        const info = await this.fs.stat(file)
+        entry.hasMemory = info.isFile()
+        entry.size = info.size
+      } catch { /* none yet */ }
+      return entry
+    }))
+  }
+
+  /** Opens the folder that holds global memory (~/.aivory). */
+  async revealMemory() {
+    if (!this.openPath) throw new BridgeError('unavailable', 'Opening folders is not available')
+    await this.fs.mkdir(this.homeDir, { recursive: true, mode: 0o700 })
+    const failure = await this.openPath(this.homeDir)
+    if (failure) throw new BridgeError('open_failed', String(failure).slice(0, 400))
+    return { ok: true }
+  }
+
   async allowedWorkspace(dir) {
     if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw new BridgeError('invalid_input', 'Choose a workspace folder')
     const resolved = path.resolve(dir)
@@ -556,6 +621,15 @@ class AgentBridge {
     if (!list.includes(resolved)) throw new BridgeError('workspace_not_allowed', 'Choose this folder again to use it')
     await this.remember(resolved)
     return resolved
+  }
+}
+
+async function memoryCall(run) {
+  try {
+    return await run()
+  } catch (error) {
+    if (error instanceof memory.MemoryError) throw new BridgeError(error.code, error.message)
+    throw error
   }
 }
 

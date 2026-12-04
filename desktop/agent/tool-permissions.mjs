@@ -83,6 +83,8 @@ export class ToolPermissions {
   /** Approvals the user extended to the rest of this task (until it closes). */
   #grants = new Set()
   #extra = new Map()
+  /** Tools that only touch the app's own files (memory): no approval, not in read-only mode. */
+  #free = new Set()
   /** Files the user attached to a message: readable without asking. */
   #attached = new Set()
 
@@ -120,11 +122,16 @@ export class ToolPermissions {
     this.#extra = new Map(labels)
   }
 
+  /** Tools that run without asking, outside read-only mode (work-mode memory). */
+  setFreeTools(names) {
+    this.#free = new Set(names)
+  }
+
   get tools() {
     // Asking the user a question is never gated; it only pauses the agent.
     // Connector tools can change remote data, so read-only mode leaves them out.
     if (this.mode === 'read-only') return [...READ_TOOLS, ASK_USER_TOOL]
-    return [...WORK_TOOLS, ...this.#extra.keys(), ASK_USER_TOOL]
+    return [...WORK_TOOLS, ...this.#extra.keys(), ...this.#free, ASK_USER_TOOL]
   }
 
   get requests() {
@@ -146,6 +153,7 @@ export class ToolPermissions {
     }
     if (this.#stopping) return BLOCKED
     if (this.mode === 'read-only') return { block: true, reason: 'Read-only mode allows reading files inside the workspace.' }
+    if (this.#free.has(toolName)) return
 
     const command = SHELL_TOOLS.includes(toolName) ? input.command : undefined
     const details = typeof command === 'string' ? command : JSON.stringify(input, null, 2) ?? ''

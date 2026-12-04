@@ -2,7 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { fork } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -51,9 +51,10 @@ function mockProvider({
   return { server, requests }
 }
 
-function startHost(agentDir) {
+function startHost(agentDir, env = {}) {
   const child = fork(hostPath, [], {
-    env: { ...process.env, AIVORY_AGENT_HOST: '1', AIVORY_AGENT_DIR: agentDir },
+    // Global memory stays inside the test's folder unless a test picks one.
+    env: { ...process.env, AIVORY_AGENT_HOST: '1', AIVORY_AGENT_DIR: agentDir, AIVORY_HOME: path.join(agentDir, 'home'), ...env },
     execArgv: ['--max-old-space-size=384'],
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
   })
@@ -697,4 +698,69 @@ test('connector tools shared with chat mode relay through the renderer, and shar
   assert.equal(approval.scope, 'tool')
   assert.equal(approval.label, 'Tencent Docs · fetch-doc')
   await host.call('session.abort', { sessionId: next.sessionId })
+})
+
+test('work memory: global and folder memory reach the prompt, the agent saves without asking, and edits apply next turn', { timeout: 30_000 }, async (t) => {
+  const { server, requests } = mockProvider({ toolName: 'memory', args: { action: 'add', scope: 'project', text: 'Run tests with pnpm test' }, replyDelay: 10 })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-memory-'))
+  const project = mkdtempSync(path.join(tmpdir(), 'aivory-memory-project-'))
+  const home = path.join(agentDir, 'home')
+  mkdirSync(home)
+  writeFileSync(path.join(home, 'AGENTS.md'), '- Answer in Chinese\n')
+  // Pi's own global slot is not used: Aivory's global memory replaces it.
+  writeFileSync(path.join(agentDir, 'AGENTS.md'), 'Pi global instructions\n')
+  writeFileSync(path.join(project, 'CLAUDE.md'), '# Project\n\nUse tabs.\n')
+  const host = startHost(agentDir)
+  t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }); rmSync(project, { recursive: true, force: true }) })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'mock-1' }],
+  })
+  const finished = (sessionId, count) => host.waitFor(({ event, data }) => event === 'session.finished' && data.sessionId === sessionId
+    && host.events.filter((item) => item.event === 'session.finished' && item.data.sessionId === sessionId).length >= count)
+  const systemText = (request) => request.parsed.messages.filter((message) => message.role === 'system' || message.role === 'developer').map((message) => String(message.content)).join('\n')
+
+  const view = await host.call('sessions.create', { cwd: project })
+  assert.equal(view.permission, 'ask')
+  await host.call('session.prompt', { sessionId: view.sessionId, text: 'Remember how to run the tests' })
+  await finished(view.sessionId, 1)
+  const first = systemText(requests[0])
+  assert.match(first, /Global memory/)
+  assert.match(first, /Answer in Chinese/)
+  assert.match(first, /Use tabs\./)
+  assert.doesNotMatch(first, /Pi global instructions/)
+  assert.ok(requests[0].parsed.tools.some(({ function: fn }) => fn.name === 'memory'))
+  assert.ok(!host.events.some(({ event, data }) => event === 'session.state' && data.approvals?.length), 'memory needs no approval')
+  assert.equal(readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), '# Project\n\nUse tabs.\n\n## Memory\n\n- Run tests with pnpm test\n')
+  assert.equal(existsSync(path.join(project, 'AGENTS.md')), false, 'the file agents already read is kept')
+  const tool = (await host.call('session.get', { sessionId: view.sessionId })).messages.find((message) => message.role === 'tool' && message.toolName === 'memory')
+  assert.deepEqual(tool.memory, { scope: 'project', action: 'add', file: 'CLAUDE.md', text: 'Run tests with pnpm test', previous: '' })
+
+  // Memory edited elsewhere (the settings page, an editor) applies on the next turn.
+  writeFileSync(path.join(home, 'AGENTS.md'), '- Answer in French\n')
+  const before = requests.length
+  await host.call('session.prompt', { sessionId: view.sessionId, text: 'Thanks' })
+  await finished(view.sessionId, 2)
+  const next = requests.slice(before).map((request) => JSON.stringify(request.parsed.messages)).join('\n')
+  assert.match(next, /Answer in French/)
+
+  // Read-only tasks cannot change memory; switched off, memory leaves the prompt.
+  const readOnly = await host.call('sessions.create', { cwd: project, permission: 'read-only' })
+  const readOnlyStart = requests.length
+  await host.call('session.prompt', { sessionId: readOnly.sessionId, text: 'Remember this' })
+  await finished(readOnly.sessionId, 1)
+  assert.ok(!requests[readOnlyStart].parsed.tools?.some(({ function: fn }) => fn.name === 'memory'))
+  assert.equal((readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').match(/pnpm test/g) ?? []).length, 1)
+
+  await host.call('tools.sync', { servers: [], skills: [], features: { memory: false } })
+  const off = await host.call('sessions.create', { cwd: project, permission: 'full' })
+  const offStart = requests.length
+  await host.call('session.prompt', { sessionId: off.sessionId, text: 'Hello' })
+  await finished(off.sessionId, 1)
+  assert.doesNotMatch(systemText(requests[offStart]), /Answer in French/)
+  assert.match(systemText(requests[offStart]), /Use tabs\./, 'the folder\'s AGENTS.md / CLAUDE.md still loads')
+  assert.ok(!requests[offStart].parsed.tools.some(({ function: fn }) => fn.name === 'memory'))
 })

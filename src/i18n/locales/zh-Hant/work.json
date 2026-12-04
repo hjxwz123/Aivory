@@ -90,7 +90,8 @@
       "ls": "列出",
       "ask_user": "向你提問",
       "publish_artifact": "發布 Artifact",
-      "generate_image": "生成圖片"
+      "generate_image": "生成圖片",
+      "memory": "記憶"
     },
     "model": "模型",
     "thinkingLevel": "思考強度",
@@ -534,7 +535,9 @@
     "builtinArtifacts": "Artifacts",
     "builtinArtifactsBody": "把網頁發布為可分享的連結",
     "builtinImages": "圖片生成",
-    "builtinImagesBody": "與對話模式共用圖片模型和額度"
+    "builtinImagesBody": "與對話模式共用圖片模型和額度",
+    "builtinMemory": "記憶",
+    "builtinMemoryBody": "記住你的偏好和專案經驗"
   },
   "voice": {
     "start": "語音輸入",
@@ -596,6 +599,42 @@
     "imageAlt": "第 {{index}} 張圖片：{{name}}",
     "artifactMeta": "{{count}} 個檔案 · {{size}}",
     "images": "{{count}} 張生成的圖片",
-    "imagesSaved": "已生成 {{count}} 張圖片，儲存在"
+    "imagesSaved": "已生成 {{count}} 張圖片，儲存在",
+    "memoryTitle": "記憶變更",
+    "memoryAdd": "已記住",
+    "memoryReplace": "已更新記憶",
+    "memoryRemove": "已刪除記憶",
+    "memoryGlobal": "全域記憶",
+    "memoryProject": "專案記憶",
+    "memoryView": "查看"
+  },
+  "memory": {
+    "intro": "工作模式中 Agent 長期記住的內容，以 Markdown 檔案儲存在這台電腦上，不會上傳，也與對話模式的記憶分開。",
+    "globalTitle": "全域記憶",
+    "globalBody": "你的偏好和工作習慣，每個任務都會讀取。Agent 會在你要求或發現長期有用的資訊時更新它，你也可以直接編輯。",
+    "enabled": "啟用記憶",
+    "enabledBody": "關閉後不再載入全域記憶，Agent 也不能修改記憶。資料夾中的 AGENTS.md 仍作為專案說明載入。",
+    "globalPlaceholder": "例如：\n- 回覆使用繁體中文\n- 程式碼註解用英文\n- 套件管理器優先用 pnpm",
+    "reveal": "在資料夾中顯示",
+    "projectTitle": "專案記憶",
+    "projectBody": "儲存在每個任務資料夾的 AGENTS.md 中（已有 CLAUDE.md 時使用它），記錄專案的指令、慣例和注意事項。其他程式設計 Agent 也能讀取。",
+    "projectHint": "只對這個資料夾裡的任務生效",
+    "projectPlaceholder": "例如：\n- 測試指令：pnpm test\n- 不要修改 generated/ 目錄",
+    "projectEditor": "{{name}} 專案記憶",
+    "revealFolder": "開啟資料夾",
+    "noProjects": "還沒有選擇過資料夾。在工作模式中選擇資料夾後，這裡會顯示它的專案記憶。",
+    "folderMissing": "資料夾已不存在",
+    "empty": "尚無",
+    "size": "{{size}} / {{limit}}",
+    "notCreated": "尚未建立",
+    "revert": "還原",
+    "save": "儲存",
+    "saved": "記憶已儲存",
+    "conflict": "記憶已在別處修改，已載入最新內容",
+    "tooLarge": "記憶不能超過 {{size}}",
+    "saveFailed": "儲存失敗，請重試",
+    "loadFailed": "無法讀取記憶檔案",
+    "retry": "重試",
+    "revealFailed": "無法開啟資料夾"
   }
 }

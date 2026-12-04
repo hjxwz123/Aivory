@@ -90,7 +90,8 @@
       "ls": "List",
       "ask_user": "Asked you",
       "publish_artifact": "Publish Artifact",
-      "generate_image": "Generate image"
+      "generate_image": "Generate image",
+      "memory": "Memory"
     },
     "model": "Model",
     "thinkingLevel": "Thinking",
@@ -543,7 +544,9 @@
     "builtinArtifacts": "Artifacts",
     "builtinArtifactsBody": "Publish pages as shareable links",
     "builtinImages": "Image generation",
-    "builtinImagesBody": "Uses chat’s image model and allowance"
+    "builtinImagesBody": "Uses chat’s image model and allowance",
+    "builtinMemory": "Memory",
+    "builtinMemoryBody": "Remembers your preferences and project know-how"
   },
   "voice": {
     "start": "Voice input",
@@ -608,6 +611,42 @@
     "images_one": "{{count}} generated image",
     "images_other": "{{count}} generated images",
     "imagesSaved_one": "{{count}} image saved in",
-    "imagesSaved_other": "{{count}} images saved in"
+    "imagesSaved_other": "{{count}} images saved in",
+    "memoryTitle": "Memory changes",
+    "memoryAdd": "Remembered",
+    "memoryReplace": "Memory updated",
+    "memoryRemove": "Memory removed",
+    "memoryGlobal": "Global memory",
+    "memoryProject": "Project memory",
+    "memoryView": "View"
+  },
+  "memory": {
+    "intro": "What the agent remembers in work mode. It is kept as Markdown files on this computer, never uploaded, and separate from chat memory.",
+    "globalTitle": "Global memory",
+    "globalBody": "Your preferences and ways of working, read by every task. The agent updates it when you ask or when it learns something lasting; you can edit it here too.",
+    "enabled": "Use memory",
+    "enabledBody": "When off, global memory is not loaded and the agent cannot change memory. A folder's AGENTS.md still loads as project instructions.",
+    "globalPlaceholder": "For example:\n- Reply in English\n- Keep code comments short\n- Prefer pnpm",
+    "reveal": "Show in folder",
+    "projectTitle": "Project memory",
+    "projectBody": "Kept in each task folder's AGENTS.md (or its CLAUDE.md, if it has one): the project's commands, conventions and pitfalls. Other coding agents read it too.",
+    "projectHint": "Applies to tasks in this folder only",
+    "projectPlaceholder": "For example:\n- Tests: pnpm test\n- Never edit generated/",
+    "projectEditor": "{{name}} project memory",
+    "revealFolder": "Open folder",
+    "noProjects": "No folders yet. Choose a folder in work mode and its project memory shows up here.",
+    "folderMissing": "Folder no longer exists",
+    "empty": "None yet",
+    "size": "{{size}} / {{limit}}",
+    "notCreated": "not created yet",
+    "revert": "Revert",
+    "save": "Save",
+    "saved": "Memory saved",
+    "conflict": "Memory changed elsewhere; the latest version is loaded",
+    "tooLarge": "Memory is limited to {{size}}",
+    "saveFailed": "Couldn't save. Try again.",
+    "loadFailed": "Couldn't read the memory file",
+    "retry": "Retry",
+    "revealFailed": "Couldn't open the folder"
   }
 }

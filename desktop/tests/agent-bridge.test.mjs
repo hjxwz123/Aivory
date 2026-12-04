@@ -54,7 +54,7 @@ function setup({ legacySafeStorage, responses, picked = null, pickedFiles = [] }
   let pick = picked
   let files = pickedFiles
   const bridge = new AgentBridge({
-    fork, hostPath: '/app/agent/host.mjs', agentDir, legacySafeStorage,
+    fork, hostPath: '/app/agent/host.mjs', agentDir, homeDir: path.join(agentDir, 'home'), legacySafeStorage,
     pickDirectory: async () => pick, pickFiles: async () => files, send: (event, data) => events.push({ event, data }),
     log: { warn() {} }, requestTimeoutMs: 2_000,
   })
@@ -73,6 +73,37 @@ test('attaching files returns the chosen regular files without starting the agen
     assert.deepEqual(await ctx.bridge.request('files.pickAttachments', {}), [], 'a cancelled dialog attaches nothing')
     ctx.setFiles([file, ctx.agentDir, path.join(ctx.agentDir, 'gone.md'), 'relative.md'])
     assert.deepEqual(await ctx.bridge.request('files.pickAttachments', {}), [{ path: file, name: 'brief.md', size: 7 }])
+    assert.equal(ctx.children.length, 0)
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+test('settings read and save global memory and chosen folders\' memory without starting the agent', async () => {
+  const ctx = setup()
+  try {
+    const empty = await ctx.bridge.request('memory.get', {})
+    assert.equal(empty.scope, 'global')
+    assert.equal(empty.path, path.join(ctx.agentDir, 'home', 'AGENTS.md'))
+    assert.equal(empty.exists, false)
+    assert.equal(empty.text, '')
+    const saved = await ctx.bridge.request('memory.put', { text: '- Reply in Chinese', version: empty.version })
+    assert.equal(saved.text, '- Reply in Chinese\n')
+    assert.equal(readFileSync(path.join(ctx.agentDir, 'home', 'AGENTS.md'), 'utf8'), '- Reply in Chinese\n')
+    if (process.platform !== 'win32') assert.equal(statSync(saved.path).mode & 0o777, 0o600)
+    await assert.rejects(ctx.bridge.request('memory.put', { text: 'stale', version: empty.version }), { code: 'memory_conflict' })
+
+    const project = path.join(ctx.agentDir, 'project')
+    mkdirSync(project)
+    writeFileSync(path.join(project, 'CLAUDE.md'), '# Rules\n')
+    await assert.rejects(ctx.bridge.request('memory.get', { scope: 'project', path: project }), { code: 'workspace_not_allowed' })
+    ctx.setPick(project)
+    await ctx.bridge.request('workspaces.pick', {})
+    const folder = await ctx.bridge.request('memory.get', { scope: 'project', path: project })
+    assert.equal(folder.name, 'CLAUDE.md')
+    await ctx.bridge.request('memory.put', { scope: 'project', path: project, text: '# Rules\n\n- Tabs', version: folder.version })
+    assert.equal(readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), '# Rules\n\n- Tabs\n')
+    assert.deepEqual(await ctx.bridge.request('memory.projects', {}), [{ path: project, name: 'project', exists: true, file: 'CLAUDE.md', size: 16, hasMemory: true }])
     assert.equal(ctx.children.length, 0)
   } finally {
     ctx.cleanup()

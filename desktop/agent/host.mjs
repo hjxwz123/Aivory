@@ -24,6 +24,7 @@ import { interruptedTurn, isUser, latestDescendant, OUTCOME_ENTRY, REQUEST_ENTRY
 import { ASK_USER_TOOL, askUserTool, UserQuestions } from './ask-user.mjs'
 import { WorkTools } from './work-tools.mjs'
 import { GENERATE_IMAGE_TOOL, PUBLISH_ARTIFACT_TOOL } from './work-builtins.mjs'
+import workMemory from './work-memory.cjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
@@ -42,6 +43,7 @@ export const ACCOUNT_PROVIDER = 'aivory'
 const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])
 const GEMINI_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const MAX_ACCOUNT_MODELS = 100
+const { MEMORY_TOOL, globalMemoryContext, globalMemoryFile, memoryToolDefinition, readMemory } = workMemory
 
 export class HostError extends Error {
   constructor(code, message) {
@@ -131,11 +133,14 @@ export function promptImages(images) {
 }
 
 const emptyStream = () => ({ message: null, tools: {} })
+const contextKey = (files) => JSON.stringify(files.map(({ path: file, content }) => [file, content]))
 
 export class AgentHost {
-  constructor({ sdk, agentDir, emit, credentialChanged, now = Date.now, onIdleExit = null, idleExitMs = IDLE_EXIT_MS }) {
+  constructor({ sdk, agentDir, homeDir = path.dirname(agentDir), emit, credentialChanged, now = Date.now, onIdleExit = null, idleExitMs = IDLE_EXIT_MS }) {
     this.sdk = sdk
     this.agentDir = agentDir
+    // Aivory's own folder (~/.aivory): global work-mode memory lives here.
+    this.homeDir = homeDir
     this.sessionDir = path.join(agentDir, 'sessions')
     this.scratchDir = path.join(agentDir, 'workspaces')
     this.emit = emit
@@ -693,13 +698,16 @@ export class AgentHost {
     let rt
     const permissions = new ToolPermissions(manager, () => { if (rt) this.emitState(rt) }, permission)
     const questions = new UserQuestions(() => { if (rt) this.emitState(rt) })
-    const definitions = this.workTools.definitions(cwd)
+    const definitions = [...this.workTools.definitions(cwd), memoryToolDefinition({ home: this.homeDir, cwd, scratch })]
     permissions.setExtraTools(this.workTools.labels())
+    permissions.setFreeTools(this.memoryEnabled ? [MEMORY_TOOL] : [])
     permissions.readRoots = [this.workTools.skillsDir]
     const extension = { api: null }
-    const resourceLoader = new this.sdk.DefaultResourceLoader({
-      cwd, agentDir: this.agentDir, noExtensions: true,
-      ...(scratch ? { noContextFiles: true, noSkills: true, noPromptTemplates: true } : {}),
+    const context = { files: await this.contextFiles(cwd, scratch) }
+    const ContextLoader = this.contextLoader()
+    const resourceLoader = new ContextLoader({
+      cwd, agentDir: this.agentDir, noExtensions: true, noContextFiles: true,
+      ...(scratch ? { noSkills: true, noPromptTemplates: true } : {}),
       // Skills shared with chat mode load in every task, folderless ones included.
       additionalSkillPaths: [this.workTools.skillsDir],
       extensionFactories: [(pi) => {
@@ -707,7 +715,7 @@ export class AgentHost {
         extension.api = pi
         for (const definition of definitions) pi.registerTool(definition)
       }],
-    })
+    }, context)
     await resourceLoader.reload()
     const { session, modelFallbackMessage } = await this.sdk.createAgentSession({
       cwd,
@@ -719,10 +727,10 @@ export class AgentHost {
       resourceLoader,
       // Everything a mode can use stays registered; applyToolPermissions picks
       // the active set, so changing modes or connectors needs no new session.
-      tools: [...WORK_TOOLS, ASK_USER_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, 'mcp__*'],
+      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, 'mcp__*'],
       customTools: [askUserTool(() => questions)],
     })
-    rt = { session, cwd, scratch, permissions, questions, extension, workMs: workTime(manager.getEntries()), runStartedAt: null, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(), notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null }
+    rt = { session, cwd, scratch, permissions, questions, extension, context, contextKey: contextKey(context.files), workMs: workTime(manager.getEntries()), runStartedAt: null, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(), notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null }
     this.applyToolPermissions(rt)
     rt.unsubscribe = session.subscribe((event) => this.onEvent(rt, event))
     this.runtimes.set(session.sessionId, rt)
@@ -742,7 +750,66 @@ export class AgentHost {
     rt.toolsStale = false
     for (const definition of this.workTools.definitions(rt.cwd)) safe(() => rt.extension.api?.registerTool(definition), null)
     rt.permissions.setExtraTools(this.workTools.labels())
+    rt.permissions.setFreeTools(this.memoryEnabled ? [MEMORY_TOOL] : [])
     this.applyToolPermissions(rt)
+  }
+
+  get memoryEnabled() {
+    return this.workTools.features?.memory !== false
+  }
+
+  /**
+   * Pi's resource loader, with the instruction files the host chose: global
+   * memory, then the folder's AGENTS.md / CLAUDE.md chain (project memory).
+   */
+  contextLoader() {
+    this.ContextLoader ??= class extends this.sdk.DefaultResourceLoader {
+      constructor(options, context) {
+        super(options)
+        this.workContext = context
+      }
+
+      getAgentsFiles() {
+        return { agentsFiles: this.workContext.files }
+      }
+    }
+    return this.ContextLoader
+  }
+
+  /** What a task loads as instructions: global memory and the folder's files. */
+  async contextFiles(cwd, scratch) {
+    const files = []
+    const global = globalMemoryFile(this.homeDir)
+    if (this.memoryEnabled) {
+      try {
+        const memory = await readMemory(global)
+        if (memory.text.trim()) files.push({ path: global, content: globalMemoryContext(memory.text) })
+      } catch { /* unreadable memory is left out */ }
+    }
+    if (!scratch && typeof this.sdk.loadProjectContextFiles === 'function') {
+      const piGlobal = path.resolve(this.agentDir)
+      for (const file of safe(() => this.sdk.loadProjectContextFiles({ cwd, agentDir: this.agentDir }), [])) {
+        // Aivory's global memory takes the place of Pi's (agentDir/AGENTS.md).
+        if (path.dirname(path.resolve(file.path)) === piGlobal || path.resolve(file.path) === global) continue
+        files.push(file)
+      }
+    }
+    return files
+  }
+
+  /**
+   * Memory and AGENTS.md can change between turns (the memory tool, the
+   * settings page, an editor). The prompt is rebuilt only when they did.
+   */
+  async refreshContext(rt) {
+    try {
+      const files = await this.contextFiles(rt.cwd, rt.scratch)
+      const key = contextKey(files)
+      if (key === rt.contextKey) return
+      rt.context.files = files
+      rt.contextKey = key
+      this.applyToolPermissions(rt)
+    } catch { /* keep the instructions the task has */ }
   }
 
   applyToolPermissions(rt) {
@@ -906,7 +973,7 @@ export class AgentHost {
     rt.runStartedAt = Date.parse(manager.getEntry(run.id)?.timestamp) || Date.now()
     rt.permissions.beginTurn()
     rt.prompting = true
-    run.done = Promise.resolve().then(() => rt.session.prompt(message, {
+    run.done = Promise.resolve().then(() => this.refreshContext(rt)).then(() => rt.session.prompt(message, {
       images,
       preflightResult: (status) => {
         if (status === 'started' && run.stopped) void rt.session.abort()
@@ -1232,6 +1299,7 @@ async function main() {
   const host = new AgentHost({
     sdk,
     agentDir,
+    homeDir: process.env.AIVORY_HOME || path.dirname(agentDir),
     emit: (event, data) => transport.send({ type: 'event', event, data }),
     credentialChanged: (providerId, credential) => transport.send({ type: 'credential', providerId, credential }),
     onIdleExit: () => process.exit(0),

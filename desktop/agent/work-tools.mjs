@@ -73,7 +73,12 @@ export function normalizeCatalog(input) {
     })
   }
   // Server-backed tools the member may use (see work-builtins.mjs).
-  const features = { artifacts: input?.features?.artifacts === true, imageGeneration: input?.features?.imageGeneration === true }
+  // Memory is local (work-memory.cjs), so it stays on unless switched off.
+  const features = {
+    artifacts: input?.features?.artifacts === true,
+    imageGeneration: input?.features?.imageGeneration === true,
+    memory: input?.features?.memory !== false,
+  }
   return { servers, skills, features }
 }
 
@@ -98,7 +103,7 @@ async function writeAtomic(file, data) {
 }
 
 export class WorkTools {
-  #catalog = { servers: [], skills: [], features: {} }
+  #catalog = { servers: [], skills: [], features: { memory: true } }
   #pending = new Map()
 
   constructor({ dir, emit, timeoutMs = CALL_TIMEOUT_MS }) {
@@ -112,8 +117,13 @@ export class WorkTools {
     try {
       this.#catalog = normalizeCatalog(JSON.parse(await readFile(path.join(this.dir, 'catalog.json'), 'utf8')))
     } catch {
-      this.#catalog = { servers: [], skills: [], features: {} }
+      this.#catalog = { servers: [], skills: [], features: { memory: true } }
     }
+  }
+
+  /** Built-in features the user left on (see normalizeCatalog). */
+  get features() {
+    return this.#catalog.features
   }
 
   get summary() {
