@@ -36,6 +36,8 @@ const (
 	workDefaultFirstByte  = 180 * time.Second
 	workDefaultOutputCap  = 16_384
 	workRelayErrorBodyCap = 16 << 10
+	workResponsesTailTime = 2 * time.Second
+	workResponsesTailCap  = 1 << 20
 )
 
 // Relay endpoints, keyed by the path suffix appended to a channel's base URL.
@@ -296,6 +298,19 @@ func workRetryable(status int) bool {
 		status == http.StatusTooManyRequests || status >= 500
 }
 
+func workUpstreamContext(client context.Context, responsesStream bool) (context.Context, context.CancelFunc, func() bool) {
+	if !responsesStream {
+		ctx, cancel := context.WithCancel(client)
+		return ctx, cancel, nil
+	}
+	ctx, cancel := context.WithCancel(context.WithoutCancel(client))
+	stopClientCancel := context.AfterFunc(client, cancel)
+	return ctx, func() {
+		stopClientCancel()
+		cancel()
+	}, stopClientCancel
+}
+
 func workUpstreamRequest(ctx context.Context, route store.WorkRoute, endpoint string, body []byte, client *http.Request, stream bool) (*http.Request, error) {
 	url := strings.TrimRight(route.Channel.BaseURL, "/") + "/" + endpoint
 	if endpoint == workEndpointGemini {
@@ -504,7 +519,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 					break
 				}
 			}
-			ctx, cancel := context.WithCancel(r.Context())
+			ctx, cancel, stopClientCancel := workUpstreamContext(r.Context(), endpoint == workEndpointResponses && stream)
 			req, err := workUpstreamRequest(ctx, route, endpoint, upstreamBody, r, stream)
 			if err != nil {
 				cancel()
@@ -536,10 +551,27 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			}
 			usage.ChannelID, usage.HTTPStatus = route.Channel.ID, resp.StatusCode
 			meter := newWorkMeter(endpoint, strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream"))
-			workCopyResponse(w, resp, meter, &usage, started)
+			var tailTimer *time.Timer
+			var endedNormally bool
+			var onResponsesComplete func() bool
+			if stopClientCancel != nil && resp.StatusCode < 400 {
+				onResponsesComplete = func() bool {
+					// The SDK can close its HTTP stream at [DONE] while the upstream
+					// is still writing trailers or finalizing its request record.
+					endedNormally = stopClientCancel()
+					if endedNormally {
+						tailTimer = time.AfterFunc(workResponsesTailTime, cancel)
+					}
+					return endedNormally
+				}
+			}
+			workCopyResponse(w, resp, meter, &usage, started, onResponsesComplete)
+			if tailTimer != nil {
+				tailTimer.Stop()
+			}
 			_ = resp.Body.Close()
 			cancel()
-			aborted := r.Context().Err() != nil
+			aborted := r.Context().Err() != nil && !endedNormally
 			if resp.StatusCode < 400 {
 				store.RecordWorkRouteResult(context.WithoutCancel(r.Context()), d.DB, model.ID, route.Channel, true)
 			}
@@ -592,7 +624,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 }
 
 // workCopyResponse streams the upstream answer to the client while metering it.
-func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMeter, usage *store.WorkUsage, started time.Time) {
+func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMeter, usage *store.WorkUsage, started time.Time, onResponsesComplete func() bool) {
 	defer meter.Close()
 	header := w.Header()
 	for _, name := range []string{"Content-Type", "Retry-After", "X-Request-Id", "Request-Id"} {
@@ -607,18 +639,35 @@ func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMet
 	w.WriteHeader(resp.StatusCode)
 	flusher, _ := w.(http.Flusher)
 	buf := make([]byte, 32<<10)
+	downstreamOpen := true
+	keepReading := false
+	tailBytes := 0
 	for {
 		n, err := resp.Body.Read(buf)
 		if n > 0 {
+			if keepReading {
+				tailBytes += n
+				if tailBytes > workResponsesTailCap {
+					return
+				}
+			}
 			if usage.FirstByteMS == 0 {
 				usage.FirstByteMS = max(time.Since(started).Milliseconds(), 1)
 			}
 			meter.Write(buf[:n])
-			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
-				return
+			if meter.responsesComplete && onResponsesComplete != nil {
+				keepReading = onResponsesComplete()
+				onResponsesComplete = nil
 			}
-			if flusher != nil {
-				flusher.Flush()
+			if downstreamOpen {
+				if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+					if !keepReading {
+						return
+					}
+					downstreamOpen = false
+				} else if flusher != nil {
+					flusher.Flush()
+				}
 			}
 		}
 		if err != nil {
@@ -632,14 +681,16 @@ func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMet
 // workMeter reads token usage out of the upstream answer as it streams by: SSE
 // events for streamed answers, the JSON document otherwise.
 type workMeter struct {
-	endpoint     string
-	sse          bool
-	pending      []byte
-	raw          bytes.Buffer
-	tokens       workTokens
-	seen         bool
-	contentBytes int
-	gemini       workGeminiUsage
+	endpoint               string
+	sse                    bool
+	pending                []byte
+	raw                    bytes.Buffer
+	tokens                 workTokens
+	seen                   bool
+	contentBytes           int
+	gemini                 workGeminiUsage
+	responsesTerminalFrame bool
+	responsesComplete      bool
 }
 
 func newWorkMeter(endpoint string, sse bool) *workMeter {
@@ -682,6 +733,10 @@ func (m *workMeter) Close() {
 }
 
 func (m *workMeter) line(line []byte) {
+	if len(line) == 0 && m.responsesTerminalFrame {
+		m.responsesComplete = true
+		m.responsesTerminalFrame = false
+	}
 	data, ok := bytes.CutPrefix(line, []byte("data:"))
 	if !ok {
 		return
@@ -786,6 +841,9 @@ func (m *workMeter) event(data []byte, document bool) {
 		}
 		if json.Unmarshal(data, &event) != nil {
 			return
+		}
+		if !document && event.Response != nil && (event.Type == "response.completed" || event.Type == "response.incomplete") {
+			m.responsesTerminalFrame = true
 		}
 		if event.Response != nil && event.Response.Usage != nil {
 			m.tokens, m.seen = event.Response.Usage.tokens(), true
