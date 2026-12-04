@@ -511,14 +511,14 @@ export default function ChatThread() {
       ? t('chat:visibility.makePrivate')
       : t('chat:visibility.makePublic')
     : conversation.creatorId === meId
-      ? t('chat:visibility.privatePermissionRequired', { defaultValue: 'Your workspace role cannot create private conversations' })
+      ? t('chat:visibility.privatePermissionRequired', { defaultValue: 'Your space role cannot create private conversations' })
       : t('chat:visibility.creatorOnly')
   const visibilityTooltip = canChangeVisibility
     ? conversation.isPublic
       ? t('chat:visibility.publicTooltip')
       : t('chat:visibility.privateTooltip')
     : conversation.creatorId === meId
-      ? t('chat:visibility.privatePermissionRequired', { defaultValue: 'Your workspace role cannot create private conversations' })
+      ? t('chat:visibility.privatePermissionRequired', { defaultValue: 'Your space role cannot create private conversations' })
       : t('chat:visibility.creatorOnly')
 
   return (
@@ -778,7 +778,7 @@ export default function ChatThread() {
                 {t('chat:workspace.readOnlyTitle', { defaultValue: 'Read-only access' })}
               </p>
               <p className="mt-1 text-[12px] leading-relaxed text-[var(--color-fg-muted)]">
-                {t('chat:workspace.readOnlyBody', { defaultValue: 'You are a guest in this workspace. You can read shared conversations but not send messages.' })}
+                {t('chat:workspace.readOnlyBody', { defaultValue: 'You are a guest in this space. You can read shared conversations but not send messages.' })}
               </p>
             </div>
           ) : conversation.archived ? (
@@ -797,7 +797,7 @@ export default function ChatThread() {
               </p>
               <p className="mt-1 text-[12px] leading-relaxed text-[var(--color-fg-muted)]">
                 {conversation.workspaceId && !workspaceCaps.knowledgeBases
-                  ? t('kb:workspaceDisabledBody', { defaultValue: 'The workspace administrator has disabled knowledge bases.' })
+                  ? t('kb:workspaceDisabledBody', { defaultValue: 'The space administrator has disabled knowledge bases.' })
                   : t('kb:groupPermissionRequired', { defaultValue: 'Your user group does not have knowledge-base access.' })}
               </p>
             </div>

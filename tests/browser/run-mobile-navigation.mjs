@@ -94,7 +94,7 @@ async function accountSubmenu(label, placement) {
     await activate('[role="menuitem"][aria-haspopup="menu"]', label)
     await page.waitForFunction(() => document.querySelectorAll('[role="menu"]').length === 2)
   }
-  if (label === '工作空间') {
+  if (label === '空间') {
     await page.evaluate(() => {
       const menu = [...document.querySelectorAll('[role="menu"]')].at(-1)
       const last = [...menu.querySelectorAll('[role="menuitem"]')].at(-1)
@@ -114,12 +114,12 @@ try {
     await page.waitForSelector('button[aria-label="账户"]')
     if (viewport.width < 1024) {
       await accountSubmenu('语言', 'header')
-      await accountSubmenu('工作空间', 'header')
+      await accountSubmenu('空间', 'header')
       await activate('button[aria-label="折叠 / 展开侧边栏"]')
       await page.waitForSelector('aside[data-variant="sheet"]')
     }
     await accountSubmenu('语言', 'sidebar')
-    await accountSubmenu('工作空间', 'sidebar')
+    await accountSubmenu('空间', 'sidebar')
     await activate('aside button[aria-label="会话操作"]')
     await activate('[role="menuitem"][aria-haspopup="menu"]', '移动到项目')
     await page.waitForFunction(() => document.querySelectorAll('[role="menu"]').length === 2)
@@ -150,7 +150,7 @@ try {
       assert.equal(backgrounds[0], backgrounds[1], 'Inset padding has the sidebar background')
       await page.screenshot({ path: path.join(output, `sidebar-safe-${viewport.width}.png`) })
       await accountSubmenu('语言', 'sidebar')
-      await accountSubmenu('工作空间', 'sidebar')
+      await accountSubmenu('空间', 'sidebar')
       if (viewport.width === 390) {
         await activate('aside button[aria-label="账户"]')
         await activate('[role="menuitem"][aria-haspopup="menu"]', '语言')

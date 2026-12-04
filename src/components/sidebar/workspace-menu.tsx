@@ -159,7 +159,7 @@ export function WorkspaceMenuItems({
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <Briefcase size={13} aria-hidden />
-            {t('workspace.menu', { defaultValue: 'Workspaces' })}
+            {t('workspace.menu', { defaultValue: 'Spaces' })}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuItem disabled={locked} onClick={() => void switchTo(null)}>
@@ -183,7 +183,7 @@ export function WorkspaceMenuItems({
             {mayCreate ? (
               <DropdownMenuItem onClick={onCreate}>
                 <Plus size={13} aria-hidden />
-                {t('workspace.create', { defaultValue: 'Create workspace' })}
+                {t('workspace.create', { defaultValue: 'Create space' })}
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuSubContent>
@@ -191,7 +191,7 @@ export function WorkspaceMenuItems({
       ) : (
         <DropdownMenuItem onClick={onCreate}>
           <Briefcase size={13} aria-hidden />
-          {t('workspace.create', { defaultValue: 'Create workspace' })}
+          {t('workspace.create', { defaultValue: 'Create space' })}
         </DropdownMenuItem>
       )}
     </>
@@ -218,15 +218,15 @@ export function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; o
       onOpenChange(false)
       setName('')
       await switchTo(ws.id)
-      toast.success(t('workspace.created', { defaultValue: 'Workspace created' }))
+      toast.success(t('workspace.created', { defaultValue: 'Space created' }))
     } catch (e) {
       const msg = e instanceof Error ? e.message : ''
       toast.error(
         msg.includes('workspace_limit')
-          ? t('workspace.limitReached', { defaultValue: 'Workspace limit reached for your plan.' })
+          ? t('workspace.limitReached', { defaultValue: 'Space limit reached for your plan.' })
           : msg.includes('workspace_disabled')
-            ? t('workspace.disabled', { defaultValue: 'Your plan cannot create workspaces.' })
-            : t('workspace.createFailed', { defaultValue: 'Could not create the workspace.' }),
+            ? t('workspace.disabled', { defaultValue: 'Your plan cannot create spaces.' })
+            : t('workspace.createFailed', { defaultValue: 'Could not create the space.' }),
       )
     } finally {
       busyRef.current = false
@@ -244,7 +244,7 @@ export function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; o
     >
       <DialogContent size="sm" scrollMode="body" closeDisabled={busy}>
         <DialogHeader>
-          <DialogTitle>{t('workspace.create', { defaultValue: 'Create workspace' })}</DialogTitle>
+          <DialogTitle>{t('workspace.create', { defaultValue: 'Create space' })}</DialogTitle>
           <DialogDescription>
             {t('workspace.createBody', {
               defaultValue: 'A separate, shared space — its conversations, projects and knowledge bases are visible to every member.',
@@ -256,8 +256,8 @@ export function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; o
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void submit()}
-            placeholder={t('workspace.namePlaceholder', { defaultValue: 'Workspace name' })}
-            aria-label={t('workspace.namePlaceholder', { defaultValue: 'Workspace name' })}
+            placeholder={t('workspace.namePlaceholder', { defaultValue: 'Space name' })}
+            aria-label={t('workspace.namePlaceholder', { defaultValue: 'Space name' })}
             autoFocus
           />
         </DialogBody>
@@ -266,7 +266,7 @@ export function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; o
             {t('actions.cancel', { ns: 'common' })}
           </Button>
           <Button onClick={() => void submit()} disabled={!name.trim() || busy || locked}>
-            {t('workspace.create', { defaultValue: 'Create workspace' })}
+            {t('workspace.create', { defaultValue: 'Create space' })}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -615,7 +615,7 @@ export function WorkspaceMembersDialog({ open, onOpenChange }: { open: boolean; 
             {membersLoading
               ? t('workspace.membersLoading', { defaultValue: 'Loading members…' })
               : membersLoadFailed
-                ? t('workspace.membersLoadFailed', { defaultValue: 'Could not load workspace members.' })
+                ? t('workspace.membersLoadFailed', { defaultValue: 'Could not load space members.' })
                 : t('workspace.membersBody', { count: members.length, defaultValue: '{{count}} members' })}
           </DialogDescription>
         </DialogHeader>
@@ -624,7 +624,7 @@ export function WorkspaceMembersDialog({ open, onOpenChange }: { open: boolean; 
             <div
               role="tablist"
               aria-orientation={desktopNavigation ? 'vertical' : 'horizontal'}
-              aria-label={t('workspace.manageTabs', { defaultValue: 'Workspace management' })}
+              aria-label={t('workspace.manageTabs', { defaultValue: 'Space management' })}
               className={`${styles.nav} flex min-h-0 min-w-0 gap-1 overflow-x-auto overscroll-contain px-2 pb-3 scrollbar-none sm:flex-1 sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto`}
             >
             {WORKSPACE_MANAGEMENT_TABS.map(({ key, icon: Icon, label }) => (
@@ -746,7 +746,7 @@ export function WorkspaceMembersDialog({ open, onOpenChange }: { open: boolean; 
             <li role="alert" className="flex flex-col items-center px-4 py-8 text-center">
               <AlertTriangle size={18} aria-hidden className="text-[var(--color-danger)]" />
               <p className="mt-2 text-[13px] text-[var(--color-fg-muted)]">
-                {t('workspace.membersLoadFailed', { defaultValue: 'Could not load workspace members.' })}
+                {t('workspace.membersLoadFailed', { defaultValue: 'Could not load space members.' })}
               </p>
               <Button
                 size="sm"
@@ -923,11 +923,11 @@ export function WorkspaceMembersDialog({ open, onOpenChange }: { open: boolean; 
                 title={!userCan(user, 'allow_workspace_deletion') ? t('workspace.deleteGroupDenied') : undefined}
                 onClick={() => void runFooterAction(
                   removeWs,
-                  t('workspace.deleteFailed', { defaultValue: 'Could not delete the workspace.' }),
+                  t('workspace.deleteFailed', { defaultValue: 'Could not delete the space.' }),
                 )}
               >
                 <Trash2 size={13} aria-hidden />
-                {t('workspace.delete', { defaultValue: 'Delete workspace' })}
+                {t('workspace.delete', { defaultValue: 'Delete space' })}
               </Button>
             ) : !domainLocked ? (
               <Button
@@ -935,11 +935,11 @@ export function WorkspaceMembersDialog({ open, onOpenChange }: { open: boolean; 
                 loading={actioning}
                 onClick={() => void runFooterAction(
                   leaveWs,
-                  t('workspace.leaveFailed', { defaultValue: 'Could not leave the workspace.' }),
+                  t('workspace.leaveFailed', { defaultValue: 'Could not leave the space.' }),
                 )}
               >
                 <LogOut size={13} aria-hidden />
-                {t('workspace.leave', { defaultValue: 'Leave workspace' })}
+                {t('workspace.leave', { defaultValue: 'Leave space' })}
               </Button>
             ) : null}
           </div>
@@ -971,7 +971,7 @@ export function WorkspaceMembersDialog({ open, onOpenChange }: { open: boolean; 
             <DialogDescription>
               {t('workspace.memberPermissionsBody', {
                 name: editingMember?.name || editingMember?.email || '',
-                defaultValue: 'Set what {{name}} can use, create, and manage across this workspace.',
+                defaultValue: 'Set what {{name}} can use, create, and manage across this space.',
               })}
             </DialogDescription>
           </DialogHeader>
@@ -1096,37 +1096,37 @@ type WorkspaceMemberPermissionGroup = {
 const WORKSPACE_PERMISSION_GROUPS: WorkspaceMemberPermissionGroup[] = [
   {
     id: 'useResources',
-    label: 'Use workspace resources',
+    label: 'Use space resources',
     description: 'Choose which resource families this member can use in chats and projects.',
     rows: [
-      { key: 'can_use_prompts', label: 'Use prompts', description: 'Apply prompts from the workspace library.' },
-      { key: 'can_use_skills', label: 'Use skills', description: 'Run skills shared in the workspace library.' },
-      { key: 'can_use_mcp', label: 'Use MCP services', description: 'Call tools exposed by MCP services available in this workspace.' },
-      { key: 'can_use_ai_ppt', label: 'Use AI PPT', description: 'Create and edit AI presentations when the user group and workspace both allow it.' },
+      { key: 'can_use_prompts', label: 'Use prompts', description: 'Apply prompts from the space library.' },
+      { key: 'can_use_skills', label: 'Use skills', description: 'Run skills shared in the space library.' },
+      { key: 'can_use_mcp', label: 'Use MCP services', description: 'Call tools exposed by MCP services available in this space.' },
+      { key: 'can_use_ai_ppt', label: 'Use AI PPT', description: 'Create and edit AI presentations when the user group and space both allow it.' },
     ],
   },
   {
     id: 'createResources',
-    label: 'Create workspace resources',
+    label: 'Create space resources',
     description: 'Creation rights are independent from usage rights above.',
     rows: [
-      { key: 'can_create_prompts', label: 'Create prompts', description: 'Create new prompts in this workspace.' },
-      { key: 'can_create_skills', label: 'Create skills', description: 'Create new skills in this workspace.' },
-      { key: 'can_create_mcp', label: 'Create MCP services', description: 'Register new MCP services in this workspace.' },
+      { key: 'can_create_prompts', label: 'Create prompts', description: 'Create new prompts in this space.' },
+      { key: 'can_create_skills', label: 'Create skills', description: 'Create new skills in this space.' },
+      { key: 'can_create_mcp', label: 'Create MCP services', description: 'Register new MCP services in this space.' },
     ],
   },
   {
     id: 'workspaceContent',
-    label: 'Workspace content',
+    label: 'Space content',
     description: 'Control projects, conversations, and knowledge-base operations.',
     rows: [
       { key: 'can_create_projects', label: 'Create projects', description: 'Create new projects and their project libraries.' },
       { key: 'can_private_conversations', label: 'Private conversations', description: 'Create conversations visible only to themselves.' },
-      { key: 'can_create_kb', label: 'Create knowledge bases', description: 'Create new workspace knowledge bases.' },
-      { key: 'can_add_kb_files', label: 'Add knowledge-base files', description: 'Upload and paste content into workspace knowledge bases.' },
+      { key: 'can_create_kb', label: 'Create knowledge bases', description: 'Create new space knowledge bases.' },
+      { key: 'can_add_kb_files', label: 'Add knowledge-base files', description: 'Upload and paste content into space knowledge bases.' },
       { key: 'can_delete_kb_content', label: 'Delete knowledge-base content', description: 'Delete or retry content when the specific library also allows it.' },
-      { key: 'can_delete_conversations', label: 'Delete conversations', description: 'Delete messages and conversations in this workspace, including conversations they created.' },
-      { key: 'can_edit_messages', label: 'Edit messages', description: 'Save their own messages in place and edit AI replies when their user group and workspace allow it. Editing and resending their own messages remains available.' },
+      { key: 'can_delete_conversations', label: 'Delete conversations', description: 'Delete messages and conversations in this space, including conversations they created.' },
+      { key: 'can_edit_messages', label: 'Edit messages', description: 'Save their own messages in place and edit AI replies when their user group and space allow it. Editing and resending their own messages remains available.' },
     ],
   },
 ]
@@ -1177,7 +1177,7 @@ function WorkspaceUsagePanel({ workspaceID }: { workspaceID: string }) {
   if (failed || !data) {
     return <div role="alert" className="flex min-h-56 flex-col items-center justify-center rounded-[12px] bg-[var(--color-bg-muted)] px-5 text-center">
       <AlertTriangle size={20} aria-hidden className="text-[var(--color-danger)]" />
-      <p className="mt-2 text-[13px] font-medium text-[var(--color-fg)]">{t('workspace.statsLoadFailed', { defaultValue: 'Could not load workspace statistics.' })}</p>
+      <p className="mt-2 text-[13px] font-medium text-[var(--color-fg)]">{t('workspace.statsLoadFailed', { defaultValue: 'Could not load space statistics.' })}</p>
       <Button size="sm" variant="secondary" className="mt-3" leadingIcon={<RefreshCw size={13} aria-hidden />} onClick={() => setAttempt((value) => value + 1)}>{t('actions.tryAgain', { ns: 'common', defaultValue: 'Try again' })}</Button>
     </div>
   }
@@ -1185,8 +1185,8 @@ function WorkspaceUsagePanel({ workspaceID }: { workspaceID: string }) {
   return <div className="space-y-5">
     <div className="quiet-field-group flex flex-col gap-3 rounded-[12px] bg-[var(--color-bg-muted)] p-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h3 className="text-[15px] font-semibold text-[var(--color-fg)]">{t('workspace.statisticsTitle', { defaultValue: 'Workspace usage' })}</h3>
-        <p className="mt-1 text-[12px] leading-5 text-[var(--color-fg-muted)]">{t('workspace.statisticsLead', { defaultValue: 'Usage from conversations and tools in this workspace.' })}</p>
+        <h3 className="text-[15px] font-semibold text-[var(--color-fg)]">{t('workspace.statisticsTitle', { defaultValue: 'Space usage' })}</h3>
+        <p className="mt-1 text-[12px] leading-5 text-[var(--color-fg-muted)]">{t('workspace.statisticsLead', { defaultValue: 'Usage from conversations and tools in this space.' })}</p>
       </div>
       <Select value={days} onValueChange={setDays}>
         <SelectTrigger className="w-full sm:w-36" aria-label={t('workspace.statsRange', { defaultValue: 'Time range' })}><SelectValue /></SelectTrigger>
@@ -1222,8 +1222,8 @@ function WorkspaceAnnouncementPanel({ workspaceID }: { workspaceID: string }) {
       save={save}
       uploadImage={uploadImage}
       compact
-      title={t('workspace.announcementTitle', { defaultValue: 'Workspace announcement' })}
-      lead={t('workspace.announcementLead', { defaultValue: 'Only members of this workspace will see this announcement.' })}
+      title={t('workspace.announcementTitle', { defaultValue: 'Space announcement' })}
+      lead={t('workspace.announcementLead', { defaultValue: 'Only members of this space will see this announcement.' })}
       translationNamespace="chat"
       translationPrefix="workspace.announcement"
     />
@@ -1529,7 +1529,7 @@ function WorkspacePolicyPanel({ workspaceID }: { workspaceID: string }) {
       <div role="alert" className="flex flex-col items-center px-4 py-6 text-center">
         <AlertTriangle size={18} aria-hidden className="text-[var(--color-danger)]" />
         <p className="mt-2 text-[13px] text-[var(--color-fg-muted)]">
-          {t('workspace.policyLoadFailed', { defaultValue: 'Could not load the workspace policy.' })}
+          {t('workspace.policyLoadFailed', { defaultValue: 'Could not load the space policy.' })}
         </p>
         <Button size="sm" variant="secondary" className="mt-3" leadingIcon={<RefreshCw size={13} aria-hidden />} onClick={() => setAttempt((v) => v + 1)}>
           {t('actions.tryAgain', { ns: 'common', defaultValue: 'Try again' })}
@@ -1550,12 +1550,12 @@ function WorkspacePolicyPanel({ workspaceID }: { workspaceID: string }) {
     {
       id: 'core',
       label: t('workspace.policy.groups.core.label', { defaultValue: 'Core capabilities' }),
-      description: t('workspace.policy.groups.core.description', { defaultValue: 'Workspace-wide controls apply to every member, including admins.' }),
+      description: t('workspace.policy.groups.core.description', { defaultValue: 'Space-wide controls apply to every member, including admins.' }),
       rows: [
         { key: 'AllowToolCalling', label: 'Tool calling', description: 'Allow model tool calls, including built-in tools and MCP services.' },
         { key: 'AllowDrawing', label: 'Drawing', description: 'Allow the dedicated drawing mode and image models.' },
-        { key: 'AllowPrivateChat', label: 'Private chat', description: 'Allow temporary chats when the system user group also permits them. Applies to workspace admins too.' },
-        { key: 'AllowAiPPT', label: 'AI PPT', description: 'Allow AI presentations in this workspace. User group and member restrictions still apply.' },
+        { key: 'AllowPrivateChat', label: 'Private chat', description: 'Allow temporary chats when the system user group also permits them. Applies to space admins too.' },
+        { key: 'AllowAiPPT', label: 'AI PPT', description: 'Allow AI presentations in this space. User group and member restrictions still apply.' },
       ],
     },
     {
@@ -1563,18 +1563,18 @@ function WorkspacePolicyPanel({ workspaceID }: { workspaceID: string }) {
       label: t('workspace.policy.groups.resources.label', { defaultValue: 'Resource library' }),
       description: t('workspace.policy.groups.resources.description', { defaultValue: 'Turn off a family to hide its library tab and block its use in conversations.' }),
       rows: [
-        { key: 'AllowPrompts', label: 'Prompts', description: 'Show and use prompt resources in this workspace.' },
-        { key: 'AllowSkills', label: 'Skills', description: 'Show and use skill resources in this workspace.' },
+        { key: 'AllowPrompts', label: 'Prompts', description: 'Show and use prompt resources in this space.' },
+        { key: 'AllowSkills', label: 'Skills', description: 'Show and use skill resources in this space.' },
         { key: 'AllowMCP', label: 'MCP services', description: 'Show MCP services and allow their tools when tool calling is enabled.' },
       ],
     },
     {
       id: 'content',
-      label: t('workspace.policy.groups.content.label', { defaultValue: 'Workspace content' }),
+      label: t('workspace.policy.groups.content.label', { defaultValue: 'Space content' }),
       description: t('workspace.policy.groups.content.description', { defaultValue: 'Control shared knowledge and file operations.' }),
       rows: [
-        { key: 'AllowKnowledgeBases', label: 'Knowledge bases', description: 'Create and use workspace knowledge bases and projects.' },
-        { key: 'AllowFileUpload', label: 'File upload', description: 'Attach files to workspace conversations.' },
+        { key: 'AllowKnowledgeBases', label: 'Knowledge bases', description: 'Create and use space knowledge bases and projects.' },
+        { key: 'AllowFileUpload', label: 'File upload', description: 'Attach files to space conversations.' },
         { key: 'AllowMessageEditing', label: 'Edit messages', description: 'Allow saving own messages in place and editing AI replies. User group and member restrictions still apply. Editing and resending own messages remains available.' },
       ],
     },
@@ -1608,10 +1608,10 @@ function WorkspacePolicyPanel({ workspaceID }: { workspaceID: string }) {
       policyDirtyRef.current = false
       setPolicyDirty(false)
       setPolicyConflict(false)
-      toast.success(t('workspace.policySaved', { defaultValue: 'Workspace capabilities updated.' }))
+      toast.success(t('workspace.policySaved', { defaultValue: 'Space capabilities updated.' }))
     } catch {
       if (mountedRef.current && saveEpoch === saveEpochRef.current) {
-        toast.error(t('workspace.policySaveFailed', { defaultValue: 'Could not update the workspace policy.' }))
+        toast.error(t('workspace.policySaveFailed', { defaultValue: 'Could not update the space policy.' }))
       }
     } finally {
       if (saveEpoch === saveEpochRef.current) {
@@ -1628,7 +1628,7 @@ function WorkspacePolicyPanel({ workspaceID }: { workspaceID: string }) {
           <AlertTriangle size={16} aria-hidden className="mt-0.5 shrink-0 text-[var(--color-warning)]" />
           <div className="min-w-0 flex-1">
             <p className="text-[12.5px] font-medium text-[var(--color-fg)]">
-              {t('workspace.policyConflict', { defaultValue: 'Workspace capabilities changed on the server.' })}
+              {t('workspace.policyConflict', { defaultValue: 'Space capabilities changed on the server.' })}
             </p>
             <p className="mt-0.5 text-[11.5px] leading-4 text-[var(--color-fg-subtle)]">
               {t('workspace.policyConflictHint', { defaultValue: 'Your unsaved changes are preserved. Reload before saving to avoid overwriting newer settings.' })}
@@ -1761,7 +1761,7 @@ function WorkspacePolicyPanel({ workspaceID }: { workspaceID: string }) {
           </div>
         ) : (
           <p className="mt-1.5 text-[11.5px] text-[var(--color-fg-subtle)]">
-            {t('workspace.policy.allModelsHint', { defaultValue: 'Every model the platform offers is usable in this workspace.' })}
+            {t('workspace.policy.allModelsHint', { defaultValue: 'Every model the platform offers is usable in this space.' })}
           </p>
         )}
       </div>
@@ -1771,7 +1771,7 @@ function WorkspacePolicyPanel({ workspaceID }: { workspaceID: string }) {
           {t('workspace.policy.creditLimit', { defaultValue: 'Member monthly credit limit' })}
         </label>
         <p className="mt-0.5 text-[11.5px] text-[var(--color-fg-subtle)]">
-          {t('workspace.policy.creditLimitHint', { defaultValue: '0 = unlimited. Members hitting the limit cannot start new turns in this workspace.' })}
+          {t('workspace.policy.creditLimitHint', { defaultValue: '0 = unlimited. Members hitting the limit cannot start new turns in this space.' })}
         </p>
         <Input
           value={limitDraft}
@@ -1848,7 +1848,7 @@ function WorkspaceTransferDialog({
         <DialogHeader>
           <DialogTitle>{t('workspace.transfer', { defaultValue: 'Transfer ownership' })}</DialogTitle>
           <DialogDescription>
-            {t('workspace.transferBody', { defaultValue: 'The receiver becomes the workspace owner and an admin. You keep the admin role but lose owner-exclusive operations.' })}
+            {t('workspace.transferBody', { defaultValue: 'The receiver becomes the space owner and an admin. You keep the admin role but lose owner-exclusive operations.' })}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-3">
@@ -1880,14 +1880,14 @@ function WorkspaceTransferDialog({
           {target ? (
             <div>
               <p className="text-[12px] text-[var(--color-fg-muted)]">
-                {t('workspace.transferConfirmHint', { defaultValue: 'Type the workspace name "{{name}}" to confirm.', name: workspaceName })}
+                {t('workspace.transferConfirmHint', { defaultValue: 'Type the space name "{{name}}" to confirm.', name: workspaceName })}
               </p>
               <Input
                 value={confirmName}
                 disabled={busy}
                 onChange={(e) => setConfirmName(e.target.value)}
                 placeholder={workspaceName}
-                aria-label={t('workspace.transferConfirmHint', { defaultValue: 'Type the workspace name to confirm' })}
+                aria-label={t('workspace.transferConfirmHint', { defaultValue: 'Type the space name to confirm' })}
                 className="mt-1.5"
               />
             </div>

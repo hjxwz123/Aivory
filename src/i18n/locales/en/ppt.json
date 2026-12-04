@@ -184,7 +184,7 @@
   },
   "permissionDenied": {
     "title": "AI PPT is unavailable here",
-    "description": "Ask an administrator to review your group, workspace and member permissions."
+    "description": "Ask an administrator to review your group, space and member permissions."
   },
   "disabled": {
     "title": "AI PPT is turned off",

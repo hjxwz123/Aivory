@@ -502,7 +502,7 @@
     "untitled": "Conversation sans titre",
     "roleUser": "Utilisateur",
     "roleAssistant": "Assistant",
-    "footer": "Partagé depuis Aivory — un espace de travail IA réfléchi."
+    "footer": "Partagé depuis Aivory — un espace IA réfléchi."
   },
   "code": {
     "wrap": "Retour à la ligne du code",
@@ -639,7 +639,7 @@
     "root": "Dossier racine",
     "back": "Remonter d’un dossier",
     "loading": "Chargement…",
-    "none": "Cette conversation n’a pas encore créé d’espace de travail isolé.",
+    "none": "Cette conversation n’a pas encore créé d’espace isolé.",
     "empty": "Ce dossier est vide.",
     "unavailable": "Les fichiers du bac à sable sont actuellement indisponibles.",
     "loadFailed": "Les fichiers du bac à sable sont actuellement indisponibles.",
@@ -675,7 +675,7 @@
   "visibility": {
     "public": "Public",
     "private": "Privé",
-    "publicTooltip": "Visible par tous les membres de cet espace de travail",
+    "publicTooltip": "Visible par tous les membres de cet espace",
     "privateTooltip": "Visible uniquement par vous",
     "creatorOnly": "Seul le créateur de la conversation peut modifier sa visibilité",
     "makePublic": "Rendre public",
@@ -684,9 +684,9 @@
     "madePrivate": "La conversation est maintenant privée",
     "updateFailed": "Impossible de modifier la visibilité de la conversation",
     "privateConfirmTitle": "Rendre cette conversation privée ?",
-    "privateConfirmBody": "Les autres membres de l'espace de travail ne pourront plus consulter cette conversation ni son historique. Les messages qu'ils ont déjà envoyés seront conservés et resteront visibles pour vous.",
+    "privateConfirmBody": "Les autres membres de l'espace ne pourront plus consulter cette conversation ni son historique. Les messages qu'ils ont déjà envoyés seront conservés et resteront visibles pour vous.",
     "confirmPrivate": "Rendre privé",
-    "privatePermissionRequired": "Votre rôle dans cet espace de travail ne permet pas de créer des discussions privées"
+    "privatePermissionRequired": "Votre rôle dans cet espace ne permet pas de créer des discussions privées"
   },
   "buckets": {
     "today": "Aujourd'hui",
@@ -760,7 +760,7 @@
     "download": "Télécharger la copie",
     "downloaded": "{{count}} conversations personnelles téléchargées.",
     "downloadFailed": "Impossible de télécharger les conversations personnelles",
-    "migrateTitle": "Migrer vers l’espace de travail",
+    "migrateTitle": "Migrer vers l’espace",
     "migrateDescription": "Déplacez les conversations vers {{workspace}} en les gardant visibles uniquement par vous et les administrateurs.",
     "migrateUnavailable": "Vous ne pouvez pas créer de conversations privées dans {{workspace}}. Ces conversations peuvent uniquement être téléchargées.",
     "migrate": "Migrer les conversations",
@@ -914,27 +914,27 @@
   "workspace": {
     "groupPermissionCeiling": "Ces droits restent soumis au groupe de chaque membre sur le site. Un refus bloque l’opération, même pour le créateur. Les administrateurs d’espace ignorent les restrictions individuelles, mais respectent celles du groupe et de l’espace.",
     "deleteGroupDenied": "Votre groupe n’autorise pas la suppression d’espaces.",
-    "menu": "Espaces de travail",
+    "menu": "Espaces",
     "personal": "Espace personnel",
-    "create": "Créer un espace de travail",
+    "create": "Créer un espace",
     "createBody": "Un espace partagé totalement indépendant — ses conversations, projets et bases de connaissances sont visibles par tous les membres.",
-    "created": "Espace de travail créé",
-    "createFailed": "Impossible de créer l'espace de travail.",
-    "limitReached": "Limite d'espaces de travail atteinte pour votre offre.",
-    "disabled": "Votre offre ne permet pas de créer des espaces de travail.",
+    "created": "Espace créé",
+    "createFailed": "Impossible de créer l'espace.",
+    "limitReached": "Limite d'espaces atteinte pour votre offre.",
+    "disabled": "Votre offre ne permet pas de créer des espaces.",
     "namePlaceholder": "Nom de l'espace",
     "members": "Membres",
     "membersBody": "{{count}} membres",
     "membersLoading": "Chargement des membres…",
-    "membersLoadFailed": "Impossible de charger les membres de l’espace de travail.",
+    "membersLoadFailed": "Impossible de charger les membres de l’espace.",
     "inviteLink": "Lien d'invitation",
     "rotateInvite": "Réinitialiser le lien (l'ancien devient invalide)",
     "inviteRotated": "Nouveau lien généré — l'ancien est mort.",
     "inviteRotateFailed": "Impossible de réinitialiser le lien.",
     "kick": "Retirer le membre",
     "kickFailed": "Impossible de retirer le membre.",
-    "deleteFailed": "Impossible de supprimer l’espace de travail.",
-    "leaveFailed": "Impossible de quitter l’espace de travail.",
+    "deleteFailed": "Impossible de supprimer l’espace.",
+    "leaveFailed": "Impossible de quitter l’espace.",
     "delete": "Supprimer l'espace",
     "leave": "Quitter l'espace",
     "backToPersonal": "Revenir à l'espace personnel",
@@ -949,7 +949,7 @@
     "switchSpace": "Changer d'espace",
     "managePermissions": "Gérer les permissions",
     "memberPermissions": "Permissions du membre",
-    "memberPermissionsBody": "Définissez ce que {{name}} peut utiliser, créer et gérer dans cet espace de travail.",
+    "memberPermissionsBody": "Définissez ce que {{name}} peut utiliser, créer et gérer dans cet espace.",
     "permissionsSaved": "Permissions du membre mises à jour.",
     "permissionsSaveFailed": "Impossible de mettre à jour les permissions du membre.",
     "permissionsConflict": "Les permissions du membre ont été modifiées sur le serveur.",
@@ -980,7 +980,7 @@
       },
       "can_use_ai_ppt": {
         "label": "Utiliser AI PPT",
-        "description": "Créer et modifier des présentations IA si le groupe et l’espace de travail l’autorisent."
+        "description": "Créer et modifier des présentations IA si le groupe et l’espace l’autorisent."
       },
       "can_use_mcp": {
         "label": "Utiliser les services MCP",
@@ -1004,7 +1004,7 @@
       },
       "can_create_skills_prompts": {
         "label": "Créer des compétences et invites",
-        "description": "Créer et gérer leurs propres compétences et invites dans la bibliothèque de l’espace de travail."
+        "description": "Créer et gérer leurs propres compétences et invites dans la bibliothèque de l’espace."
       },
       "can_private_conversations": {
         "label": "Conversations privées",
@@ -1012,7 +1012,7 @@
       },
       "can_create_kb": {
         "label": "Créer des bases de connaissances",
-        "description": "Créer de nouvelles bases dans l'espace de travail."
+        "description": "Créer de nouvelles bases dans l'espace."
       },
       "can_add_kb_files": {
         "label": "Ajouter des fichiers aux bases",
@@ -1046,7 +1046,7 @@
     "tabInvites": "Invitations",
     "tabPolicy": "Capacités",
     "tabAnnouncement": "Annonce",
-    "announcementTitle": "Annonce de l’espace de travail",
+    "announcementTitle": "Annonce de l’espace",
     "announcementLead": "Cette annonce est visible uniquement par les membres de cet espace.",
     "announcement": {
       "enabledLabel": "Afficher l’annonce",
@@ -1177,7 +1177,7 @@
     },
     "tabAudit": "Audit",
     "tabStatistics": "Statistiques",
-    "statisticsTitle": "Utilisation de l’espace de travail",
+    "statisticsTitle": "Utilisation de l’espace",
     "statisticsLead": "Utilisation des conversations et outils de cet espace.",
     "statsRange": "Période",
     "statsRange1": "Aujourd’hui",

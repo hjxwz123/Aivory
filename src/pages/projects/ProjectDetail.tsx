@@ -419,8 +419,8 @@ export default function ProjectDetail() {
     return (
       <div className="flex-1 grid place-items-center px-5">
         <EmptyState
-          title={t('projects:detail.accessDenied', { defaultValue: 'Projects are unavailable in this workspace.' })}
-          description={t('projects:detail.accessDeniedBody', { defaultValue: 'The workspace administrator has disabled knowledge bases and projects.' })}
+          title={t('projects:detail.accessDenied', { defaultValue: 'Projects are unavailable in this space.' })}
+          description={t('projects:detail.accessDeniedBody', { defaultValue: 'The space administrator has disabled knowledge bases and projects.' })}
           action={<Button onClick={() => navigate('/projects')}>{t('projects:detail.goToProjects')}</Button>}
         />
       </div>

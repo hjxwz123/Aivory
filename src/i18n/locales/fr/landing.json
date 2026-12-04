@@ -87,7 +87,7 @@
   "safety": {
     "eyebrow": "Sécurité et confidentialité",
     "title": "Vos conversations vous appartiennent.",
-    "body": "Aivory n'entraîne pas ses modèles sur vos conversations par défaut. La mémoire est modifiable et exportable. Les espaces de travail peuvent être isolés pour l'entreprise, avec des règles de conservation personnalisées.",
+    "body": "Aivory n'entraîne pas ses modèles sur vos conversations par défaut. La mémoire est modifiable et exportable. Les espaces peuvent être isolés pour l'entreprise, avec des règles de conservation personnalisées.",
     "rows": {
       "noTraining": {
         "title": "Aucun entraînement sur vos discussions",
@@ -104,7 +104,7 @@
     }
   },
   "cta": {
-    "title": "Ouvrez l'espace de travail.",
+    "title": "Ouvrez l'espace.",
     "body": "Un lieu paisible pour écrire, raisonner et lire. Gratuit à l'essai. À vous, ensuite.",
     "primary": "Démarrer une conversation"
   },

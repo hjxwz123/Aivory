@@ -510,7 +510,7 @@
     "untitled": "Untitled conversation",
     "roleUser": "User",
     "roleAssistant": "Assistant",
-    "footer": "Shared from Aivory — a thoughtful AI workspace."
+    "footer": "Shared from Aivory — a thoughtful AI space."
   },
   "code": {
     "wrap": "Wrap code",
@@ -683,7 +683,7 @@
   "visibility": {
     "public": "Public",
     "private": "Private",
-    "publicTooltip": "Visible to everyone in this workspace",
+    "publicTooltip": "Visible to everyone in this space",
     "privateTooltip": "Visible only to you",
     "creatorOnly": "Only the conversation creator can change visibility",
     "makePublic": "Make public",
@@ -692,9 +692,9 @@
     "madePrivate": "Conversation is now private",
     "updateFailed": "Could not change conversation visibility",
     "privateConfirmTitle": "Make this conversation private?",
-    "privateConfirmBody": "Other workspace members will no longer be able to view this conversation or its history. Messages they already sent will remain visible to you.",
+    "privateConfirmBody": "Other space members will no longer be able to view this conversation or its history. Messages they already sent will remain visible to you.",
     "confirmPrivate": "Make private",
-    "privatePermissionRequired": "Your workspace role cannot create private conversations"
+    "privatePermissionRequired": "Your space role cannot create private conversations"
   },
   "buckets": {
     "today": "Today",
@@ -768,14 +768,14 @@
     "download": "Download copy",
     "downloaded": "Downloaded {{count}} personal conversations.",
     "downloadFailed": "Could not download personal conversations",
-    "migrateTitle": "Migrate to the workspace",
-    "migrateDescription": "Move the conversations to {{workspace}} and keep them visible only to you and workspace administrators.",
+    "migrateTitle": "Migrate to the space",
+    "migrateDescription": "Move the conversations to {{workspace}} and keep them visible only to you and space administrators.",
     "migrateUnavailable": "You cannot create private conversations in {{workspace}}, so these conversations can only be downloaded, not migrated.",
     "migrate": "Migrate conversations",
     "confirmTitle": "Migrate personal conversations?",
     "confirmDescription": "All personal conversations will move to {{workspace}}. They cannot be moved back to personal space automatically.",
-    "privateAfterMigration": "The migrated conversations will not be visible to ordinary workspace members.",
-    "adminVisibility": "Workspace owners and administrators can still view these private conversations under their administrative access.",
+    "privateAfterMigration": "The migrated conversations will not be visible to ordinary space members.",
+    "adminVisibility": "Space owners and administrators can still view these private conversations under their administrative access.",
     "linksCleared": "Personal project and knowledge-base links are removed to prevent cross-space references. Messages and conversation attachments are retained.",
     "confirmMigrate": "Confirm migration",
     "migrated": "Migrated {{count}} personal conversations.",
@@ -920,44 +920,44 @@
     "scrollHint": "Scroll down to see my gallery"
   },
   "workspace": {
-    "groupPermissionCeiling": "These workspace permissions remain subject to each member’s site user group. A denial at either layer blocks the operation, including for resource creators. Workspace admins bypass member switches but still obey group and workspace-wide restrictions.",
-    "deleteGroupDenied": "Your user group does not allow deleting workspaces.",
-    "menu": "Workspaces",
+    "groupPermissionCeiling": "These space permissions remain subject to each member’s site user group. A denial at either layer blocks the operation, including for resource creators. Space admins bypass member switches but still obey group and space-wide restrictions.",
+    "deleteGroupDenied": "Your user group does not allow deleting spaces.",
+    "menu": "Spaces",
     "personal": "Personal space",
-    "create": "Create workspace",
+    "create": "Create space",
     "createBody": "A separate, shared space — its conversations, projects and knowledge bases are visible to every member.",
-    "created": "Workspace created",
-    "createFailed": "Could not create the workspace.",
-    "limitReached": "Workspace limit reached for your plan.",
-    "disabled": "Your plan cannot create workspaces.",
-    "namePlaceholder": "Workspace name",
+    "created": "Space created",
+    "createFailed": "Could not create the space.",
+    "limitReached": "Space limit reached for your plan.",
+    "disabled": "Your plan cannot create spaces.",
+    "namePlaceholder": "Space name",
     "members": "Members",
     "membersBody": "{{count}} members",
     "membersLoading": "Loading members…",
-    "membersLoadFailed": "Could not load workspace members.",
+    "membersLoadFailed": "Could not load space members.",
     "inviteLink": "Invite link",
     "rotateInvite": "Reset link (invalidates the old one)",
     "inviteRotated": "New invite link generated — the old one is dead.",
     "inviteRotateFailed": "Could not rotate the invite link.",
     "kick": "Remove member",
     "kickFailed": "Could not remove the member.",
-    "deleteFailed": "Could not delete the workspace.",
-    "leaveFailed": "Could not leave the workspace.",
-    "delete": "Delete workspace",
-    "leave": "Leave workspace",
+    "deleteFailed": "Could not delete the space.",
+    "leaveFailed": "Could not leave the space.",
+    "delete": "Delete space",
+    "leave": "Leave space",
     "backToPersonal": "Switch to personal space",
-    "join": "Join workspace",
-    "inviteBody": "Joining gives you access to this workspace's shared conversations, projects and knowledge bases. Your personal space stays separate.",
+    "join": "Join space",
+    "inviteBody": "Joining gives you access to this space's shared conversations, projects and knowledge bases. Your personal space stays separate.",
     "invitePreview": "Created by {{owner}} · {{count}} members",
     "inviteMissingTitle": "This invite link is no longer valid",
-    "inviteMissingBody": "It may have been reset by the workspace owner. Ask them for a fresh link.",
+    "inviteMissingBody": "It may have been reset by the space owner. Ask them for a fresh link.",
     "backHome": "Back to chat",
     "roleOwner": "Owner",
     "roleMember": "Member",
     "switchSpace": "Switch space",
     "managePermissions": "Manage permissions",
     "memberPermissions": "Member permissions",
-    "memberPermissionsBody": "Set what {{name}} can use, create, and manage across this workspace.",
+    "memberPermissionsBody": "Set what {{name}} can use, create, and manage across this space.",
     "permissionsSaved": "Member permissions updated.",
     "permissionsSaveFailed": "Could not update member permissions.",
     "permissionsConflict": "Member permissions changed on the server.",
@@ -966,45 +966,45 @@
     "permissions": {
       "groups": {
         "useResources": {
-          "label": "Use workspace resources",
+          "label": "Use space resources",
           "description": "Choose which resource families this member can use in chats and projects."
         },
         "createResources": {
-          "label": "Create workspace resources",
+          "label": "Create space resources",
           "description": "Creation rights are independent from usage rights."
         },
         "workspaceContent": {
-          "label": "Workspace content",
+          "label": "Space content",
           "description": "Control projects, conversations, and knowledge-base operations."
         }
       },
       "can_use_prompts": {
         "label": "Use prompts",
-        "description": "Apply prompts from the workspace library."
+        "description": "Apply prompts from the space library."
       },
       "can_use_skills": {
         "label": "Use skills",
-        "description": "Run skills shared in the workspace library."
+        "description": "Run skills shared in the space library."
       },
       "can_use_ai_ppt": {
         "label": "Use AI PPT",
-        "description": "Create and edit AI presentations when the group and workspace both allow it."
+        "description": "Create and edit AI presentations when the group and space both allow it."
       },
       "can_use_mcp": {
         "label": "Use MCP services",
-        "description": "Call tools exposed by MCP services available in this workspace."
+        "description": "Call tools exposed by MCP services available in this space."
       },
       "can_create_prompts": {
         "label": "Create prompts",
-        "description": "Create new prompts in this workspace."
+        "description": "Create new prompts in this space."
       },
       "can_create_skills": {
         "label": "Create skills",
-        "description": "Create new skills in this workspace."
+        "description": "Create new skills in this space."
       },
       "can_create_mcp": {
         "label": "Create MCP services",
-        "description": "Register new MCP services in this workspace."
+        "description": "Register new MCP services in this space."
       },
       "can_create_projects": {
         "label": "Create projects",
@@ -1012,7 +1012,7 @@
       },
       "can_create_skills_prompts": {
         "label": "Create skills and prompts",
-        "description": "Create and manage their own skills and prompts in the workspace library."
+        "description": "Create and manage their own skills and prompts in the space library."
       },
       "can_private_conversations": {
         "label": "Private conversations",
@@ -1020,11 +1020,11 @@
       },
       "can_create_kb": {
         "label": "Create knowledge bases",
-        "description": "Create new workspace knowledge bases."
+        "description": "Create new space knowledge bases."
       },
       "can_add_kb_files": {
         "label": "Add knowledge-base files",
-        "description": "Upload and paste content into workspace knowledge bases."
+        "description": "Upload and paste content into space knowledge bases."
       },
       "can_delete_kb_content": {
         "label": "Delete knowledge-base content",
@@ -1032,11 +1032,11 @@
       },
       "can_edit_messages": {
         "label": "Edit messages",
-        "description": "Save changes to their own messages in place and edit AI replies when their user group and workspace allow it. Editing and resending their own messages remains available."
+        "description": "Save changes to their own messages in place and edit AI replies when their user group and space allow it. Editing and resending their own messages remains available."
       },
       "can_delete_conversations": {
         "label": "Delete conversations",
-        "description": "Delete messages and conversations in this workspace, including conversations they created."
+        "description": "Delete messages and conversations in this space, including conversations they created."
       }
     },
     "roleAdmin": "Admin",
@@ -1047,18 +1047,18 @@
     "readOnlyAccess": "Read-only access",
     "inviteOwnerOnly": "Only the owner can view the current link. Reset it to generate a new one.",
     "readOnlyTitle": "Read-only access",
-    "readOnlyBody": "You are a guest in this workspace. You can read shared conversations but not send messages.",
-    "manageTabs": "Workspace management",
+    "readOnlyBody": "You are a guest in this space. You can read shared conversations but not send messages.",
+    "manageTabs": "Space management",
     "tabProfile": "General",
     "tabMembers": "Members",
     "tabInvites": "Invites",
     "tabPolicy": "Capabilities",
     "tabAnnouncement": "Announcement",
-    "announcementTitle": "Workspace announcement",
-    "announcementLead": "Only members of this workspace can see this announcement.",
+    "announcementTitle": "Space announcement",
+    "announcementLead": "Only members of this space can see this announcement.",
     "announcement": {
       "enabledLabel": "Show announcement",
-      "enabledHint": "Show this announcement to workspace members.",
+      "enabledHint": "Show this announcement to space members.",
       "requireReadLabel": "Require reading",
       "requireReadHint": "Members must wait before closing.",
       "rememberLabel": "Remember dismissal",
@@ -1078,7 +1078,7 @@
       "barTitle": "Top announcement bar",
       "barLead": "Show a compact notice at the top of the chat.",
       "barEnabledLabel": "Enable top bar",
-      "barEnabledHint": "Members see it at the top of this workspace.",
+      "barEnabledHint": "Members see it at the top of this space.",
       "barHtmlLabel": "Bar content (HTML / links)",
       "barHtmlHint": "Keep it short and single-line.",
       "barHtmlPlaceholder": "A short update for members",
@@ -1086,8 +1086,8 @@
       "saved": "Announcement saved"
     },
     "transfer": "Transfer ownership",
-    "transferBody": "The receiver becomes the workspace owner and an admin. You keep the admin role but lose owner-exclusive operations.",
-    "transferConfirmHint": "Type the workspace name \"{{name}}\" to confirm.",
+    "transferBody": "The receiver becomes the space owner and an admin. You keep the admin role but lose owner-exclusive operations.",
+    "transferConfirmHint": "Type the space name \"{{name}}\" to confirm.",
     "transferConfirm": "Transfer",
     "transferDone": "Ownership transferred.",
     "transferFailed": "Could not transfer ownership.",
@@ -1115,24 +1115,24 @@
     "inviteRevoke": "Revoke invite",
     "inviteRevoked": "Invite revoked.",
     "inviteRevokeFailed": "Could not revoke the invite.",
-    "policyLoadFailed": "Could not load the workspace policy.",
-    "policySaved": "Workspace capabilities updated.",
-    "policySaveFailed": "Could not update the workspace policy.",
-    "policyConflict": "Workspace capabilities changed on the server.",
+    "policyLoadFailed": "Could not load the space policy.",
+    "policySaved": "Space capabilities updated.",
+    "policySaveFailed": "Could not update the space policy.",
+    "policyConflict": "Space capabilities changed on the server.",
     "policyConflictHint": "Your unsaved changes are preserved. Reload before saving to avoid overwriting newer settings.",
     "reloadPolicy": "Reload capabilities",
     "policy": {
       "groups": {
         "core": {
           "label": "Core capabilities",
-          "description": "Workspace-wide controls apply to every member, including admins."
+          "description": "Space-wide controls apply to every member, including admins."
         },
         "resources": {
           "label": "Resource library",
           "description": "Turn off a family to hide its library tab and block its use in conversations."
         },
         "content": {
-          "label": "Workspace content",
+          "label": "Space content",
           "description": "Control shared knowledge and file operations."
         }
       },
@@ -1146,11 +1146,11 @@
       },
       "AllowAiPPT": {
         "label": "AI PPT",
-        "description": "Allow AI presentations in this workspace. Group and member restrictions still apply."
+        "description": "Allow AI presentations in this space. Group and member restrictions still apply."
       },
       "AllowPrivateChat": {
         "label": "Private chat",
-        "description": "Allow temporary chats that are not saved to history. The system user group must also allow them; workspace admins follow this switch too."
+        "description": "Allow temporary chats that are not saved to history. The system user group must also allow them; space admins follow this switch too."
       },
       "AllowMCP": {
         "label": "MCP services",
@@ -1158,35 +1158,35 @@
       },
       "AllowSkills": {
         "label": "Skills",
-        "description": "Show and use skill resources in this workspace."
+        "description": "Show and use skill resources in this space."
       },
       "AllowPrompts": {
         "label": "Prompts",
-        "description": "Show and use prompt resources in this workspace."
+        "description": "Show and use prompt resources in this space."
       },
       "AllowKnowledgeBases": {
         "label": "Knowledge bases",
-        "description": "Create and use workspace knowledge bases and projects."
+        "description": "Create and use space knowledge bases and projects."
       },
       "AllowMessageEditing": {
         "label": "Edit messages",
-        "description": "Allow saving own messages in place and editing AI replies. User group and member restrictions still apply; workspace admins also obey this switch. Editing and resending own messages remains available."
+        "description": "Allow saving own messages in place and editing AI replies. User group and member restrictions still apply; space admins also obey this switch. Editing and resending own messages remains available."
       },
       "AllowFileUpload": {
         "label": "File upload",
-        "description": "Attach files to workspace conversations."
+        "description": "Attach files to space conversations."
       },
       "modelAllowlist": "Allowed models",
       "allModels": "All models",
-      "allModelsHint": "Every model the platform offers is usable in this workspace.",
+      "allModelsHint": "Every model the platform offers is usable in this space.",
       "noModels": "No models available.",
       "creditLimit": "Member monthly credit limit",
-      "creditLimitHint": "0 = unlimited. Members hitting the limit cannot start new turns in this workspace."
+      "creditLimitHint": "0 = unlimited. Members hitting the limit cannot start new turns in this space."
     },
     "tabAudit": "Audit",
     "tabStatistics": "Statistics",
-    "statisticsTitle": "Workspace usage",
-    "statisticsLead": "Usage from conversations and tools in this workspace.",
+    "statisticsTitle": "Space usage",
+    "statisticsLead": "Usage from conversations and tools in this space.",
     "statsRange": "Time range",
     "statsRange1": "Today",
     "statsRange7": "Last 7 days",
@@ -1209,14 +1209,14 @@
     "statsInput": "Input tokens",
     "statsOutput": "Output tokens",
     "statsNoData": "No usage in this period.",
-    "statsLoadFailed": "Could not load workspace statistics.",
+    "statsLoadFailed": "Could not load space statistics.",
     "audit": {
       "loadFailed": "Could not load the audit log.",
       "empty": "No audit entries yet.",
       "target": "{{type}}",
       "actions": {
-        "workspace.created": "Workspace created",
-        "workspace.deleted": "Workspace deleted",
+        "workspace.created": "Space created",
+        "workspace.deleted": "Space deleted",
         "workspace.transferred": "Ownership transferred",
         "member.joined": "Member joined",
         "member.left": "Member left",
@@ -1229,7 +1229,7 @@
         "resource.visibility_changed": "Resource visibility changed",
         "policy.updated": "Capability policy changed",
         "announcement.updated": "Announcement updated",
-        "workspace.profile_updated": "Workspace information updated"
+        "workspace.profile_updated": "Space information updated"
       }
     },
     "domainLocked": "Personal space locked by your administrator"

@@ -502,7 +502,7 @@
     "untitled": "未命名对话",
     "roleUser": "用户",
     "roleAssistant": "助手",
-    "footer": "由 Aivory 分享 —— 一个用心的 AI 工作空间。"
+    "footer": "由 Aivory 分享 —— 一个用心的 AI 空间。"
   },
   "code": {
     "wrap": "代码自动换行",
@@ -675,7 +675,7 @@
   "visibility": {
     "public": "公开",
     "private": "私密",
-    "publicTooltip": "工作空间内的所有成员都可查看",
+    "publicTooltip": "空间内的所有成员都可查看",
     "privateTooltip": "仅自己可见",
     "creatorOnly": "只有对话创建者可以更改公开状态",
     "makePublic": "设为公开",
@@ -684,9 +684,9 @@
     "madePrivate": "对话已设为私密",
     "updateFailed": "无法更改对话的公开状态",
     "privateConfirmTitle": "将这段对话设为私密？",
-    "privateConfirmBody": "其他工作空间成员将无法再查看这段对话及其历史记录。他们此前发送的消息会保留，并继续对你可见。",
+    "privateConfirmBody": "其他空间成员将无法再查看这段对话及其历史记录。他们此前发送的消息会保留，并继续对你可见。",
     "confirmPrivate": "设为私密",
-    "privatePermissionRequired": "你在此工作空间的角色无法创建私密对话"
+    "privatePermissionRequired": "你在此空间的角色无法创建私密对话"
   },
   "buckets": {
     "today": "今天",
@@ -760,14 +760,14 @@
     "download": "下载副本",
     "downloaded": "已下载 {{count}} 个个人对话。",
     "downloadFailed": "个人对话下载失败",
-    "migrateTitle": "迁移到工作空间",
-    "migrateDescription": "将个人对话迁移到 {{workspace}}，并保持仅自己和工作空间管理员可见。",
+    "migrateTitle": "迁移到空间",
+    "migrateDescription": "将个人对话迁移到 {{workspace}}，并保持仅自己和空间管理员可见。",
     "migrateUnavailable": "你在 {{workspace}} 中没有创建私有对话的权限，因此这些对话只能下载，不能迁移。",
     "migrate": "迁移对话",
     "confirmTitle": "确认迁移个人对话？",
     "confirmDescription": "全部个人对话将移入 {{workspace}}。此操作完成后不能自动移回个人空间。",
-    "privateAfterMigration": "迁移后，对话不会向普通工作空间成员公开。",
-    "adminVisibility": "工作空间所有者和管理员仍可按照管理权限查看这些私有对话。",
+    "privateAfterMigration": "迁移后，对话不会向普通空间成员公开。",
+    "adminVisibility": "空间所有者和管理员仍可按照管理权限查看这些私有对话。",
     "linksCleared": "为避免跨空间引用，个人项目和个人知识库关联会被移除；消息和对话附件会保留。",
     "confirmMigrate": "确认迁移",
     "migrated": "已迁移 {{count}} 个个人对话。",
@@ -912,34 +912,34 @@
     "scrollHint": "下拉查看我的画廊"
   },
   "workspace": {
-    "groupPermissionCeiling": "这里设置工作空间权限，仍受成员所属全站用户组限制。任一层禁用，对应操作都不可用，资源创建者也须遵守。工作空间管理员不受成员级开关限制，但仍受用户组与空间总开关限制。",
-    "deleteGroupDenied": "所属用户组不允许删除工作空间。",
-    "menu": "工作空间",
+    "groupPermissionCeiling": "这里设置空间权限，仍受成员所属全站用户组限制。任一层禁用，对应操作都不可用，资源创建者也须遵守。空间管理员不受成员级开关限制，但仍受用户组与空间总开关限制。",
+    "deleteGroupDenied": "所属用户组不允许删除空间。",
+    "menu": "空间",
     "personal": "个人空间",
-    "create": "创建工作空间",
+    "create": "创建空间",
     "createBody": "一个完全独立的共享空间——其中的对话、项目和知识库对所有成员可见。",
-    "created": "工作空间已创建",
-    "createFailed": "创建工作空间失败。",
-    "limitReached": "你的套餐已达到可创建工作空间上限。",
-    "disabled": "你的套餐不支持创建工作空间。",
-    "namePlaceholder": "工作空间名称",
+    "created": "空间已创建",
+    "createFailed": "创建空间失败。",
+    "limitReached": "你的套餐已达到可创建空间上限。",
+    "disabled": "你的套餐不支持创建空间。",
+    "namePlaceholder": "空间名称",
     "members": "成员",
     "membersBody": "{{count}} 名成员",
     "membersLoading": "正在加载成员…",
-    "membersLoadFailed": "无法加载工作空间成员。",
+    "membersLoadFailed": "无法加载空间成员。",
     "inviteLink": "邀请链接",
     "rotateInvite": "重置链接（旧链接立即失效）",
     "inviteRotated": "已生成新邀请链接，旧链接已失效。",
     "inviteRotateFailed": "重置邀请链接失败。",
     "kick": "移除成员",
     "kickFailed": "移除成员失败。",
-    "deleteFailed": "无法删除工作空间。",
-    "leaveFailed": "无法退出工作空间。",
-    "delete": "删除工作空间",
-    "leave": "退出工作空间",
+    "deleteFailed": "无法删除空间。",
+    "leaveFailed": "无法退出空间。",
+    "delete": "删除空间",
+    "leave": "退出空间",
     "backToPersonal": "切回个人空间",
-    "join": "加入工作空间",
-    "inviteBody": "加入后即可访问该工作空间的共享对话、项目和知识库。你的个人空间保持独立。",
+    "join": "加入空间",
+    "inviteBody": "加入后即可访问该空间的共享对话、项目和知识库。你的个人空间保持独立。",
     "invitePreview": "由 {{owner}} 创建 · {{count}} 名成员",
     "inviteMissingTitle": "该邀请链接已失效",
     "inviteMissingBody": "可能已被创建者重置。请向创建者索取新的链接。",
@@ -949,7 +949,7 @@
     "switchSpace": "切换空间",
     "managePermissions": "管理权限",
     "memberPermissions": "成员权限",
-    "memberPermissionsBody": "设置 {{name}} 在此工作空间中可以使用、创建和管理的内容。",
+    "memberPermissionsBody": "设置 {{name}} 在此空间中可以使用、创建和管理的内容。",
     "permissionsSaved": "成员权限已更新。",
     "permissionsSaveFailed": "成员权限更新失败。",
     "permissionsConflict": "成员权限已在其他位置更新。",
@@ -958,45 +958,45 @@
     "permissions": {
       "groups": {
         "useResources": {
-          "label": "使用工作空间资源",
+          "label": "使用空间资源",
           "description": "选择成员可以在对话和项目中使用的资源类型。"
         },
         "createResources": {
-          "label": "创建工作空间资源",
+          "label": "创建空间资源",
           "description": "创建权限与使用权限相互独立。"
         },
         "workspaceContent": {
-          "label": "工作空间内容",
+          "label": "空间内容",
           "description": "控制项目、对话和知识库操作。"
         }
       },
       "can_use_prompts": {
         "label": "使用提示词",
-        "description": "使用工作空间资源库中的提示词。"
+        "description": "使用空间资源库中的提示词。"
       },
       "can_use_skills": {
         "label": "使用技能",
-        "description": "运行工作空间资源库中共享的技能。"
+        "description": "运行空间资源库中共享的技能。"
       },
       "can_use_mcp": {
         "label": "使用 MCP 服务",
-        "description": "调用此工作空间中可用 MCP 服务提供的工具。"
+        "description": "调用此空间中可用 MCP 服务提供的工具。"
       },
       "can_use_ai_ppt": {
         "label": "使用 AI PPT",
-        "description": "用户组和工作空间都允许时，可制作和编辑 AI 演示文稿。"
+        "description": "用户组和空间都允许时，可制作和编辑 AI 演示文稿。"
       },
       "can_create_prompts": {
         "label": "创建提示词",
-        "description": "在此工作空间创建新的提示词。"
+        "description": "在此空间创建新的提示词。"
       },
       "can_create_skills": {
         "label": "创建技能",
-        "description": "在此工作空间创建新的技能。"
+        "description": "在此空间创建新的技能。"
       },
       "can_create_mcp": {
         "label": "创建 MCP 服务",
-        "description": "在此工作空间注册新的 MCP 服务。"
+        "description": "在此空间注册新的 MCP 服务。"
       },
       "can_create_projects": {
         "label": "创建项目",
@@ -1004,7 +1004,7 @@
       },
       "can_create_skills_prompts": {
         "label": "创建技能和提示词",
-        "description": "在工作空间资源库中创建和管理自己添加的技能与提示词。"
+        "description": "在空间资源库中创建和管理自己添加的技能与提示词。"
       },
       "can_private_conversations": {
         "label": "私密对话",
@@ -1012,11 +1012,11 @@
       },
       "can_create_kb": {
         "label": "创建知识库",
-        "description": "创建新的工作空间知识库。"
+        "description": "创建新的空间知识库。"
       },
       "can_add_kb_files": {
         "label": "添加知识库文件",
-        "description": "向工作空间知识库上传文件或粘贴内容。"
+        "description": "向空间知识库上传文件或粘贴内容。"
       },
       "can_delete_kb_content": {
         "label": "删除知识库内容",
@@ -1028,7 +1028,7 @@
       },
       "can_delete_conversations": {
         "label": "删除对话",
-        "description": "删除此工作空间内的消息和整个对话，包括自己创建的对话。"
+        "description": "删除此空间内的消息和整个对话，包括自己创建的对话。"
       }
     },
     "roleAdmin": "管理员",
@@ -1039,18 +1039,18 @@
     "readOnlyAccess": "只读访问",
     "inviteOwnerOnly": "只有所有者可以查看当前链接。重置后可生成新链接。",
     "readOnlyTitle": "只读访问",
-    "readOnlyBody": "你是该工作空间的游客，可以阅读共享对话，但不能发送消息。",
-    "manageTabs": "工作空间管理",
+    "readOnlyBody": "你是该空间的游客，可以阅读共享对话，但不能发送消息。",
+    "manageTabs": "空间管理",
     "tabProfile": "基本信息",
     "tabMembers": "成员",
     "tabInvites": "邀请",
     "tabPolicy": "能力",
     "tabAnnouncement": "公告",
-    "announcementTitle": "工作空间公告",
-    "announcementLead": "仅此工作空间的成员可以看到此公告。",
+    "announcementTitle": "空间公告",
+    "announcementLead": "仅此空间的成员可以看到此公告。",
     "announcement": {
       "enabledLabel": "显示公告",
-      "enabledHint": "向工作空间成员显示此公告。",
+      "enabledHint": "向空间成员显示此公告。",
       "requireReadLabel": "必须阅读",
       "requireReadHint": "成员关闭前必须等待。",
       "rememberLabel": "记住关闭状态",
@@ -1070,7 +1070,7 @@
       "barTitle": "顶部公告栏",
       "barLead": "在聊天顶部显示简短通知。",
       "barEnabledLabel": "启用顶部栏",
-      "barEnabledHint": "成员会在此工作空间顶部看到它。",
+      "barEnabledHint": "成员会在此空间顶部看到它。",
       "barHtmlLabel": "公告栏内容（HTML / 链接）",
       "barHtmlHint": "请保持简短且单行。",
       "barHtmlPlaceholder": "给成员的简短更新",
@@ -1078,8 +1078,8 @@
       "saved": "公告已保存"
     },
     "transfer": "转移所有权",
-    "transferBody": "接收者将成为工作空间所有者和管理员。你保留管理员角色，但失去所有者专属操作。",
-    "transferConfirmHint": "输入工作空间名称“{{name}}”以确认。",
+    "transferBody": "接收者将成为空间所有者和管理员。你保留管理员角色，但失去所有者专属操作。",
+    "transferConfirmHint": "输入空间名称“{{name}}”以确认。",
     "transferConfirm": "转移",
     "transferDone": "所有权已转移。",
     "transferFailed": "所有权转移失败。",
@@ -1107,24 +1107,24 @@
     "inviteRevoke": "撤销邀请",
     "inviteRevoked": "邀请已撤销。",
     "inviteRevokeFailed": "撤销邀请失败。",
-    "policyLoadFailed": "工作空间策略加载失败。",
-    "policySaved": "工作空间能力已更新。",
-    "policySaveFailed": "工作空间策略更新失败。",
-    "policyConflict": "工作空间能力已在其他位置更新。",
+    "policyLoadFailed": "空间策略加载失败。",
+    "policySaved": "空间能力已更新。",
+    "policySaveFailed": "空间策略更新失败。",
+    "policyConflict": "空间能力已在其他位置更新。",
     "policyConflictHint": "你的未保存更改已保留。请先重新加载，避免覆盖较新的设置。",
     "reloadPolicy": "重新加载能力",
     "policy": {
       "groups": {
         "core": {
           "label": "核心能力",
-          "description": "工作空间级开关对所有成员生效，包括管理员。"
+          "description": "空间级开关对所有成员生效，包括管理员。"
         },
         "resources": {
           "label": "资源库",
           "description": "关闭某一类资源后，会隐藏对应标签并禁止在对话中使用。"
         },
         "content": {
-          "label": "工作空间内容",
+          "label": "空间内容",
           "description": "控制共享知识与文件操作。"
         }
       },
@@ -1138,11 +1138,11 @@
       },
       "AllowPrivateChat": {
         "label": "隐私对话",
-        "description": "允许使用不保存到历史的临时对话。还须系统用户组允许；工作空间管理员同样受此开关限制。"
+        "description": "允许使用不保存到历史的临时对话。还须系统用户组允许；空间管理员同样受此开关限制。"
       },
       "AllowAiPPT": {
         "label": "AI PPT",
-        "description": "允许在此工作空间制作 AI 演示文稿；用户组和成员权限仍可限制。"
+        "description": "允许在此空间制作 AI 演示文稿；用户组和成员权限仍可限制。"
       },
       "AllowMCP": {
         "label": "MCP 服务",
@@ -1150,15 +1150,15 @@
       },
       "AllowSkills": {
         "label": "技能",
-        "description": "在此工作空间显示并使用技能资源。"
+        "description": "在此空间显示并使用技能资源。"
       },
       "AllowPrompts": {
         "label": "提示词",
-        "description": "在此工作空间显示并使用提示词资源。"
+        "description": "在此空间显示并使用提示词资源。"
       },
       "AllowKnowledgeBases": {
         "label": "知识库",
-        "description": "创建并使用工作空间知识库和项目。"
+        "description": "创建并使用空间知识库和项目。"
       },
       "AllowMessageEditing": {
         "label": "消息编辑",
@@ -1166,19 +1166,19 @@
       },
       "AllowFileUpload": {
         "label": "文件上传",
-        "description": "在工作空间对话中附加文件。"
+        "description": "在空间对话中附加文件。"
       },
       "modelAllowlist": "允许的模型",
       "allModels": "全部模型",
-      "allModelsHint": "本工作空间可使用平台提供的全部模型。",
+      "allModelsHint": "本空间可使用平台提供的全部模型。",
       "noModels": "暂无可用模型。",
       "creditLimit": "成员月度额度",
-      "creditLimitHint": "0 表示不限。达到额度的成员不能再在该工作空间发起新对话轮次。"
+      "creditLimitHint": "0 表示不限。达到额度的成员不能再在该空间发起新对话轮次。"
     },
     "tabAudit": "审计",
     "tabStatistics": "统计",
-    "statisticsTitle": "工作空间使用情况",
-    "statisticsLead": "查看此工作空间中的对话和工具使用情况。",
+    "statisticsTitle": "空间使用情况",
+    "statisticsLead": "查看此空间中的对话和工具使用情况。",
     "statsRange": "时间范围",
     "statsRange1": "今天",
     "statsRange7": "最近 7 天",
@@ -1201,14 +1201,14 @@
     "statsInput": "输入 Token",
     "statsOutput": "输出 Token",
     "statsNoData": "此时间范围内暂无使用数据。",
-    "statsLoadFailed": "无法加载工作空间统计数据。",
+    "statsLoadFailed": "无法加载空间统计数据。",
     "audit": {
       "loadFailed": "审计日志加载失败。",
       "empty": "还没有审计记录。",
       "target": "{{type}}",
       "actions": {
-        "workspace.created": "创建工作空间",
-        "workspace.deleted": "删除工作空间",
+        "workspace.created": "创建空间",
+        "workspace.deleted": "删除空间",
         "workspace.transferred": "所有权转移",
         "member.joined": "成员加入",
         "member.left": "成员退出",
@@ -1221,7 +1221,7 @@
         "resource.visibility_changed": "资源可见范围变更",
         "policy.updated": "能力策略变更",
         "announcement.updated": "公告更新",
-        "workspace.profile_updated": "更新工作空间资料"
+        "workspace.profile_updated": "更新空间资料"
       }
     },
     "domainLocked": "个人空间已由管理员锁定"

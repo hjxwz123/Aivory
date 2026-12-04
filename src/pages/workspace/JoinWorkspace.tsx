@@ -76,7 +76,7 @@ export default function JoinWorkspace() {
             icon={<Ghost size={22} aria-hidden />}
             title={t('chat:workspace.inviteMissingTitle', { defaultValue: 'This invite link is no longer valid' })}
             description={t('chat:workspace.inviteMissingBody', {
-              defaultValue: 'It may have been reset by the workspace owner. Ask them for a fresh link.',
+              defaultValue: 'It may have been reset by the space owner. Ask them for a fresh link.',
             })}
             action={
               <Button asChild variant="secondary">
@@ -105,12 +105,12 @@ export default function JoinWorkspace() {
             <p className="mt-4 text-sm leading-relaxed text-[var(--color-fg-muted)]">
               {t('chat:workspace.inviteBody', {
                 defaultValue:
-                  'Joining gives you access to this workspace’s shared conversations, projects and knowledge bases. Your personal space stays separate.',
+                  'Joining gives you access to this space’s shared conversations, projects and knowledge bases. Your personal space stays separate.',
               })}
             </p>
             <div className="mt-5 flex items-center gap-2">
               <Button onClick={() => void join()} loading={busy}>
-                {t('chat:workspace.join', { defaultValue: 'Join workspace' })}
+                {t('chat:workspace.join', { defaultValue: 'Join space' })}
               </Button>
               <Button asChild variant="ghost">
                 <Link to="/">{t('common:actions.cancel')}</Link>

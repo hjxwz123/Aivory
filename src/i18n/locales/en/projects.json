@@ -13,7 +13,7 @@
   },
   "list": {
     "title": "Projects",
-    "subtitle": "Workspaces with their own instructions, files, and chats.",
+    "subtitle": "Spaces with their own instructions, files, and chats.",
     "searchPlaceholder": "Search projects",
     "createCta": "New project",
     "noMatchesTitle": "No matching projects",
@@ -25,8 +25,8 @@
     "emptyBody": "Keep related chats, files and instructions together in a project.",
     "filterAll": "All",
     "filterPinned": "Pinned",
-    "accessDenied": "Projects are unavailable in this workspace.",
-    "accessDeniedBody": "The workspace administrator has disabled knowledge bases and projects."
+    "accessDenied": "Projects are unavailable in this space.",
+    "accessDeniedBody": "The space administrator has disabled knowledge bases and projects."
   },
   "card": {
     "files_one": "{{count}} file",
@@ -87,9 +87,9 @@
       "unpin": "Unpin project",
       "delete": "Delete project",
       "makePrivate": "Make private",
-      "makeShared": "Share with workspace",
-      "visibilityPrivate": "Project is now private to you and workspace admins.",
-      "visibilityShared": "Project is now shared with the workspace."
+      "makeShared": "Share with space",
+      "visibilityPrivate": "Project is now private to you and space admins.",
+      "visibilityShared": "Project is now shared with the space."
     },
     "renameTitle": "Rename project",
     "renameSave": "Save",
@@ -98,7 +98,7 @@
     "editDescription": "Update the name, description, accent, or marker.",
     "editNameLabel": "Name",
     "editDescLabel": "Description",
-    "editDescPlaceholder": "What is this workspace for?",
+    "editDescPlaceholder": "What is this space for?",
     "editAccentLabel": "Accent",
     "editEmojiLabel": "Marker",
     "editEmojiPlaceholder": "✦",
@@ -115,8 +115,8 @@
     "notFoundTitle": "That project isn't here.",
     "notFoundBody": "It may have been deleted, or the link is wrong.",
     "goToProjects": "Go to projects",
-    "accessDenied": "Projects are unavailable in this workspace.",
-    "accessDeniedBody": "The workspace administrator has disabled knowledge bases and projects."
+    "accessDenied": "Projects are unavailable in this space.",
+    "accessDeniedBody": "The space administrator has disabled knowledge bases and projects."
   },
   "create": {
     "title": "New project",
@@ -133,7 +133,7 @@
     "cancel": "Cancel",
     "created": "Project created",
     "limitReached": "You've reached your plan's project limit.",
-    "workspacePermissionRequired": "You do not have permission to create projects in this workspace.",
+    "workspacePermissionRequired": "You do not have permission to create projects in this space.",
     "nameExists": "A project with this name already exists."
   },
   "accent": {

@@ -170,7 +170,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
         defaultLabel: 'Users',
         keywords: ['account', 'ban', 'role', 'admin', 'login history', '账号', '封禁', '角色', '管理员', '登录记录'],
       },
-      { to: '/admin/workspaces', labelKey: 'admin:workspaces.title', defaultLabel: 'Workspaces', keywords: ['team', 'organization', '团队', '组织'] },
+      { to: '/admin/workspaces', labelKey: 'admin:workspaces.title', defaultLabel: 'Spaces', keywords: ['team', 'organization', '团队', '组织'] },
       {
         to: '/admin/settings/registration',
         labelKey: 'admin:menu.registrationPolicy',

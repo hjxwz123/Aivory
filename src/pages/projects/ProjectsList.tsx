@@ -116,8 +116,8 @@ export default function ProjectsList() {
             <EmptyState
               className="mt-6"
               icon={<FolderKanban size={20} aria-hidden />}
-              title={t('projects:list.accessDenied', { defaultValue: 'Projects are unavailable in this workspace.' })}
-              description={t('projects:list.accessDeniedBody', { defaultValue: 'The workspace administrator has disabled knowledge bases and projects.' })}
+              title={t('projects:list.accessDenied', { defaultValue: 'Projects are unavailable in this space.' })}
+              description={t('projects:list.accessDeniedBody', { defaultValue: 'The space administrator has disabled knowledge bases and projects.' })}
             />
           ) : !loaded && loadError ? (
             <ErrorState

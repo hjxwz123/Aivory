@@ -105,8 +105,8 @@ export default function KnowledgeBaseDetail() {
       const updated = await kbsApi.update(kb.id, { is_public: kb.is_public === false })
       setKB(updated)
       toast.success(updated.is_public
-        ? t('kb:detail.visibilityShared', { defaultValue: 'Knowledge base is now shared with the workspace.' })
-        : t('kb:detail.visibilityPrivate', { defaultValue: 'Knowledge base is now private to you and workspace admins.' }))
+        ? t('kb:detail.visibilityShared', { defaultValue: 'Knowledge base is now shared with the space.' })
+        : t('kb:detail.visibilityPrivate', { defaultValue: 'Knowledge base is now private to you and space admins.' }))
     } catch {
       toast.error(t('kb:detail.visibilityFailed', { defaultValue: 'Could not update the visibility.' }))
     } finally {
@@ -585,7 +585,7 @@ export default function KnowledgeBaseDetail() {
           description={
             canUseWorkspaceKnowledgeBases
               ? t('kb:groupPermissionRequired', { defaultValue: 'Your user group does not have knowledge-base access.' })
-              : t('kb:workspaceDisabledBody', { defaultValue: 'The workspace administrator has disabled knowledge bases.' })
+              : t('kb:workspaceDisabledBody', { defaultValue: 'The space administrator has disabled knowledge bases.' })
           }
           action={<Button onClick={() => navigate('/')}>{t('common:actions.back')}</Button>}
         />
@@ -648,7 +648,7 @@ export default function KnowledgeBaseDetail() {
     : kb.access_role === 'write'
       ? t('kb:access.write', { defaultValue: 'Can upload' })
       : kb.access_role === 'workspace'
-        ? t('kb:access.workspace', { defaultValue: 'Workspace' })
+        ? t('kb:access.workspace', { defaultValue: 'Space' })
         : t('kb:access.owner', { defaultValue: 'Owner' })
 
   return (
@@ -697,7 +697,7 @@ export default function KnowledgeBaseDetail() {
                       {kb.is_public !== false ? <Lock size={13} aria-hidden /> : <Unlock size={13} aria-hidden />}
                       {kb.is_public !== false
                         ? t('kb:detail.makePrivate', { defaultValue: 'Make private' })
-                        : t('kb:detail.makeShared', { defaultValue: 'Share with workspace' })}
+                        : t('kb:detail.makeShared', { defaultValue: 'Share with space' })}
                     </DropdownMenuItem>
                   ) : null}
                   {canManageMembers ? (
@@ -1485,7 +1485,7 @@ function WorkspaceKnowledgeBaseMembersDialog({
           <DialogTitle>{t('kb:workspaceMembers.title', { defaultValue: 'Knowledge-base member permissions' })}</DialogTitle>
           <DialogDescription>
             {t('kb:workspaceMembers.description', {
-              defaultValue: 'These settings apply only to this knowledge base. Workspace member permissions remain the upper limit.',
+              defaultValue: 'These settings apply only to this knowledge base. Space member permissions remain the upper limit.',
             })}
           </DialogDescription>
         </DialogHeader>
@@ -1501,7 +1501,7 @@ function WorkspaceKnowledgeBaseMembersDialog({
             ) : loadFailed ? (
               <div role="alert" className="flex min-h-40 flex-col items-center justify-center gap-3 px-4 py-8 text-center">
                 <p className="text-sm text-[var(--color-fg-muted)]">
-                  {t('kb:workspaceMembers.loadFailed', { defaultValue: 'Could not load workspace members.' })}
+                  {t('kb:workspaceMembers.loadFailed', { defaultValue: 'Could not load space members.' })}
                 </p>
                 <Button size="sm" variant="secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
                   {t('common:actions.tryAgain')}
@@ -1509,7 +1509,7 @@ function WorkspaceKnowledgeBaseMembersDialog({
               </div>
             ) : members.length === 0 ? (
               <div className="py-10 text-center text-sm text-[var(--color-fg-muted)]">
-                {t('kb:workspaceMembers.empty', { defaultValue: 'No workspace members.' })}
+                {t('kb:workspaceMembers.empty', { defaultValue: 'No space members.' })}
               </div>
             ) : members.map((member) => (
               <div key={member.user_id} className="grid gap-3 px-1 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_9rem] sm:items-center">
@@ -1522,7 +1522,7 @@ function WorkspaceKnowledgeBaseMembersDialog({
                     <div className="truncate text-[13px] font-medium text-[var(--color-fg)]">{member.name || member.email}</div>
                     <div className="truncate text-[11.5px] text-[var(--color-fg-subtle)]">
                       {member.locked
-                        ? t('kb:workspaceMembers.manager', { defaultValue: 'Workspace owner or admin' })
+                        ? t('kb:workspaceMembers.manager', { defaultValue: 'Space owner or admin' })
                         : member.email}
                     </div>
                   </div>

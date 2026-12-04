@@ -44,7 +44,7 @@
   "switchCta": "Switch",
   "upgradeCta": "Upgrade",
   "upgradeTitle": "Switch to {{name}}",
-  "upgradeBody": "Group changes are handled by an administrator. Contact your workspace admin to move to this group.",
+  "upgradeBody": "Group changes are handled by an administrator. Contact your space admin to move to this group.",
   "priceFree": "Free",
   "loadFailed": "Couldn’t load groups",
   "loadPackagesFailed": "Couldn’t load permanent credit packages",

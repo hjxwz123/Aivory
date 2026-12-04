@@ -13,7 +13,7 @@
   },
   "list": {
     "title": "プロジェクト",
-    "subtitle": "独自の指示、ファイル、チャットを持つワークスペース。",
+    "subtitle": "独自の指示、ファイル、チャットを持つスペース。",
     "searchPlaceholder": "プロジェクトを検索",
     "createCta": "新しいプロジェクト",
     "noMatchesTitle": "一致するプロジェクトがありません",
@@ -25,8 +25,8 @@
     "emptyBody": "関連するチャット、ファイル、指示をプロジェクトにまとめます。",
     "filterAll": "すべて",
     "filterPinned": "ピン留め",
-    "accessDenied": "このワークスペースではプロジェクトを利用できません。",
-    "accessDeniedBody": "ワークスペース管理者がナレッジベースとプロジェクトを無効にしています。"
+    "accessDenied": "このスペースではプロジェクトを利用できません。",
+    "accessDeniedBody": "スペース管理者がナレッジベースとプロジェクトを無効にしています。"
   },
   "card": {
     "files_one": "{{count}} 件のファイル",
@@ -87,9 +87,9 @@
       "unpin": "ピン留めを解除",
       "delete": "プロジェクトを削除",
       "makePrivate": "非公開にする",
-      "makeShared": "ワークスペースと共有",
+      "makeShared": "スペースと共有",
       "visibilityPrivate": "プロジェクトはあなたと管理者のみに非公開になりました。",
-      "visibilityShared": "プロジェクトはワークスペースと共有されました。"
+      "visibilityShared": "プロジェクトはスペースと共有されました。"
     },
     "renameTitle": "プロジェクトの名前を変更",
     "renameSave": "保存",
@@ -98,7 +98,7 @@
     "editDescription": "名前、説明、アクセントカラー、マーカーを更新します。",
     "editNameLabel": "名前",
     "editDescLabel": "説明",
-    "editDescPlaceholder": "このワークスペースは何のためのものですか？",
+    "editDescPlaceholder": "このスペースは何のためのものですか？",
     "editAccentLabel": "アクセントカラー",
     "editEmojiLabel": "マーカー",
     "editEmojiPlaceholder": "✦",
@@ -115,8 +115,8 @@
     "notFoundTitle": "そのプロジェクトはここにありません。",
     "notFoundBody": "削除されたか、リンクが誤っている可能性があります。",
     "goToProjects": "プロジェクトへ移動",
-    "accessDenied": "このワークスペースではプロジェクトを利用できません。",
-    "accessDeniedBody": "ワークスペース管理者がナレッジベースとプロジェクトを無効にしています。"
+    "accessDenied": "このスペースではプロジェクトを利用できません。",
+    "accessDeniedBody": "スペース管理者がナレッジベースとプロジェクトを無効にしています。"
   },
   "create": {
     "title": "新しいプロジェクト",
@@ -133,7 +133,7 @@
     "cancel": "キャンセル",
     "created": "プロジェクトを作成しました",
     "limitReached": "プランのプロジェクト作成上限に達しました。",
-    "workspacePermissionRequired": "このワークスペースでプロジェクトを作成する権限がありません。",
+    "workspacePermissionRequired": "このスペースでプロジェクトを作成する権限がありません。",
     "nameExists": "同じ名前のプロジェクトが既に存在します。"
   },
   "accent": {

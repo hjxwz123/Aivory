@@ -99,7 +99,7 @@
   "groupPermissionRequired": "Votre groupe d'utilisateurs n'a pas accès aux bases de connaissances.",
   "accessRevokedTitle": "Accès à la base de connaissances retiré",
   "accessRevokedBody": "Cette base de connaissances a été supprimée ou ne vous est plus partagée.",
-  "workspaceCreatePermissionRequired": "Vous n'avez pas l'autorisation de créer des bases de connaissances dans cet espace de travail.",
+  "workspaceCreatePermissionRequired": "Vous n'avez pas l'autorisation de créer des bases de connaissances dans cet espace.",
   "fileUploadPermissionRequired": "Votre groupe d'utilisateurs n'a pas l'autorisation de téléverser des fichiers.",
   "sharingPermissionRequired": "Votre groupe d'utilisateurs n'a pas l'autorisation de partager des bases de connaissances.",
   "permissionChanged": "Vos droits d'accès ont changé. La base de connaissances a été actualisée.",
@@ -107,7 +107,7 @@
   "access": {
     "read": "Lecture seule",
     "write": "Téléversement autorisé",
-    "workspace": "Espace de travail",
+    "workspace": "Espace",
     "owner": "Créateur",
     "ownerName": "Créateur : {{name}}",
     "sharedBy": "Partagée par {{name}}"
@@ -151,6 +151,6 @@
     "count_one": "{{count}} base",
     "count_other": "{{count}} bases"
   },
-  "workspaceDisabledTitle": "Les bases de connaissances ne sont pas disponibles dans cet espace de travail.",
-  "workspaceDisabledBody": "L'administrateur de l'espace de travail a désactivé les bases de connaissances."
+  "workspaceDisabledTitle": "Les bases de connaissances ne sont pas disponibles dans cet espace.",
+  "workspaceDisabledBody": "L'administrateur de l'espace a désactivé les bases de connaissances."
 }
