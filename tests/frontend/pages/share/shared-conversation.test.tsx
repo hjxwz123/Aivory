@@ -66,6 +66,7 @@ describe('shared conversation loading', () => {
     expect(mocks.get).toHaveBeenCalledWith('first')
     expect(container.textContent).toContain('Shared title')
     expect(container.textContent).toContain('Shared answer')
+    expect(container.textContent).toContain('内容由 AI 生成，重要的内容请自行核验。')
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
