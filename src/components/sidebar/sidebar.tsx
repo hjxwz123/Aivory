@@ -1,10 +1,12 @@
 import { WorkspaceIcon } from '@/components/workspace/workspace-icon'
 import { useDesktopDownload } from '@/hooks/use-desktop-download'
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   Search,
   Plus,
+  PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -460,6 +462,7 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
   }
 
   return (
+    <>
     <aside
       id={sidebarId}
       ref={sidebarRef}
@@ -490,7 +493,7 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
           (§workspaces spec: sidebar 上方原先显示 aivory 的地方显示工作空间名称).
           Keyed on the active space so switching replays a fade-in (§ workspace
           switch animation) instead of the name jump-cutting. */}
-      <div className="flex h-[56px] shrink-0 items-center justify-between px-3 max-sm:h-12 max-sm:px-2">
+      <div data-window-sidebar-header className="flex h-[56px] shrink-0 items-center justify-between px-3 max-sm:h-12 max-sm:px-2">
         {/* The brand mark sits on the nav icons' x-line (18px) in both rail
             states, so collapsing never moves it. */}
         {!compact ? (
@@ -564,7 +567,7 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
               type="button"
               onClick={toggleSidebar}
               aria-label={t('commandMenu.actions.toggleSidebar')}
-              className="inline-flex items-center justify-center size-7 rounded-[7px] text-[var(--color-fg-muted)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+              className="inline-flex items-center justify-center size-7 shrink-0 rounded-[7px] text-[var(--color-fg-muted)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
             >
               <PanelLeftClose size={14} aria-hidden />
             </button>
@@ -994,6 +997,25 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
         />
       ) : null}
     </aside>
+    {variant === 'desktop' && typeof window !== 'undefined' && window.aivoryDesktop && createPortal(
+      <Tooltip content={t('commandMenu.actions.toggleSidebar')} shortcut={formatShortcut('B')} side="bottom">
+        <button
+          id="aivory-sidebar-reopen"
+          type="button"
+          aria-label={t('commandMenu.actions.toggleSidebar')}
+          aria-expanded={false}
+          aria-controls={sidebarId}
+          tabIndex={collapsed ? 0 : -1}
+          aria-hidden={!collapsed || undefined}
+          onClick={toggleSidebar}
+          className="hidden size-8 items-center justify-center rounded-[8px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+        >
+          <PanelLeft size={17} aria-hidden />
+        </button>
+      </Tooltip>,
+      document.body,
+    )}
+    </>
   )
 }
 

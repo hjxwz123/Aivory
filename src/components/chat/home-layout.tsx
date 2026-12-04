@@ -476,10 +476,11 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
     <div
       ref={root}
       data-home-scene={scene}
+      data-window-home
       className="relative min-h-0 flex-1 flex flex-col overflow-y-auto overflow-x-hidden"
     >
       {scene !== 'plain' && <HomeSceneCanvas scene={scene} />}
-      <div className="absolute inset-x-3 top-1 z-20 flex items-center justify-between gap-2 max-sm:inset-x-2">
+      <div data-window-home-actions className="absolute inset-x-3 top-1 z-20 flex items-center justify-between gap-2 max-sm:inset-x-2">
         <div className="flex min-w-0 items-center gap-1">
           {/* Mobile home: a compact, direct way to reach the navigation drawer. */}
           <button

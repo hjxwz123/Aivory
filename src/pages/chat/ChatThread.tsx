@@ -526,7 +526,7 @@ export default function ChatThread() {
       {/* Topbar — desktop keeps the full inline toolbar; mobile is a calm
           three-zone bar (menu • title+model • one overflow) like ChatGPT/Gemini. */}
       {isDesktop ? (
-        <header className="flex shrink-0 items-center gap-3 h-[var(--layout-topbar-h)] px-4 sm:px-6 bg-[var(--color-bg)]/85 backdrop-blur-sm">
+        <header data-window-main-title className="flex shrink-0 items-center gap-3 h-[var(--layout-topbar-h)] px-4 sm:px-6 [--aivory-header-padding:1.5rem] bg-[var(--color-bg)]/85 backdrop-blur-sm">
           <div className="flex-1 min-w-0 flex flex-col">
             <h1 className="font-medium text-[var(--color-fg)] text-[15px] truncate">
               {truncate(conversation.title || t('untitled'), 80)}

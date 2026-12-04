@@ -118,12 +118,14 @@ export default function ChatLayout() {
         </Sheet>
       )}
 
-      <main className="relative flex-1 min-h-0 min-w-0 flex">
+      <main data-window-main className="relative flex-1 min-h-0 min-w-0 flex">
         <div className="flex-1 min-h-0 min-w-0 flex flex-col">
           {/* Pinned announcement bar — spans only the chat/content column (NOT the
               sidebar), pinned to the top of the content area; null when inactive. */}
-          <AnnouncementBar />
-          <WorkspaceAnnouncementBar />
+          <div data-window-announcements className="contents">
+            <AnnouncementBar />
+            <WorkspaceAnnouncementBar />
+          </div>
           {/* Mobile top bar — suppressed when the page renders its own combined
               header (e.g. a chat thread) so the two don't stack into two rows. */}
           {!isDesktop && !pageOwnsTopBar && !privateChat && (

@@ -85,7 +85,7 @@ try {
     for (const width of [1440, 390]) {
       await page.setViewport({ width, height: width === 390 ? 780 : 900 })
       for (const mode of ['web', 'window', 'fullscreen']) {
-        const inset = mode === 'window' ? 36 : 0
+        const inset = mode === 'window' ? windowChrome.MAC_TITLEBAR_HEIGHT : 0
         for (const view of ['channels', 'models', 'skills', 'audit', 'usage']) {
           await page.goto(`${base}tests/browser/admin-tables-harness.html?view=${view}&lang=en&theme=${theme}`, { waitUntil: 'networkidle0' })
           await page.waitForSelector('table.admin-data-table')
@@ -106,7 +106,7 @@ try {
             await page.evaluate(() => document.documentElement.setAttribute('data-aivory-fullscreen', ''))
             await checkDrawer('open drawer entering fullscreen', 0)
             await page.evaluate(() => document.documentElement.removeAttribute('data-aivory-fullscreen'))
-            await checkDrawer('open drawer leaving fullscreen', 36)
+            await checkDrawer('open drawer leaving fullscreen', windowChrome.MAC_TITLEBAR_HEIGHT)
           }
           if (width === 1440 && mode === 'window') await page.screenshot({ path: `${output}/${view}-${theme}.png` })
           await close()
