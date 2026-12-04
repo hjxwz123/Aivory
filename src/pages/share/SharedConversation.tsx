@@ -184,6 +184,7 @@ export default function SharedConversation() {
               >
                 {data.title || t('chat:share.untitled')}
               </h1>
+              <p className="mt-2 text-xs leading-relaxed text-[var(--color-fg-muted)]">{t('chat:share.aiDisclaimer')}</p>
             </section>
             <div className="chat-thread flex w-full flex-col">
               {data.messages.map((m, i) => {
