@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -24,15 +25,20 @@ import (
 
 type workUpstream struct {
 	*httptest.Server
-	mu      sync.Mutex
-	bodies  map[string][]map[string]any
-	auth    map[string][]string
-	queries []string
+	mu                    sync.Mutex
+	bodies                map[string][]map[string]any
+	auth                  map[string][]string
+	queries               []string
+	responsesClientClosed chan struct{}
+	responsesDone         chan error
 }
 
 func startWorkUpstream(t *testing.T) *workUpstream {
 	t.Helper()
-	upstream := &workUpstream{bodies: map[string][]map[string]any{}, auth: map[string][]string{}}
+	upstream := &workUpstream{
+		bodies: map[string][]map[string]any{}, auth: map[string][]string{},
+		responsesClientClosed: make(chan struct{}), responsesDone: make(chan error, 1),
+	}
 	upstream.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		var body map[string]any
@@ -61,6 +67,36 @@ func startWorkUpstream(t *testing.T) *workUpstream {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":100,"output_tokens":20,"cache_read_input_tokens":40,"cache_creation_input_tokens":10}}`)
 		case "/good/responses":
+			if body["stream"] == true {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hello\"}\n\n")
+				if body["input"] == "stop during generation" {
+					w.(http.Flusher).Flush()
+					select {
+					case <-r.Context().Done():
+						upstream.responsesDone <- r.Context().Err()
+					case <-time.After(time.Second):
+						upstream.responsesDone <- context.DeadlineExceeded
+					}
+					return
+				}
+				_, _ = io.WriteString(w, "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\ndata: [DONE]\n\n")
+				w.(http.Flusher).Flush()
+				select {
+				case <-r.Context().Done():
+					upstream.responsesDone <- r.Context().Err()
+					return
+				case <-upstream.responsesClientClosed:
+				}
+				select {
+				case <-r.Context().Done():
+					upstream.responsesDone <- r.Context().Err()
+				case <-time.After(50 * time.Millisecond):
+					_, _ = io.WriteString(w, ": upstream finished\n\n")
+					upstream.responsesDone <- nil
+				}
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"error":{"message":"bad tool schema"}}`)
 		case "/bad/models/gemini-3.1-pro-preview:streamGenerateContent":
@@ -104,7 +140,24 @@ func (u *workUpstream) calls(path string) []map[string]any {
 	return append([]map[string]any(nil), u.bodies[path]...)
 }
 
+type workDisconnectingWriter struct {
+	*httptest.ResponseRecorder
+	needle string
+	cancel func()
+}
+
+func (w *workDisconnectingWriter) Write(p []byte) (int, error) {
+	n, err := w.ResponseRecorder.Write(p)
+	if strings.Contains(w.Body.String(), w.needle) {
+		w.cancel()
+		return n, context.Canceled
+	}
+	return n, err
+}
+
 func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
+	store.InvalidateConfig()
+	t.Cleanup(store.InvalidateConfig)
 	db := openMigrated(t, filepath.Join(t.TempDir(), "work-relay.db"))
 	t.Cleanup(func() { _ = db.Close() })
 	mustExec(t, db, `INSERT INTO users(id,email,name,password_hash,role,status,credits_permanent,credits_permanent_micros) VALUES
@@ -434,6 +487,49 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 		t.Fatalf("Gemini non-stream usage: %+v", usage)
 	}
 
+	for _, tc := range []struct {
+		input, closeAfter, status string
+		upstreamCanceled          bool
+	}{
+		{input: "read to completion", closeAfter: "[DONE]", status: "ok"},
+		{input: "stop during generation", closeAfter: "response.output_text.delta", status: "aborted", upstreamCanceled: true},
+	} {
+		body := `{"model":"aivory-resp","stream":true,"input":` + strconv.Quote(tc.input) + `}`
+		clientCtx, closeClient := context.WithTimeout(ctx, 5*time.Second)
+		req := httptest.NewRequest(http.MethodPost, "/api/work/v1/responses", strings.NewReader(body)).WithContext(clientCtx)
+		req.Header.Set("Authorization", "Bearer "+memberKey)
+		signRelay(req, body, priv, time.Now())
+		writer := &workDisconnectingWriter{ResponseRecorder: httptest.NewRecorder(), needle: tc.closeAfter, cancel: sync.OnceFunc(func() {
+			closeClient()
+			if !tc.upstreamCanceled {
+				close(upstream.responsesClientClosed)
+			}
+		})}
+		mx.ServeHTTP(writer, req)
+		closeClient()
+		select {
+		case err := <-upstream.responsesDone:
+			if (tc.upstreamCanceled && !errors.Is(err, context.Canceled)) || (!tc.upstreamCanceled && err != nil) {
+				t.Fatalf("Responses %s: upstream ended with %v", tc.input, err)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("Responses %s: upstream did not finish", tc.input)
+		}
+		var matched bool
+		for _, usage := range usageRows() {
+			if usage.API == store.WorkAPIResponses && usage.Stream && usage.Status == tc.status {
+				matched = true
+				if !tc.upstreamCanceled && (usage.InputTokens != 10 || usage.OutputTokens != 5 || usage.Estimated) {
+					t.Fatalf("Responses finished usage: %+v", usage)
+				}
+				break
+			}
+		}
+		if !matched {
+			t.Fatalf("Responses %s: missing relay status %s", tc.input, tc.status)
+		}
+	}
+
 	// Signing out of the session invalidates its work key.
 	if _, err := db.Exec(`UPDATE refresh_tokens SET revoked=1 WHERE user_id='u1'`); err != nil {
 		t.Fatal(err)
@@ -462,9 +558,13 @@ func TestWorkRelayMetersStreamedMessagesAndResponses(t *testing.T) {
 
 	responses := newWorkMeter(workEndpointResponses, true)
 	responses.Write([]byte("event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"abc\"}\n\n"))
-	responses.Write([]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":900,\"output_tokens\":70,\"input_tokens_details\":{\"cached_tokens\":600}}}}\r\n\r\n"))
+	responses.Write([]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":900,\"output_tokens\":70,\"input_tokens_details\":{\"cached_tokens\":600}}}}\r\n"))
+	if responses.responsesComplete {
+		t.Fatal("Responses marked complete before its terminal SSE frame ended")
+	}
+	responses.Write([]byte("\r\n"))
 	responses.Close()
-	if !responses.seen || responses.tokens != (workTokens{Input: 300, Output: 70, CacheRead: 600}) {
+	if !responses.responsesComplete || !responses.seen || responses.tokens != (workTokens{Input: 300, Output: 70, CacheRead: 600}) {
 		t.Fatalf("responses meter = %+v", responses.tokens)
 	}
 
