@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 
 	"aivory/server/internal/envcfg"
 )
@@ -29,6 +30,8 @@ var (
 const (
 	readOpenAIChatStreamBufInit = 64 * 1024
 	readOpenAIChatStreamBufMax  = 1024 * 1024
+	openAIResponsesTailTimeout  = 2 * time.Second
+	openAIResponsesTailLimit    = 1 << 20
 )
 
 // OpenAIProvider supports both the Chat Completions ("chat") and Responses
@@ -1721,8 +1724,10 @@ func (p *OpenAIProvider) streamResponses(ctx context.Context, req UnifiedChatReq
 			onEvent(ev)
 		}
 		runRequest := func() error {
+			upstreamCtx, cancelUpstream := context.WithCancel(ctx)
+			defer cancelUpstream()
 			return doProviderParsedRequestWithRepair(ctx, roundModel, req.FallbackUsed, func(baseURL, apiKey string) (*http.Request, error) {
-				hr, e := http.NewRequestWithContext(ctx, "POST", OpenAIBaseURL(baseURL)+"/responses", bytes.NewReader(raw))
+				hr, e := http.NewRequestWithContext(upstreamCtx, "POST", OpenAIBaseURL(baseURL)+"/responses", bytes.NewReader(raw))
 				if e != nil {
 					return nil, e
 				}
@@ -1746,7 +1751,16 @@ func (p *OpenAIProvider) streamResponses(ctx context.Context, req UnifiedChatReq
 				}
 				var imageErr error
 				hosted, generated, imageErr = decodeHostedGeneratedImages(hosted)
-				return imageErr
+				if imageErr != nil {
+					return imageErr
+				}
+				// The terminal event ends parsing, but the provider may still be
+				// finishing HTTP. Closing an unread body here cancels that request.
+				// Drain the tail without interpreting it as another model event.
+				tailTimer := time.AfterFunc(openAIResponsesTailTimeout, cancelUpstream)
+				_, _ = io.CopyN(io.Discard, resp.Body, openAIResponsesTailLimit)
+				tailTimer.Stop()
+				return nil
 			}, emitRound, func(err error) bool {
 				if !responsesMessageIDCompatibilityError(err) {
 					return false
