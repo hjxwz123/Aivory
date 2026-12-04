@@ -86,5 +86,27 @@
     "minAmount": "Minimum de crédits",
     "maxAmount": "Maximum de crédits",
     "rewardError": "Saisissez une valeur de 0,01 à 1 000 000 avec deux décimales au maximum. Le maximum doit être supérieur ou égal au minimum."
+  },
+  "work": {
+    "note": "Requêtes du mode travail effectuées avec les modèles du compte.",
+    "kind": "Type d’enregistrement",
+    "kinds": {
+      "chat": "Chat",
+      "work": "Mode travail"
+    },
+    "tokens": "Entrée {{input}} · Sortie {{output}}",
+    "tokensHeader": "Tokens",
+    "estimated": "estimé",
+    "empty": "Aucun usage du mode travail.",
+    "status": {
+      "error": "Échec",
+      "aborted": "Arrêté"
+    },
+    "totals": {
+      "requests": "Requêtes",
+      "input": "Tokens d’entrée",
+      "output": "Tokens de sortie",
+      "credits": "Crédits utilisés"
+    }
   }
 }

@@ -17,6 +17,7 @@ import { WorkQuestionCard } from '@/components/work/work-question'
 import { WorkTimer } from '@/components/work/work-timer'
 import { WorkToolsMenu } from '@/components/work/work-tools-menu'
 import { activateWorkTools } from '@/lib/work-tools'
+import { activateWorkAccount, onWorkAccountModelsChanged } from '@/lib/work-account'
 import { WorkTranscript } from '@/components/work/work-transcript'
 import { WorkIconButton, WorkNotice } from '@/components/work/work-ui'
 import type { WorkspaceTab } from '@/components/work/workspace/workspace-panel'
@@ -52,6 +53,10 @@ export default function WorkRoute() {
     useWork.getState().init()
     // Connectors, MCP services and skills shared with chat mode.
     void activateWorkTools()
+    // The account's models (the default), billed in credits through the server.
+    const stop = onWorkAccountModelsChanged(() => void useWork.getState().loadModels().catch(() => {}))
+    void activateWorkAccount()
+    return stop
   }, [available])
 
   useEffect(() => {
@@ -94,6 +99,16 @@ function storeCwd(path: string | null) {
   } catch { /* Best effort. */ }
 }
 
+/** Provider display names for the model picker's group headings. */
+function useProviderNames(): Record<string, string> {
+  const providers = useWork((s) => s.providers)
+  const custom = useWork((s) => s.customProviders)
+  return useMemo(() => Object.fromEntries([
+    ...providers.map((provider) => [provider.id, provider.name] as const),
+    ...custom.map((provider) => [provider.id, provider.name] as const),
+  ]), [providers, custom])
+}
+
 function useModelChoice(models: WorkModel[]) {
   const [choice, setChoice] = useState(rememberedModel)
   const selected = models.find((model) => modelKey(model) === modelKey(choice)) ?? models[0] ?? null
@@ -130,6 +145,7 @@ function WorkHome() {
   const workspaces = useWork((s) => s.workspaces)
   const models = useWork((s) => s.models)
   const modelsLoaded = useWork((s) => s.modelsLoaded)
+  const providerNames = useProviderNames()
   const [cwd, setCwd] = useState<string | null>(readCwd)
   const [model, chooseModel] = useModelChoice(models)
   const [thinking, setThinking] = useState<WorkThinkingLevel>('medium')
@@ -148,6 +164,7 @@ function WorkHome() {
     const store = useWork.getState()
     void store.loadWorkspaces().catch(() => {})
     void store.loadModels().catch((error) => toast.error(workErrorMessage(t, error)))
+    void store.loadProviders().catch(() => {})
   }, [t])
 
   const selectCwd = (path: string | null) => {
@@ -231,7 +248,7 @@ function WorkHome() {
             </>}
             trailing={<>
               <ThinkingPicker levels={thinkingLevels} value={selectedThinking ?? null} onChange={setThinking} />
-              <ModelPicker models={models} value={model} onChange={chooseModel} onConfigure={() => openSettings('models')} />
+              <ModelPicker models={models} value={model} onChange={chooseModel} onConfigure={() => openSettings('models')} providerNames={providerNames} />
             </>}
           />
         </div>
@@ -344,6 +361,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const stream = useWork((s) => s.streams[sessionId]) ?? EMPTY_STREAM
   const notice = useWork((s) => s.notices[sessionId])
   const error = useWork((s) => s.errors[sessionId])
+  const providerNames = useProviderNames()
   const models = useWork((s) => s.models)
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'failed'>(view ? 'ready' : 'loading')
   const [panel, setPanel] = useState<{ open: boolean; tab: WorkspaceTab; visited: boolean }>(() => ({ open: false, tab: readTab(), visited: false }))
@@ -588,7 +606,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
                   disabled={view.running} onCompact={() => run(() => useWork.getState().compact(sessionId))} />
                 <ThinkingPicker levels={view.thinkingLevels} value={view.thinkingLevel} disabled={view.running}
                   onChange={(level) => run(() => useWork.getState().setThinkingLevel(sessionId, level))} />
-                <ModelPicker models={models} value={view.model} disabled={view.running}
+                <ModelPicker models={models} value={view.model} disabled={view.running} providerNames={providerNames}
                   onChange={(model) => run(() => useWork.getState().setModel(sessionId, model))}
                   onConfigure={() => openSettings('models')} />
               </>

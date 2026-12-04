@@ -64,6 +64,9 @@ type Deps struct {
 	// import fetch. Production leaves it nil and skill import uses the
 	// SSRF-hardened netsafe client (§ admin_skill_import.go).
 	SkillImportHTTPClient *http.Client
+	// WorkHTTPClient is an optional test injection for the work-mode relay's
+	// upstream calls (§ work_relay.go).
+	WorkHTTPClient *http.Client
 }
 
 // Env-overridable per-IP rate-limit budgets ("<N> per <window>") and the CORS
@@ -372,6 +375,16 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("POST", "/api/me/connectors/:id/connect", requireAuth(d, connectMyConnectorHandler))
 	mux.handle("DELETE", "/api/me/connectors/:id", requireAuth(d, disconnectMyConnectorHandler))
 	mux.handle("GET", "/api/work/tools", requireAuth(d, listWorkToolsHandler))
+	// Work-mode account models: the member catalog, relay keys and usage.
+	mux.handle("GET", "/api/work/models", requireAuth(d, listWorkModelsHandler))
+	mux.handle("POST", "/api/work/key", requireAuth(d, issueWorkKeyHandler))
+	mux.handle("GET", "/api/me/work-usage", requireAuth(d, myWorkUsageHandler))
+	// The relay authenticates with the work key (Authorization or x-api-key),
+	// not the browser session, so it skips requireAuth and request signatures.
+	mux.handle("GET", "/api/work/v1/models", wrap(d, workRelayModelsHandler))
+	mux.handle("POST", "/api/work/v1/chat/completions", wrap(d, workRelayHandler(workEndpointChat)))
+	mux.handle("POST", "/api/work/v1/responses", wrap(d, workRelayHandler(workEndpointResponses)))
+	mux.handle("POST", "/api/work/v1/messages", wrap(d, workRelayHandler(workEndpointMessages)))
 	mux.handle("POST", "/api/work/tools/call", requireAuth(d, callWorkToolHandler))
 	mux.handle("GET", "/api/work/skills/:id/files", requireAuth(d, workSkillFilesHandler))
 	mux.handle("GET", "/api/model-tags", requireAuth(d, listModelTagsPublic))
@@ -562,6 +575,15 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("DELETE", "/api/admin/mcp/:id", requireAdmin(d, deleteMCPServerAdmin))
 	mux.handle("POST", "/api/admin/mcp/:id/test", requireAdmin(d, testMCPServerAdmin))
 	mux.handle("POST", "/api/admin/mcp/:id/sync", requireAdmin(d, syncMCPServerAdmin))
+	mux.handle("GET", "/api/admin/work/channels", requireAdmin(d, listWorkChannelsAdmin))
+	mux.handle("POST", "/api/admin/work/channels", requireAdmin(d, createWorkChannelAdmin))
+	mux.handle("PATCH", "/api/admin/work/channels/:id", requireAdmin(d, updateWorkChannelAdmin))
+	mux.handle("DELETE", "/api/admin/work/channels/:id", requireAdmin(d, deleteWorkChannelAdmin))
+	mux.handle("GET", "/api/admin/work/models", requireAdmin(d, listWorkModelsAdmin))
+	mux.handle("POST", "/api/admin/work/models", requireAdmin(d, createWorkModelAdmin))
+	mux.handle("PATCH", "/api/admin/work/models/:id", requireAdmin(d, updateWorkModelAdmin))
+	mux.handle("DELETE", "/api/admin/work/models/:id", requireAdmin(d, deleteWorkModelAdmin))
+	mux.handle("GET", "/api/admin/work/usage", requireAdmin(d, workUsageAdmin))
 	mux.handle("GET", "/api/admin/connectors", requireAdmin(d, listConnectorsAdmin))
 	mux.handle("POST", "/api/admin/connectors", requireAdmin(d, createConnectorAdmin))
 	mux.handle("PATCH", "/api/admin/connectors/:id", requireAdmin(d, updateConnectorAdmin))

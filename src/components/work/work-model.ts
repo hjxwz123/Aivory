@@ -1,4 +1,5 @@
 import type { WorkBlock, WorkMessage, WorkModel } from '@/lib/desktop-agent'
+import { ACCOUNT_PROVIDER } from '@/lib/work-account-state'
 
 // Pure helpers shared by the work-mode components (kept apart so the
 // component modules export components only).
@@ -59,4 +60,25 @@ export function splitTurn(turn: WorkTurn, live: WorkMessage | null): { steps: Wo
     })
   }
   return { steps, answer }
+}
+
+export interface TurnUsage {
+  tokens: number
+  /** Credits charged by the Aivory account (the usage cost of account-model calls). */
+  credits: number
+  /** Whether any call in the turn used an account model. */
+  account: boolean
+}
+
+/** Tokens and account credits used by a turn so far, the streaming call included. */
+export function turnUsage(assistants: WorkMessage[], live: WorkMessage | null): TurnUsage {
+  const usage: TurnUsage = { tokens: 0, credits: 0, account: false }
+  for (const message of live ? [...assistants, live] : assistants) {
+    usage.tokens += message.usage?.totalTokens ?? 0
+    if (message.model?.startsWith(`${ACCOUNT_PROVIDER}/`)) {
+      usage.account = true
+      usage.credits += message.usage?.cost ?? 0
+    }
+  }
+  return usage
 }

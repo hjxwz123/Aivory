@@ -20,6 +20,8 @@ const FORWARDED = new Set([
   'session.steer', 'session.clearQueue', 'session.compact', 'session.image', 'session.answer',
   'tools.sync', 'tools.putSkillFiles', 'tools.respond', 'tools.summary',
 ])
+const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'deepseek'])
+const MAX_ACCOUNT_MODELS = 100
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const MAX_WORKSPACES = 30
 const REQUEST_TIMEOUT_MS = 120_000
@@ -48,7 +50,7 @@ function cleanId(value, field = 'id') {
 }
 
 class AgentBridge {
-  constructor({ fork, hostPath, agentDir, legacySafeStorage, pickDirectory, openPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS }) {
+  constructor({ fork, hostPath, agentDir, legacySafeStorage, pickDirectory, openPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '' }) {
     this.fork = fork
     this.hostPath = hostPath
     this.agentDir = agentDir
@@ -67,6 +69,10 @@ class AgentBridge {
     this.credentials = null
     this.credentialWrites = Promise.resolve()
     this.workspaces = null
+    this.serverBaseUrl = serverBaseUrl
+    // The signed-in account's relay key and models live in memory only: the
+    // renderer syncs them after sign-in and they are replayed if the host restarts.
+    this.account = null
   }
 
   // ---- Renderer entry point ---------------------------------------------------
@@ -84,6 +90,8 @@ class AgentBridge {
       case 'providers.deleteKey': return this.deleteKey(cleanId(params.providerId, 'providerId'))
       case 'providers.saveCustom': return this.saveCustom(params)
       case 'providers.deleteCustom': return this.deleteCustom(cleanId(params.id))
+      case 'account.sync': return this.syncAccount(params)
+      case 'account.clear': return this.clearAccount()
       case 'sessions.create': {
         const cwd = params.cwd == null ? undefined : await this.allowedWorkspace(params.cwd)
         return this.hostCall('sessions.create', { ...params, cwd })
@@ -187,6 +195,52 @@ class AgentBridge {
     }
     const entries = Object.entries(store.oauth).map(([providerId, credential]) => ({ providerId, credential }))
     if (entries.length) await this.send_(child, 'providers.restoreCredentials', { entries })
+    const account = this.currentAccount()
+    if (account) await this.send_(child, 'providers.registerAccount', account).catch((error) => this.log.warn?.(`agent: account models not registered: ${error.message}`))
+  }
+
+  // ---- Aivory account models ------------------------------------------------------
+
+  /** The synced account, if it still belongs to the server the app is connected to. */
+  currentAccount() {
+    if (!this.account) return null
+    return this.account.server === this.serverBaseUrl() ? this.account : null
+  }
+
+  /**
+   * Stores the account's relay key and model catalog and registers them in a
+   * running host. The relay address is always the server the app is connected
+   * to; the renderer cannot point it elsewhere.
+   */
+  async syncAccount(params) {
+    const server = this.serverBaseUrl()
+    if (!server) throw new BridgeError('unavailable', 'Connect to an Aivory server first')
+    const number = (value) => (Number.isFinite(value) && value >= 0 ? value : 0)
+    const models = (Array.isArray(params.models) ? params.models : []).slice(0, MAX_ACCOUNT_MODELS).flatMap((model) => {
+      if (!model || typeof model.id !== 'string' || !model.id.trim() || !ACCOUNT_APIS.has(model.api)) return []
+      const cost = plainObject(model.cost)
+      return [{
+        id: model.id.trim().slice(0, 128),
+        name: typeof model.name === 'string' ? model.name.trim().slice(0, 100) : '',
+        api: model.api,
+        reasoning: model.reasoning === true,
+        thinkingLevels: Array.isArray(model.thinkingLevels) ? model.thinkingLevels.filter((level) => typeof level === 'string').slice(0, 8) : [],
+        vision: model.vision === true,
+        contextWindow: Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? model.contextWindow : 128_000,
+        maxTokens: Number.isInteger(model.maxTokens) && model.maxTokens > 0 ? model.maxTokens : 0,
+        cost: { input: number(cost.input), output: number(cost.output), cacheRead: number(cost.cacheRead), cacheWrite: number(cost.cacheWrite) },
+      }]
+    })
+    const account = { server, apiKey: cleanKey(params.key), models }
+    this.account = account
+    if (this.child) await this.hostCall('providers.registerAccount', account)
+    return { ok: true, models: models.length }
+  }
+
+  async clearAccount() {
+    this.account = null
+    if (this.child) await this.hostCall('providers.unregisterAccount', {})
+    return { ok: true }
   }
 
   async stop() {

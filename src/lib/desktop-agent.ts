@@ -189,6 +189,8 @@ export interface WorkProvider {
   configured: boolean
   source: string | null
   custom: boolean
+  /** The signed-in Aivory account's models (managed by the app, not a key). */
+  account?: boolean
 }
 
 export type WorkLoginMethod = 'api_key' | 'oauth'

@@ -34,6 +34,11 @@ export const MAX_OPEN_SESSIONS = 6
 export const IDLE_EXIT_MS = 20 * 60 * 1000
 const { CUSTOM_APIS, DEFAULT_URLS, THINKING_LEVELS, modelOptions, savedModelOptions } = providerOptions
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
+// The signed-in Aivory account's models. Requests go to the server's work-mode
+// relay, which forwards them upstream and charges credits.
+export const ACCOUNT_PROVIDER = 'aivory'
+const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'deepseek'])
+const MAX_ACCOUNT_MODELS = 100
 
 export class HostError extends Error {
   constructor(code, message) {
@@ -121,6 +126,7 @@ export class AgentHost {
     this.runtimes = new Map()
     this.known = new Map()
     this.custom = new Set()
+    this.account = false
     this.liveCounter = 0
     this.lastActivity = now()
     this.idleTimer = null
@@ -207,6 +213,12 @@ export class AgentHost {
         return { ok: true }
       case 'providers.registerCustom':
         return this.registerCustom(params)
+      case 'providers.registerAccount':
+        return this.registerAccount(params)
+      case 'providers.unregisterAccount':
+        if (this.account) this.modelRuntime.unregisterProvider(ACCOUNT_PROVIDER)
+        this.account = false
+        return { ok: true }
       case 'providers.unregisterCustom': {
         const id = text(params.id, 'id', { max: 64 })
         if (this.custom.has(id)) {
@@ -382,6 +394,7 @@ export class AgentHost {
         configured: Boolean(status.configured),
         source: typeof status.source === 'string' ? status.source : null,
         custom: this.custom.has(provider.id),
+        account: this.account && provider.id === ACCOUNT_PROVIDER,
       }
     })
   }
@@ -391,9 +404,66 @@ export class AgentHost {
     return available.map(modelRef)
   }
 
+  /**
+   * Registers the account's models. Chat Completions and Responses models use
+   * `<server>/api/work/v1`; Anthropic models use `<server>/api/work`, because
+   * that SDK appends /v1/messages. Cost is in credits per million tokens, so a
+   * message's usage cost is the credits it used.
+   */
+  registerAccount(params) {
+    let server
+    try {
+      const url = new URL(text(params.server, 'server', { max: 2048 }))
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('bad url')
+      server = url.origin + url.pathname.replace(/\/+$/, '')
+    } catch {
+      throw new HostError('invalid_input', 'Server must be an http(s) address')
+    }
+    const apiKey = text(params.apiKey, 'apiKey', { max: 4096 })
+    const price = (value) => (Number.isFinite(value) && value >= 0 ? value : 0)
+    const models = (Array.isArray(params.models) ? params.models : []).slice(0, MAX_ACCOUNT_MODELS).flatMap((model) => {
+      const api = ACCOUNT_APIS.has(model?.api) ? model.api : null
+      if (!api || typeof model.id !== 'string' || !model.id.trim()) return []
+      const id = model.id.trim().slice(0, 128)
+      const baseUrl = api === 'anthropic-messages' ? `${server}/api/work` : `${server}/api/work/v1`
+      const levels = model.reasoning && Array.isArray(model.thinkingLevels) && model.thinkingLevels.length ? model.thinkingLevels : undefined
+      const saved = savedModelOptions({ contextWindow: model.contextWindow, reasoning: Boolean(model.reasoning), thinkingLevels: levels })
+      let options
+      try {
+        options = modelOptions(api, { id, ...saved }, this.modelRuntime, baseUrl)
+      } catch {
+        options = modelOptions(api, { id, ...saved, reasoning: false, thinkingLevels: undefined }, this.modelRuntime, baseUrl)
+      }
+      const cost = model.cost ?? {}
+      return [{
+        id,
+        name: typeof model.name === 'string' && model.name.trim() ? model.name.trim().slice(0, 100) : id,
+        ...options,
+        api: api === 'deepseek' ? 'openai-completions' : api,
+        baseUrl,
+        input: model.vision ? ['text', 'image'] : ['text'],
+        ...(Number.isInteger(model.maxTokens) && model.maxTokens > 0 ? { maxTokens: model.maxTokens } : {}),
+        cost: { input: price(cost.input), output: price(cost.output), cacheRead: price(cost.cacheRead), cacheWrite: price(cost.cacheWrite) },
+      }]
+    })
+    if (this.account) this.modelRuntime.unregisterProvider(ACCOUNT_PROVIDER)
+    this.account = false
+    if (models.length === 0) return { ok: true, models: 0 }
+    this.modelRuntime.registerProvider(ACCOUNT_PROVIDER, {
+      name: 'Aivory',
+      baseUrl: `${server}/api/work/v1`,
+      api: 'openai-completions',
+      apiKey,
+      models,
+    })
+    this.account = true
+    return { ok: true, models: models.length }
+  }
+
   registerCustom(params) {
     const id = text(params.id, 'id', { max: 64 })
     if (!ID_PATTERN.test(id)) throw new HostError('invalid_input', 'Provider id may use lowercase letters, digits, dot, dash and underscore')
+    if (id === ACCOUNT_PROVIDER) throw new HostError('provider_exists', 'This provider id is reserved for the Aivory account')
     if (!this.custom.has(id) && this.modelRuntime.getProviders().some((provider) => provider.id === id)) {
       throw new HostError('provider_exists', 'A built-in provider already uses this id')
     }

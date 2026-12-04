@@ -85,5 +85,27 @@
     "minAmount": "最少點數",
     "maxAmount": "最多點數",
     "rewardError": "請輸入 0.01 至 1,000,000 點且最多兩位小數。上限不可低於下限。"
+  },
+  "work": {
+    "note": "桌面端工作模式使用帳號模型的紀錄。",
+    "kind": "紀錄類型",
+    "kinds": {
+      "chat": "對話",
+      "work": "工作模式"
+    },
+    "tokens": "輸入 {{input}} · 輸出 {{output}}",
+    "tokensHeader": "Tokens",
+    "estimated": "估算",
+    "empty": "尚無工作模式用量。",
+    "status": {
+      "error": "失敗",
+      "aborted": "已中止"
+    },
+    "totals": {
+      "requests": "請求",
+      "input": "輸入 tokens",
+      "output": "輸出 tokens",
+      "credits": "消耗點數"
+    }
   }
 }

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { ArrowUp, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, KeyRound, Loader2, Minimize2, Paperclip, Plus, StopCircle, Undo2 } from '@/components/icons'
 import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
 import { ModelIcon } from '@/components/chat/model-icon'
+import { ACCOUNT_PROVIDER, isAccountModel, useWorkAccount } from '@/lib/work-account-state'
+import { ModelMeta } from './work-account-models'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -472,11 +474,14 @@ interface ModelPickerProps {
   onChange: (model: WorkModel) => void
   onConfigure: () => void
   disabled?: boolean
+  /** Display names by provider id. */
+  providerNames?: Record<string, string>
 }
 
 /** Model choice grouped by provider; with no usable model it opens settings. */
-export function ModelPicker({ models, value, onChange, onConfigure, disabled }: ModelPickerProps) {
+export function ModelPicker({ models, value, onChange, onConfigure, disabled, providerNames }: ModelPickerProps) {
   const { t } = useTranslation('work')
+  const account = useWorkAccount()
   if (models.length === 0) {
     return (
       <button type="button" onClick={onConfigure} className={cn(PICKER, 'text-[var(--color-accent)] hover:text-[var(--color-accent)]')}>
@@ -488,30 +493,44 @@ export function ModelPicker({ models, value, onChange, onConfigure, disabled }: 
   const groups = new Map<string, WorkModel[]>()
   for (const model of models) groups.set(model.provider, [...(groups.get(model.provider) ?? []), model])
   const selected = models.find((model) => modelKey(model) === modelKey(value))
+  const accountOf = (model: WorkModel | undefined) => model && isAccountModel(model) ? account.byId.get(model.id) : undefined
+  const groupName = (provider: string) => provider === ACCOUNT_PROVIDER ? t('account.group') : providerNames?.[provider] ?? provider
   return (
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={t('session.model')} disabled={disabled} className={PICKER}>
-        <ModelIcon size={16} />
+        <ModelIcon icon={accountOf(selected)?.icon} size={16} />
         <span className="min-w-0 truncate">{selected?.name ?? t('session.chooseModel')}</span>
         <ChevronDown size={13} aria-hidden className="ml-auto shrink-0" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" collisionPadding={12} className="min-w-[14rem] overscroll-contain"
-        style={{ maxHeight: 'min(24rem, var(--radix-popper-available-height))', overflowY: 'auto' }}>
+      <DropdownMenuContent side="top" align="end" collisionPadding={12} className="w-[19rem] max-w-[calc(100vw-1.5rem)] overscroll-contain"
+        style={{ maxHeight: 'min(26rem, var(--radix-popper-available-height))', overflowY: 'auto' }} data-work-model-menu>
         <DropdownMenuRadioGroup value={modelKey(selected)} onValueChange={(key) => {
           const model = models.find((item) => modelKey(item) === key)
           if (model) onChange(model)
         }}>
           {[...groups.entries()].map(([provider, items]) => (
-            <div key={provider} role="group" aria-label={provider}>
-              <DropdownMenuLabel>{provider}</DropdownMenuLabel>
-              {items.map((model) => (
-                <DropdownMenuRadioItem key={modelKey(model)} value={modelKey(model)}>
-                  <span className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate">{model.name}</span>
-                    {model.reasoning && <Brain size={12} aria-label={t('session.reasoning')} className="shrink-0 text-[var(--color-fg-subtle)]" />}
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
+            <div key={provider} role="group" aria-label={groupName(provider)} data-work-model-group={provider}>
+              <DropdownMenuLabel className="flex items-center gap-1.5">
+                <span className="truncate">{groupName(provider)}</span>
+                {provider === ACCOUNT_PROVIDER && <span className="rounded-full bg-[var(--color-accent-soft)] px-1.5 text-[10.5px] font-medium leading-4 text-[var(--color-accent)]">{t('account.default')}</span>}
+              </DropdownMenuLabel>
+              {items.map((model) => {
+                const priced = accountOf(model)
+                return (
+                  <DropdownMenuRadioItem key={modelKey(model)} value={modelKey(model)} className="py-1.5">
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                      {priced && <ModelIcon icon={priced.icon} size={16} className="shrink-0" />}
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="min-w-0 truncate">{model.name}</span>
+                          {model.reasoning && <Brain size={12} aria-label={t('session.reasoning')} className="shrink-0 text-[var(--color-fg-subtle)]" />}
+                        </span>
+                        <ModelMeta contextWindow={priced?.context_window || model.contextWindow} account={priced} />
+                      </span>
+                    </span>
+                  </DropdownMenuRadioItem>
+                )
+              })}
             </div>
           ))}
         </DropdownMenuRadioGroup>

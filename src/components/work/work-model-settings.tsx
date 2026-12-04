@@ -16,6 +16,8 @@ import { useWork } from '@/store/work'
 import { WorkProviderLogin } from './work-provider-login'
 import { useProviderLogin } from './use-provider-login'
 import { workErrorMessage } from './work-errors'
+import { AccountModels } from './work-account-models'
+import { ACCOUNT_PROVIDER } from '@/lib/work-account-state'
 
 const APIS: WorkCustomApi[] = ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek']
 const DEFAULT_URLS: Partial<Record<WorkCustomApi, string>> = {
@@ -56,7 +58,7 @@ export default function WorkModelSettings() {
   const builtIn = useMemo(() => {
     const term = query.trim().toLowerCase()
     return providers
-      .filter((provider) => !provider.custom && (provider.apiKey || provider.oauth))
+      .filter((provider) => !provider.custom && !provider.account && provider.id !== ACCOUNT_PROVIDER && (provider.apiKey || provider.oauth))
       .filter((provider) => !term || provider.name.toLowerCase().includes(term) || provider.id.includes(term))
       .sort((a, b) => Number(b.configured) - Number(a.configured) || a.name.localeCompare(b.name))
   }, [providers, query])
@@ -65,6 +67,9 @@ export default function WorkModelSettings() {
     <SettingsSection id="work-settings-models" title={t('settings.title')} description={t('settings.persistent')} bodyClassName="pt-3">
       {login.view && <WorkProviderLogin key={login.view.id} view={login.view}
         providerName={providers.find((provider) => provider.id === login.view?.providerId)?.name ?? login.view.providerId} />}
+      <SettingsSection id="work-settings-account" title={t('account.title')} description={t('account.lead')}>
+        <AccountModels />
+      </SettingsSection>
       <SettingsSection
         id="work-settings-builtin"
         title={t('settings.builtIn')}

@@ -531,5 +531,33 @@
     "sourceAdmin": "Fourni par l'administrateur",
     "addMcp": "Ajouter votre service MCP",
     "addSkill": "Ajouter votre compétence"
+  },
+  "account": {
+    "group": "Compte Aivory",
+    "default": "Par défaut",
+    "context": "Contexte {{size}}",
+    "priceLine": "Entrée {{input}} · Sortie {{output}}",
+    "free": "Gratuit",
+    "freeHint": "Ces modèles ne consomment pas de crédits.",
+    "title": "Modèles du compte",
+    "lead": "Le mode travail utilise par défaut les modèles de votre compte et débite des crédits selon les tokens utilisés (prix en crédits par million de tokens). Vous pouvez passer à vos propres fournisseurs à tout moment.",
+    "empty": "Votre administrateur n’a pas encore configuré de modèles pour le mode travail. Vous pouvez connecter votre propre fournisseur ci-dessous.",
+    "loading": "Chargement des modèles du compte…",
+    "footnote": "Prix en crédits par million de tokens. Les lectures et écritures de cache ont leurs propres tarifs.",
+    "timeZone": "Les tarifs horaires suivent le fuseau {{zone}}.",
+    "vision": "Images",
+    "priceCaption": "Tarifs de {{model}}",
+    "period": "Horaire",
+    "unitPrice": "Tarif",
+    "input": "Entrée",
+    "output": "Sortie",
+    "cacheRead": "Lecture cache",
+    "cacheWrite": "Écriture cache",
+    "now": "Maintenant",
+    "otherTimes": "Autres heures",
+    "perMillion": "Par million de tokens",
+    "credits": "{{credits}} crédits",
+    "liveUsage": "{{credits}} crédits · {{tokens}} tokens jusqu’ici",
+    "liveTokens": "{{tokens}} tokens jusqu’ici"
   }
 }

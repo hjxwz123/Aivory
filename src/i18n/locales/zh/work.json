@@ -522,5 +522,33 @@
     "sourceAdmin": "管理员提供",
     "addMcp": "添加我的 MCP 服务",
     "addSkill": "添加我的技能"
+  },
+  "account": {
+    "group": "Aivory 账号",
+    "default": "默认",
+    "context": "{{size}} 上下文",
+    "priceLine": "输入 {{input}} · 输出 {{output}}",
+    "free": "免费",
+    "freeHint": "使用这些模型不扣积分。",
+    "title": "账号模型",
+    "lead": "默认使用账号内的模型，按实际 token 用量扣除积分（价格为每百万 token 的积分）。接入自己的服务商后也可以随时切换。",
+    "empty": "管理员还没有配置工作模式模型，可以先在下方接入自己的服务商。",
+    "loading": "正在读取账号模型…",
+    "footnote": "价格单位：积分 / 百万 token。缓存命中与缓存写入按各自单价计费。",
+    "timeZone": "分时价格按 {{zone}} 时间。",
+    "vision": "图片输入",
+    "priceCaption": "{{model}} 的价格",
+    "period": "时段",
+    "unitPrice": "单价",
+    "input": "输入",
+    "output": "输出",
+    "cacheRead": "缓存命中",
+    "cacheWrite": "缓存写入",
+    "now": "当前",
+    "otherTimes": "其他时段",
+    "perMillion": "每百万 token",
+    "credits": "{{credits}} 积分",
+    "liveUsage": "已消耗 {{credits}} 积分 · {{tokens}} tokens",
+    "liveTokens": "已用 {{tokens}} tokens"
   }
 }

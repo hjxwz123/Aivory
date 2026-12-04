@@ -14,7 +14,8 @@ import type { WorkBlock, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessag
 import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
 import { argPath, connectorToolName, fileName, formatDuration, isEditTool, patchStats } from './work-format'
-import { buildTurns, splitTurn, type WorkStep, type WorkTurn } from './work-model'
+import { buildTurns, splitTurn, turnUsage, type TurnUsage, type WorkStep, type WorkTurn } from './work-model'
+import { formatWorkCredits } from '@/lib/work-account-state'
 import { WorkPathLabel } from './work-ui'
 import { DiffStat, GitDiffView } from './workspace/git-diff-view'
 
@@ -102,7 +103,8 @@ const TurnView = memo(function TurnView({ turn, live, running, latest, tools, re
   const { t } = useTranslation('work')
   const { steps, answer } = splitTurn(turn, live)
   const last = turn.assistants.at(-1)
-  const tokens = turn.assistants.reduce((total, message) => total + (message.usage?.totalTokens ?? 0), 0)
+  const usage = useMemo(() => turnUsage(turn.assistants, live), [turn.assistants, live])
+  const tokens = usage.tokens
   const answerText = textOf(answer)
   const toolOf = (block: WorkBlock) => block.toolCallId ? tools[block.toolCallId] ?? retry?.tools?.find(({ toolCallId }) => toolCallId === block.toolCallId) : undefined
   const elapsed = useMemo(() => {
@@ -148,9 +150,16 @@ const TurnView = memo(function TurnView({ turn, live, running, latest, tools, re
         </div>
       ) : null}
 
+      {running && tokens > 0 ? <LiveUsage usage={usage} /> : null}
+
       {!running && (answerText || tokens > 0) ? (
         <TurnFooter text={answerText} latest={latest}
-          meta={[shortModel(last?.model), tokens > 0 ? t('session.tokens', { count: tokens, formatted: tokens.toLocaleString() }) : '', elapsed ? t('session.log.elapsed', { duration: formatDuration(elapsed) }) : ''].filter(Boolean).join(' · ')} />
+          meta={[
+            shortModel(last?.model),
+            tokens > 0 ? t('session.tokens', { count: tokens, formatted: tokens.toLocaleString() }) : '',
+            usage.account && usage.credits > 0 ? t('account.credits', { credits: formatWorkCredits(usage.credits) }) : '',
+            elapsed ? t('session.log.elapsed', { duration: formatDuration(elapsed) }) : '',
+          ].filter(Boolean).join(' · ')} />
       ) : null}
 
       {turn.notices.some((notice) => notice.kind === 'compaction') ? (
@@ -174,6 +183,23 @@ function TurnFooter({ text, meta, latest }: { text: string; meta: string; latest
       )}
       {meta && <span className="truncate px-1 text-[12px] tabular-nums text-[var(--color-fg-subtle)]">{meta}</span>}
     </div>
+  )
+}
+
+/** While the agent works: tokens so far and, on account models, the credits they cost. */
+function LiveUsage({ usage }: { usage: TurnUsage }) {
+  const { t } = useTranslation('work')
+  const credits = usage.account && usage.credits > 0
+  return (
+    <p data-work-live-usage aria-live="off" className="-mt-1 inline-flex min-h-7 items-center gap-1.5 px-1 text-[12px] tabular-nums text-[var(--color-fg-subtle)]">
+      <span aria-hidden className="relative inline-flex size-1.5">
+        <span className="absolute inset-0 animate-ping rounded-full bg-[var(--color-accent)] opacity-60 motion-reduce:animate-none" />
+        <span className="relative inline-flex size-1.5 rounded-full bg-[var(--color-accent)]" />
+      </span>
+      {credits
+        ? t('account.liveUsage', { credits: formatWorkCredits(usage.credits), tokens: usage.tokens.toLocaleString() })
+        : t('account.liveTokens', { tokens: usage.tokens.toLocaleString() })}
+    </p>
   )
 }
 

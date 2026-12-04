@@ -522,5 +522,33 @@
     "sourceAdmin": "管理員提供",
     "addMcp": "新增我的 MCP 服務",
     "addSkill": "新增我的技能"
+  },
+  "account": {
+    "group": "Aivory 帳號",
+    "default": "預設",
+    "context": "{{size}} 上下文",
+    "priceLine": "輸入 {{input}} · 輸出 {{output}}",
+    "free": "免費",
+    "freeHint": "使用這些模型不扣點數。",
+    "title": "帳號模型",
+    "lead": "預設使用帳號內的模型，依實際 token 用量扣除點數（價格為每百萬 token 的點數）。接入自己的服務商後也可以隨時切換。",
+    "empty": "管理員尚未設定工作模式模型，可以先在下方接入自己的服務商。",
+    "loading": "正在讀取帳號模型…",
+    "footnote": "價格單位：點數 / 百萬 token。快取命中與快取寫入依各自單價計費。",
+    "timeZone": "分時價格依 {{zone}} 時間。",
+    "vision": "圖片輸入",
+    "priceCaption": "{{model}} 的價格",
+    "period": "時段",
+    "unitPrice": "單價",
+    "input": "輸入",
+    "output": "輸出",
+    "cacheRead": "快取命中",
+    "cacheWrite": "快取寫入",
+    "now": "目前",
+    "otherTimes": "其他時段",
+    "perMillion": "每百萬 token",
+    "credits": "{{credits}} 點數",
+    "liveUsage": "已消耗 {{credits}} 點數 · {{tokens}} tokens",
+    "liveTokens": "已用 {{tokens}} tokens"
   }
 }

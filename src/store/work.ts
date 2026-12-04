@@ -21,6 +21,7 @@ import {
   type WorkWorkspace,
 } from '@/lib/desktop-agent'
 import { notifyApprovals, notifyQuestions, notifyTaskFinished } from '@/lib/work-notifications'
+import { ACCOUNT_PROVIDER } from '@/lib/work-account-state'
 
 /**
  * Work mode state (desktop only). The agent host owns sessions; this store
@@ -267,7 +268,10 @@ export const useWork = create<WorkState>((set, get) => {
     },
 
     loadModels: async () => {
-      const models = await agentCall<WorkModel[]>('models.list')
+      const listed = await agentCall<WorkModel[]>('models.list')
+      // Account models come first: they are the default unless the member
+      // picked one of their own providers' models.
+      const models = [...listed.filter((model) => model.provider === ACCOUNT_PROVIDER), ...listed.filter((model) => model.provider !== ACCOUNT_PROVIDER)]
       set({ models, modelsLoaded: true })
     },
 
