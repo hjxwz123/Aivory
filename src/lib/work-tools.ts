@@ -6,6 +6,7 @@
  */
 import { api } from '@/api/client'
 import { webArtifactsApi } from '@/api/web-artifacts'
+import i18n, { normalizeLanguage } from '@/i18n'
 import { rewriteRestrictedResources } from '@/lib/html-preview-document'
 import { useAuth } from '@/store/auth'
 import type { WorkEvent } from '@/lib/desktop-agent'
@@ -210,6 +211,15 @@ async function publishArtifact(input: { title?: unknown; entry?: unknown; files?
 async function relay(agent: Bridge, data: { requestId: string; name: string; arguments: unknown }) {
   try {
     const args = (data.arguments ?? {}) as Record<string, unknown>
+    if (data.name === 'aivory:generate_title') {
+      const result = await api<{ title: string }>('/work/title', {
+        method: 'POST',
+        body: { text: args.text, locale: normalizeLanguage(i18n.resolvedLanguage ?? i18n.language) },
+        signal: AbortSignal.timeout(32_000),
+      })
+      await agent.call('tools.respond', { requestId: data.requestId, ok: true, result })
+      return
+    }
     if (data.name === 'aivory:publish_artifact') {
       const result = await publishArtifact(args)
       await agent.call('tools.respond', { requestId: data.requestId, ok: true, result })

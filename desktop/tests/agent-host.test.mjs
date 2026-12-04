@@ -25,10 +25,7 @@ function mockProvider({
       requests.push({ url: req.url, auth: req.headers.authorization, userAgent: req.headers['user-agent'], parsed })
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       const send = (chunk) => res.write(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', ...chunk })}\n\n`)
-      if (parsed.messages.some((message) => message.content?.includes?.('Write a concise title'))) {
-        send({ choices: [{ index: 0, delta: { role: 'assistant', content: 'Inspect note.txt' }, finish_reason: 'stop' }] })
-        res.end('data: [DONE]\n\n')
-      } else if (!(parsed.messages ?? []).some((message) => message.role === 'tool')) {
+      if (!(parsed.messages ?? []).some((message) => message.role === 'tool')) {
         send({ choices: [{ index: 0, delta: { role: 'assistant', content: 'Reading.' } }] })
         send({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: toolName, arguments: JSON.stringify(args) } }] } }] })
         send({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 } })
@@ -182,6 +179,15 @@ test('a recovered upstream stream clears its retry notice', { timeout: 20_000 },
   const { data } = await host.waitFor(({ event, data }) => event === 'session.view' && !data.running)
   assert.equal(data.retry, null)
   assert.equal(data.messages.at(-1).blocks[0].text, 'Recovered')
+
+  const titleCall = await host.waitFor(({ event, data }) => event === 'tool.call' && data.name === 'aivory:generate_title')
+  await host.call('tools.respond', { requestId: titleCall.data.requestId, ok: false, error: 'Endpoint unavailable' })
+  await host.call('session.prompt', { sessionId, text: 'A follow-up message' })
+  const retriedTitle = await host.waitFor(({ event, data }) => event === 'tool.call' && data.name === 'aivory:generate_title' && data.requestId !== titleCall.data.requestId)
+  assert.deepEqual(retriedTitle.data.arguments, { text: 'Retry this request' })
+  await host.call('sessions.rename', { sessionId, name: 'Manual title' })
+  await host.call('tools.respond', { requestId: retriedTitle.data.requestId, ok: true, result: { title: 'Late title' } })
+  assert.equal((await host.call('session.get', { sessionId })).name, 'Manual title')
 })
 
 test('Pi compacts older context and retains the transcript and recent turns', { timeout: 20_000 }, async (t) => {
@@ -196,9 +202,8 @@ test('Pi compacts older context and retains the transcript and recent turns', { 
     const { messages } = JSON.parse(body)
     requests.push(messages)
     const system = messages.find(({ role }) => role === 'system')?.content ?? ''
-    const title = system.includes('Write a concise title')
     const chat = system.includes('Aivory Work Mode')
-    const content = title ? 'Session title' : chat ? 'A response with enough words to keep the recent turn.' : 'Compacted history'
+    const content = chat ? 'A response with enough words to keep the recent turn.' : 'Compacted history'
     const prompt_tokens = chat && messages.filter(({ role }) => role === 'user').length === 2 ? 3900 : 60
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     res.end(`data: ${JSON.stringify({
@@ -293,8 +298,11 @@ test('the host runs a Pi session end to end: tool call, streaming, transcript an
   const systemPrompt = JSON.stringify(requests[0].parsed.messages.filter(({ role }) => role === 'system'))
   assert.match(systemPrompt, /Aivory Work Mode/)
   assert.doesNotMatch(systemPrompt, /running inside pi|Pi documentation/)
+  const titleCall = await host.waitFor(({ event, data }) => event === 'tool.call' && data.name === 'aivory:generate_title')
+  assert.deepEqual(titleCall.data.arguments, { text: 'What is in note.txt?' })
+  await host.call('tools.respond', { requestId: titleCall.data.requestId, ok: true, result: { title: 'Inspect note.txt' } })
   await host.waitFor(({ event, data }) => event === 'session.state' && data.name === 'Inspect note.txt')
-  assert.equal(requests.at(-1).parsed.model, requests[0].parsed.model)
+  assert.equal(requests.length, 2)
 
   const listed = await host.call('sessions.list', {})
   assert.equal(listed.length, 1)
