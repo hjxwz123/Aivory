@@ -453,7 +453,7 @@ export default function PrivateChat() {
   return (
     <div data-chat-transcript="" className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-[var(--color-fg)]">
       {isDesktop ? (
-        <header className="flex items-center gap-3 h-[var(--layout-topbar-h)] px-4 sm:px-6 bg-[var(--color-bg)]/85 backdrop-blur-sm">
+        <header data-window-main-title className="flex items-center gap-3 h-[var(--layout-topbar-h)] px-4 sm:px-6 [--aivory-header-padding:1.5rem] bg-[var(--color-bg)]/85 backdrop-blur-sm">
           <div className="flex-1 min-w-0 flex flex-col">
             <h1 className="font-medium text-[var(--color-fg)] text-[15px] truncate">{t('private.title')}</h1>
           </div>

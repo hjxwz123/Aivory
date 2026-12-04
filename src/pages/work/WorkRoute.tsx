@@ -212,8 +212,8 @@ function WorkHome() {
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden" data-work-home>
-      <div className="relative z-10 flex h-12 shrink-0 items-center justify-center px-3">
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden" data-work-home data-window-home>
+      <div data-window-home-bar className="relative z-10 flex h-12 shrink-0 items-center justify-center px-3">
         <div className="absolute left-3 top-1/2 -translate-y-1/2"><MenuButton /></div>
         <ModeSwitch mode="work" />
       </div>
@@ -471,7 +471,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1" data-work-session>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-2 pl-3 pr-2 sm:pl-5">
+        <header data-window-main-title className="flex h-12 shrink-0 items-center gap-2 pl-3 pr-2 sm:pl-5 [--aivory-header-padding:1.25rem]">
           <MenuButton />
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <h1 className="min-w-0 truncate text-[14px] font-medium text-[var(--color-fg)]" title={view.name || undefined}>{view.name || t('session.untitled')}</h1>

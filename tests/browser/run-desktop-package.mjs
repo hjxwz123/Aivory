@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import puppeteer from 'puppeteer-core'
 import localWeb from '../../desktop/local-web.cjs'
+import windowChrome from '../../desktop/window-chrome.cjs'
 
 // Launch the signed build itself, rather than the development Electron binary.
 const executable = path.resolve(process.argv[2] || 'desktop/release/mac-arm64/Aivory.app/Contents/MacOS/Aivory')
@@ -56,7 +57,7 @@ try {
   assert.ok(assets.some(url => url.endsWith('.css')))
   assert.ok(assets.every(url => new URL(url).origin === new URL(localWeb.APP_URL).origin), 'Application assets must come from the local bundle')
   assert.equal(await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight && document.scrollingElement.scrollWidth <= innerWidth), true)
-  assert.equal(await page.$eval('#root', (element) => Math.round(element.getBoundingClientRect().top)), 36)
+  assert.equal(await page.$eval('#root', (element) => Math.round(element.getBoundingClientRect().top)), windowChrome.MAC_TITLEBAR_HEIGHT)
   await page.screenshot({ path: '/tmp/aivory-notifications-review/packaged-mac-login.png' })
   console.log('PASS: signed Mac package runs its bundled frontend; API server, desktop login, and native chrome work without page scrolling or web service workers')
 } finally {
