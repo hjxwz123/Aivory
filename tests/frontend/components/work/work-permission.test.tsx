@@ -50,6 +50,8 @@ vi.mock('@/store/work', () => {
     models: mocks.models, modelsLoaded: true, workspaces: [], sessions: [],
     views: { task: mocks.view }, streams: {}, notices: {}, errors: {},
     respondPermission: mocks.respondPermission,
+    unread: {}, viewing: null as string | null,
+    setViewing(id: string | null) { state.viewing = id },
   }
   return {
     rememberedModel: () => null,
@@ -105,9 +107,23 @@ describe('work mode permissions and folder selection', () => {
     expect(request.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(request.textContent).toContain('pwd')
     expect(container.textContent).not.toContain('task-private')
-    const allow = [...request.querySelectorAll('button')].find((button) => button.textContent === 'permissions.allow')
-    await act(async () => allow?.click())
-    expect(mocks.respondPermission).toHaveBeenCalledWith('task', 'request', true)
+    const action = (name: string) => request.querySelector<HTMLButtonElement>(`[data-work-approval-action="${name}"]`)!
+    await act(async () => action('allow').click())
+    expect(mocks.respondPermission).toHaveBeenLastCalledWith('task', 'request', { allow: true, scope: 'once' })
+    expect(action('session').textContent).toBe('permissions.allowSession.exact')
+    await act(async () => action('session').click())
+    expect(mocks.respondPermission).toHaveBeenLastCalledWith('task', 'request', { allow: true, scope: 'session' })
+
+    // Denying with instructions: the note goes to the agent; Escape backs out.
+    await act(async () => action('explain').click())
+    const note = request.querySelector('textarea')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    await act(async () => {
+      setter.call(note, 'Use the existing script instead')
+      note.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(mocks.respondPermission).toHaveBeenLastCalledWith('task', 'request', { allow: false, reason: 'Use the existing script instead' })
   })
   it('redirects a direct work URL when an organization workspace is selected', async () => {
     mocks.activeId = 'team'

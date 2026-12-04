@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronDown, Eye, ShieldAlert, ShieldCheck, Zap, type IconComponent } from '@/components/icons'
+import { Check, ChevronDown, Eye, MessageSquare, ShieldAlert, ShieldCheck, Zap, type IconComponent } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip } from '@/components/ui/tooltip'
-import type { WorkApproval, WorkPermission } from '@/lib/desktop-agent'
+import type { WorkApproval, WorkApprovalDecision, WorkPermission } from '@/lib/desktop-agent'
 import { cn } from '@/lib/utils'
 import { COMPOSER_CHIP } from './work-format'
 
@@ -67,16 +67,21 @@ export function WorkPermissionPicker({ value, onChange, disabled }: {
 /** A pending tool call waiting for the user, docked above the composer. */
 export function WorkApprovalRequest({ request, onRespond }: {
   request: WorkApproval
-  onRespond: (id: string, allow: boolean) => Promise<void>
+  onRespond: (id: string, decision: WorkApprovalDecision) => Promise<void>
 }) {
   const { t } = useTranslation('work')
-  const [busy, setBusy] = useState<'allow' | 'deny' | null>(null)
-  const respond = async (allow: boolean) => {
+  const [busy, setBusy] = useState<'allow' | 'session' | 'deny' | null>(null)
+  const [explaining, setExplaining] = useState(false)
+  const [reason, setReason] = useState('')
+  const respond = async (kind: 'allow' | 'session' | 'deny', note?: string) => {
     if (busy) return
-    setBusy(allow ? 'allow' : 'deny')
-    try { await onRespond(request.id, allow) } finally { setBusy(null) }
+    setBusy(kind)
+    try {
+      await onRespond(request.id, kind === 'deny' ? { allow: false, reason: note } : { allow: true, scope: kind === 'session' ? 'session' : 'once' })
+    } finally { setBusy(null) }
   }
   const tool = t(`session.toolNames.${request.toolName}`, { defaultValue: request.toolName })
+  const scope = request.scope ?? 'exact'
   return (
     <section aria-label={t('permissions.request')} data-work-approval
       className="rounded-[18px] bg-[var(--color-warning-soft)] p-3 shadow-[var(--shadow-sm)]">
@@ -92,10 +97,41 @@ export function WorkApprovalRequest({ request, onRespond }: {
           {request.truncated && <p className="mt-1 text-[12px] text-[var(--color-fg-muted)]">{t('permissions.truncated')}</p>}
         </div>
       </div>
-      <div className="mt-2.5 flex items-center justify-end gap-1.5">
-        <Button type="button" size="sm" variant="ghost" disabled={busy !== null} loading={busy === 'deny'} onClick={() => void respond(false)}>{t('permissions.deny')}</Button>
-        <Button type="button" size="sm" disabled={busy !== null} loading={busy === 'allow'} onClick={() => void respond(true)}>{t('permissions.allow')}</Button>
-      </div>
+      {explaining ? (
+        <form className="mt-2.5" data-work-approval-reason
+          onSubmit={(event) => { event.preventDefault(); void respond('deny', reason) }}>
+          <textarea
+            autoFocus
+            rows={2}
+            value={reason}
+            maxLength={2000}
+            aria-label={t('permissions.reasonLabel')}
+            placeholder={t('permissions.reasonPlaceholder')}
+            onChange={(event) => setReason(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') { event.preventDefault(); setExplaining(false) }
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void respond('deny', reason) }
+            }}
+            className="block w-full resize-none rounded-[12px] bg-[var(--color-surface)] px-3 py-2 text-[13px] leading-relaxed text-[var(--color-fg)] placeholder:text-[var(--color-fg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+          />
+          <div className="mt-2 flex items-center justify-end gap-1.5">
+            <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => setExplaining(false)}>{t('permissions.cancel')}</Button>
+            <Button type="submit" size="sm" disabled={busy !== null || !reason.trim()} loading={busy === 'deny'}>{t('permissions.denyAndSend')}</Button>
+          </div>
+        </form>
+      ) : (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => setExplaining(true)} data-work-approval-action="explain"
+            className="mr-auto text-[var(--color-fg-muted)]">
+            <MessageSquare size={14} aria-hidden />{t('permissions.denyWithReason')}
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={busy !== null} loading={busy === 'deny'} onClick={() => void respond('deny')} data-work-approval-action="deny">{t('permissions.deny')}</Button>
+          <Button type="button" size="sm" variant="secondary" disabled={busy !== null} loading={busy === 'session'} onClick={() => void respond('session')} data-work-approval-action="session">
+            {t(`permissions.allowSession.${scope}`)}
+          </Button>
+          <Button type="button" size="sm" disabled={busy !== null} loading={busy === 'allow'} onClick={() => void respond('allow')} data-work-approval-action="allow">{t('permissions.allow')}</Button>
+        </div>
+      )}
     </section>
   )
 }

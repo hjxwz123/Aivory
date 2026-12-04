@@ -59,7 +59,8 @@
     "clearSearch": "清除搜尋",
     "noMatch": "沒有符合的任務",
     "newTaskHere": "在此資料夾新增任務",
-    "newTaskIn": "在「{{name}}」中新增任務"
+    "newTaskIn": "在「{{name}}」中新增任務",
+    "unread": "已完成，尚未查看"
   },
   "session": {
     "untitled": "未命名任務",
@@ -67,7 +68,7 @@
     "send": "傳送",
     "working": "正在處理…",
     "thought": "思考過程",
-    "placeholder": "繼續補充要求…",
+    "placeholder": "繼續補充要求，輸入 @ 引用檔案…",
     "chooseModel": "選擇模型",
     "process": {
       "thinking": "已思考"
@@ -377,7 +378,17 @@
     "requestTool": "Agent 請求「{{tool}}」",
     "truncated": "這裡只顯示工具參數的開頭。",
     "deny": "拒絕",
-    "allow": "允許一次"
+    "allow": "允許一次",
+    "allowSession": {
+      "command": "本任務內一律允許此指令",
+      "edits": "本任務內允許所有修改",
+      "exact": "本任務內一律允許"
+    },
+    "denyWithReason": "拒絕並說明",
+    "reasonLabel": "告訴 Agent 應該怎麼做",
+    "reasonPlaceholder": "告訴 Agent 應該怎麼做，例如「改用現有的腳本」…",
+    "cancel": "取消",
+    "denyAndSend": "拒絕並傳送"
   },
   "notifications": {
     "done": {
@@ -461,5 +472,11 @@
       "rate_limited": "傳送太頻繁，請稍後再試",
       "generic": "傳送失敗，請再試一次"
     }
+  },
+  "mentions": {
+    "label": "引用檔案",
+    "hint": "輸入檔名來引用工作區中的檔案",
+    "searching": "正在搜尋…",
+    "empty": "沒有符合的檔案"
   }
 }

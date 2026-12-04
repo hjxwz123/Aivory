@@ -195,6 +195,7 @@ function SessionRow({ session, active, onSelect, onRename, onDelete, onNewHere, 
 }) {
   const { t, i18n } = useTranslation('work')
   const title = session.title || t('session.untitled')
+  const unread = useWork((s) => Boolean(s.unread[session.id])) && !active
   return (
     <div
       className={cn(
@@ -212,7 +213,7 @@ function SessionRow({ session, active, onSelect, onRename, onDelete, onNewHere, 
           title={title}
           className={cn(
             'min-w-0 flex-1 truncate text-[13px] leading-5',
-            active ? 'font-medium text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)] group-hover/work:text-[var(--color-fg)]',
+            active ? 'font-medium text-[var(--color-fg)]' : unread ? 'font-medium text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)] group-hover/work:text-[var(--color-fg)]',
           )}
         >
           {title}
@@ -220,6 +221,11 @@ function SessionRow({ session, active, onSelect, onRename, onDelete, onNewHere, 
         {session.running ? (
           <span role="status" aria-label={t('sidebar.running')} className="inline-flex size-4 shrink-0 items-center justify-center text-[var(--color-accent)] group-hover/work:opacity-0 group-focus-within/work:opacity-0 max-lg:opacity-100">
             <Loader2 size={12} aria-hidden className="animate-spin motion-reduce:animate-none" />
+          </span>
+        ) : unread ? (
+          <span role="status" aria-label={t('sidebar.unread')} title={t('sidebar.unread')} data-work-unread
+            className="inline-flex size-4 shrink-0 items-center justify-center group-hover/work:opacity-0 group-focus-within/work:opacity-0 max-lg:opacity-100">
+            <span aria-hidden className="size-2 rounded-full bg-[var(--color-accent)]" />
           </span>
         ) : (
           <time dateTime={session.modified} className="shrink-0 text-[11.5px] tabular-nums text-[var(--color-fg-faint)] group-hover/work:opacity-0 group-focus-within/work:opacity-0 max-lg:hidden">

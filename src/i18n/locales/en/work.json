@@ -59,7 +59,8 @@
     "clearSearch": "Clear search",
     "noMatch": "No matching tasks",
     "newTaskHere": "New task in this folder",
-    "newTaskIn": "New task in {{name}}"
+    "newTaskIn": "New task in {{name}}",
+    "unread": "Finished, not viewed yet"
   },
   "session": {
     "untitled": "Untitled task",
@@ -67,7 +68,7 @@
     "send": "Send",
     "working": "Working…",
     "thought": "Thinking",
-    "placeholder": "Add more instructions…",
+    "placeholder": "Add more instructions, or type @ to mention a file…",
     "chooseModel": "Choose model",
     "process": {
       "thinking": "Thought"
@@ -384,7 +385,17 @@
     "requestTool": "Agent request: {{tool}}",
     "truncated": "Only the beginning of the tool arguments is shown.",
     "deny": "Deny",
-    "allow": "Allow once"
+    "allow": "Allow once",
+    "allowSession": {
+      "command": "Always allow this command in this task",
+      "edits": "Allow all edits in this task",
+      "exact": "Always allow in this task"
+    },
+    "denyWithReason": "Deny and explain",
+    "reasonLabel": "Tell the agent what to do instead",
+    "reasonPlaceholder": "Tell the agent what to do instead, e.g. \"use the existing script\"…",
+    "cancel": "Cancel",
+    "denyAndSend": "Deny and send"
   },
   "notifications": {
     "done": {
@@ -469,5 +480,11 @@
       "rate_limited": "Too many messages. Try again shortly.",
       "generic": "Couldn't send. Try again."
     }
+  },
+  "mentions": {
+    "label": "Mention a file",
+    "hint": "Type a file name to mention a file in the workspace",
+    "searching": "Searching…",
+    "empty": "No matching files"
   }
 }

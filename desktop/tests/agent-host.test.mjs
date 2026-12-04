@@ -383,6 +383,8 @@ test('folderless sessions use separate app workspaces and gate a real SDK write 
   assert.deepEqual((await host.call('session.get', { sessionId: view.sessionId })).approvals, [request])
   await assert.rejects(host.call('session.setPermission', { sessionId: view.sessionId, permission: 'full' }), { code: 'session_busy' })
   await assert.rejects(host.call('session.respondPermission', { sessionId: cancelled.sessionId, id: request.id, allow: true }), { code: 'approval_expired' })
+  await assert.rejects(host.call('session.respondPermission', { sessionId: view.sessionId, id: request.id, allow: true, scope: 'forever' }), { code: 'invalid_input' })
+  await assert.rejects(host.call('session.respondPermission', { sessionId: view.sessionId, id: request.id, allow: false, reason: 42 }), { code: 'invalid_input' })
   await host.call('session.respondPermission', { sessionId: view.sessionId, id: request.id, allow: true })
   await settled(view.sessionId)
   assert.equal(readFileSync(path.join(view.cwd, target), 'utf8'), 'approved content')

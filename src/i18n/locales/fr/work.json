@@ -59,7 +59,8 @@
     "clearSearch": "Effacer la recherche",
     "noMatch": "Aucune tâche correspondante",
     "newTaskHere": "Nouvelle tâche dans ce dossier",
-    "newTaskIn": "Nouvelle tâche dans {{name}}"
+    "newTaskIn": "Nouvelle tâche dans {{name}}",
+    "unread": "Terminée, pas encore vue"
   },
   "session": {
     "untitled": "Tâche sans titre",
@@ -67,7 +68,7 @@
     "send": "Envoyer",
     "working": "En cours…",
     "thought": "Réflexion",
-    "placeholder": "Ajoutez des instructions…",
+    "placeholder": "Ajoutez des instructions, ou tapez @ pour mentionner un fichier…",
     "chooseModel": "Choisir un modèle",
     "process": {
       "thinking": "Réflexion terminée"
@@ -384,7 +385,17 @@
     "requestTool": "Demande de l’agent : {{tool}}",
     "truncated": "Seul le début des arguments de l’outil est affiché.",
     "deny": "Refuser",
-    "allow": "Autoriser une fois"
+    "allow": "Autoriser une fois",
+    "allowSession": {
+      "command": "Toujours autoriser cette commande pour cette tâche",
+      "edits": "Autoriser toutes les modifications pour cette tâche",
+      "exact": "Toujours autoriser pour cette tâche"
+    },
+    "denyWithReason": "Refuser et expliquer",
+    "reasonLabel": "Dites à l'agent quoi faire à la place",
+    "reasonPlaceholder": "Dites à l'agent quoi faire à la place, p. ex. « utilise le script existant »…",
+    "cancel": "Annuler",
+    "denyAndSend": "Refuser et envoyer"
   },
   "notifications": {
     "done": {
@@ -469,5 +480,11 @@
       "rate_limited": "Trop de messages. Réessayez bientôt.",
       "generic": "Échec de l'envoi. Réessayez."
     }
+  },
+  "mentions": {
+    "label": "Mentionner un fichier",
+    "hint": "Tapez un nom de fichier pour mentionner un fichier de l'espace de travail",
+    "searching": "Recherche…",
+    "empty": "Aucun fichier correspondant"
   }
 }

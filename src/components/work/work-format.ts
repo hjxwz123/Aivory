@@ -88,3 +88,8 @@ export function argPath(args: string, summary?: string): string {
 /** Rounded chips in the composer's left zone (folder, permission). */
 export const COMPOSER_CHIP = 'inline-flex h-8 min-w-0 max-w-[13rem] shrink items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium interactive ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:pointer-events-none disabled:opacity-60'
+
+/** `@path` for a composer mention, quoted when the path contains spaces. */
+export function mentionText(path: string): string {
+  return /\s/.test(path) ? `@"${path}"` : `@${path}`
+}
