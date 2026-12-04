@@ -44,11 +44,13 @@ describe('WorkQuestionCard', () => {
     const next = () => host.querySelector('[data-work-question-action="next"]') as HTMLButtonElement
     expect(next().disabled).toBe(true)
     click(host.querySelector('[data-work-question-option="Vue"]'))
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Extras?')
+    expect(document.activeElement).toBe(host.querySelector('[role="status"]'))
+    expect(onAnswer).not.toHaveBeenCalled()
+    click([...host.querySelectorAll('button')].find((button) => button.textContent === 'questions.back')!)
     expect(host.querySelector('[data-work-question-option="Vue"]')?.getAttribute('aria-checked')).toBe('true')
     click(host.querySelector('[data-work-question-option="React"]'))
-    expect(host.querySelector('[data-work-question-option="Vue"]')?.getAttribute('aria-checked')).toBe('false')
-    click(next())
-    expect(host.textContent).toContain('Extras?')
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Extras?')
     // Number keys pick options too.
     act(() => { host.querySelector('[data-work-question]')!.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true })) })
     click(host.querySelector('[data-work-question-option="Docs"]'))
@@ -60,6 +62,36 @@ describe('WorkQuestionCard', () => {
     })
     await act(async () => { (host.querySelector('[data-work-question-action="submit"]') as HTMLButtonElement).click() })
     expect(onAnswer).toHaveBeenCalledWith('q1', [{ selected: ['React'] }, { selected: ['Tests', 'Docs'], text: 'and a README' }])
+  })
+
+  it('submits a lone single-choice question immediately and blocks another selection while sending', async () => {
+    let finish!: () => void
+    const onAnswer = vi.fn(() => new Promise<void>((resolve) => { finish = resolve }))
+    act(() => root.render(<WorkQuestionCard request={{ ...request, questions: [request.questions[0]] }} onAnswer={onAnswer} />))
+    const option = host.querySelector<HTMLButtonElement>('[data-work-question-option="Vue"]')!
+    act(() => {
+      option.focus()
+      option.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }))
+    })
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('q1', [{ selected: ['Vue'] }])
+    expect(option.disabled).toBe(true)
+    click(option)
+    expect(onAnswer).toHaveBeenCalledOnce()
+    await act(async () => finish())
+  })
+
+  it('lets the user review the last single-choice answer before submitting a set', async () => {
+    const onAnswer = vi.fn(async () => {})
+    const questions = [request.questions[0], { ...request.questions[1], multiSelect: false }]
+    act(() => root.render(<WorkQuestionCard request={{ ...request, questions }} onAnswer={onAnswer} />))
+    click(host.querySelector('[data-work-question-option="React"]'))
+    click(host.querySelector('[data-work-question-option="Docs"]'))
+    expect(onAnswer).not.toHaveBeenCalled()
+    click([...host.querySelectorAll('button')].find((button) => button.textContent === 'questions.back')!)
+    click(host.querySelector('[data-work-question-option="Vue"]'))
+    expect(host.querySelector('[data-work-question-option="Docs"]')?.getAttribute('aria-checked')).toBe('true')
+    await act(async () => (host.querySelector('[data-work-question-action="submit"]') as HTMLButtonElement).click())
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('q1', [{ selected: ['Vue'] }, { selected: ['Docs'] }])
   })
 
   it('can be skipped, which lets the agent continue on its own', async () => {

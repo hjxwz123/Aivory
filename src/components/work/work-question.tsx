@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, MessageCircleQuestion } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ export function WorkQuestionCard({ request, onAnswer }: {
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<WorkQuestionAnswer[]>(() => request.questions.map(() => ({ selected: [], text: '' })))
   const [busy, setBusy] = useState<'answer' | 'skip' | null>(null)
+  const questionText = useRef<HTMLParagraphElement>(null)
   const item = request.questions[index]
   const answer = answers[index]
   const answered = (value: WorkQuestionAnswer) => value.selected.length > 0 || Boolean(value.text?.trim())
@@ -27,13 +28,6 @@ export function WorkQuestionCard({ request, onAnswer }: {
   const update = (patch: Partial<WorkQuestionAnswer>) => {
     setAnswers((current) => current.map((value, position) => position === index ? { ...value, ...patch } : value))
   }
-  const toggle = (label: string) => {
-    if (item.multiSelect) {
-      update({ selected: answer.selected.includes(label) ? answer.selected.filter((value) => value !== label) : [...answer.selected, label] })
-    } else {
-      update({ selected: answer.selected[0] === label ? [] : [label] })
-    }
-  }
   const send = async (value: WorkQuestionAnswer[] | null) => {
     if (busy) return
     setBusy(value ? 'answer' : 'skip')
@@ -41,18 +35,32 @@ export function WorkQuestionCard({ request, onAnswer }: {
       await onAnswer(request.id, value && value.map(({ selected, text }) => ({ selected, ...(text?.trim() ? { text: text.trim() } : {}) })))
     } finally { setBusy(null) }
   }
-  const next = () => {
-    if (!answered(answer)) return
-    if (index < count - 1) setIndex(index + 1)
-    else if (complete) void send(answers)
+  const goToQuestion = (position: number) => {
+    setIndex(position)
+    questionText.current?.focus()
+  }
+  const next = (updatedAnswers: WorkQuestionAnswer[]) => {
+    if (busy || !answered(updatedAnswers[index])) return
+    if (index < count - 1) goToQuestion(index + 1)
+    else if (updatedAnswers.every(answered)) void send(updatedAnswers)
+  }
+  const choose = (label: string) => {
+    if (busy) return
+    if (item.multiSelect) {
+      update({ selected: answer.selected.includes(label) ? answer.selected.filter((value) => value !== label) : [...answer.selected, label] })
+      return
+    }
+    const updatedAnswers = answers.map((value, position) => position === index ? { ...value, selected: [label] } : value)
+    setAnswers(updatedAnswers)
+    if (count === 1 || index < count - 1) next(updatedAnswers)
   }
 
   return (
     <section aria-label={t('questions.title')} data-work-question
       onKeyDown={(event) => {
-        if (event.target instanceof HTMLTextAreaElement || event.metaKey || event.ctrlKey || event.altKey) return
+        if (event.target instanceof HTMLTextAreaElement || event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.nativeEvent.isComposing) return
         const option = item.options[Number(event.key) - 1]
-        if (option) { event.preventDefault(); toggle(option.label) }
+        if (option) { event.preventDefault(); choose(option.label) }
       }}
       className="rounded-[18px] bg-[var(--color-surface)] p-3 shadow-[var(--shadow-md)]">
       <div className="flex items-start gap-2.5">
@@ -66,7 +74,7 @@ export function WorkQuestionCard({ request, onAnswer }: {
               <div role="tablist" aria-label={t('questions.title')} className="flex flex-wrap items-center gap-1">
                 {request.questions.map((question, position) => (
                   <button key={position} type="button" role="tab" aria-selected={position === index}
-                    onClick={() => setIndex(position)}
+                    disabled={busy !== null} onClick={() => setIndex(position)}
                     className={cn('interactive inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[11.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
                       position === index ? 'bg-[var(--color-accent-soft)] font-medium text-[var(--color-accent)]' : 'bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]')}>
                     {answered(answers[position]) && <Check size={11} aria-hidden />}
@@ -76,7 +84,7 @@ export function WorkQuestionCard({ request, onAnswer }: {
               </div>
             )}
           </div>
-          <p role="status" className="mt-0.5 whitespace-pre-wrap text-[14px] font-medium leading-relaxed text-[var(--color-fg)] [overflow-wrap:anywhere]">{item.question}</p>
+          <p ref={questionText} tabIndex={-1} role="status" className="mt-0.5 whitespace-pre-wrap text-[14px] font-medium leading-relaxed text-[var(--color-fg)] outline-none [overflow-wrap:anywhere]">{item.question}</p>
           {item.multiSelect && <p className="mt-0.5 text-[12px] text-[var(--color-fg-muted)]">{t('questions.multi')}</p>}
         </div>
       </div>
@@ -87,7 +95,7 @@ export function WorkQuestionCard({ request, onAnswer }: {
             const selected = answer.selected.includes(option.label)
             return (
               <button key={option.label} type="button" role={item.multiSelect ? 'checkbox' : 'radio'} aria-checked={selected}
-                data-work-question-option={option.label} onClick={() => toggle(option.label)}
+                data-work-question-option={option.label} disabled={busy !== null} onClick={() => choose(option.label)}
                 className={cn('interactive group flex w-full items-start gap-2.5 rounded-[12px] px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
                   selected ? 'bg-[var(--color-accent-soft)]' : 'bg-[var(--color-bg-muted)] hover:bg-[var(--color-tool-idle)]')}>
                 <span aria-hidden className={cn('mt-[1px] inline-flex size-5 shrink-0 items-center justify-center text-[11px] font-semibold tabular-nums',
@@ -109,11 +117,12 @@ export function WorkQuestionCard({ request, onAnswer }: {
         rows={1}
         value={answer.text ?? ''}
         maxLength={4000}
+        readOnly={busy !== null}
         aria-label={t('questions.other')}
         placeholder={item.options.length ? t('questions.otherPlaceholder') : t('questions.answerPlaceholder')}
         onChange={(event) => update({ text: event.target.value })}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); next() }
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); next(answers) }
         }}
         className="mt-2 block max-h-28 min-h-9 w-full resize-none rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2 text-[13px] leading-relaxed text-[var(--color-fg)] [field-sizing:content] placeholder:text-[var(--color-fg-subtle)] focus-visible:bg-[var(--color-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
       />
@@ -124,10 +133,10 @@ export function WorkQuestionCard({ request, onAnswer }: {
           {t('questions.skip')}
         </Button>
         {count > 1 && index > 0 && (
-          <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => setIndex(index - 1)}>{t('questions.back')}</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => goToQuestion(index - 1)}>{t('questions.back')}</Button>
         )}
         {index < count - 1 ? (
-          <Button type="button" size="sm" variant="secondary" disabled={busy !== null || !answered(answer)} onClick={next} data-work-question-action="next">
+          <Button type="button" size="sm" variant="secondary" disabled={busy !== null || !answered(answer)} onClick={() => next(answers)} data-work-question-action="next">
             {t('questions.next')}
           </Button>
         ) : (
