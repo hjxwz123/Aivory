@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"aivory/server/internal/store"
 )
@@ -440,6 +441,74 @@ func TestOpenAIResponsesModelAndChannelSwitchesUsePortableHistory(t *testing.T) 
 				if _, exists := assistant[field]; exists {
 					t.Fatalf("switched history retained native field %s: %#v", field, assistant)
 				}
+			}
+		})
+	}
+}
+
+func TestOpenAIResponsesFinishesHTTPStreamAfterTerminalEvent(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		terminal         string
+		stop             bool
+		upstreamWait     time.Duration
+		upstreamCanceled bool
+	}{
+		{name: "completed", terminal: "response.completed", upstreamWait: 100 * time.Millisecond},
+		{name: "incomplete", terminal: "response.incomplete", upstreamWait: 100 * time.Millisecond},
+		{name: "stalled tail", terminal: "response.completed", upstreamWait: 4 * time.Second, upstreamCanceled: true},
+		{name: "user stops before terminal", stop: true, upstreamWait: 4 * time.Second, upstreamCanceled: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upstreamResult := make(chan error, 1)
+			var hits atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\n")
+				if tc.terminal != "" {
+					_, _ = io.WriteString(w, `data: {"type":"`+tc.terminal+`","response":{"usage":{"input_tokens":11,"output_tokens":7}}}`+"\n\n")
+				}
+				w.(http.Flusher).Flush()
+				select {
+				case <-r.Context().Done():
+					upstreamResult <- r.Context().Err()
+				case <-time.After(tc.upstreamWait):
+					// A relay may send a spurious failure while closing. The completed
+					// response, usage, and tool state must come from the terminal event.
+					_, _ = io.WriteString(w, `data: {"type":"response.failed","response":{"error":{"message":"late error"}}}`+"\n\ndata: [DONE]\n\n")
+					upstreamResult <- r.Context().Err()
+				}
+			}))
+			defer srv.Close()
+
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			result, err := (&OpenAIProvider{}).Stream(ctx, UnifiedChatRequest{
+				Model:   ModelInfo{RequestID: "gpt-test", BaseURL: srv.URL, APIKey: "k", APIFormat: "responses"},
+				History: []UnifiedMessage{{Role: "user", Blocks: []UnifiedBlock{{Kind: "text", Text: "hi"}}}},
+			}, nil, func(event SseEvent) {
+				if tc.stop && event.Type == "text_delta" {
+					cancel()
+				}
+			})
+			if hits.Load() != 1 || result == nil || len(result.Blocks) != 1 || result.Blocks[0].Text != "hello" {
+				t.Fatalf("requests=%d, result=%+v, err=%v", hits.Load(), result, err)
+			}
+			if tc.stop {
+				if !errors.Is(err, context.Canceled) || result.StopReason != "stopped" {
+					t.Fatalf("stop reason=%s, err=%v", result.StopReason, err)
+				}
+			} else if err != nil || result.Usage.InputTokens != 11 || result.Usage.OutputTokens != 7 {
+				t.Fatalf("completed result=%+v, err=%v", result, err)
+			}
+			select {
+			case upstreamErr := <-upstreamResult:
+				if (tc.upstreamCanceled && !errors.Is(upstreamErr, context.Canceled)) || (!tc.upstreamCanceled && upstreamErr != nil) {
+					t.Fatalf("upstream ended with %v, want canceled=%v", upstreamErr, tc.upstreamCanceled)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("upstream did not close within the tail window")
 			}
 		})
 	}
