@@ -12,7 +12,8 @@
     "work": "仕事",
     "devices": "デバイス",
     "connectors": "コネクタ",
-    "memory": "作業メモリ"
+    "memory": "作業メモリ",
+    "extensions": "拡張機能"
   },
   "notifications": {
     "title": "通知",

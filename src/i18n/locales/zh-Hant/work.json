@@ -94,7 +94,8 @@
       "ask_user": "向你提問",
       "publish_artifact": "發布 Artifact",
       "generate_image": "生成圖片",
-      "memory": "記憶"
+      "memory": "記憶",
+      "subagent": "子代理"
     },
     "model": "模型",
     "thinkingLevel": "思考強度",
@@ -151,7 +152,9 @@
     "imageMissing": "圖片已無法讀取",
     "queuedIdleHint": "將隨下一則訊息一起傳送",
     "tokenBreakdown": "輸入 {{input}} · 輸出 {{output}}",
-    "elapsed": "用時"
+    "elapsed": "用時",
+    "commandRan": "執行的命令",
+    "extensionMessage": "擴充功能訊息"
   },
   "settings": {
     "title": "工作模型與金鑰",
@@ -401,7 +404,9 @@
     "reasonLabel": "告訴 Agent 應該怎麼做",
     "reasonPlaceholder": "告訴 Agent 應該怎麼做，例如「改用現有的腳本」…",
     "cancel": "取消",
-    "denyAndSend": "拒絕並傳送"
+    "denyAndSend": "拒絕並傳送",
+    "fromAgent": "子代理 {{agent}}",
+    "requestAgent": "執行資料夾裡的子代理「{{tool}}」"
   },
   "notifications": {
     "done": {
@@ -507,7 +512,11 @@
     "skip": "略過",
     "back": "上一個",
     "next": "下一個",
-    "submit": "送出回答"
+    "submit": "送出回答",
+    "extensionTitle": "擴充功能請求",
+    "yes": "確定",
+    "no": "取消",
+    "cancel": "取消"
   },
   "timer": {
     "hours": "{{hours}} 小時 {{minutes}} 分",
@@ -540,7 +549,9 @@
     "builtinImages": "圖片生成",
     "builtinImagesBody": "與對話模式共用圖片模型和額度",
     "builtinMemory": "記憶",
-    "builtinMemoryBody": "記住你的偏好和專案經驗"
+    "builtinMemoryBody": "記住你的偏好和專案經驗",
+    "builtinSubagent": "子代理",
+    "builtinSubagentBody": "把調研、規劃、審查交給獨立上下文的子代理"
   },
   "voice": {
     "start": "語音輸入",
@@ -607,7 +618,32 @@
     "memoryRemove": "已刪除記憶",
     "memoryGlobal": "全域記憶",
     "memoryProject": "專案記憶",
-    "memoryView": "查看"
+    "memoryView": "查看",
+    "subagentTitle": "子代理",
+    "subagentMode": {
+      "single": "子代理",
+      "parallel": "平行子代理 · {{count}} 個",
+      "chain": "子代理鏈 · {{count}} 步"
+    },
+    "subagentRunning": "進行中",
+    "subagentDone": "{{done}}/{{total}} 完成",
+    "subagentStatus": {
+      "pending": "等待中",
+      "running": "進行中",
+      "done": "完成",
+      "error": "失敗",
+      "aborted": "已停止",
+      "skipped": "已略過"
+    },
+    "subagentSource": {
+      "builtin": "內建",
+      "user": "自訂",
+      "project": "資料夾"
+    },
+    "subagentSteps": "{{count}} 步",
+    "subagentStepsLabel": "子代理的步驟",
+    "subagentEarlier": "還有 {{count}} 個更早的步驟",
+    "subagentTurns": "{{count}} 輪"
   },
   "memory": {
     "intro": "工作模式中 Agent 長期記住的內容，以 Markdown 檔案儲存在這台電腦上，不會上傳，也與對話模式的記憶分開。",
@@ -637,5 +673,75 @@
     "loadFailed": "無法讀取記憶檔案",
     "retry": "重試",
     "revealFailed": "無法開啟資料夾"
+  },
+  "commands": {
+    "label": "命令",
+    "extension": "擴充功能",
+    "prompt": "工作流程"
+  },
+  "extensions": {
+    "intro": "Pi 擴充功能可以為工作模式加入新工具、命令和介面提示；子代理在獨立的上下文裡替 Agent 調研、規劃和審查。兩者都只在這台電腦上執行。",
+    "title": "擴充功能",
+    "body": "擴充功能是會在 Aivory 裡執行的程式碼，擁有和你一樣的電腦權限。只有你開啟並逐一核准後才會載入。",
+    "enabled": "啟用擴充功能",
+    "enabledBody": "關閉時不載入任何擴充功能。開啟後也只載入你核准過、且檔案沒有變動的擴充功能。",
+    "safety": {
+      "approved": "只載入你核准的擴充功能；複製來的儲存庫不會自動執行程式碼",
+      "changes": "擴充功能檔案一有變動（更新、git pull、Agent 修改）就停用，等你重新審查",
+      "tools": "擴充功能提供的工具和連接器一樣，在詢問模式下逐次請你核准；唯讀模式不提供",
+      "guarded": "核准紀錄只能在這裡修改，Agent 的檔案工具寫不了它"
+    },
+    "global": "全域擴充功能",
+    "noGlobal": "還沒有全域擴充功能。把 Pi 擴充功能（.ts / .js 檔案或資料夾）放進這個資料夾即可。",
+    "revealFolder": "開啟資料夾",
+    "status": {
+      "trusted": "已核准",
+      "changed": "有變動",
+      "new": "未核准",
+      "invalid": "無法載入"
+    },
+    "files": "{{count}} 個檔案 · {{size}}",
+    "dependencies": "帶有 node_modules 相依套件，相依套件不在審查範圍內，請確認來源可信。",
+    "trust": "核准",
+    "trustAgain": "重新核准",
+    "revoke": "撤銷",
+    "approved": "已核准",
+    "later": "稍後",
+    "reload": "重新載入任務",
+    "done": "完成",
+    "reviewTitle": "審查擴充功能",
+    "reviewBody": "這個任務找到了尚未核准或有變動的擴充功能，它們暫時沒有載入。",
+    "warning": "擴充功能會以你的完整電腦權限執行：能讀寫檔案、執行命令、存取網路。只核准你信任來源、看過內容的擴充功能。",
+    "pending": "{{count}} 個擴充功能待審查",
+    "review": "審查",
+    "loadFailed": "擴充功能「{{name}}」載入失敗：{{message}}",
+    "reloadAfterRun": "任務正在執行，結束後再重新載入。",
+    "changedSinceReview": "擴充功能在你查看後又變動了，請重新查看。",
+    "folderNotAllowed": "請先在工作模式裡重新選擇這個資料夾。",
+    "gone": "這個擴充功能已經不存在。",
+    "trustFailed": "沒能儲存，請重試。",
+    "loadListFailed": "沒能讀取擴充功能清單。",
+    "enabledToast": "已啟用擴充功能，新任務生效",
+    "disabledToast": "已關閉擴充功能，新任務生效",
+    "trustedToast": "已核准，新任務或重新載入後生效",
+    "revokedToast": "已撤銷，新任務或重新開啟後生效",
+    "unsupported": {
+      "title": "部分擴充功能介面無法顯示",
+      "custom": "某個擴充功能使用了 Pi 終端機裡的自訂介面，桌面版不支援，已忽略。",
+      "widget": "某個擴充功能的自訂元件無法在桌面版顯示，已忽略。"
+    },
+    "reloadRequested": "擴充功能請求重新載入：可在審查擴充功能後點「重新載入任務」。",
+    "fromExtension": "擴充功能「{{name}}」",
+    "notice": "擴充功能",
+    "subagentsTitle": "子代理",
+    "subagentsBody": "Agent 可以把任務交給子代理：每個子代理有獨立的上下文，只把結果帶回來。它們的每次工具呼叫都遵循目前任務的權限模式和核准。",
+    "subagentsEnabled": "啟用子代理",
+    "subagentsEnabledBody": "在工具選單裡也可以切換。",
+    "agents": "代理",
+    "agentsHint": "在這個資料夾裡放 Markdown 檔案（frontmatter 寫 name、description、tools）即可新增或覆寫代理。",
+    "folderAgentsHint": "這些代理來自資料夾本身，詢問模式下第一次執行前會請你確認。",
+    "agentTools": "工具：{{tools}}",
+    "agentAllTools": "工具：與任務相同",
+    "workflows": "在輸入框輸入 / 可以執行工作流程："
   }
 }

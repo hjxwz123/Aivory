@@ -13,6 +13,7 @@ import { ModeSwitch } from '@/components/work/mode-switch'
 import { ContextMeter, FolderChip, ModelPicker, QueuedMessages, ThinkingPicker, WorkComposer } from '@/components/work/work-composer'
 import { workErrorMessage } from '@/components/work/work-errors'
 import { modelKey } from '@/components/work/work-model'
+import { WorkExtensionBar } from '@/components/work/work-extensions'
 import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
 import { WorkQuestionCard } from '@/components/work/work-question'
 import { WorkSessionShare } from '@/components/work/work-session-share'
@@ -377,7 +378,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const stick = useRef(true)
   const ready = Boolean(view) && !view?.readOnly
   const git = useGitSummary(sessionId, ready && !view?.scratch)
-  const [restore, setRestore] = useState<{ text: string; key: number; append: true }>()
+  const [restore, setRestore] = useState<{ text: string; key: number; append?: boolean }>()
   const loadImage = useCallback((messageId: string, index: number) => useWork.getState().loadImage(sessionId, messageId, index), [sessionId])
   const loadFile = useCallback(async (path: string) => {
     const file = await workspaceCall<{ kind: string; mimeType?: string; data?: string }>(sessionId, 'files.read', { path })
@@ -400,6 +401,22 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   }, [sessionId])
 
   useEffect(() => { if (view && status === 'loading') setStatus('ready') }, [view, status])
+
+  // What extensions say (ctx.ui.notify) and put in the composer (setEditorText).
+  useEffect(() => subscribeAgent(({ event, data }) => {
+    if (event === 'session.extensionNotice' && data.sessionId === sessionId) {
+      if (data.unsupported) toast.warning(t('extensions.unsupported.title'), t(`extensions.unsupported.${data.unsupported}`))
+      else if (data.reload) toast.info(t('extensions.reloadRequested'))
+      else if (data.message) {
+        const title = data.extension ? t('extensions.fromExtension', { name: data.extension }) : t('extensions.notice')
+        if (data.level === 'error') toast.error(title, data.message)
+        else if (data.level === 'warning') toast.warning(title, data.message)
+        else toast.info(data.message)
+      }
+    } else if (event === 'session.editorText' && data.sessionId === sessionId) {
+      setRestore({ text: data.text, key: Date.now() })
+    }
+  }), [sessionId, t])
 
   useEffect(() => {
     useWork.getState().setViewing(sessionId)
@@ -575,6 +592,13 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
                 onWithdraw={() => run(async () => restoreQueue(await useWork.getState().clearQueue(sessionId)))} />
             </div>
           )}
+          {!view.readOnly && (
+            <WorkExtensionBar extensions={view.extensions} running={view.running} onReload={async () => {
+              try {
+                await useWork.getState().reloadExtensions(sessionId)
+              } catch (failure) { toast.error(workErrorMessage(t, failure)) }
+            }} />
+          )}
           {questions.length > 0 && !view.readOnly && (
             <div className="mb-2.5 flex max-h-[55vh] flex-col gap-2 overflow-y-auto">
               {questions.map((request) => (
@@ -600,6 +624,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
           <WorkComposer
             draftKey={sessionId}
             searchFiles={ready ? searchFiles : undefined}
+            commands={view.readOnly ? undefined : view.commands}
             placeholder={view.readOnly ? t('session.readOnly') : view.running ? t('session.placeholderRunning') : t('session.placeholder')}
             running={view.running}
             disabled={view.readOnly}

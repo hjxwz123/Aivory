@@ -94,7 +94,8 @@
       "ask_user": "質問",
       "publish_artifact": "Artifact を公開",
       "generate_image": "画像を生成",
-      "memory": "メモリ"
+      "memory": "メモリ",
+      "subagent": "サブエージェント"
     },
     "model": "モデル",
     "thinkingLevel": "思考レベル",
@@ -151,7 +152,9 @@
     "imageMissing": "画像を読み込めなくなりました",
     "queuedIdleHint": "次のメッセージと一緒に送信されます",
     "tokenBreakdown": "入力 {{input}} · 出力 {{output}}",
-    "elapsed": "所要時間"
+    "elapsed": "所要時間",
+    "commandRan": "実行したコマンド",
+    "extensionMessage": "拡張機能のメッセージ"
   },
   "settings": {
     "title": "作業モードのモデルとキー",
@@ -401,7 +404,9 @@
     "reasonLabel": "代わりにどうするかエージェントに伝える",
     "reasonPlaceholder": "代わりにどうするか伝えてください（例：「既存のスクリプトを使って」）…",
     "cancel": "キャンセル",
-    "denyAndSend": "拒否して送信"
+    "denyAndSend": "拒否して送信",
+    "fromAgent": "サブエージェント {{agent}}",
+    "requestAgent": "フォルダのサブエージェントを実行：{{tool}}"
   },
   "notifications": {
     "done": {
@@ -507,7 +512,11 @@
     "skip": "スキップ",
     "back": "戻る",
     "next": "次へ",
-    "submit": "回答を送信"
+    "submit": "回答を送信",
+    "extensionTitle": "拡張機能からのリクエスト",
+    "yes": "はい",
+    "no": "いいえ",
+    "cancel": "キャンセル"
   },
   "timer": {
     "hours": "{{hours}}時間{{minutes}}分",
@@ -540,7 +549,9 @@
     "builtinImages": "画像生成",
     "builtinImagesBody": "チャットと同じ画像モデルと利用枠を使用",
     "builtinMemory": "メモリ",
-    "builtinMemoryBody": "好みやプロジェクトの知見を記憶します"
+    "builtinMemoryBody": "好みやプロジェクトの知見を記憶します",
+    "builtinSubagent": "サブエージェント",
+    "builtinSubagentBody": "調査・計画・レビューを独立したコンテキストのサブエージェントに任せます"
   },
   "voice": {
     "start": "音声入力",
@@ -607,7 +618,32 @@
     "memoryRemove": "メモリを削除しました",
     "memoryGlobal": "グローバルメモリ",
     "memoryProject": "プロジェクトメモリ",
-    "memoryView": "表示"
+    "memoryView": "表示",
+    "subagentTitle": "サブエージェント",
+    "subagentMode": {
+      "single": "サブエージェント",
+      "parallel": "並列サブエージェント · {{count}} 件",
+      "chain": "サブエージェントチェーン · {{count}} ステップ"
+    },
+    "subagentRunning": "実行中",
+    "subagentDone": "{{done}}/{{total}} 完了",
+    "subagentStatus": {
+      "pending": "待機中",
+      "running": "実行中",
+      "done": "完了",
+      "error": "失敗",
+      "aborted": "停止",
+      "skipped": "スキップ"
+    },
+    "subagentSource": {
+      "builtin": "内蔵",
+      "user": "カスタム",
+      "project": "フォルダ"
+    },
+    "subagentSteps": "{{count}} ステップ",
+    "subagentStepsLabel": "サブエージェントのステップ",
+    "subagentEarlier": "以前のステップ {{count}} 件",
+    "subagentTurns": "{{count}} ターン"
   },
   "memory": {
     "intro": "ワークモードでエージェントが長期的に覚えておく内容です。このコンピューターに Markdown ファイルとして保存され、アップロードされず、チャットのメモリとは別です。",
@@ -637,5 +673,75 @@
     "loadFailed": "メモリファイルを読み込めません",
     "retry": "再試行",
     "revealFailed": "フォルダーを開けません"
+  },
+  "commands": {
+    "label": "コマンド",
+    "extension": "拡張機能",
+    "prompt": "ワークフロー"
+  },
+  "extensions": {
+    "intro": "Pi 拡張機能は作業モードにツール、コマンド、ステータスを追加します。サブエージェントは独自のコンテキストで調査・計画・レビューを行います。どちらもこのコンピュータ上でのみ動作します。",
+    "title": "拡張機能",
+    "body": "拡張機能は Aivory 内で実行されるコードで、あなたと同じコンピュータ権限を持ちます。有効にして一つずつ承認した後にのみ読み込まれます。",
+    "enabled": "拡張機能を有効にする",
+    "enabledBody": "オフのときは何も読み込みません。オンでも、承認済みでファイルが変更されていない拡張機能だけを読み込みます。",
+    "safety": {
+      "approved": "承認した拡張機能だけを読み込みます。クローンしたリポジトリが勝手にコードを実行することはありません",
+      "changes": "ファイルが変わると（更新、git pull、エージェントによる編集）再レビューまで停止します",
+      "tools": "拡張機能のツールはコネクタと同様、確認モードでは毎回承認を求め、読み取り専用モードでは使えません",
+      "guarded": "承認記録はここでしか変更できず、エージェントのファイルツールでは書き換えられません"
+    },
+    "global": "グローバル拡張機能",
+    "noGlobal": "グローバル拡張機能はまだありません。Pi 拡張機能（.ts / .js ファイルまたはフォルダ）をこのフォルダに置いてください。",
+    "revealFolder": "フォルダを開く",
+    "status": {
+      "trusted": "承認済み",
+      "changed": "変更あり",
+      "new": "未承認",
+      "invalid": "読み込み不可"
+    },
+    "files": "{{count}} ファイル · {{size}}",
+    "dependencies": "node_modules の依存関係があり、このレビューの対象外です。入手元が信頼できるか確認してください。",
+    "trust": "承認",
+    "trustAgain": "再承認",
+    "revoke": "取り消す",
+    "approved": "承認済み",
+    "later": "後で",
+    "reload": "タスクを再読み込み",
+    "done": "完了",
+    "reviewTitle": "拡張機能をレビュー",
+    "reviewBody": "このタスクで未承認または変更された拡張機能が見つかりました。現在は読み込まれていません。",
+    "warning": "拡張機能はコンピュータへのフルアクセス権で動作します（ファイルの読み書き、コマンド実行、ネットワーク利用）。信頼できる入手元で、内容を確認したものだけを承認してください。",
+    "pending": "レビュー待ちの拡張機能 {{count}} 件",
+    "review": "レビュー",
+    "loadFailed": "拡張機能「{{name}}」の読み込みに失敗しました：{{message}}",
+    "reloadAfterRun": "タスクの実行中です。終わってから再読み込みしてください。",
+    "changedSinceReview": "確認後に拡張機能が変更されました。もう一度確認してください。",
+    "folderNotAllowed": "まず作業モードでこのフォルダを選び直してください。",
+    "gone": "この拡張機能はもう存在しません。",
+    "trustFailed": "保存できませんでした。もう一度お試しください。",
+    "loadListFailed": "拡張機能を読み込めませんでした。",
+    "enabledToast": "新しいタスクで拡張機能を有効にしました",
+    "disabledToast": "新しいタスクで拡張機能を無効にしました",
+    "trustedToast": "承認しました。新しいタスクまたは再読み込み後に有効になります。",
+    "revokedToast": "取り消しました。新しいタスクまたは開き直した後に有効になります。",
+    "unsupported": {
+      "title": "一部の拡張機能の UI を表示できません",
+      "custom": "ある拡張機能が Pi ターミナルのカスタム UI を使用していますが、デスクトップ版では対応していないためスキップしました。",
+      "widget": "ある拡張機能のカスタムコンポーネントはデスクトップ版で表示できないためスキップしました。"
+    },
+    "reloadRequested": "拡張機能が再読み込みを求めています。拡張機能をレビューしてから「タスクを再読み込み」を選んでください。",
+    "fromExtension": "拡張機能「{{name}}」",
+    "notice": "拡張機能",
+    "subagentsTitle": "サブエージェント",
+    "subagentsBody": "エージェントは作業をサブエージェントに任せられます。各サブエージェントは独自のコンテキストを持ち、結果だけを返します。ツール呼び出しはすべてタスクの権限モードと承認に従います。",
+    "subagentsEnabled": "サブエージェントを有効にする",
+    "subagentsEnabledBody": "ツールメニューからも切り替えられます。",
+    "agents": "エージェント",
+    "agentsHint": "このフォルダに Markdown ファイル（frontmatter に name、description、tools）を置くとエージェントを追加・上書きできます。",
+    "folderAgentsHint": "これらはフォルダ自体のエージェントです。確認モードでは初回実行前に確認を求めます。",
+    "agentTools": "ツール：{{tools}}",
+    "agentAllTools": "ツール：タスクと同じ",
+    "workflows": "入力欄で / を入力するとワークフローを実行できます："
   }
 }

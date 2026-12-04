@@ -1,4 +1,4 @@
-import type { WorkBlock, WorkMessage, WorkModel } from '@/lib/desktop-agent'
+import type { WorkBlock, WorkCommand, WorkMessage, WorkModel } from '@/lib/desktop-agent'
 import { ACCOUNT_PROVIDER } from '@/lib/work-account-state'
 
 // Pure helpers shared by the work-mode components (kept apart so the
@@ -11,6 +11,8 @@ export function modelKey(model: Pick<WorkModel, 'provider' | 'id'> | null | unde
 export interface WorkTurn {
   key: string
   user: WorkMessage | null
+  /** An extension command the user ran (a turn of its own, without a model reply). */
+  command?: WorkMessage
   assistants: WorkMessage[]
   results: Record<string, WorkMessage>
   notices: WorkMessage[]
@@ -23,6 +25,11 @@ export function buildTurns(messages: WorkMessage[]): WorkTurn[] {
   for (const message of messages) {
     if (message.role === 'user') {
       current = { key: message.id, user: message, assistants: [], results: {}, notices: [] }
+      turns.push(current)
+      continue
+    }
+    if (message.role === 'notice' && message.kind === 'command') {
+      current = { key: message.id, user: null, command: message, assistants: [], results: {}, notices: [] }
       turns.push(current)
       continue
     }
@@ -86,4 +93,13 @@ export function turnUsage(assistants: WorkMessage[], live: WorkMessage | null): 
     }
   }
   return usage
+}
+
+/** Commands whose name contains the typed text, those starting with it first (at most eight). */
+export function matchCommands(commands: readonly WorkCommand[], query: string): WorkCommand[] {
+  const typed = query.toLowerCase()
+  return commands
+    .filter(({ name }) => name.toLowerCase().includes(typed))
+    .sort((a, b) => Number(!a.name.toLowerCase().startsWith(typed)) - Number(!b.name.toLowerCase().startsWith(typed)))
+    .slice(0, 8)
 }

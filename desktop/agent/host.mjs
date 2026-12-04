@@ -14,6 +14,7 @@
 // from any Pi CLI installation in ~/.pi.
 
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai'
 import providerOptions from '../work-providers.cjs'
 import { MemoryCredentialStore } from './credential-store.mjs'
@@ -25,10 +26,13 @@ import { ASK_USER_TOOL, askUserTool, UserQuestions } from './ask-user.mjs'
 import { WorkTools } from './work-tools.mjs'
 import { GENERATE_IMAGE_TOOL, PUBLISH_ARTIFACT_TOOL } from './work-builtins.mjs'
 import workMemory from './work-memory.cjs'
+import workExtensions from './work-extensions.cjs'
+import { createExtensionUI } from './extension-ui.mjs'
+import { SUBAGENT_TOOL, subagentToolDefinition } from './work-subagents.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
-import { partialOutput, projectEntries, projectMessage, projectSessionInfo, sessionTitle, toolSummary, truncate } from './projection.mjs'
+import { COMMAND_ENTRY, partialOutput, projectEntries, projectEntry, projectMessage, projectSessionInfo, sessionTitle, subagentView, toolSummary, truncate } from './projection.mjs'
 import { AIVORY_IDENTITY, loadWorkSdk } from './sdk-identity.mjs'
 import { createWorkRelayFetch, streamGeminiAlias } from './work-relay.mjs'
 
@@ -44,6 +48,12 @@ const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthrop
 const GEMINI_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const MAX_ACCOUNT_MODELS = 100
 const { MEMORY_TOOL, globalMemoryContext, globalMemoryFile, memoryToolDefinition, readMemory } = workMemory
+const { discoverAgents, discoverExtensions, extensionView, readTrust, trustFile, trustStatus } = workExtensions
+// Workflow prompts for subagents (/implement, /scout-and-plan, /implement-and-review).
+const PROMPTS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'prompts')
+const MAX_COMMANDS = 60
+const NO_EXTENSIONS = Object.freeze({ enabled: false, loaded: [], pending: [], errors: [] })
+const NO_EXTENSION_UI = Object.freeze({ statuses: [], widgets: [] })
 
 export class HostError extends Error {
   constructor(code, message) {
@@ -318,6 +328,7 @@ export class AgentHost {
         return queue
       }
       case 'session.compact': return this.compact(this.require(params.sessionId))
+      case 'session.reloadExtensions': return this.reloadRuntime(this.require(params.sessionId))
       case 'session.image': return this.userImage(this.require(params.sessionId), text(params.messageId, 'messageId'), params.index)
       case 'git.status': return git.gitStatus(this.require(params.sessionId).cwd)
       case 'git.control': return git.gitControl(this.require(params.sessionId).cwd)
@@ -698,18 +709,38 @@ export class AgentHost {
     let rt
     const permissions = new ToolPermissions(manager, () => { if (rt) this.emitState(rt) }, permission)
     const questions = new UserQuestions(() => { if (rt) this.emitState(rt) })
-    const definitions = [...this.workTools.definitions(cwd), memoryToolDefinition({ home: this.homeDir, cwd, scratch })]
-    permissions.setExtraTools(this.workTools.labels())
-    permissions.setFreeTools(this.memoryEnabled ? [MEMORY_TOOL] : [])
-    permissions.readRoots = [this.workTools.skillsDir]
-    const extension = { api: null }
-    const context = { files: await this.contextFiles(cwd, scratch) }
+    const extensionUI = createExtensionUI({
+      questions,
+      onChange: () => { if (rt) this.emitState(rt) },
+      notify: (notice) => { if (rt) this.emit('session.extensionNotice', { sessionId: rt.session.sessionId, ...notice }) },
+      setEditorText: (value) => { if (rt) this.emit('session.editorText', { sessionId: rt.session.sessionId, text: value }) },
+    })
     const ContextLoader = this.contextLoader()
+    const context = { files: await this.contextFiles(cwd, scratch) }
+    const agents = await discoverAgents({ agentDir: this.agentDir, cwd: scratch ? null : cwd })
+    const definitions = [
+      ...this.workTools.definitions(cwd),
+      memoryToolDefinition({ home: this.homeDir, cwd, scratch }),
+      subagentToolDefinition({
+        sdk: this.sdk, modelRuntime: this.modelRuntime, agentDir: this.agentDir, cwd, scratch, agents,
+        parent: () => ({ model: rt.session.model, thinkingLevel: rt.session.thinkingLevel, contextFiles: rt.context.files, permissions, ContextLoader }),
+      }),
+    ]
+    // Only extensions the user turned on and approved, with unchanged files.
+    const plugins = await this.extensionPlan(cwd, scratch)
+    permissions.setExtraTools(this.workTools.labels())
+    this.setFreeTools(permissions)
+    permissions.readRoots = [this.workTools.skillsDir]
+    permissions.protectedFiles = [path.resolve(trustFile(this.agentDir))]
+    const extension = { api: null }
     const resourceLoader = new ContextLoader({
       cwd, agentDir: this.agentDir, noExtensions: true, noContextFiles: true,
       ...(scratch ? { noSkills: true, noPromptTemplates: true } : {}),
       // Skills shared with chat mode load in every task, folderless ones included.
       additionalSkillPaths: [this.workTools.skillsDir],
+      additionalPromptTemplatePaths: [PROMPTS_DIR],
+      additionalExtensionPaths: plugins.load.map((item) => item.path),
+      // Runs after the extensions above, so the approval check sees the final input of every call.
       extensionFactories: [(pi) => {
         pi.on('tool_call', (event) => permissions.check(event))
         extension.api = pi
@@ -717,6 +748,8 @@ export class AgentHost {
       }],
     }, context)
     await resourceLoader.reload()
+    const loaded = this.loadedExtensions(resourceLoader, plugins)
+    permissions.setExtraTools([...this.workTools.labels(), ...loaded.tools])
     const { session, modelFallbackMessage } = await this.sdk.createAgentSession({
       cwd,
       agentDir: this.agentDir,
@@ -727,10 +760,16 @@ export class AgentHost {
       resourceLoader,
       // Everything a mode can use stays registered; applyToolPermissions picks
       // the active set, so changing modes or connectors needs no new session.
-      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, 'mcp__*'],
+      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, SUBAGENT_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, 'mcp__*', ...loaded.tools.keys()],
       customTools: [askUserTool(() => questions)],
     })
-    rt = { session, cwd, scratch, permissions, questions, extension, context, contextKey: contextKey(context.files), workMs: workTime(manager.getEntries()), runStartedAt: null, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(), notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null }
+    rt = {
+      session, cwd, scratch, permissions, questions, extension, extensionUI, context, contextKey: contextKey(context.files),
+      extensions: { enabled: plugins.enabled, loaded: loaded.list, pending: plugins.pending, errors: loaded.errors }, extensionTools: loaded.tools,
+      workMs: workTime(manager.getEntries()), runStartedAt: null, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(),
+      notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null,
+    }
+    if (plugins.load.length) await this.bindExtensions(rt)
     this.applyToolPermissions(rt)
     rt.unsubscribe = session.subscribe((event) => this.onEvent(rt, event))
     this.runtimes.set(session.sessionId, rt)
@@ -749,13 +788,164 @@ export class AgentHost {
     }
     rt.toolsStale = false
     for (const definition of this.workTools.definitions(rt.cwd)) safe(() => rt.extension.api?.registerTool(definition), null)
-    rt.permissions.setExtraTools(this.workTools.labels())
-    rt.permissions.setFreeTools(this.memoryEnabled ? [MEMORY_TOOL] : [])
+    rt.permissions.setExtraTools([...this.workTools.labels(), ...rt.extensionTools])
+    this.setFreeTools(rt.permissions)
     this.applyToolPermissions(rt)
   }
 
   get memoryEnabled() {
     return this.workTools.features?.memory !== false
+  }
+
+  get subagentEnabled() {
+    return this.workTools.features?.subagent !== false
+  }
+
+  /** Memory needs no approval outside read-only mode; subagents none in any mode (their calls are checked). */
+  setFreeTools(permissions) {
+    permissions.setFreeTools(this.memoryEnabled ? [MEMORY_TOOL] : [], this.subagentEnabled ? [SUBAGENT_TOOL] : [])
+  }
+
+  /**
+   * The extensions a task may load: none unless extensions are on, then each
+   * approved one whose files still match the approval. The rest are listed so
+   * the task can offer a review.
+   */
+  async extensionPlan(cwd, scratch) {
+    const trust = await readTrust(this.agentDir).catch(() => ({ enabled: false, trusted: {} }))
+    if (!trust.enabled) return { enabled: false, load: [], pending: [] }
+    const found = await discoverExtensions({ agentDir: this.agentDir, cwd: scratch ? null : cwd }).catch(() => [])
+    return {
+      enabled: true,
+      load: found.filter((item) => trustStatus(trust, item) === 'trusted'),
+      pending: found.filter((item) => trustStatus(trust, item) !== 'trusted').map((item) => extensionView(trust, item)),
+    }
+  }
+
+  /** What loaded: each extension's tools (approved by name, like connector tools) and load errors. */
+  loadedExtensions(resourceLoader, plugins) {
+    const tools = new Map()
+    const list = []
+    const errors = []
+    if (!plugins.load.length) return { tools, list, errors }
+    const result = safe(() => resourceLoader.getExtensions(), { extensions: [], errors: [] })
+    const byPath = new Map(plugins.load.map((item) => [path.resolve(item.realPath), item]))
+    const owner = (file) => {
+      const resolved = path.resolve(String(file ?? ''))
+      for (const [root, item] of byPath) {
+        if (resolved === root || resolved.startsWith(root + path.sep)) return item
+      }
+      return null
+    }
+    for (const loaded of result.extensions ?? []) {
+      if (String(loaded.path).startsWith('<inline:')) continue
+      const item = owner(loaded.resolvedPath ?? loaded.path)
+      const name = item?.name ?? path.basename(String(loaded.path)).replace(/\.(ts|js)$/, '')
+      const names = [...(loaded.tools?.keys?.() ?? [])].filter((tool) => typeof tool === 'string' && !WORK_TOOLS.includes(tool))
+      for (const tool of names) tools.set(tool, `${name} · ${loaded.tools.get(tool)?.definition?.label || tool}`)
+      list.push({
+        name, scope: item?.scope ?? 'global', tools: names,
+        commands: loaded.commands?.size ?? 0,
+        // Shortcuts and flags need Pi's terminal; the desktop app does not offer them.
+        terminalOnly: (loaded.shortcuts?.size ?? 0) + (loaded.flags?.size ?? 0) > 0,
+      })
+    }
+    for (const error of result.errors ?? []) {
+      const item = owner(error.path)
+      if (item) errors.push({ name: item.name, message: truncate(String(error.error ?? ''), 400) })
+    }
+    return { tools, list, errors }
+  }
+
+  /** Gives loaded extensions the desktop UI and starts them (session_start). */
+  async bindExtensions(rt) {
+    const sessionId = rt.session.sessionId
+    const unsupported = () => ({ cancelled: true })
+    try {
+      await rt.session.bindExtensions({
+        uiContext: rt.extensionUI.context,
+        // The dialog and notification APIs work; terminal components do not, as in Pi's RPC mode.
+        mode: 'rpc',
+        commandContextActions: {
+          waitForIdle: () => rt.session.waitForIdle(),
+          newSession: async () => unsupported(),
+          fork: async () => unsupported(),
+          navigateTree: async () => unsupported(),
+          switchSession: async () => unsupported(),
+          reload: async () => { this.emit('session.extensionNotice', { sessionId, level: 'info', reload: true, message: '' }) },
+        },
+        shutdownHandler: () => {},
+        onError: (error) => {
+          const where = String(error?.extensionPath ?? '')
+          const name = rt.extensions.loaded.find((item) => where.includes(item.name))?.name ?? path.basename(where).replace(/\.(ts|js)$/, '')
+          this.emit('session.extensionNotice', { sessionId, level: 'error', extension: truncate(name, 80), message: truncate(String(error?.error ?? ''), 600) })
+        },
+      })
+    } catch (error) {
+      rt.extensions.errors.push({ name: '', message: truncate(String(error?.message ?? error), 400) })
+    }
+  }
+
+  /** Extension commands and prompt templates the composer offers after "/". */
+  commands(rt) {
+    const out = []
+    const seen = new Set()
+    const add = (name, description, kind) => {
+      if (typeof name !== 'string' || !name || seen.has(name) || out.length >= MAX_COMMANDS) return
+      seen.add(name)
+      out.push({ name: truncate(name, 64), description: truncate(String(description ?? ''), 200), kind })
+    }
+    if (rt.extensions?.loaded.length) {
+      for (const command of safe(() => rt.session.extensionRunner.getRegisteredCommands(), [])) add(command.invocationName ?? command.name, command.description, 'extension')
+    }
+    for (const prompt of safe(() => rt.session.resourceLoader?.getPrompts?.().prompts, null) ?? []) {
+      if (prompt.filePath?.startsWith(PROMPTS_DIR) && !this.subagentEnabled) continue
+      add(prompt.name, prompt.description, 'prompt')
+    }
+    return out
+  }
+
+  isExtensionCommand(rt, message) {
+    if (!rt.extensions?.loaded.length || !message.startsWith('/')) return false
+    const name = message.slice(1).split(/\s/, 1)[0]
+    return Boolean(name) && Boolean(safe(() => rt.session.extensionRunner.getCommand(name), null))
+  }
+
+  /**
+   * Runs an extension command typed in the composer. The transcript shows the
+   * command; its output arrives as toasts, dialogs or the extension's messages.
+   */
+  runCommand(rt, message) {
+    this.assertIdle(rt)
+    const manager = rt.session.sessionManager
+    const id = manager.appendCustomEntry(COMMAND_ENTRY, { text: message })
+    const view = projectEntry(manager.getEntry(id))
+    if (view) this.emit('session.append', { sessionId: rt.session.sessionId, message: view })
+    rt.prompting = true
+    rt.permissions.beginTurn()
+    this.emitState(rt, true)
+    void Promise.resolve().then(() => rt.session.prompt(message)).catch((error) => {
+      this.emit('session.extensionNotice', { sessionId: rt.session.sessionId, level: 'error', message: truncate(String(error?.message ?? error), 600) })
+    }).finally(() => {
+      rt.prompting = false
+      this.emit('session.view', this.view(rt))
+      this.emit('sessions.changed', {})
+    })
+    return { accepted: true, command: true }
+  }
+
+  /** Opens the task again so newly approved (or revoked) extensions take effect. */
+  async reloadRuntime(rt) {
+    this.assertIdle(rt)
+    // The same manager: Pi writes a new task's file only after its first reply.
+    const manager = rt.session.sessionManager
+    const model = rt.session.model
+    const thinkingLevel = rt.session.thinkingLevel
+    this.closeRuntime(rt)
+    const next = await this.attach(manager, { model, thinkingLevel })
+    const view = this.view(next)
+    this.emit('session.view', view)
+    return view
   }
 
   /**
@@ -821,6 +1011,7 @@ export class AgentHost {
     rt.titleRequest?.abort()
     rt.permissions.stop()
     rt.questions?.stop()
+    rt.extensionUI?.clear()
     clearTimeout(rt.streamTimer)
     safe(() => rt.unsubscribe?.(), null)
     safe(() => rt.session.dispose(), null)
@@ -965,6 +1156,7 @@ export class AgentHost {
 
   prompt(rt, message, images, { replaceView = false } = {}) {
     this.assertIdle(rt)
+    if (!images.length && this.isExtensionCommand(rt, message)) return this.runCommand(rt, message)
     const manager = rt.session.sessionManager
     const request = { text: message, images, model: modelRef(rt.session.model), thinkingLevel: rt.session.thinkingLevel }
     const run = { id: manager.appendCustomEntry(REQUEST_ENTRY, request), stopped: false, tools: {}, error: null }
@@ -1109,6 +1301,7 @@ export class AgentHost {
       permission: rt.permissions.mode,
       approvals: rt.permissions.requests,
       questions: rt.questions?.requests ?? [],
+      extensions: { ...(rt.extensions ?? NO_EXTENSIONS), ...(rt.extensionUI?.state ?? NO_EXTENSION_UI) },
       contextUsage: safe(() => session.getContextUsage(), null),
       queue: queueOf(session),
       workMs: rt.workMs,
@@ -1133,6 +1326,7 @@ export class AgentHost {
       stream: this.streamPayload(rt),
       readOnly: false,
       notice: rt.notice,
+      commands: this.commands(rt),
     }
   }
 
@@ -1201,6 +1395,8 @@ export class AgentHost {
         const tool = rt.stream.tools[event.toolCallId]
         if (tool) {
           tool.output = partialOutput(event.partialResult)
+          const subagent = event.toolName === SUBAGENT_TOOL ? subagentView(event.partialResult?.details?.subagent) : undefined
+          if (subagent) tool.subagent = subagent
           if (rt.pendingRun) rt.pendingRun.tools[event.toolCallId] = { ...tool }
           this.scheduleStream(rt)
         }

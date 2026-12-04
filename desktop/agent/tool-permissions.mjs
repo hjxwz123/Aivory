@@ -85,6 +85,8 @@ export class ToolPermissions {
   #extra = new Map()
   /** Tools that only touch the app's own files (memory): no approval, not in read-only mode. */
   #free = new Set()
+  /** Tools that run without asking in every mode, read-only included (subagents, whose own calls are checked). */
+  #freeReadOnly = new Set()
   /** Files the user attached to a message: readable without asking. */
   #attached = new Set()
 
@@ -92,6 +94,8 @@ export class ToolPermissions {
     this.manager = manager
     /** Folders outside the workspace whose files may be read without asking. */
     this.readRoots = []
+    /** Files the agent's write tools may never change, in any mode (the extension approvals). */
+    this.protectedFiles = []
     this.cwd = manager.getCwd()
     this.notify = notify
     this.mode = initialMode ?? manager.getEntries().findLast((entry) =>
@@ -122,16 +126,34 @@ export class ToolPermissions {
     this.#extra = new Map(labels)
   }
 
-  /** Tools that run without asking, outside read-only mode (work-mode memory). */
-  setFreeTools(names) {
+  /**
+   * Tools that run without asking: `names` outside read-only mode (work-mode
+   * memory), `readOnlyNames` in every mode (subagents, whose calls are checked).
+   */
+  setFreeTools(names, readOnlyNames = []) {
     this.#free = new Set(names)
+    this.#freeReadOnly = new Set(readOnlyNames)
   }
 
   get tools() {
     // Asking the user a question is never gated; it only pauses the agent.
     // Connector tools can change remote data, so read-only mode leaves them out.
-    if (this.mode === 'read-only') return [...READ_TOOLS, ASK_USER_TOOL]
-    return [...WORK_TOOLS, ...this.#extra.keys(), ...this.#free, ASK_USER_TOOL]
+    if (this.mode === 'read-only') return [...READ_TOOLS, ...this.#freeReadOnly, ASK_USER_TOOL]
+    return [...WORK_TOOLS, ...this.#extra.keys(), ...this.#free, ...this.#freeReadOnly, ASK_USER_TOOL]
+  }
+
+  async #touchesProtected(toolName, input) {
+    if (!this.protectedFiles.length) return false
+    if (EDIT_TOOLS.includes(toolName) && typeof input?.path === 'string') {
+      const target = path.resolve(this.cwd, input.path)
+      let canonical = target
+      try { canonical = await realpath(target) } catch { /* a new file */ }
+      return this.protectedFiles.some((file) => file === target || file === canonical)
+    }
+    if (SHELL_TOOLS.includes(toolName) && typeof input?.command === 'string') {
+      return this.protectedFiles.some((file) => input.command.includes(path.basename(file)))
+    }
+    return false
   }
 
   get requests() {
@@ -144,16 +166,22 @@ export class ToolPermissions {
     this.persist()
   }
 
-  async check({ toolName, input }) {
+  /**
+   * Gates one tool call. `origin.agent` names the subagent making it, shown on
+   * the approval card; its calls follow the task's mode and approvals.
+   */
+  async check({ toolName, input }, origin = {}) {
     if (this.#stopping) return BLOCKED
-    if (toolName === ASK_USER_TOOL) return
-    if (this.mode === 'full') return
+    if (toolName === ASK_USER_TOOL || this.#freeReadOnly.has(toolName)) return
+    const guarded = await this.#touchesProtected(toolName, input)
+    if (guarded && EDIT_TOOLS.includes(toolName)) return { block: true, reason: 'This file holds the user\'s extension approvals and can only be changed in Aivory\'s settings.' }
+    if (this.mode === 'full' && !guarded) return
     if (READ_TOOLS.includes(toolName) && (await isWorkspaceRead(this.cwd, input) || await isRootRead(this.readRoots, input) || await this.#isAttachedRead(input))) {
       return this.#stopping ? BLOCKED : undefined
     }
     if (this.#stopping) return BLOCKED
     if (this.mode === 'read-only') return { block: true, reason: 'Read-only mode allows reading files inside the workspace.' }
-    if (this.#free.has(toolName)) return
+    if (this.#free.has(toolName) && !guarded) return
 
     const command = SHELL_TOOLS.includes(toolName) ? input.command : undefined
     const details = typeof command === 'string' ? command : JSON.stringify(input, null, 2) ?? ''
@@ -171,12 +199,32 @@ export class ToolPermissions {
     const grant = scope === 'command' ? `command\u0000${command}` : scope === 'edits' ? 'edits'
       : scope === 'tool' ? `tool\u0000${toolName}` : `exact\u0000${toolName}\u0000${details}`
     if (this.#stopping) return BLOCKED
-    if (this.#grants.has(grant)) return
-    const request = { id: randomUUID(), toolName, ...(label ? { label } : {}), details: details.slice(0, 64_000), truncated: details.length > 64_000, scope }
+    // A command touching the approvals file is asked about every time, even in full mode.
+    if (this.#grants.has(grant) && !guarded) return
+    return this.#ask({ toolName, label, details, scope: guarded ? 'exact' : scope, agent: origin.agent }, guarded ? `guarded\u0000${randomUUID()}` : grant)
+  }
+
+  #ask({ toolName, label, details, scope, agent }, grant) {
+    const request = {
+      id: randomUUID(), toolName, ...(label ? { label } : {}), ...(agent ? { agent: String(agent).slice(0, 64) } : {}),
+      details: details.slice(0, 64_000), truncated: details.length > 64_000, scope,
+    }
     return new Promise((resolve) => {
       this.#pending.set(request.id, { request, grant, resolve })
       this.notify()
     })
+  }
+
+  /**
+   * Asks the user about something other than a tool call (running a folder's
+   * own subagent), with the same card and "allow for this task" option. Ask
+   * mode only: full and read-only modes do not ask.
+   */
+  async confirm({ toolName, label, details, grant }) {
+    if (this.#stopping) return false
+    if (this.mode !== 'ask' || this.#grants.has(grant)) return true
+    const result = await this.#ask({ toolName, label, details: String(details ?? ''), scope: 'tool' }, grant)
+    return !result?.block
   }
 
   /**

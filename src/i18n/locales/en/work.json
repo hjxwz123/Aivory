@@ -94,7 +94,8 @@
       "ask_user": "Asked you",
       "publish_artifact": "Publish Artifact",
       "generate_image": "Generate image",
-      "memory": "Memory"
+      "memory": "Memory",
+      "subagent": "Subagent"
     },
     "model": "Model",
     "thinkingLevel": "Thinking",
@@ -155,7 +156,9 @@
     "imageMissing": "The image can no longer be read",
     "queuedIdleHint": "sent with your next message",
     "tokenBreakdown": "{{input}} in · {{output}} out",
-    "elapsed": "Time taken"
+    "elapsed": "Time taken",
+    "commandRan": "Command you ran",
+    "extensionMessage": "Extension message"
   },
   "settings": {
     "title": "Work models and keys",
@@ -407,7 +410,9 @@
     "reasonLabel": "Tell the agent what to do instead",
     "reasonPlaceholder": "Tell the agent what to do instead, e.g. \"use the existing script\"…",
     "cancel": "Cancel",
-    "denyAndSend": "Deny and send"
+    "denyAndSend": "Deny and send",
+    "fromAgent": "Subagent {{agent}}",
+    "requestAgent": "Run the folder’s subagent: {{tool}}"
   },
   "notifications": {
     "done": {
@@ -514,7 +519,11 @@
     "skip": "Skip",
     "back": "Back",
     "next": "Next",
-    "submit": "Send answer"
+    "submit": "Send answer",
+    "extensionTitle": "Extension request",
+    "yes": "Yes",
+    "no": "No",
+    "cancel": "Cancel"
   },
   "timer": {
     "hours": "{{hours}}h {{minutes}}m",
@@ -548,7 +557,9 @@
     "builtinImages": "Image generation",
     "builtinImagesBody": "Uses chat’s image model and allowance",
     "builtinMemory": "Memory",
-    "builtinMemoryBody": "Remembers your preferences and project know-how"
+    "builtinMemoryBody": "Remembers your preferences and project know-how",
+    "builtinSubagent": "Subagents",
+    "builtinSubagentBody": "Hands research, planning and review to subagents with their own context"
   },
   "voice": {
     "start": "Voice input",
@@ -618,7 +629,37 @@
     "memoryRemove": "Memory removed",
     "memoryGlobal": "Global memory",
     "memoryProject": "Project memory",
-    "memoryView": "View"
+    "memoryView": "View",
+    "subagentTitle": "Subagents",
+    "subagentMode": {
+      "single": "Subagent",
+      "parallel_one": "Parallel subagents · {{count}}",
+      "parallel_other": "Parallel subagents · {{count}}",
+      "chain_one": "Subagent chain · {{count}} step",
+      "chain_other": "Subagent chain · {{count}} steps"
+    },
+    "subagentRunning": "Working",
+    "subagentDone": "{{done}}/{{total}} done",
+    "subagentStatus": {
+      "pending": "Waiting",
+      "running": "Working",
+      "done": "Done",
+      "error": "Failed",
+      "aborted": "Stopped",
+      "skipped": "Skipped"
+    },
+    "subagentSource": {
+      "builtin": "Built-in",
+      "user": "Custom",
+      "project": "Folder"
+    },
+    "subagentSteps_one": "{{count}} step",
+    "subagentSteps_other": "{{count}} steps",
+    "subagentStepsLabel": "Subagent steps",
+    "subagentEarlier_one": "{{count}} earlier step",
+    "subagentEarlier_other": "{{count}} earlier steps",
+    "subagentTurns_one": "{{count}} turn",
+    "subagentTurns_other": "{{count}} turns"
   },
   "memory": {
     "intro": "What the agent remembers in work mode. It is kept as Markdown files on this computer, never uploaded, and separate from chat memory.",
@@ -648,5 +689,77 @@
     "loadFailed": "Couldn't read the memory file",
     "retry": "Retry",
     "revealFailed": "Couldn't open the folder"
+  },
+  "commands": {
+    "label": "Commands",
+    "extension": "Extension",
+    "prompt": "Workflow"
+  },
+  "extensions": {
+    "intro": "Pi extensions add tools, commands and status to work mode; subagents research, plan and review for the agent in a context of their own. Both run only on this computer.",
+    "title": "Extensions",
+    "body": "Extensions are code that runs inside Aivory with the same access to your computer as you. They load only after you turn them on and approve each one.",
+    "enabled": "Enable extensions",
+    "enabledBody": "When off, no extension loads. When on, only extensions you approved, with unchanged files, load.",
+    "safety": {
+      "approved": "Only approved extensions load; a cloned repository never runs code on its own",
+      "changes": "Any change to an extension’s files (an update, a git pull, an edit by the agent) stops it until you review it again",
+      "tools": "Extension tools ask for approval in Ask mode, like connector tools, and are left out in read-only mode",
+      "guarded": "Approvals change only here; the agent’s file tools cannot write them"
+    },
+    "global": "Global extensions",
+    "noGlobal": "No global extensions yet. Put a Pi extension (.ts / .js file or folder) in this folder.",
+    "revealFolder": "Open folder",
+    "status": {
+      "trusted": "Approved",
+      "changed": "Changed",
+      "new": "Not approved",
+      "invalid": "Cannot load"
+    },
+    "files_one": "{{count}} file · {{size}}",
+    "files_other": "{{count}} files · {{size}}",
+    "dependencies": "Has node_modules dependencies, which this review does not cover. Make sure you trust where it came from.",
+    "trust": "Approve",
+    "trustAgain": "Approve again",
+    "revoke": "Revoke",
+    "approved": "Approved",
+    "later": "Later",
+    "reload": "Reload task",
+    "done": "Done",
+    "reviewTitle": "Review extensions",
+    "reviewBody": "This task found extensions that are not approved or have changed. They are not loaded.",
+    "warning": "Extensions run with full access to your computer: they can read and write files, run commands and use the network. Approve only extensions from sources you trust, after looking at them.",
+    "pending_one": "{{count}} extension to review",
+    "pending_other": "{{count}} extensions to review",
+    "review": "Review",
+    "loadFailed": "Extension “{{name}}” failed to load: {{message}}",
+    "reloadAfterRun": "The task is running. Reload it when it finishes.",
+    "changedSinceReview": "The extension changed after you looked at it. Review it again.",
+    "folderNotAllowed": "Choose this folder again in work mode first.",
+    "gone": "This extension no longer exists.",
+    "trustFailed": "Could not save. Try again.",
+    "loadListFailed": "Could not read the extensions.",
+    "enabledToast": "Extensions on for new tasks",
+    "disabledToast": "Extensions off for new tasks",
+    "trustedToast": "Approved. Applies to new or reloaded tasks.",
+    "revokedToast": "Revoked. Applies to new or reopened tasks.",
+    "unsupported": {
+      "title": "Some extension UI cannot be shown",
+      "custom": "An extension uses a custom terminal UI from Pi, which the desktop app does not support. It was skipped.",
+      "widget": "An extension’s custom component cannot be shown in the desktop app. It was skipped."
+    },
+    "reloadRequested": "An extension asked to reload: review extensions, then choose Reload task.",
+    "fromExtension": "Extension “{{name}}”",
+    "notice": "Extension",
+    "subagentsTitle": "Subagents",
+    "subagentsBody": "The agent can hand work to subagents: each has its own context and returns only its result. Every tool call they make follows the task’s permission mode and approvals.",
+    "subagentsEnabled": "Enable subagents",
+    "subagentsEnabledBody": "Also available in the tools menu.",
+    "agents": "Agents",
+    "agentsHint": "Add or override agents with Markdown files in this folder (frontmatter: name, description, tools).",
+    "folderAgentsHint": "These agents come from the folder itself. In Ask mode you confirm each one before it first runs.",
+    "agentTools": "Tools: {{tools}}",
+    "agentAllTools": "Tools: same as the task",
+    "workflows": "Type / in the message box to run a workflow:"
   }
 }

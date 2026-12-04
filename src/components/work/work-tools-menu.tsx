@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { AppWindow, Blocks, Brain, ChevronLeft, Image as ImageIcon, Plus, Settings2, Sparkles } from '@/components/icons'
+import { AppWindow, Blocks, Bot, Brain, ChevronLeft, Image as ImageIcon, Plus, Settings2, Sparkles } from '@/components/icons'
 import { Switch } from '@/components/ui/switch'
 import { LucideGlyph } from '@/components/ui/lucide-icon'
 import { useOpenSettings } from '@/hooks/use-open-settings'
@@ -17,11 +17,12 @@ const BUILTINS: { id: WorkBuiltin; icon: typeof AppWindow; title: string; body: 
   { id: 'artifacts', icon: AppWindow, title: 'tools.builtinArtifacts', body: 'tools.builtinArtifactsBody' },
   { id: 'image_generation', icon: ImageIcon, title: 'tools.builtinImages', body: 'tools.builtinImagesBody' },
   { id: 'memory', icon: Brain, title: 'tools.builtinMemory', body: 'tools.builtinMemoryBody' },
+  { id: 'subagent', icon: Bot, title: 'tools.builtinSubagent', body: 'tools.builtinSubagentBody' },
 ]
 
-/** Server-backed tools follow the member's features; memory lives on this computer. */
+/** Server-backed tools follow the member's features; memory and subagents run on this computer. */
 const builtinAvailable = (catalog: WorkToolCatalog, id: WorkBuiltin) =>
-  id === 'memory' ? __AIVORY_DESKTOP_AGENT__ : catalog.features?.[id] === true
+  id === 'memory' || id === 'subagent' ? __AIVORY_DESKTOP_AGENT__ : catalog.features?.[id as 'artifacts' | 'image_generation'] === true
 
 /** How many connectors, skills and built-in tools are switched on. */
 export function useWorkToolsCount() {

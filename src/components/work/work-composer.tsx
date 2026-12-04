@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, Loader2, Minimize2, Plus, StopCircle, Undo2 } from '@/components/icons'
+import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, Loader2, Minimize2, Plus, Puzzle, Sparkles, StopCircle, Undo2 } from '@/components/icons'
 import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
 import { SceneOrnament } from '@/components/chat/home-scene'
 import { ModelIcon } from '@/components/chat/model-icon'
@@ -10,13 +10,13 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip } from '@/components/ui/tooltip'
-import type { WorkImage, WorkModel, WorkThinkingLevel } from '@/lib/desktop-agent'
+import type { WorkCommand, WorkImage, WorkModel, WorkThinkingLevel } from '@/lib/desktop-agent'
 import { joinTranscript } from '@/lib/browser-speech'
 import { COMPOSER_CHIP, mentionText, withAttachedFiles } from './work-format'
 import { WorkAddMenu } from './work-add-menu'
 import { agentCall } from '@/lib/desktop-agent'
 import { readDraft, saveDraft } from './work-drafts'
-import { modelKey } from './work-model'
+import { matchCommands, modelKey } from './work-model'
 import { useWorkVoice } from './use-work-voice'
 import { toast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
@@ -80,15 +80,19 @@ interface WorkComposerProps {
   draftKey?: string
   /** Enables @-mentions: returns workspace paths matching the typed name. */
   searchFiles?: (query: string) => Promise<string[]>
+  /** What typing "/" at the start offers: extension commands and workflow prompts. */
+  commands?: WorkCommand[]
 }
 
 const MENTION = /(?:^|\s)@([^\s@"]{0,120})$/
 const MAX_MENTIONS = 8
+const COMMAND = /^\/([\w:.-]{0,64})$/
 
 
-export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, illustrated = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true, files: allowFiles = false, connectors = false, draftKey, searchFiles }: WorkComposerProps) {
+export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, illustrated = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true, files: allowFiles = false, connectors = false, draftKey, searchFiles, commands }: WorkComposerProps) {
   const { t } = useTranslation('work')
   const mentionListId = useId()
+  const commandListId = useId()
   // The text and the task it belongs to change together, so a task switch
   // never saves one task's text under another's key.
   const [draft, setDraft] = useState(() => ({ key: draftKey, text: readDraft(draftKey) }))
@@ -139,6 +143,23 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
   useEffect(() => { searchRef.current = searchFiles }, [searchFiles])
   const mentionOpen = Boolean(searchFiles && mention)
   const mentionPaths = mention && matches?.query === mention.query ? matches.paths : null
+  // "/" at the very start lists commands until a space or Escape.
+  const [commandIndex, setCommandIndex] = useState(0)
+  const [commandsDismissed, setCommandsDismissed] = useState<string | null>(null)
+  const commandQuery = commands?.length && !running && commandsDismissed !== value ? COMMAND.exec(value)?.[1] ?? null : null
+  const commandMatches = commandQuery === null ? [] : matchCommands(commands ?? [], commandQuery)
+  const commandOpen = commandMatches.length > 0 && !mentionOpen
+  const commandActive = commandMatches[Math.min(commandIndex, commandMatches.length - 1)]
+
+  const pickCommand = (command: WorkCommand) => {
+    const text = `/${command.name} `
+    setValue(text)
+    setCommandIndex(0)
+    requestAnimationFrame(() => {
+      ref.current?.focus()
+      ref.current?.setSelectionRange(text.length, text.length)
+    })
+  }
 
   const trackMention = (text: string, caret: number | null) => {
     if (!searchRef.current || caret === null) return setMention(null)
@@ -305,6 +326,30 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
           onRetryIngest={() => {}}
         />)}
       </div>}
+      {commandOpen && (
+        <div className="absolute inset-x-2 bottom-full z-20 mb-2 overflow-hidden rounded-[14px] bg-[var(--color-surface)] p-1 shadow-[var(--shadow-lg)]" data-work-commands>
+          <ul id={commandListId} role="listbox" aria-label={t('commands.label')}>
+            {commandMatches.map((command, index) => {
+              const Icon = command.kind === 'extension' ? Puzzle : Sparkles
+              return (
+                <li key={command.name} id={`${commandListId}-${index}`} role="option" aria-selected={command === commandActive}
+                  data-work-command-option={command.name}
+                  onMouseDown={(event) => { event.preventDefault(); pickCommand(command) }}
+                  onMouseEnter={() => setCommandIndex(index)}
+                  className={cn('flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[13px]',
+                    command === commandActive ? 'bg-[var(--color-bg-muted)] text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]')}>
+                  <Icon size={14} aria-hidden className="shrink-0 text-[var(--color-fg-subtle)]" />
+                  <span className="shrink-0 font-mono text-[12.5px] font-medium text-[var(--color-fg)]">/{command.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--color-fg-subtle)]">{command.description}</span>
+                  <span className="shrink-0 rounded-full bg-[var(--color-bg-muted)] px-1.5 text-[10.5px] leading-[18px] text-[var(--color-fg-muted)]">
+                    {t(command.kind === 'extension' ? 'commands.extension' : 'commands.prompt')}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
       {mentionOpen && mention && (
         <div className="absolute inset-x-2 bottom-full z-20 mb-2 overflow-hidden rounded-[14px] bg-[var(--color-surface)] p-1 shadow-[var(--shadow-lg)]" data-work-mentions>
           {!mention.query.trim() ? (
@@ -347,9 +392,10 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
         }}
         onSelect={(event) => trackMention(event.currentTarget.value, event.currentTarget.selectionStart)}
         onBlur={() => setMention(null)}
-        aria-autocomplete={searchFiles ? 'list' : undefined}
-        aria-controls={mentionOpen ? mentionListId : undefined}
-        aria-activedescendant={mentionOpen && mentionPaths?.length ? `${mentionListId}-${matchIndex}` : undefined}
+        aria-autocomplete={searchFiles || commands?.length ? 'list' : undefined}
+        aria-controls={mentionOpen ? mentionListId : commandOpen ? commandListId : undefined}
+        aria-activedescendant={mentionOpen && mentionPaths?.length ? `${mentionListId}-${matchIndex}`
+          : commandOpen ? `${commandListId}-${commandMatches.indexOf(commandActive)}` : undefined}
         onPaste={(event) => {
           const images = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'))
           if (!images.length) return
@@ -359,6 +405,21 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
         onCompositionStart={() => { composing.current = true }}
         onCompositionEnd={() => { composing.current = false }}
         onKeyDown={(event) => {
+          if (commandOpen && !composing.current && !event.nativeEvent.isComposing) {
+            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setCommandsDismissed(value); return }
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              const step = event.key === 'ArrowDown' ? 1 : -1
+              setCommandIndex((index) => (Math.min(index, commandMatches.length - 1) + step + commandMatches.length) % commandMatches.length)
+              return
+            }
+            // A command typed out in full sends on Enter; otherwise Enter or Tab completes it.
+            if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey && commandActive.name !== commandQuery)) {
+              event.preventDefault()
+              pickCommand(commandActive)
+              return
+            }
+          }
           if (mentionOpen && !composing.current && !event.nativeEvent.isComposing) {
             if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setMention(null); return }
             if (mentionPaths?.length) {

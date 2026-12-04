@@ -62,6 +62,8 @@ interface WorkState {
   steer: (sessionId: string, text: string, images?: WorkImage[], files?: string[]) => Promise<void>
   clearQueue: (sessionId: string) => Promise<WorkQueue>
   compact: (sessionId: string) => Promise<void>
+  /** Opens the task again so newly approved (or withdrawn) extensions apply. */
+  reloadExtensions: (sessionId: string) => Promise<void>
   loadImage: (sessionId: string, messageId: string, index: number) => Promise<WorkImage>
   /** Stops the agent and returns the messages that were still queued. */
   abort: (sessionId: string) => Promise<WorkQueue>
@@ -124,6 +126,7 @@ function mergeState(view: WorkSessionView, state: WorkSessionState): WorkSession
     questions: state.questions ?? view.questions,
     contextUsage: state.contextUsage,
     queue: state.queue ?? view.queue,
+    extensions: state.extensions ?? view.extensions,
     workMs: state.workMs ?? view.workMs,
     runStartedAt: state.runStartedAt !== undefined ? state.runStartedAt : view.runStartedAt,
     name: state.name || view.name,
@@ -368,6 +371,11 @@ export const useWork = create<WorkState>((set, get) => {
     compact: async (sessionId) => {
       set((s) => ({ errors: { ...s.errors, [sessionId]: null } }))
       await withSession(sessionId, () => agentCall('session.compact', { sessionId }))
+    },
+
+    reloadExtensions: async (sessionId) => {
+      const view = await withSession(sessionId, () => agentCall<WorkSessionView>('session.reloadExtensions', { sessionId }))
+      set((s) => ({ views: { ...s.views, [sessionId]: view }, streams: { ...s.streams, [sessionId]: view.stream ?? EMPTY_STREAM } }))
     },
 
     loadImage: (sessionId, messageId, index) =>

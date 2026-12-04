@@ -3,6 +3,8 @@
 // its own. Payload limits keep IPC and renderer memory bounded — the complete
 // transcript always stays in the session file.
 
+export const COMMAND_ENTRY = 'aivory.command'
+
 export const LIMITS = Object.freeze({
   text: 60_000, // assistant/user text per block
   thinking: 24_000,
@@ -36,6 +38,13 @@ export function toolSummary(args) {
   if (!args || typeof args !== 'object') return ''
   const question = Array.isArray(args.questions) ? args.questions[0]?.question : undefined
   if (typeof question === 'string' && question.trim()) return truncate(question.replace(/\s+/g, ' ').trim(), LIMITS.summary)
+  // subagent: the agents it runs, side by side or one after another.
+  const runs = Array.isArray(args.chain) ? args.chain : Array.isArray(args.tasks) ? args.tasks : null
+  const agents = runs?.map((run) => run?.agent).filter((name) => typeof name === 'string' && name.trim())
+  if (agents?.length) return truncate(agents.join(runs === args.chain ? ' → ' : ', '), LIMITS.summary)
+  if (typeof args.agent === 'string' && typeof args.task === 'string' && args.agent.trim()) {
+    return truncate(`${args.agent.trim()} · ${args.task.replace(/\s+/g, ' ').trim()}`, LIMITS.summary)
+  }
   for (const key of ['command', 'path', 'file_path', 'pattern', 'url', 'query', 'prompt', 'text', 'old_text']) {
     const value = args[key]
     if (typeof value === 'string' && value.trim()) {
@@ -113,6 +122,10 @@ function builtinDetails(message) {
       .map((image) => ({ path: truncate(image.path, 1_000), mimeType: typeof image.mimeType === 'string' ? image.mimeType : '', size: Number(image.size) || 0 }))
     return images.length ? { images } : {}
   }
+  if (message.toolName === 'subagent') {
+    const subagent = subagentView(details.subagent)
+    return subagent ? { subagent } : {}
+  }
   if (message.toolName === 'memory' && details.memory && typeof details.memory === 'object') {
     const memory = details.memory
     return {
@@ -176,7 +189,15 @@ export function projectEntry(entry) {
     return { id: entry.id, role: 'notice', timestamp: isoTime(entry.timestamp), kind: 'compaction', blocks: [] }
   }
   if (entry.type === 'custom_message' && entry.display) {
-    return { id: entry.id, role: 'notice', timestamp: isoTime(entry.timestamp), kind: 'custom', blocks: contentBlocks(entry.content, 'user') }
+    return {
+      id: entry.id, role: 'notice', timestamp: isoTime(entry.timestamp), kind: 'custom',
+      ...(typeof entry.customType === 'string' && entry.customType ? { source: truncate(entry.customType, 80) } : {}),
+      blocks: contentBlocks(entry.content, 'user'),
+    }
+  }
+  // An extension command the user ran from the composer.
+  if (entry.type === 'custom' && entry.customType === COMMAND_ENTRY && typeof entry.data?.text === 'string') {
+    return { id: entry.id, role: 'notice', timestamp: isoTime(entry.timestamp), kind: 'command', blocks: [{ kind: 'text', text: truncate(entry.data.text, 4_000) }] }
   }
   return null
 }
@@ -221,6 +242,34 @@ export function projectSessionInfo(info, live) {
 }
 
 /** Text of a tool's partial result, for the live output of a running tool. */
+const SUBAGENT_STATUS = new Set(['pending', 'running', 'done', 'error', 'aborted', 'skipped'])
+const SUBAGENT_SOURCES = new Set(['builtin', 'user', 'project'])
+
+/** A subagent run (live or finished) → what the transcript card shows. */
+export function subagentView(value) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.tasks)) return undefined
+  const number = (input) => Math.max(0, Number(input) || 0)
+  return {
+    mode: ['single', 'parallel', 'chain'].includes(value.mode) ? value.mode : 'single',
+    tasks: value.tasks.slice(0, 8).map((task) => ({
+      agent: truncate(String(task?.agent ?? ''), 64),
+      source: SUBAGENT_SOURCES.has(task?.source) ? task.source : 'builtin',
+      task: truncate(String(task?.task ?? ''), 2_000),
+      status: SUBAGENT_STATUS.has(task?.status) ? task.status : 'pending',
+      steps: (Array.isArray(task?.steps) ? task.steps : []).slice(-12).map((step) => ({
+        tool: truncate(String(step?.tool ?? ''), 64),
+        summary: truncate(String(step?.summary ?? ''), LIMITS.summary),
+        status: ['running', 'done', 'error'].includes(step?.status) ? step.status : 'done',
+      })),
+      stepCount: number(task?.stepCount),
+      output: truncate(String(task?.output ?? ''), LIMITS.toolOutput),
+      error: truncate(String(task?.error ?? ''), 1_000),
+      model: truncate(String(task?.model ?? ''), 200),
+      usage: { input: number(task?.usage?.input), output: number(task?.usage?.output), cost: number(task?.usage?.cost), turns: number(task?.usage?.turns) },
+    })),
+  }
+}
+
 export function partialOutput(partialResult) {
   if (!partialResult || typeof partialResult !== 'object') return ''
   const content = Array.isArray(partialResult.content) ? partialResult.content : []

@@ -1,7 +1,7 @@
 import { Fragment, Suspense, useEffect, useRef, type ComponentType } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
-import { User, Wand2, Palette, Bell, Laptop, Blocks, Sparkles, Brain, ShieldCheck, Keyboard, Info, X } from '@/components/icons'
+import { User, Wand2, Palette, Bell, Laptop, Blocks, Sparkles, Brain, Puzzle, ShieldCheck, Keyboard, Info, X } from '@/components/icons'
 import { DialogOverlay, DialogTitle } from '@/components/ui/dialog'
 import { useSettingsModal, type SettingsTab } from '@/store/settings-modal'
 import { useAuth } from '@/store/auth'
@@ -29,13 +29,14 @@ const allTabDefs = [
   { key: 'connectors', icon: Blocks },
   { key: 'models', icon: Sparkles },
   { key: 'memory', icon: Brain },
+  { key: 'extensions', icon: Puzzle },
   { key: 'privacy', icon: ShieldCheck },
   { key: 'shortcuts', icon: Keyboard },
   { key: 'about', icon: Info },
 ] as const satisfies readonly { key: SettingsTab; icon: ComponentType<{ size?: number | string }> }[]
 
-// Work-mode memory is kept on the computer, so its tab is desktop-only.
-const tabDefs = allTabDefs.filter((def) => def.key !== 'memory' || __AIVORY_DESKTOP_AGENT__)
+// Work-mode memory and extensions live on the computer, so their tabs are desktop-only.
+const tabDefs = allTabDefs.filter((def) => (def.key !== 'memory' && def.key !== 'extensions') || __AIVORY_DESKTOP_AGENT__)
 
 // Tab bodies stay lazy so the settings chunks load only on first open — the
 // dialog shell itself ships in the main bundle (it's mounted app-wide).
@@ -51,6 +52,7 @@ const tabPages: Record<SettingsTab, PreloadableLazy<ComponentType>> = {
   connectors: lazyWithPreload(() => import('./Connectors')),
   models: lazyWithPreload(() => import('./Models')),
   memory: lazyWithPreload(() => import('./WorkMemory')),
+  extensions: lazyWithPreload(() => import('./WorkExtensions')),
   privacy: lazyWithPreload(() => import('./Privacy')),
   shortcuts: lazyWithPreload(() => import('./Shortcuts')),
   about: lazyWithPreload(() => import('./About')),

@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AppWindow, ArrowUpRight, Brain, Check, Image as ImageIcon, Link2, Loader2 } from '@/components/icons'
+import { AppWindow, ArrowUpRight, Bot, Brain, Check, ChevronRight, CircleCheck, CircleX, Image as ImageIcon, Link2, Loader2 } from '@/components/icons'
 import { ImageLightbox } from '@/components/chat/image-lightbox'
+import { Markdown } from '@/components/chat/markdown'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useCopy } from '@/hooks/use-clipboard'
 import { useOpenSettings } from '@/hooks/use-open-settings'
-import type { WorkArtifact, WorkGeneratedImage, WorkImage, WorkMemoryChange, WorkMessage } from '@/lib/desktop-agent'
+import type { WorkArtifact, WorkBlock, WorkGeneratedImage, WorkImage, WorkMemoryChange, WorkMessage, WorkStreamTool, WorkSubagentRun, WorkSubagentTask } from '@/lib/desktop-agent'
 import { cn, formatBytes } from '@/lib/utils'
 import type { WorkStep } from './work-model'
 
@@ -13,25 +14,33 @@ import type { WorkStep } from './work-model'
 export type LoadWorkFile = (path: string) => Promise<WorkImage>
 
 /** The Artifacts, images and memory changes a turn produced, shown under the answer. */
-export function TurnOutputs({ steps, results, onLoadFile }: {
+export function TurnOutputs({ steps, results, toolOf, onLoadFile }: {
   steps: WorkStep[]
   results: Record<string, WorkMessage>
+  /** The live state of a tool still running (a subagent run in progress). */
+  toolOf?: (block: WorkBlock) => WorkStreamTool | undefined
   onLoadFile?: LoadWorkFile
 }) {
   const artifacts: { id: string; artifact: WorkArtifact }[] = []
   const images: WorkGeneratedImage[] = []
   const memories: { id: string; memory: WorkMemoryChange }[] = []
+  const subagents: { id: string; run: WorkSubagentRun; live: boolean }[] = []
   for (const step of steps) {
     if (step.type !== 'tool' || !step.block.toolCallId) continue
     const result = results[step.block.toolCallId]
+    if (step.block.toolName === 'subagent') {
+      const run = result?.subagent ?? (result ? undefined : toolOf?.(step.block)?.subagent)
+      if (run) subagents.push({ id: step.block.toolCallId, run, live: !result })
+    }
     if (!result || result.isError) continue
     if (result.artifact) artifacts.push({ id: step.block.toolCallId, artifact: result.artifact })
     if (result.images?.length) images.push(...result.images)
     if (result.memory) memories.push({ id: step.block.toolCallId, memory: result.memory })
   }
-  if (!artifacts.length && !images.length && !memories.length) return null
+  if (!artifacts.length && !images.length && !memories.length && !subagents.length) return null
   return (
     <div className="flex flex-col gap-2.5" data-work-outputs>
+      {subagents.map(({ id, run, live }) => <SubagentRunCard key={id} run={run} live={live} />)}
       {artifacts.map(({ id, artifact }) => <ArtifactCard key={id} artifact={artifact} />)}
       {images.length > 0 && <GeneratedImages images={images} onLoadFile={onLoadFile} />}
       {memories.length > 0 && <MemoryChanges changes={memories} />}
@@ -193,5 +202,113 @@ function GeneratedImage({ image, index, onLoadFile }: { image: WorkGeneratedImag
       </button>
       {open && src && <ImageLightbox open onOpenChange={setOpen} src={src} alt={name} downloadUrl={src} filename={name} />}
     </>
+  )
+}
+
+const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+
+/** The agents a subagent call ran: each one's status, recent steps and answer. */
+function SubagentRunCard({ run, live }: { run: WorkSubagentRun; live: boolean }) {
+  const { t } = useTranslation('work')
+  const done = run.tasks.filter((task) => task.status === 'done').length
+  const running = run.tasks.some((task) => task.status === 'running' || task.status === 'pending') && live
+  return (
+    <section data-work-subagent={run.mode} aria-label={t('outputs.subagentTitle')} aria-busy={running || undefined}
+      className="w-full max-w-[40rem] rounded-[20px] bg-[var(--color-bg-muted)] p-1">
+      <div className="flex min-h-10 items-center gap-2.5 px-2.5 py-1">
+        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-[var(--color-surface)] text-[var(--color-accent)] shadow-[var(--shadow-xs)]">
+          <Bot size={15} aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--color-fg)]">
+          {t(`outputs.subagentMode.${run.mode}`, { count: run.tasks.length })}
+        </span>
+        <span className="shrink-0 text-[12px] tabular-nums text-[var(--color-fg-subtle)]">
+          {running ? <span className="work-shimmer">{t('outputs.subagentRunning')}</span> : t('outputs.subagentDone', { done, total: run.tasks.length })}
+        </span>
+      </div>
+      <ol className="flex flex-col gap-1">
+        {run.tasks.map((task, index) => <SubagentTaskRow key={index} task={task} index={index} chain={run.mode === 'chain'} single={run.tasks.length === 1} />)}
+      </ol>
+    </section>
+  )
+}
+
+/** Markdown inside a card: body text at 13px and headings only a little larger. */
+const CARD_PROSE = { '--text-base': '13px', '--text-md': '13px', '--text-lg': '13.5px', '--text-xl': '14px', '--text-2xl': '15px' } as CSSProperties
+
+/** The first line of a Markdown answer as plain text, for a one-line preview. */
+const previewLine = (markdown: string) => markdown.split('\n').map((line) => line.trim()).find(Boolean)
+  ?.replace(/^(#{1,6}|[-*+>]|\d+[.)])\s+/, '').replace(/(\*\*|__|`)/g, '')
+
+function SubagentTaskRow({ task, index, chain, single }: { task: WorkSubagentTask; index: number; chain: boolean; single: boolean }) {
+  const { t } = useTranslation('work')
+  const [open, setOpen] = useState(false)
+  const lastStep = task.steps.at(-1)
+  const subtitle = task.status === 'running' && lastStep ? `${t(`session.toolNames.${lastStep.tool}`, { defaultValue: lastStep.tool })} · ${lastStep.summary}`
+    : task.status === 'error' ? task.error
+      : previewLine(task.output) || task.task
+  const usage = task.usage.input + task.usage.output
+  return (
+    <li data-work-subagent-task={task.agent} data-state={task.status} className="rounded-[16px] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="interactive flex w-full min-w-0 items-center gap-2.5 rounded-[16px] px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+        <span className="inline-flex w-4 shrink-0 justify-center">
+          {task.status === 'running' ? <Loader2 size={14} aria-label={t('outputs.subagentStatus.running')} className="animate-spin text-[var(--color-accent)] motion-reduce:animate-none" />
+            : task.status === 'done' ? <CircleCheck size={14} aria-label={t('outputs.subagentStatus.done')} className="text-[var(--color-success)]" />
+              : task.status === 'error' ? <CircleX size={14} aria-label={t('outputs.subagentStatus.error')} className="text-[var(--color-danger)]" />
+                : <span aria-label={t(`outputs.subagentStatus.${task.status}`)} className="size-2 rounded-full bg-[var(--color-fg-faint)]" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-center gap-1.5">
+            {chain && !single && <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--color-fg-subtle)]">{index + 1}.</span>}
+            <span className="shrink-0 text-[13px] font-medium text-[var(--color-fg)]">{task.agent}</span>
+            {task.source !== 'builtin' && (
+              <span className="shrink-0 rounded-full bg-[var(--color-bg-muted)] px-1.5 text-[10.5px] leading-[18px] text-[var(--color-fg-muted)]">{t(`outputs.subagentSource.${task.source}`)}</span>
+            )}
+            {(task.status === 'aborted' || task.status === 'skipped') && (
+              <span className="shrink-0 text-[11.5px] text-[var(--color-fg-subtle)]">{t(`outputs.subagentStatus.${task.status}`)}</span>
+            )}
+          </span>
+          <span className={cn('block truncate text-[12px]', task.status === 'error' ? 'text-[var(--color-danger)]' : 'text-[var(--color-fg-muted)]',
+            task.status === 'running' && lastStep && 'font-mono text-[11.5px]')}>{subtitle}</span>
+        </span>
+        <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--color-fg-subtle)] max-sm:hidden">
+          {t('outputs.subagentSteps', { count: task.stepCount })}{usage > 0 ? ` · ${compact.format(usage)}` : ''}
+        </span>
+        <ChevronRight size={14} aria-hidden className={cn('shrink-0 text-[var(--color-fg-faint)] transition-transform duration-200', open && 'rotate-90')} />
+      </button>
+      {open && (
+        <div className="flex flex-col gap-2.5 px-3 pb-3 pl-9">
+          <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-[var(--color-fg-muted)] [overflow-wrap:anywhere]">{task.task}</p>
+          {task.steps.length > 0 && (
+            <ul aria-label={t('outputs.subagentStepsLabel')} className="flex flex-col gap-0.5 rounded-[12px] bg-[var(--color-bg-muted)] px-2.5 py-1.5">
+              {task.stepCount > task.steps.length && (
+                <li className="text-[11.5px] text-[var(--color-fg-subtle)]">{t('outputs.subagentEarlier', { count: task.stepCount - task.steps.length })}</li>
+              )}
+              {task.steps.map((step, position) => (
+                <li key={position} className="flex min-w-0 items-center gap-2 text-[12px]">
+                  <span className={cn('size-1.5 shrink-0 rounded-full', step.status === 'error' ? 'bg-[var(--color-danger)]' : step.status === 'running' ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-fg-faint)]')} aria-hidden />
+                  <span className="shrink-0 text-[var(--color-fg)]">{t(`session.toolNames.${step.tool}`, { defaultValue: step.tool })}</span>
+                  <span className="min-w-0 truncate font-mono text-[11.5px] text-[var(--color-fg-muted)]" title={step.summary}>{step.summary}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {task.error && <p role="alert" className="rounded-[12px] bg-[var(--color-danger-soft)] px-3 py-2 text-[12.5px] text-[var(--color-danger)]">{task.error}</p>}
+          {task.output.trim() && (
+            <div className="max-h-80 overflow-y-auto rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2.5 [&_.prose-aivory>:first-child]:mt-0" style={CARD_PROSE}>
+              <Markdown content={task.output} className="prose-full" />
+            </div>
+          )}
+          {(task.usage.turns > 0 || task.model) && (
+            <p className="text-[11.5px] tabular-nums text-[var(--color-fg-subtle)]">
+              {[task.usage.turns ? t('outputs.subagentTurns', { count: task.usage.turns }) : '',
+                usage ? `↑${compact.format(task.usage.input)} ↓${compact.format(task.usage.output)}` : '',
+                task.model.slice(task.model.indexOf('/') + 1)].filter(Boolean).join(' · ')}
+            </p>
+          )}
+        </div>
+      )}
+    </li>
   )
 }

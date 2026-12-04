@@ -94,7 +94,8 @@
       "ask_user": "向你提问",
       "publish_artifact": "发布 Artifact",
       "generate_image": "生成图片",
-      "memory": "记忆"
+      "memory": "记忆",
+      "subagent": "子代理"
     },
     "model": "模型",
     "thinkingLevel": "思考强度",
@@ -151,7 +152,9 @@
     "imageMissing": "图片已无法读取",
     "queuedIdleHint": "将随下一条消息一起发送",
     "tokenBreakdown": "输入 {{input}} · 输出 {{output}}",
-    "elapsed": "用时"
+    "elapsed": "用时",
+    "commandRan": "运行的命令",
+    "extensionMessage": "扩展消息"
   },
   "settings": {
     "title": "工作模型与密钥",
@@ -401,7 +404,9 @@
     "reasonLabel": "告诉 Agent 应该怎么做",
     "reasonPlaceholder": "告诉 Agent 应该怎么做，例如“改用现有的脚本”…",
     "cancel": "取消",
-    "denyAndSend": "拒绝并发送"
+    "denyAndSend": "拒绝并发送",
+    "fromAgent": "子代理 {{agent}}",
+    "requestAgent": "运行文件夹里的子代理「{{tool}}」"
   },
   "notifications": {
     "done": {
@@ -507,7 +512,11 @@
     "skip": "跳过",
     "back": "上一个",
     "next": "下一个",
-    "submit": "提交回答"
+    "submit": "提交回答",
+    "extensionTitle": "扩展请求",
+    "yes": "确定",
+    "no": "取消",
+    "cancel": "取消"
   },
   "timer": {
     "hours": "{{hours}} 小时 {{minutes}} 分",
@@ -540,7 +549,9 @@
     "builtinImages": "图片生成",
     "builtinImagesBody": "与对话模式共用图片模型和额度",
     "builtinMemory": "记忆",
-    "builtinMemoryBody": "记住你的偏好和项目经验"
+    "builtinMemoryBody": "记住你的偏好和项目经验",
+    "builtinSubagent": "子代理",
+    "builtinSubagentBody": "把调研、规划、审查交给独立上下文的子代理"
   },
   "voice": {
     "start": "语音输入",
@@ -607,7 +618,32 @@
     "memoryRemove": "已删除记忆",
     "memoryGlobal": "全局记忆",
     "memoryProject": "项目记忆",
-    "memoryView": "查看"
+    "memoryView": "查看",
+    "subagentTitle": "子代理",
+    "subagentMode": {
+      "single": "子代理",
+      "parallel": "并行子代理 · {{count}} 个",
+      "chain": "子代理链 · {{count}} 步"
+    },
+    "subagentRunning": "进行中",
+    "subagentDone": "{{done}}/{{total}} 完成",
+    "subagentStatus": {
+      "pending": "等待中",
+      "running": "进行中",
+      "done": "完成",
+      "error": "失败",
+      "aborted": "已停止",
+      "skipped": "已跳过"
+    },
+    "subagentSource": {
+      "builtin": "内置",
+      "user": "自定义",
+      "project": "文件夹"
+    },
+    "subagentSteps": "{{count}} 步",
+    "subagentStepsLabel": "子代理的步骤",
+    "subagentEarlier": "还有 {{count}} 步更早的步骤",
+    "subagentTurns": "{{count}} 轮"
   },
   "memory": {
     "intro": "工作模式中 Agent 长期记住的内容，以 Markdown 文件保存在这台电脑上，不会上传，也与对话模式的记忆分开。",
@@ -637,5 +673,75 @@
     "loadFailed": "无法读取记忆文件",
     "retry": "重试",
     "revealFailed": "无法打开文件夹"
+  },
+  "commands": {
+    "label": "命令",
+    "extension": "扩展",
+    "prompt": "工作流"
+  },
+  "extensions": {
+    "intro": "Pi 扩展可以给工作模式加入新工具、命令和界面提示；子代理在独立的上下文里替 Agent 调研、规划和审查。两者都只在这台电脑上运行。",
+    "title": "扩展",
+    "body": "扩展是会在 Aivory 里运行的代码，拥有和你一样的电脑权限。只有你开启并逐个批准后才会加载。",
+    "enabled": "启用扩展",
+    "enabledBody": "关闭时不加载任何扩展。开启后也只加载你批准过、且文件没有变动的扩展。",
+    "safety": {
+      "approved": "只加载你批准的扩展；克隆来的仓库不会自动运行代码",
+      "changes": "扩展文件一有改动（更新、git pull、Agent 修改）就停用，等你重新审查",
+      "tools": "扩展提供的工具和连接器一样，在询问模式下逐次请你批准；只读模式不提供",
+      "guarded": "批准记录只能在这里修改，Agent 的文件工具写不了它"
+    },
+    "global": "全局扩展",
+    "noGlobal": "还没有全局扩展。把 Pi 扩展（.ts / .js 文件或文件夹）放进这个文件夹即可。",
+    "revealFolder": "打开文件夹",
+    "status": {
+      "trusted": "已批准",
+      "changed": "有改动",
+      "new": "未批准",
+      "invalid": "无法加载"
+    },
+    "files": "{{count}} 个文件 · {{size}}",
+    "dependencies": "带有 node_modules 依赖，依赖不在审查范围内，请确认来源可信。",
+    "trust": "批准",
+    "trustAgain": "重新批准",
+    "revoke": "撤销",
+    "approved": "已批准",
+    "later": "稍后",
+    "reload": "重新加载任务",
+    "done": "完成",
+    "reviewTitle": "审查扩展",
+    "reviewBody": "这个任务找到了尚未批准或有改动的扩展，它们暂时没有加载。",
+    "warning": "扩展会以你的完整电脑权限运行：能读写文件、执行命令、访问网络。只批准你信任来源、看过内容的扩展。",
+    "pending": "{{count}} 个扩展待审查",
+    "review": "审查",
+    "loadFailed": "扩展「{{name}}」加载失败：{{message}}",
+    "reloadAfterRun": "任务正在运行，结束后再重新加载。",
+    "changedSinceReview": "扩展在你查看后又改动了，请重新查看。",
+    "folderNotAllowed": "请先在工作模式里重新选择这个文件夹。",
+    "gone": "这个扩展已经不存在。",
+    "trustFailed": "没能保存，请重试。",
+    "loadListFailed": "没能读取扩展列表。",
+    "enabledToast": "已启用扩展，新任务生效",
+    "disabledToast": "已关闭扩展，新任务生效",
+    "trustedToast": "已批准，新任务或重新加载后生效",
+    "revokedToast": "已撤销，新任务或重新打开后生效",
+    "unsupported": {
+      "title": "部分扩展界面无法显示",
+      "custom": "某个扩展使用了 Pi 终端里的自定义界面，桌面版不支持，已忽略。",
+      "widget": "某个扩展的自定义组件无法在桌面版显示，已忽略。"
+    },
+    "reloadRequested": "扩展请求重新加载：可在审查扩展后点「重新加载任务」。",
+    "fromExtension": "扩展「{{name}}」",
+    "notice": "扩展",
+    "subagentsTitle": "子代理",
+    "subagentsBody": "Agent 可以把任务交给子代理：每个子代理有独立的上下文，只把结果带回来。它们的每次工具调用都遵循当前任务的权限模式和批准。",
+    "subagentsEnabled": "启用子代理",
+    "subagentsEnabledBody": "在工具菜单里也可以切换。",
+    "agents": "代理",
+    "agentsHint": "在这个文件夹里放 Markdown 文件（frontmatter 写 name、description、tools）即可添加或覆盖代理。",
+    "folderAgentsHint": "这些代理来自文件夹本身，询问模式下第一次运行前会请你确认。",
+    "agentTools": "工具：{{tools}}",
+    "agentAllTools": "工具：与任务相同",
+    "workflows": "在输入框输入 / 可以运行工作流："
   }
 }

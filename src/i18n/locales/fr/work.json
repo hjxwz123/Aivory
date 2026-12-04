@@ -94,7 +94,8 @@
       "ask_user": "Question posée",
       "publish_artifact": "Publier un Artifact",
       "generate_image": "Générer une image",
-      "memory": "Mémoire"
+      "memory": "Mémoire",
+      "subagent": "Sous-agent"
     },
     "model": "Modèle",
     "thinkingLevel": "Réflexion",
@@ -155,7 +156,9 @@
     "imageMissing": "L’image ne peut plus être lue",
     "queuedIdleHint": "envoyé avec votre prochain message",
     "tokenBreakdown": "{{input}} en entrée · {{output}} en sortie",
-    "elapsed": "Durée"
+    "elapsed": "Durée",
+    "commandRan": "Commande lancée",
+    "extensionMessage": "Message d’extension"
   },
   "settings": {
     "title": "Modèles de travail et clés",
@@ -407,7 +410,9 @@
     "reasonLabel": "Dites à l'agent quoi faire à la place",
     "reasonPlaceholder": "Dites à l'agent quoi faire à la place, p. ex. « utilise le script existant »…",
     "cancel": "Annuler",
-    "denyAndSend": "Refuser et envoyer"
+    "denyAndSend": "Refuser et envoyer",
+    "fromAgent": "Sous-agent {{agent}}",
+    "requestAgent": "Lancer le sous-agent du dossier : {{tool}}"
   },
   "notifications": {
     "done": {
@@ -514,7 +519,11 @@
     "skip": "Ignorer",
     "back": "Précédent",
     "next": "Suivant",
-    "submit": "Envoyer la réponse"
+    "submit": "Envoyer la réponse",
+    "extensionTitle": "Demande d’une extension",
+    "yes": "Oui",
+    "no": "Non",
+    "cancel": "Annuler"
   },
   "timer": {
     "hours": "{{hours}} h {{minutes}} min",
@@ -548,7 +557,9 @@
     "builtinImages": "Génération d’images",
     "builtinImagesBody": "Utilise le modèle d’image et le quota du chat",
     "builtinMemory": "Mémoire",
-    "builtinMemoryBody": "Retient vos préférences et le savoir du projet"
+    "builtinMemoryBody": "Retient vos préférences et le savoir du projet",
+    "builtinSubagent": "Sous-agents",
+    "builtinSubagentBody": "Confie recherches, plans et relectures à des sous-agents au contexte séparé"
   },
   "voice": {
     "start": "Saisie vocale",
@@ -618,7 +629,37 @@
     "memoryRemove": "Mémoire supprimée",
     "memoryGlobal": "Mémoire globale",
     "memoryProject": "Mémoire du projet",
-    "memoryView": "Voir"
+    "memoryView": "Voir",
+    "subagentTitle": "Sous-agents",
+    "subagentMode": {
+      "single": "Sous-agent",
+      "parallel_one": "Sous-agents en parallèle · {{count}}",
+      "parallel_other": "Sous-agents en parallèle · {{count}}",
+      "chain_one": "Chaîne de sous-agents · {{count}} étape",
+      "chain_other": "Chaîne de sous-agents · {{count}} étapes"
+    },
+    "subagentRunning": "En cours",
+    "subagentDone": "{{done}}/{{total}} terminés",
+    "subagentStatus": {
+      "pending": "En attente",
+      "running": "En cours",
+      "done": "Terminé",
+      "error": "Échec",
+      "aborted": "Arrêté",
+      "skipped": "Ignoré"
+    },
+    "subagentSource": {
+      "builtin": "Intégré",
+      "user": "Personnalisé",
+      "project": "Dossier"
+    },
+    "subagentSteps_one": "{{count}} étape",
+    "subagentSteps_other": "{{count}} étapes",
+    "subagentStepsLabel": "Étapes du sous-agent",
+    "subagentEarlier_one": "{{count}} étape précédente",
+    "subagentEarlier_other": "{{count}} étapes précédentes",
+    "subagentTurns_one": "{{count}} tour",
+    "subagentTurns_other": "{{count}} tours"
   },
   "memory": {
     "intro": "Ce dont l’agent se souvient en mode travail. Elle est conservée en fichiers Markdown sur cet ordinateur, jamais envoyée, et distincte de la mémoire du chat.",
@@ -648,5 +689,77 @@
     "loadFailed": "Impossible de lire le fichier de mémoire",
     "retry": "Réessayer",
     "revealFailed": "Impossible d’ouvrir le dossier"
+  },
+  "commands": {
+    "label": "Commandes",
+    "extension": "Extension",
+    "prompt": "Workflow"
+  },
+  "extensions": {
+    "intro": "Les extensions Pi ajoutent des outils, des commandes et des indicateurs au mode travail ; les sous-agents cherchent, planifient et relisent pour l’agent dans leur propre contexte. Les deux tournent uniquement sur cet ordinateur.",
+    "title": "Extensions",
+    "body": "Les extensions sont du code exécuté dans Aivory avec les mêmes accès que vous à votre ordinateur. Elles ne se chargent qu’une fois activées et approuvées une à une.",
+    "enabled": "Activer les extensions",
+    "enabledBody": "Désactivées, aucune extension ne se charge. Activées, seules celles que vous avez approuvées, aux fichiers inchangés, se chargent.",
+    "safety": {
+      "approved": "Seules les extensions approuvées se chargent ; un dépôt cloné n’exécute jamais de code tout seul",
+      "changes": "Toute modification des fichiers (mise à jour, git pull, modification par l’agent) la désactive jusqu’à une nouvelle relecture",
+      "tools": "Les outils d’extension demandent une approbation en mode Demander, comme les connecteurs, et sont exclus en lecture seule",
+      "guarded": "Les approbations ne se modifient qu’ici ; les outils de fichiers de l’agent ne peuvent pas les écrire"
+    },
+    "global": "Extensions globales",
+    "noGlobal": "Aucune extension globale. Placez une extension Pi (fichier .ts / .js ou dossier) dans ce dossier.",
+    "revealFolder": "Ouvrir le dossier",
+    "status": {
+      "trusted": "Approuvée",
+      "changed": "Modifiée",
+      "new": "Non approuvée",
+      "invalid": "Chargement impossible"
+    },
+    "files_one": "{{count}} fichier · {{size}}",
+    "files_other": "{{count}} fichiers · {{size}}",
+    "dependencies": "Contient des dépendances node_modules, non couvertes par cette relecture. Vérifiez que la source est fiable.",
+    "trust": "Approuver",
+    "trustAgain": "Approuver à nouveau",
+    "revoke": "Révoquer",
+    "approved": "Approuvée",
+    "later": "Plus tard",
+    "reload": "Recharger la tâche",
+    "done": "Terminé",
+    "reviewTitle": "Relire les extensions",
+    "reviewBody": "Cette tâche a trouvé des extensions non approuvées ou modifiées. Elles ne sont pas chargées.",
+    "warning": "Les extensions ont un accès complet à votre ordinateur : lire et écrire des fichiers, lancer des commandes, utiliser le réseau. N’approuvez que des extensions de sources fiables, après les avoir lues.",
+    "pending_one": "{{count}} extension à relire",
+    "pending_other": "{{count}} extensions à relire",
+    "review": "Relire",
+    "loadFailed": "L’extension « {{name}} » n’a pas pu se charger : {{message}}",
+    "reloadAfterRun": "La tâche est en cours. Rechargez-la quand elle aura fini.",
+    "changedSinceReview": "L’extension a changé depuis votre relecture. Relisez-la.",
+    "folderNotAllowed": "Choisissez d’abord à nouveau ce dossier en mode travail.",
+    "gone": "Cette extension n’existe plus.",
+    "trustFailed": "Enregistrement impossible. Réessayez.",
+    "loadListFailed": "Impossible de lire les extensions.",
+    "enabledToast": "Extensions activées pour les nouvelles tâches",
+    "disabledToast": "Extensions désactivées pour les nouvelles tâches",
+    "trustedToast": "Approuvée. S’applique aux tâches nouvelles ou rechargées.",
+    "revokedToast": "Révoquée. S’applique aux tâches nouvelles ou rouvertes.",
+    "unsupported": {
+      "title": "Une partie de l’interface d’extension ne peut pas s’afficher",
+      "custom": "Une extension utilise une interface de terminal Pi, non prise en charge par l’application. Elle a été ignorée.",
+      "widget": "Un composant personnalisé d’extension ne peut pas s’afficher dans l’application. Il a été ignoré."
+    },
+    "reloadRequested": "Une extension demande un rechargement : relisez les extensions puis choisissez Recharger la tâche.",
+    "fromExtension": "Extension « {{name}} »",
+    "notice": "Extension",
+    "subagentsTitle": "Sous-agents",
+    "subagentsBody": "L’agent peut confier du travail à des sous-agents : chacun a son propre contexte et ne renvoie que son résultat. Chaque appel d’outil suit le mode de permission et les approbations de la tâche.",
+    "subagentsEnabled": "Activer les sous-agents",
+    "subagentsEnabledBody": "Aussi disponible dans le menu des outils.",
+    "agents": "Agents",
+    "agentsHint": "Ajoutez ou remplacez des agents avec des fichiers Markdown dans ce dossier (frontmatter : name, description, tools).",
+    "folderAgentsHint": "Ces agents viennent du dossier lui-même. En mode Demander, vous confirmez chacun avant sa première exécution.",
+    "agentTools": "Outils : {{tools}}",
+    "agentAllTools": "Outils : ceux de la tâche",
+    "workflows": "Tapez / dans la zone de message pour lancer un workflow :"
   }
 }

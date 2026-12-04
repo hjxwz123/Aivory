@@ -34,7 +34,16 @@ export function normalizeAnswers(questions, answers) {
     if (selected.some((label) => typeof label !== 'string' || !question.options.some((option) => option.label === label))) return null
     if (!question.multiSelect && selected.length > 1) return null
     if (answer.text !== undefined && typeof answer.text !== 'string') return null
-    const text = (answer.text ?? '').trim().slice(0, MAX_ANSWER_TEXT)
+    // An extension's editor keeps its text as written; other answers are trimmed.
+    const raw = answer.text ?? ''
+    const text = (question.kind === 'editor' ? raw : raw.trim()).slice(0, question.maxText ?? MAX_ANSWER_TEXT)
+    if (question.allowText === false && text.trim()) return null
+    if (question.kind === 'input' || question.kind === 'editor') {
+      if (selected.length) return null
+      // An empty input is a valid answer to an extension; cancelling is dismissing.
+      result.push({ selected: [], text })
+      continue
+    }
     if (!selected.length && !text) return null
     result.push({ selected: [...new Set(selected)], text })
   }
@@ -69,9 +78,10 @@ export class UserQuestions {
     return [...this.#pending.values()].map(({ request }) => request)
   }
 
-  ask(questions, signal) {
+  /** `extra` marks where the question comes from (`source: 'extension'` for an extension's dialog). */
+  ask(questions, signal, extra = {}) {
     if (signal?.aborted) return Promise.resolve(null)
-    const request = { id: randomUUID(), questions }
+    const request = { id: randomUUID(), questions, ...extra }
     return new Promise((resolve) => {
       const finish = (answers) => {
         if (!this.#pending.delete(request.id)) return
