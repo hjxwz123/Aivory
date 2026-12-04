@@ -198,7 +198,10 @@ try {
   process.env.AIVORY_DESKTOP_BASE_URL = baseUrl
   const webDir = path.join(temp, 'web')
   await mkdir(webDir)
-  await writeFile(path.join(webDir, 'index.html'), `<!doctype html><html><head><title>Packaged local frontend</title><style>html,body { margin:0; height:100%; } :root { --color-bg:#ffffff; } #root { height:100dvh; min-height:0; display:flow-root; }</style></head>
+  await writeFile(path.join(webDir, 'index.html'), `<!doctype html><html><head><title>Packaged local frontend</title><style>
+    html,body { margin:0; height:100%; } :root { --color-bg:#ffffff; }
+    #root { position:fixed; top:var(--app-viewport-top,0px); left:0; width:100vw; height:min(var(--app-height,100dvh),100dvh); min-height:0; }
+    </style></head>
     <body><div id="root"><h1 id="smoke">Aivory desktop — bundled UI</h1>
     <a id="preview" href="/share/example" target="_blank" rel="noopener">Preview</a>
     <a id="blocked" href="file:///etc/passwd">Blocked navigation</a>
@@ -294,7 +297,10 @@ try {
   if (process.platform === 'darwin') {
     await page.waitForSelector('#aivory-window-drag')
     assert.equal(await page.$eval('#aivory-window-drag', (element) => getComputedStyle(element).webkitAppRegion), 'drag')
-    assert.equal(await page.$eval('#root', (element) => Math.round(element.getBoundingClientRect().top)), 36)
+    assert.deepEqual(await page.$eval('#root', (element) => {
+      const rect = element.getBoundingClientRect()
+      return { top: Math.round(rect.top), bottomGap: Math.round(innerHeight - rect.bottom) }
+    }), { top: 36, bottomGap: 0 })
     await page.evaluate(() => document.documentElement.style.setProperty('--color-bg', '#111113'))
     assert.equal(await page.$eval('#aivory-window-drag', (element) => getComputedStyle(element).backgroundColor), 'rgb(17, 17, 19)')
     assert.equal(await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight), true)

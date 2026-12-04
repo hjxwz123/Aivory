@@ -6,7 +6,10 @@ const windowChromeCSS = `
   :root { --aivory-titlebar-height: ${MAC_TITLEBAR_HEIGHT}px; }
   :root[data-aivory-fullscreen] { --aivory-titlebar-height: 0px; }
   body { box-sizing: border-box; padding-top: var(--aivory-titlebar-height) !important; }
-  #root { height: calc(min(var(--app-height, 100dvh), 100dvh) - var(--aivory-titlebar-height)) !important; }
+  #root {
+    top: calc(var(--app-viewport-top, 0px) + var(--aivory-titlebar-height)) !important;
+    height: calc(min(var(--app-height, 100dvh), 100dvh) - var(--aivory-titlebar-height)) !important;
+  }
   [data-slot="dialog-content"]:not([data-dialog-presentation="drawer"]) {
     top: calc(50% + var(--aivory-titlebar-height) / 2) !important;
     max-height: calc(100dvh - var(--aivory-titlebar-height) - 32px) !important;
