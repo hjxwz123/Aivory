@@ -248,6 +248,10 @@ func NewRouter(d Deps) http.Handler {
 	// limited (§D1) so the token space can't be swept even though it's now 192-bit.
 	mux.handle("GET", "/api/public/shared/:token", rateLimitedIP(d, "share", rlPublicSharedConversationMax, rlPublicSharedConversationWindow, wrap(d, publicSharedHandler)))
 	mux.handle("GET", "/api/public/html-previews/:token", rateLimitedIP(d, "html_preview", rlPublicSharedConversationMax, rlPublicSharedConversationWindow, wrap(d, publicHTMLPreviewShareHandler)))
+	// Artifacts: a page loads its own stylesheets, scripts and assets, so the
+	// files share the roomier asset bucket.
+	mux.handle("GET", "/api/public/web-artifacts/:token", rateLimitedIP(d, "web_artifact", rlSharedAssetsMax, rlSharedAssetsWindow, wrap(d, publicWebArtifactRootHandler)))
+	mux.handle("GET", "/api/public/web-artifacts/:token/*path", rateLimitedIP(d, "web_artifact", rlSharedAssetsMax, rlSharedAssetsWindow, wrap(d, publicWebArtifactFileHandler)))
 	// Share-scoped assets: uploaded attachments + generated artifacts referenced
 	// by the snapshot (the private /api/files|artifacts routes need the owner's
 	// session, which share viewers don't have). Membership in the snapshot is the
@@ -344,6 +348,9 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("POST", "/api/html-previews", requireAuth(d, createHTMLPreviewShareHandler))
 	mux.handle("GET", "/api/html-previews", requireAuth(d, listUserHTMLPreviewShares))
 	mux.handle("DELETE", "/api/html-previews/:id", requireAuth(d, deleteUserHTMLPreviewShare))
+	mux.handle("POST", "/api/web-artifacts", requireAuth(d, createWebArtifactHandler))
+	mux.handle("GET", "/api/web-artifacts", requireAuth(d, listMyWebArtifactsHandler))
+	mux.handle("DELETE", "/api/web-artifacts/:id", requireAuth(d, deleteMyWebArtifactHandler))
 	mux.handle("GET", "/api/conversation-shares", requireAuth(d, listUserConversationShares))
 	mux.handle("DELETE", "/api/conversation-shares/:id", requireAuth(d, deleteUserConversationShare))
 	mux.handle("GET", "/api/tools", requireAuth(d, listSelectableToolsHandler))
@@ -386,6 +393,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("POST", "/api/work/v1/messages", wrap(d, workRelayHandler(workEndpointMessages)))
 	mux.handle("POST", "/api/work/v1beta/models/:operation", wrap(d, workRelayHandler(workEndpointGemini)))
 	mux.handle("POST", "/api/work/tools/call", requireAuth(d, callWorkToolHandler))
+	mux.handle("POST", "/api/work/images", requireAuth(d, workGenerateImageHandler))
 	mux.handle("GET", "/api/work/skills/:id/files", requireAuth(d, workSkillFilesHandler))
 	mux.handle("GET", "/api/model-tags", requireAuth(d, listModelTagsPublic))
 	// §4.20 Image styles — enabled catalog for the composer style picker (hidden
@@ -730,6 +738,8 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("GET", "/api/admin/html-previews", requireAdmin(d, listHTMLPreviewSharesAdmin))
 	mux.handle("GET", "/api/admin/conversation-shares", requireAdmin(d, listConversationSharesAdmin))
 	mux.handle("DELETE", "/api/admin/html-previews/:id", requireAdmin(d, deleteHTMLPreviewShareAdmin))
+	mux.handle("GET", "/api/admin/web-artifacts", requireAdmin(d, listWebArtifactsAdmin))
+	mux.handle("DELETE", "/api/admin/web-artifacts/:id", requireAdmin(d, deleteWebArtifactAdmin))
 	mux.handle("GET", "/api/admin/oauth-providers", requireAdmin(d, listOAuthProvidersAdmin))
 	mux.handle("POST", "/api/admin/oauth-providers/prepare", requireAdmin(d, prepareOAuthProviderAdmin))
 	mux.handle("POST", "/api/admin/oauth-providers", requireAdmin(d, createOAuthProviderAdmin))

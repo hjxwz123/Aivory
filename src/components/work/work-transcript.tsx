@@ -1,24 +1,26 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  AlertTriangle, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Coins, Copy, FileSearch, FileText, Folder, GitBranch,
+  AlertTriangle, AppWindow, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Coins, Copy, FileSearch, FileText, Folder, GitBranch,
   Globe, Image as ImageIcon, Loader2, Pencil, RefreshCw, Search, Terminal, Wrench, type IconComponent,
 } from '@/components/icons'
 import { ImageLightbox } from '@/components/chat/image-lightbox'
 import { Markdown } from '@/components/chat/markdown'
 import { ModelIcon } from '@/components/chat/model-icon'
 import { Button } from '@/components/ui/button'
+import { Tooltip } from '@/components/ui/tooltip'
 import actionStyles from '@/components/chat/message-actions.module.css'
 import { useCopy } from '@/hooks/use-clipboard'
 import { continuousRadius } from '@/lib/continuous-corners'
 import type { WorkBlock, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkModel, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
 import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
-import { argPath, connectorToolName, fileName, formatDuration, isEditTool, patchStats } from './work-format'
+import { argPath, connectorToolName, fileName, formatDuration, isEditTool, patchStats, splitAttachedFiles, withAttachedFiles } from './work-format'
 import { buildTurns, modelKey, splitTurn, turnUsage, type TurnUsage, type WorkStep, type WorkTurn } from './work-model'
 import { formatWorkCredits, isAccountModel, useWorkAccount } from '@/lib/work-account-state'
 import { WorkPathLabel } from './work-ui'
 import { DiffStat, GitDiffView } from './workspace/git-diff-view'
+import { TurnOutputs, type LoadWorkFile } from './work-outputs'
 
 function textOf(message: WorkMessage | null | undefined, kind: WorkBlock['kind'] = 'text'): string {
   return message ? message.blocks.filter((block) => block.kind === kind).map((block) => block.text).join('\n\n') : ''
@@ -31,6 +33,7 @@ const NARRATION_STYLE = { '--text-base': '13.5px', '--color-fg': 'var(--color-fg
 const TOOL_ICONS: Record<string, IconComponent> = {
   bash: Terminal, pwsh: Terminal, powershell: Terminal, read: FileText, write: Pencil, edit: Pencil,
   grep: Search, find: FileSearch, glob: FileSearch, ls: Folder, fetch: Globe, web_fetch: Globe, web_search: Globe,
+  publish_artifact: AppWindow, generate_image: ImageIcon,
 }
 const SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell'])
 const OUTPUT_TOOLS = new Set(['read', 'grep', 'find', 'glob', 'ls'])
@@ -64,9 +67,11 @@ interface WorkTranscriptProps {
   onOpenChanges?: () => void
   /** Fetches a user image of an earlier message; views carry no image data. */
   onLoadImage?: (messageId: string, index: number) => Promise<WorkImage>
+  /** Reads an image the agent saved in the task's folder (generated images). */
+  onLoadFile?: LoadWorkFile
 }
 
-export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, onRetry, onOpenChanges, onLoadImage }: WorkTranscriptProps) {
+export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, onRetry, onOpenChanges, onLoadImage, onLoadFile }: WorkTranscriptProps) {
   const turns = useMemo(() => buildTurns(view.messages), [view.messages])
   const tools = useMemo(() => Object.fromEntries(stream.tools.map((tool) => [tool.toolCallId, tool])), [stream.tools])
   const { byId: account } = useWorkAccount()
@@ -88,7 +93,7 @@ export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, o
           modelName={name} modelIcon={catalogModel?.icon}
           retry={retry} branch={turn.user ? view.branches?.[turn.user.id] : undefined} disabled={view.running || view.readOnly}
           onSwitchBranch={onSwitchBranch} onEdit={onEdit} onRetry={onRetry} onOpenChanges={onOpenChanges}
-          imageScope={view.sessionId} onLoadImage={onLoadImage} />
+          imageScope={view.sessionId} onLoadImage={onLoadImage} onLoadFile={onLoadFile} />
       })}
     </div>
   )
@@ -110,9 +115,10 @@ interface TurnProps {
   onOpenChanges?: WorkTranscriptProps['onOpenChanges']
   imageScope: string
   onLoadImage?: WorkTranscriptProps['onLoadImage']
+  onLoadFile?: LoadWorkFile
 }
 
-const TurnView = memo(function TurnView({ turn, live, running, modelName, modelIcon, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry, onOpenChanges, imageScope, onLoadImage }: TurnProps) {
+const TurnView = memo(function TurnView({ turn, live, running, modelName, modelIcon, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry, onOpenChanges, imageScope, onLoadImage, onLoadFile }: TurnProps) {
   const { t } = useTranslation('work')
   const { steps, answer } = splitTurn(turn, live)
   const last = turn.assistants.at(-1)
@@ -142,8 +148,9 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
       ) : null}
 
       {answerText ? <Markdown content={answerText} live={answer === live} className="prose-full" /> : null}
+      <TurnOutputs steps={steps} results={turn.results} onLoadFile={onLoadFile} />
       {!running && (answerText || tokens > 0 || usage.account) ? (
-        <TurnFooter text={answerText} usage={usage} modelName={modelName} modelIcon={modelIcon} timestamp={last?.timestamp} />
+        <TurnFooter text={answerText} usage={usage} modelName={modelName} modelIcon={modelIcon} timestamp={last?.timestamp} elapsed={steps.length ? null : elapsed} />
       ) : null}
 
       {!running && <ChangeSummary steps={steps} results={turn.results} onOpenChanges={onOpenChanges} />}
@@ -175,42 +182,81 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
   )
 })
 
-function TurnFooter({ text, usage, modelName, modelIcon, timestamp }: {
+const FOOTER_ACTION = 'interactive inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--color-fg-subtle)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-sm:size-9'
+
+/** Actions on the left; the model, cost, time taken and time on the right of a quiet divider. */
+function TurnFooter({ text, usage, modelName, modelIcon, timestamp, elapsed }: {
   text: string
   usage: TurnUsage
   modelName: string
   modelIcon?: string
   timestamp?: string
+  /** Shown here only when the turn has no work log (which shows its own time). */
+  elapsed?: number | null
 }) {
   const { t, i18n } = useTranslation('work')
   const { copied, copy } = useCopy()
   const time = Date.parse(timestamp ?? '')
   const locale = i18n?.resolvedLanguage ?? i18n?.language
-  const tokens = usage.tokens > 0 ? t('session.tokens', { count: usage.tokens, formatted: usage.tokens.toLocaleString(locale) }) : ''
+  const number = new Intl.NumberFormat(locale)
+  const tokens = usage.tokens > 0 ? t('session.tokens', { count: usage.tokens, formatted: number.format(usage.tokens) }) : ''
+  const breakdown = usage.input || usage.output ? t('session.tokenBreakdown', { input: number.format(usage.input), output: number.format(usage.output) }) : ''
   const credits = formatWorkCredits(usage.credits)
-  return (
-    <div data-work-reply-footer className="-mt-1 flex min-h-7 flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[var(--color-fg-subtle)]">
-      {text && (
-        <button type="button" onClick={() => void copy(text)} aria-label={copied ? t('session.copied') : t('session.copy')} title={copied ? t('session.copied') : t('session.copy')}
-          className={actionStyles.branchButton}>
-          {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
-        </button>
-      )}
-      {usage.account ? (
-        <span className="inline-flex shrink-0 items-center gap-1 tabular-nums" title={tokens || undefined}>
-          <span aria-hidden>{t('account.spent')}</span>
-          <Coins size={13} aria-hidden />
-          <span aria-hidden>{credits}</span>
-          <span className="sr-only">{t('account.credits', { credits })}</span>
-        </span>
-      ) : tokens ? <span className="shrink-0 tabular-nums">{tokens}</span> : null}
-      {modelName && <span className="inline-flex min-w-0 items-center gap-1.5" title={modelName}>
-        <ModelIcon icon={modelIcon} size={15} />
-        <span className="min-w-0 truncate">{modelName}</span>
-      </span>}
-      {Number.isFinite(time) && <time dateTime={new Date(time).toISOString()} className="shrink-0 whitespace-nowrap tabular-nums">
+  const meta: { key: string; node: ReactNode }[] = []
+  if (tokens) {
+    meta.push({ key: 'tokens', node: breakdown
+      ? <Tooltip content={breakdown}><span tabIndex={0} className="cursor-default rounded-[4px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]" data-work-reply-tokens>{tokens}</span></Tooltip>
+      : <span className="tabular-nums" data-work-reply-tokens>{tokens}</span> })
+  }
+  if (elapsed) {
+    meta.push({ key: 'elapsed', node: (
+      <span className="inline-flex items-center gap-1 tabular-nums" title={t('session.elapsed')}>
+        <Clock size={11} aria-hidden />{formatDuration(elapsed)}
+      </span>
+    ) })
+  }
+  if (Number.isFinite(time)) {
+    meta.push({ key: 'time', node: (
+      <time dateTime={new Date(time).toISOString()} className="whitespace-nowrap tabular-nums">
         {new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(time)}
-      </time>}
+      </time>
+    ) })
+  }
+  return (
+    <div data-work-reply-footer className="-mt-1 flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] text-[var(--color-fg-subtle)]">
+      {text && (
+        <div className="flex items-center gap-0.5" data-work-reply-actions>
+          <Tooltip content={copied ? t('session.copied') : t('session.copy')}>
+            <button type="button" onClick={() => void copy(text)} aria-label={copied ? t('session.copied') : t('session.copy')} className={FOOTER_ACTION}>
+              {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+            </button>
+          </Tooltip>
+        </div>
+      )}
+      {text && (modelName || usage.account || meta.length > 0) && <span aria-hidden className="h-3.5 w-px bg-[var(--color-divider)]" />}
+      {modelName && (
+        <span className="inline-flex h-6 min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full bg-[var(--color-bg-muted)] pl-1 pr-2.5 text-[var(--color-fg-muted)]" title={modelName} data-work-reply-model>
+          <span className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--color-surface)]"><ModelIcon icon={modelIcon} size={13} /></span>
+          <span className="min-w-0 truncate">{modelName}</span>
+        </span>
+      )}
+      {usage.account && (
+        <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-[var(--color-accent-soft)] px-2 font-medium tabular-nums text-[var(--color-accent)]"
+          title={tokens ? `${t('account.spent')} · ${tokens}` : t('account.spent')} data-work-reply-credits>
+          <Coins size={12} aria-hidden />
+          <span>{t('account.credits', { credits })}</span>
+        </span>
+      )}
+      {meta.length > 0 && (
+        <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+          {meta.map(({ key, node }, index) => (
+            <span key={key} className="inline-flex items-center gap-1.5">
+              {index > 0 && <span aria-hidden className="text-[var(--color-fg-faint)]">·</span>}
+              {node}
+            </span>
+          ))}
+        </span>
+      )}
     </div>
   )
 }
@@ -638,7 +684,7 @@ function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, imageSc
   onLoadImage?: WorkTranscriptProps['onLoadImage']
 }) {
   const { t } = useTranslation(['work', 'chat'])
-  const text = textOf(message)
+  const { text, files } = splitAttachedFiles(textOf(message))
   const [draft, setDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const { copied, copy } = useCopy()
@@ -647,7 +693,7 @@ function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, imageSc
   const sendEdit = async () => {
     if (!canEdit || draft === null || disabled || saving) return
     setSaving(true)
-    try { if (await onEdit(message.id, draft.trim())) setDraft(null) } finally { setSaving(false) }
+    try { if (await onEdit(message.id, withAttachedFiles(draft.trim(), files))) setDraft(null) } finally { setSaving(false) }
   }
   const switchBranch = (delta: number) => {
     if (!branch || !onSwitchBranch) return
@@ -667,7 +713,7 @@ function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, imageSc
           className="max-h-[40vh] min-h-[3.5rem] w-full resize-none bg-transparent px-2 py-1.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)] outline-none [field-sizing:content]" />
         <div className="flex justify-end gap-1.5">
           <Button size="sm" variant="ghost" type="button" onClick={() => setDraft(null)}>{t('work:settings.cancel')}</Button>
-          <Button size="sm" type="submit" loading={saving} disabled={disabled || draft.trim() === text || (!draft.trim() && !images.length)}>{t('work:session.editAndSend')}</Button>
+          <Button size="sm" type="submit" loading={saving} disabled={disabled || draft.trim() === text || (!draft.trim() && !images.length && !files.length)}>{t('work:session.editAndSend')}</Button>
         </div>
       </form>
     )
@@ -682,6 +728,21 @@ function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, imageSc
               load={message.id === 'pending-user' ? undefined : onLoadImage} />
           ))}
         </div>
+      )}
+      {files.length > 0 && (
+        <ul className="mb-1.5 flex max-w-[85%] flex-wrap justify-end gap-1.5" aria-label={t('work:attachments.files')} data-work-attached-files>
+          {files.map((file) => {
+            const name = file.split(/[\\/]/).pop() || file
+            const Icon = fileIconFor(name)
+            return (
+              <li key={file} title={file}
+                className="inline-flex h-9 max-w-[16rem] items-center gap-2 rounded-[12px] bg-[var(--color-bg-muted)] pl-2.5 pr-3 text-[12.5px] text-[var(--color-fg)]">
+                <Icon size={14} aria-hidden className="shrink-0 text-[var(--color-fg-muted)]" />
+                <span className="min-w-0 truncate font-medium">{name}</span>
+              </li>
+            )
+          })}
+        </ul>
       )}
       {text && (
         <div style={continuousRadius(18)} className="w-fit max-w-[85%] whitespace-pre-wrap break-words bg-[var(--color-user-bubble)] px-4 py-2.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)]">

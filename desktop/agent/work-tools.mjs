@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { builtinDefinitions, GENERATE_IMAGE_TOOL, PUBLISH_ARTIFACT_TOOL } from './work-builtins.mjs'
 
 /**
  * The MCP tools and skills work mode shares with chat mode. The renderer
@@ -71,7 +72,9 @@ export function normalizeCatalog(input) {
       version: Number.isFinite(skill.version) ? skill.version : 0,
     })
   }
-  return { servers, skills }
+  // Server-backed tools the member may use (see work-builtins.mjs).
+  const features = { artifacts: input?.features?.artifacts === true, imageGeneration: input?.features?.imageGeneration === true }
+  return { servers, skills, features }
 }
 
 /** A file path inside a skill folder, or null when it would escape it. */
@@ -95,7 +98,7 @@ async function writeAtomic(file, data) {
 }
 
 export class WorkTools {
-  #catalog = { servers: [], skills: [] }
+  #catalog = { servers: [], skills: [], features: {} }
   #pending = new Map()
 
   constructor({ dir, emit, timeoutMs = CALL_TIMEOUT_MS }) {
@@ -109,7 +112,7 @@ export class WorkTools {
     try {
       this.#catalog = normalizeCatalog(JSON.parse(await readFile(path.join(this.dir, 'catalog.json'), 'utf8')))
     } catch {
-      this.#catalog = { servers: [], skills: [] }
+      this.#catalog = { servers: [], skills: [], features: {} }
     }
   }
 
@@ -120,9 +123,14 @@ export class WorkTools {
     }
   }
 
-  /** Proxy tool definitions for Pi, one per MCP function. */
-  definitions() {
-    const result = []
+  /**
+   * Tool definitions for Pi: one proxy per MCP function, plus the server-backed
+   * tools (Artifacts, image generation) for the task in `cwd`.
+   */
+  definitions(cwd = '') {
+    const result = cwd
+      ? builtinDefinitions({ features: this.#catalog.features, cwd: () => cwd, relay: (name, payload, signal, timeoutMs) => this.relay(name, payload, signal, timeoutMs) })
+      : []
     for (const server of this.#catalog.servers) {
       for (const tool of server.tools) {
         const name = proxyToolName(tool.name, tool.title)
@@ -142,7 +150,10 @@ export class WorkTools {
 
   /** Tool name → what the approval card shows. */
   labels() {
-    return new Map(this.definitions().map(({ name, label }) => [name, label]))
+    const labels = new Map(this.definitions().map(({ name, label }) => [name, label]))
+    if (this.#catalog.features?.artifacts) labels.set(PUBLISH_ARTIFACT_TOOL, 'Publish Artifact')
+    if (this.#catalog.features?.imageGeneration) labels.set(GENERATE_IMAGE_TOOL, 'Generate image')
+    return labels
   }
 
   async sync(input) {
@@ -196,32 +207,42 @@ export class WorkTools {
     return true
   }
 
-  /** Relays one call to the renderer and waits for its answer. */
-  call(name, params, signal) {
+  /** Relays one MCP call to the renderer and waits for its text answer. */
+  async call(name, params, signal) {
+    const answer = await this.relay(name, params ?? {}, signal)
+    const value = typeof answer.output === 'string' ? answer.output : ''
+    const output = value.length > MAX_OUTPUT ? `${value.slice(0, MAX_OUTPUT)}\n…[output truncated]` : value || '(no output)'
+    return { content: [{ type: 'text', text: output }], details: { tool: name } }
+  }
+
+  /**
+   * Sends one request to the renderer and resolves with its answer
+   * ({ ok, output, result }); a failed answer rejects with its error.
+   */
+  relay(name, payload, signal, timeoutMs = this.timeoutMs) {
     if (signal?.aborted) return Promise.reject(new Error('The tool call was cancelled.'))
     const requestId = randomUUID()
     return new Promise((resolve, reject) => {
-      const finish = (error, output) => {
+      const finish = (error, answer) => {
         if (!this.#pending.delete(requestId)) return
         clearTimeout(timer)
         signal?.removeEventListener('abort', onAbort)
         if (error) reject(error)
-        else resolve({ content: [{ type: 'text', text: output }], details: { tool: name } })
+        else resolve(answer)
       }
       const onAbort = () => finish(new Error('The tool call was cancelled.'))
-      const timer = setTimeout(() => finish(new Error('The connector did not answer in time.')), this.timeoutMs)
+      const timer = setTimeout(() => finish(new Error('The connector did not answer in time.')), timeoutMs)
       signal?.addEventListener('abort', onAbort, { once: true })
       this.#pending.set(requestId, finish)
-      this.emit('tool.call', { requestId, name, arguments: params ?? {} })
+      this.emit('tool.call', { requestId, name, arguments: payload ?? {} })
     })
   }
 
-  respond({ requestId, ok, output, error }) {
+  respond({ requestId, ok, output, error, result }) {
     const finish = this.#pending.get(requestId)
     if (!finish) return false
     if (ok === true) {
-      const value = typeof output === 'string' ? output : ''
-      finish(null, value.length > MAX_OUTPUT ? `${value.slice(0, MAX_OUTPUT)}\n…[output truncated]` : value || '(no output)')
+      finish(null, { ok: true, output: typeof output === 'string' ? output : '', result: result && typeof result === 'object' ? result : null })
     } else {
       finish(new Error(text(error, 4_000) || 'The connector call failed.'))
     }

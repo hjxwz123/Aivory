@@ -3150,29 +3150,40 @@
     }
   },
   "htmlPreviews": {
-    "title": "Aperçus HTML",
-    "lead": "Consultez et révoquez les liens publics créés depuis les réponses HTML terminées de l’IA.",
-    "total": "{{count}} lien(s) public(s)",
-    "searchPlaceholder": "Rechercher un lien, nom ou e-mail",
-    "loadFailed": "Impossible de charger les liens d’aperçu HTML publics.",
-    "empty": "Aucun lien d’aperçu HTML public",
+    "title": "Artifacts",
+    "lead": "Consultez et révoquez les Artifacts publiés par les membres depuis le chat ou le mode travail, y compris les anciens liens d’aperçu HTML. La révocation désactive seulement le lien ; les fichiers restent dans Mes fichiers du membre.",
+    "searchPlaceholder": "Rechercher un titre, un lien, un nom ou un e-mail",
+    "loadFailed": "Impossible de charger les Artifacts.",
+    "empty": "Aucun Artifact pour l’instant",
     "emptyFiltered": "Aucun lien ne correspond à cette recherche",
-    "emptyLead": "Les liens apparaissent ici lorsqu’un utilisateur copie un lien d’aperçu public depuis une réponse HTML.",
-    "open": "Ouvrir l’aperçu",
-    "copyLabel": "Copier le lien d’aperçu public",
-    "deleteLabel": "Supprimer le lien d’aperçu public",
-    "copied": "Lien d’aperçu public copié",
-    "copyFailed": "Impossible de copier le lien d’aperçu public.",
-    "deleted": "Lien d’aperçu public supprimé",
-    "deleteFailed": "Impossible de supprimer le lien d’aperçu public.",
-    "deleteTitle": "Supprimer ce lien d’aperçu public ?",
-    "deleteDescription": "Toute personne utilisant ce lien perdra immédiatement l’accès. Cette action est irréversible.",
+    "emptyLead": "Les Artifacts apparaissent ici dès que les membres les publient.",
+    "open": "Ouvrir l’Artifact",
+    "copyLabel": "Copier le lien de l’Artifact",
+    "deleteLabel": "Révoquer l’Artifact",
+    "copied": "Lien de l’Artifact copié",
+    "copyFailed": "Impossible de copier le lien de l’Artifact.",
+    "deleted": "Artifact révoqué",
+    "deleteFailed": "Impossible de révoquer l’Artifact.",
+    "deleteTitle": "Révoquer cet Artifact ?",
+    "deleteDescription": "Plus personne ne pourra ouvrir ce lien. Les fichiers restent dans Mes fichiers du membre. Action irréversible.",
     "table": {
       "link": "Lien public",
       "creator": "Créateur",
       "created": "Créé",
-      "actions": "Actions"
-    }
+      "actions": "Actions",
+      "artifact": "Artifact",
+      "contents": "Contenu"
+    },
+    "untitled": "Sans titre",
+    "legacy": "Ancien",
+    "source": {
+      "chat": "Depuis le chat",
+      "work": "Depuis le mode travail"
+    },
+    "files_one": "{{count}} fichier",
+    "files_other": "{{count}} fichiers",
+    "total_one": "{{count}} Artifact",
+    "total_other": "{{count}} Artifacts"
   },
   "domains": {
     "permissionsNoticeTitle": "Activez tous les droits du groupe par défaut",

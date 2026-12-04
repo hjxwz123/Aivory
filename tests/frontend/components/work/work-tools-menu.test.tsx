@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 
 const mocks = vi.hoisted(() => ({
   openSettings: vi.fn(),
+  close: vi.fn(),
   setEnabled: vi.fn(),
   user: { id: 'u1', role: 'user', permissions: { allow_skills: true, skills: { mode: 'all', ids: [] } } } as Record<string, unknown>,
 }))
@@ -19,8 +20,9 @@ vi.mock('@/store/auth', () => ({ useAuth: (select: (state: { user: unknown }) =>
 vi.mock('@/lib/work-tools', () => {
   const snapshot = {
     loaded: true,
-    off: new Set(['server:mcp_admin']),
+    off: new Set(['server:mcp_admin', 'builtin:image_generation']),
     catalog: {
+      features: { artifacts: true, image_generation: true },
       servers: [
         { id: 'umcp_doc', kind: 'usermcp', name: '腾讯文档', icon: 'FileText', description: '', connector_id: 'builtin-tencent-docs', tools: [{ name: 'a' }] },
         { id: 'umcp_mine', kind: 'usermcp', name: 'My Notes', icon: '', description: '', tools: [{ name: 'b' }, { name: 'c' }] },
@@ -38,6 +40,7 @@ vi.mock('@/lib/work-tools', () => {
     setWorkToolEnabled: mocks.setEnabled,
     serverKey: (id: string) => `server:${id}`,
     skillKey: (id: string) => `skill:${id}`,
+    builtinKey: (id: string) => `builtin:${id}`,
   }
 })
 
@@ -59,33 +62,34 @@ afterEach(() => {
 })
 
 async function renderMenu() {
-  const { WorkToolsMenu } = await import('@/components/work/work-tools-menu')
+  const { WorkToolsPanel } = await import('@/components/work/work-tools-menu')
   act(() => root.render(
     <MemoryRouter initialEntries={['/work/s1']}>
-      <TooltipProvider><Routes><Route path="*" element={<><WorkToolsMenu /><Where /></>} /></Routes></TooltipProvider>
+      <TooltipProvider><Routes><Route path="*" element={<><WorkToolsPanel onClose={mocks.close} /><Where /></>} /></Routes></TooltipProvider>
     </MemoryRouter>,
   ))
-  act(() => { (host.querySelector('[data-work-tools]') as HTMLButtonElement).click() })
 }
 
-describe('WorkToolsMenu', () => {
-  it('shows where each MCP service and skill comes from and counts only the ones switched on', async () => {
+describe('WorkToolsPanel', () => {
+  it('shows where each MCP service and skill comes from, and the built-in tools the server offers', async () => {
     await renderMenu()
-    expect(host.querySelector('[data-work-tools]')?.textContent).toContain('tools.active')
     const source = (id: string) => document.querySelector(`[data-work-tools-source="${id}"]`)?.textContent
     expect(source('umcp_doc')).toContain('tools.sourceConnector')
     expect(source('umcp_mine')).toContain('tools.sourceMine')
     expect(source('mcp_admin')).toContain('tools.sourceAdmin')
     expect(source('sk_mine')).toContain('tools.sourceMine')
     expect(source('sk_admin')).toContain('tools.sourceAdmin')
+    const switches = [...document.querySelectorAll('[role="switch"]')].map((item) => [item.getAttribute('aria-label'), item.getAttribute('aria-checked')])
+    expect(switches.slice(0, 2)).toEqual([['tools.builtinArtifacts', 'true'], ['tools.builtinImages', 'false']])
+    act(() => { (document.querySelector('[aria-label="tools.builtinImages"]') as HTMLButtonElement).click() })
+    expect(mocks.setEnabled).toHaveBeenCalledWith('builtin:image_generation', true)
   })
 
   it('adds your own MCP service or skill in the library shared with chat', async () => {
     await renderMenu()
     act(() => { (document.querySelector('[data-work-tools-add="mcp"]') as HTMLButtonElement).click() })
     expect(location).toBe('/skills?create=mcp')
-    expect(document.querySelector('[data-work-tools-menu]')).toBeNull()
-    act(() => { (host.querySelector('[data-work-tools]') as HTMLButtonElement).click() })
+    expect(mocks.close).toHaveBeenCalledTimes(1)
     act(() => { (document.querySelector('[data-work-tools-add="skill"]') as HTMLButtonElement).click() })
     expect(location).toBe('/skills?create=skill')
   })
@@ -95,5 +99,24 @@ describe('WorkToolsMenu', () => {
     await renderMenu()
     expect(document.querySelector('[data-work-tools-add="mcp"]')).not.toBeNull()
     expect(document.querySelector('[data-work-tools-add="skill"]')).toBeNull()
+  })
+})
+
+describe('WorkAddMenu', () => {
+  it('counts what is switched on and opens the connectors panel in place, with a way back', async () => {
+    mocks.user = { id: 'u1', role: 'user', permissions: { allow_skills: true, skills: { mode: 'all', ids: [] } } }
+    const { WorkAddMenu } = await import('@/components/work/work-add-menu')
+    act(() => root.render(
+      <MemoryRouter><TooltipProvider><WorkAddMenu images={{ onPick: vi.fn() }} connectors /></TooltipProvider></MemoryRouter>,
+    ))
+    const plus = host.querySelector<HTMLButtonElement>('[data-work-add-menu]')!
+    act(() => { plus.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); plus.click() })
+    const tools = document.querySelector<HTMLButtonElement>('[data-work-add="tools"]')!
+    // Two servers, two skills and Artifacts are on; one server and image generation are off.
+    expect(tools.textContent).toContain('5')
+    act(() => tools.click())
+    expect(document.querySelector('[data-work-tools-menu]')).not.toBeNull()
+    act(() => { document.querySelector<HTMLButtonElement>('[data-work-tools-back]')!.click() })
+    expect(document.querySelector('[data-work-add-panel]')).not.toBeNull()
   })
 })

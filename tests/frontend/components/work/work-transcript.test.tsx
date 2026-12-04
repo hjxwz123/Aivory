@@ -13,6 +13,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
   i18n: { language: 'en' }, t: (key: string, values?: { credits?: string }) => values?.credits === undefined ? key : `${key}:${values.credits}`,
 }) }))
 vi.mock('@/hooks/use-clipboard', () => ({ useCopy: () => ({ copied: false, copy }) }))
+vi.mock('@/components/ui/tooltip', () => ({ Tooltip: ({ children }: { children: React.ReactNode }) => children }))
 vi.mock('@/components/chat/image-lightbox', () => ({
   ImageLightbox: ({ src, filename }: { src: string; filename?: string }) => createElement('div', { 'data-lightbox': src, 'data-filename': filename }),
 }))
@@ -72,6 +73,31 @@ describe('work transcript', () => {
     expect(footer.querySelector('time')?.dateTime).toBe(timestamp)
     await act(async () => footer.querySelector<HTMLButtonElement>('button[aria-label="session.copy"]')!.click())
     expect(copy).toHaveBeenCalledWith('It says hello.')
+  })
+
+  it('shows attached files as chips and the Artifacts and images a turn produced under the answer', async () => {
+    const loadFile = vi.fn(async () => ({ mimeType: 'image/png', data: 'iVBORw0KGgo=' }))
+    const view: WorkSessionView = { ...base, messages: [
+      { id: 'u', role: 'user', timestamp: '', blocks: [{ kind: 'text', text: 'Make a page from this\n\n<attached_files>\n- /Users/me/brief.pdf\n</attached_files>' }] },
+      { id: 'a1', role: 'assistant', timestamp: '', blocks: [
+        { kind: 'toolCall', text: '{"path":"site"}', toolCallId: 'p1', toolName: 'publish_artifact', summary: 'site' },
+        { kind: 'toolCall', text: '{"prompt":"fox"}', toolCallId: 'g1', toolName: 'generate_image', summary: 'fox' },
+      ] },
+      { id: 'r1', role: 'tool', timestamp: '', toolCallId: 'p1', toolName: 'publish_artifact', blocks: [{ kind: 'text', text: 'Published' }],
+        artifact: { url: 'https://aivory.test/api/public/web-artifacts/wa_1/', title: 'Launch page', entry: 'index.html', files: 3, size: 2048, folder: 'Artifacts/Launch page (abc123)' } },
+      { id: 'r2', role: 'tool', timestamp: '', toolCallId: 'g1', toolName: 'generate_image', blocks: [{ kind: 'text', text: 'Saved' }],
+        images: [{ path: 'generated-images/fox.png', mimeType: 'image/png', size: 10 }] },
+      { id: 'a2', role: 'assistant', timestamp: '', blocks: [{ kind: 'text', text: 'Done.' }] },
+    ] }
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: view.stream, onLoadFile: loadFile })))
+    expect(container.textContent).toContain('Make a page from this')
+    expect(container.textContent).not.toContain('attached_files')
+    expect(container.querySelector('[data-work-attached-files] li')?.getAttribute('title')).toBe('/Users/me/brief.pdf')
+    const card = container.querySelector('[data-work-artifact]')!
+    expect(card.textContent).toContain('Launch page')
+    expect(card.querySelector<HTMLAnchorElement>('[data-work-artifact-open]')?.href).toBe('https://aivory.test/api/public/web-artifacts/wa_1/')
+    expect(loadFile).toHaveBeenCalledWith('generated-images/fox.png')
+    expect(container.querySelector('[data-work-generated-image] img')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=')
   })
 
   it('shows the user message, a collapsed process with the tool, and the answer', async () => {

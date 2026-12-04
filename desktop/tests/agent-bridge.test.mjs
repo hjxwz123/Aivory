@@ -47,18 +47,37 @@ function fakeFork(responses = {}) {
   return { fork, children }
 }
 
-function setup({ legacySafeStorage, responses, picked = null } = {}) {
+function setup({ legacySafeStorage, responses, picked = null, pickedFiles = [] } = {}) {
   const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-bridge-'))
   const events = []
   const { fork, children } = fakeFork(responses)
   let pick = picked
+  let files = pickedFiles
   const bridge = new AgentBridge({
     fork, hostPath: '/app/agent/host.mjs', agentDir, legacySafeStorage,
-    pickDirectory: async () => pick, send: (event, data) => events.push({ event, data }),
+    pickDirectory: async () => pick, pickFiles: async () => files, send: (event, data) => events.push({ event, data }),
     log: { warn() {} }, requestTimeoutMs: 2_000,
   })
-  return { bridge, agentDir, events, children, setPick: (value) => { pick = value }, cleanup: () => rmSync(agentDir, { recursive: true, force: true }) }
+  return {
+    bridge, agentDir, events, children,
+    setPick: (value) => { pick = value }, setFiles: (value) => { files = value },
+    cleanup: () => rmSync(agentDir, { recursive: true, force: true }),
+  }
 }
+
+test('attaching files returns the chosen regular files without starting the agent', async () => {
+  const ctx = setup()
+  try {
+    const file = path.join(ctx.agentDir, 'brief.md')
+    writeFileSync(file, '# brief')
+    assert.deepEqual(await ctx.bridge.request('files.pickAttachments', {}), [], 'a cancelled dialog attaches nothing')
+    ctx.setFiles([file, ctx.agentDir, path.join(ctx.agentDir, 'gone.md'), 'relative.md'])
+    assert.deepEqual(await ctx.bridge.request('files.pickAttachments', {}), [{ path: file, name: 'brief.md', size: 7 }])
+    assert.equal(ctx.children.length, 0)
+  } finally {
+    ctx.cleanup()
+  }
+})
 
 test('the host starts on first use and receives stored credentials before the first request', async () => {
   const ctx = setup()

@@ -89,6 +89,25 @@ export function argPath(args: string, summary?: string): string {
 export const COMPOSER_CHIP = 'inline-flex h-8 min-w-0 max-w-[13rem] shrink items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium interactive ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:pointer-events-none disabled:opacity-60'
 
+const ATTACHED_FILES = /\n*<attached_files>\n([\s\S]*?)\n<\/attached_files>\s*$/
+
+/** Lists files attached from the computer at the end of a message, for the agent. */
+export function withAttachedFiles(text: string, files: readonly string[]): string {
+  if (!files.length) return text
+  const block = `<attached_files>\n${files.map((file) => `- ${file}`).join('\n')}\n</attached_files>`
+  return text ? `${text}\n\n${block}` : block
+}
+
+/** The message text and the attached file paths (shown as chips). */
+export function splitAttachedFiles(text: string): { text: string; files: string[] } {
+  const match = ATTACHED_FILES.exec(text)
+  if (!match) return { text, files: [] }
+  return {
+    text: text.slice(0, match.index),
+    files: match[1].split('\n').map((line) => line.replace(/^- /, '').trim()).filter(Boolean),
+  }
+}
+
 /** `@path` for a composer mention, quoted when the path contains spaces. */
 export function mentionText(path: string): string {
   return /\s/.test(path) ? `@"${path}"` : `@${path}`

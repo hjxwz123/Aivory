@@ -32,22 +32,22 @@
   },
   "conversations": {
     "title": "對話與連結",
-    "subtitle": "管理已封存的對話、對話分享和 HTML 預覽連結。",
+    "subtitle": "管理已封存的對話、對話分享和 Artifacts。",
     "descriptions": {
       "archived": "查看已封存的對話，或將它們恢復到對話列表。",
       "shared": "管理你發布的對話連結，撤銷後他人將無法存取。",
-      "html": "管理 HTML 預覽的公開連結，隨時複製或撤銷。"
+      "html": "管理你發布的 Artifacts，隨時複製或撤銷連結；檔案保留在我的檔案中。"
     },
     "refreshLabel": "重新整理",
     "views": {
       "archived": "已封存對話",
       "shared": "已分享對話",
-      "html": "HTML 連結"
+      "html": "Artifacts"
     },
     "empty": {
       "archived": "暫無已封存對話",
       "shared": "暫無已分享對話",
-      "html": "暫無 HTML 預覽連結"
+      "html": "暫無 Artifact"
     },
     "refresh": "重新整理列表",
     "restore": "取消封存",
@@ -64,7 +64,14 @@
     "actionFailed": "操作失敗，請重試",
     "deleteConfirm": "刪除「{{title}}」？此操作將永久刪除對話及其所有訊息，無法復原。",
     "revokeConfirm": "撤銷此公開連結？其他人將無法再透過此連結存取，原始內容會保留。",
-    "sharingDisabled": "此帳號的分享功能已停用。"
+    "sharingDisabled": "此帳號的分享功能已停用。",
+    "untitledArtifact": "未命名 Artifact",
+    "artifactSource": {
+      "chat": "對話",
+      "work": "工作模式",
+      "legacy": "舊版 HTML 預覽"
+    },
+    "artifactFiles": "{{count}} 個檔案"
   },
   "about": {
     "desktopVersion": "桌面應用程式",
@@ -405,9 +412,9 @@
       "archivedTitle": "封存的對話",
       "archivedDescription": "查看、取消封存或刪除已封存的對話。",
       "linksTitle": "分享的連結",
-      "linksDescription": "管理對話分享連結和 HTML 分享連結。",
+      "linksDescription": "管理對話分享連結和 Artifacts。",
       "conversationLinks": "對話分享連結",
-      "htmlLinks": "HTML 分享連結"
+      "htmlLinks": "Artifacts"
     },
     "title": "隱私與資料",
     "subtitle": "你的對話歸你所有。",

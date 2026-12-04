@@ -15,7 +15,6 @@ import { modelKey } from '@/components/work/work-model'
 import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
 import { WorkQuestionCard } from '@/components/work/work-question'
 import { WorkTimer } from '@/components/work/work-timer'
-import { WorkToolsMenu } from '@/components/work/work-tools-menu'
 import { activateWorkTools } from '@/lib/work-tools'
 import { activateWorkAccount, onWorkAccountModelsChanged } from '@/lib/work-account'
 import { WorkTranscript } from '@/components/work/work-transcript'
@@ -193,13 +192,14 @@ function WorkHome() {
     }
   }
 
-  const submit = async (text: string, images: WorkImage[]) => {
+  const submit = async (text: string, images: WorkImage[], files: string[]) => {
     try {
       const id = await useWork.getState().startSession({
         cwd: current?.path,
         permission,
         text,
         images,
+        files,
         ...(model ? { provider: model.provider, modelId: model.id } : {}),
         ...(selectedThinking ? { thinkingLevel: selectedThinking } : {}),
       })
@@ -241,10 +241,11 @@ function WorkHome() {
             placeholder={current ? t('home.placeholderIn', { name: current.name }) : t('home.placeholder')}
             disabled={noModels}
             onSubmit={submit}
+            files
+            connectors
             leading={<>
               <FolderChip current={current} workspaces={workspaces} onSelect={selectCwd} onPick={() => void pick()} />
               <WorkPermissionPicker value={permission} onChange={setPermission} />
-              <WorkToolsMenu />
             </>}
             trailing={<>
               <ThinkingPicker levels={thinkingLevels} value={selectedThinking ?? null} onChange={setThinking} />
@@ -372,6 +373,11 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const git = useGitSummary(sessionId, ready && !view?.scratch)
   const [restore, setRestore] = useState<{ text: string; key: number; append: true }>()
   const loadImage = useCallback((messageId: string, index: number) => useWork.getState().loadImage(sessionId, messageId, index), [sessionId])
+  const loadFile = useCallback(async (path: string) => {
+    const file = await workspaceCall<{ kind: string; mimeType?: string; data?: string }>(sessionId, 'files.read', { path })
+    if (file.kind !== 'image' || !file.data) throw new Error('not an image')
+    return { mimeType: file.mimeType ?? 'image/png', data: file.data }
+  }, [sessionId])
   const searchFiles = useCallback(
     async (query: string) => (await workspaceCall<FileSearch>(sessionId, 'files.search', { query, mode: 'name' })).results.map((result) => result.path),
     [sessionId],
@@ -408,9 +414,9 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     )
   }
 
-  const submit = async (text: string, images: WorkImage[]) => {
+  const submit = async (text: string, images: WorkImage[], files: string[]) => {
     try {
-      await useWork.getState().prompt(sessionId, text, images)
+      await useWork.getState().prompt(sessionId, text, images, files)
       stick.current = true
       return true
     } catch (failure) {
@@ -433,9 +439,9 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     const text = [...queue.steering, ...queue.followUp].filter(Boolean).join('\n\n')
     if (text) setRestore({ text, key: Date.now(), append: true })
   }
-  const queueMessage = async (text: string, images: WorkImage[]) => {
+  const queueMessage = async (text: string, images: WorkImage[], files: string[]) => {
     try {
-      await useWork.getState().steer(sessionId, text, images)
+      await useWork.getState().steer(sessionId, text, images, files)
       stick.current = true
       return true
     } catch (failure) {
@@ -530,7 +536,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               onEdit={(userId, text) => perform(() => useWork.getState().editPrompt(sessionId, userId, text))}
               onRetry={() => run(() => useWork.getState().retry(sessionId))}
               onOpenChanges={view.readOnly || view.scratch ? undefined : () => showTab('changes', false)}
-              onLoadImage={loadImage} />
+              onLoadImage={loadImage} onLoadFile={loadFile} />
             {notice ? (
               <p role="status" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--color-bg-muted)] px-3 py-1 text-[12.5px] text-[var(--color-fg-muted)]">
                 {notice.kind === 'retry' || notice.kind === 'compacting' ? <Loader2 size={12} aria-hidden className="animate-spin" /> : null}
@@ -591,13 +597,14 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
             disabled={view.readOnly}
             onSubmit={submit}
             onQueue={queueMessage}
+            files={!view.readOnly}
+            connectors={!view.readOnly}
             prefill={restore}
             onStop={() => run(async () => restoreQueue(await useWork.getState().abort(sessionId)))}
             leading={view.readOnly ? null : (
               <>
                 <WorkPermissionPicker value={view.permission ?? 'ask'} disabled={view.running}
                   onChange={(permission) => run(() => useWork.getState().setPermission(sessionId, permission))} />
-                <WorkToolsMenu />
               </>
             )}
             trailing={view.readOnly ? null : (

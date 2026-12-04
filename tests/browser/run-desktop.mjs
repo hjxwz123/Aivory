@@ -314,12 +314,22 @@ try {
       document.getElementById('root').prepend(sidebar)
     })
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--aivory-chrome-sidebar-width') === '280px')
-    assert.match(await page.$eval('#aivory-window-drag', (element) => getComputedStyle(element).backgroundImage), /rgb\(32, 32, 36\).*280px/)
+    // An open sidebar holds the traffic lights in its own top strip; the page gets the full height.
+    await page.waitForFunction(() => document.documentElement.dataset.aivoryChrome === 'sidebar')
+    await page.waitForFunction(() => Math.round(document.getElementById('root').getBoundingClientRect().top) === 0)
+    assert.deepEqual(await page.$eval('#aivory-window-drag', (element) => {
+      const style = getComputedStyle(element)
+      return { width: style.width, background: style.backgroundColor }
+    }), { width: '280px', background: 'rgb(32, 32, 36)' })
+    assert.equal(await page.$eval('aside', (element) => getComputedStyle(element).paddingTop), '36px')
     await page.$eval('aside', (element) => { element.style.width = '320px' })
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--aivory-chrome-sidebar-width') === '320px')
+    await page.$eval('aside', (element) => { element.dataset.collapsed = 'true'; element.style.width = '52px' })
+    await page.waitForFunction(() => document.documentElement.dataset.aivoryChrome === 'band')
+    await page.waitForFunction(() => Math.round(document.getElementById('root').getBoundingClientRect().top) === 36)
     await page.$eval('aside', (element) => element.remove())
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--aivory-chrome-sidebar-width') === '0px')
-    console.log('PASS: Mac title area follows the sidebar surface, resizing and removal')
+    console.log('PASS: Mac traffic lights sit in the open sidebar, and in a band when it collapses or is gone')
 
     const checkFullscreenLayout = async (fullscreen) => {
       await page.waitForFunction((fullscreen) => document.documentElement.hasAttribute('data-aivory-fullscreen') === fullscreen, { timeout: 15000 }, fullscreen)

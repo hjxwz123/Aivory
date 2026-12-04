@@ -64,6 +64,9 @@ export function splitTurn(turn: WorkTurn, live: WorkMessage | null): { steps: Wo
 
 export interface TurnUsage {
   tokens: number
+  /** Prompt tokens (cache reads and writes included) and generated tokens. */
+  input: number
+  output: number
   /** Credits charged by the Aivory account (the usage cost of account-model calls). */
   credits: number
   /** Whether any call in the turn used an account model. */
@@ -72,9 +75,11 @@ export interface TurnUsage {
 
 /** Tokens and account credits used by a turn so far, the streaming call included. */
 export function turnUsage(assistants: WorkMessage[], live: WorkMessage | null): TurnUsage {
-  const usage: TurnUsage = { tokens: 0, credits: 0, account: false }
+  const usage: TurnUsage = { tokens: 0, input: 0, output: 0, credits: 0, account: false }
   for (const message of live ? [...assistants, live] : assistants) {
     usage.tokens += message.usage?.totalTokens ?? 0
+    usage.input += (message.usage?.input ?? 0) + (message.usage?.cacheRead ?? 0) + (message.usage?.cacheWrite ?? 0)
+    usage.output += message.usage?.output ?? 0
     if (message.model?.startsWith(`${ACCOUNT_PROVIDER}/`)) {
       usage.account = true
       usage.credits += message.usage?.cost ?? 0

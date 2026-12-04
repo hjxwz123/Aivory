@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Check, Play, Square, AppWindow, Link2, LoaderCircle } from '@/components/icons'
 import { useCopy } from '@/hooks/use-clipboard'
-import { useHTMLPreviewShare } from '@/hooks/use-html-preview-share'
+import { useArtifactPublish } from '@/hooks/use-artifact-publish'
+import { isHtmlCode, type WebArtifactAsset } from '@/lib/web-artifact-files'
 import { useCodeHighlight } from '@/lib/syntax/use-code-highlight'
 import {
   runPython,
@@ -30,16 +31,13 @@ interface CodeBlockProps {
   previewKey?: string
   /** Public preview links are only offered for completed assistant output. */
   allowPublicShare?: boolean
+  /** HTML only: the stylesheets and scripts of sibling blocks this page loads. */
+  assets?: WebArtifactAsset[]
 }
+
+const NO_ASSETS: WebArtifactAsset[] = []
 
 const PYTHON_LANGS = new Set(['python', 'py', 'python3'])
-const HTML_LANGS = new Set(['html', 'htm', 'xhtml'])
-
-/** Fenced block is HTML when tagged so, or (untagged) when it *reads* like a document. */
-function isHtmlSnippet(code: string, lang?: string): boolean {
-  if (lang) return HTML_LANGS.has(lang.toLowerCase())
-  return /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(code)
-}
 
 /**
  * Calm, sunken code block with a sticky header (language + actions).
@@ -47,7 +45,7 @@ function isHtmlSnippet(code: string, lang?: string): boolean {
  * result well underneath; HTML blocks gain a Preview button and, while the
  * message streams, drive the live preview drawer automatically.
  */
-export function CodeBlock({ code, lang, className, live = false, previewKey, allowPublicShare = false }: CodeBlockProps) {
+export function CodeBlock({ code, lang, className, live = false, previewKey, allowPublicShare = false, assets = NO_ASSETS }: CodeBlockProps) {
   const { t } = useTranslation('chat')
   const { copied, copy } = useCopy()
   const theme = useTheme((s) => s.resolved)
@@ -56,8 +54,9 @@ export function CodeBlock({ code, lang, className, live = false, previewKey, all
   const fallbackKey = useId()
   const blockKey = previewKey ?? fallbackKey
   const isPython = PYTHON_LANGS.has((lang ?? '').toLowerCase())
-  const isHtml = isHtmlSnippet(code, lang)
-  const previewShare = useHTMLPreviewShare(code)
+  const isHtml = isHtmlCode(code, lang)
+  const pageAssets = useMemo(() => (isHtml ? assets : NO_ASSETS), [isHtml, assets])
+  const previewShare = useArtifactPublish(code, pageAssets)
 
   // ---- Python execution -------------------------------------------------
   const [running, setRunning] = useState(false)
@@ -93,11 +92,11 @@ export function CodeBlock({ code, lang, className, live = false, previewKey, all
     if (!isHtml) return
     if (live && code.trim().length > 16) {
       // Streaming HTML pops the panel once, then keeps it in sync.
-      autoOpenPreview(blockKey, code)
+      autoOpenPreview(blockKey, code, pageAssets)
     } else if (ownsPreview) {
-      useArtifactPanel.getState().syncHtml(blockKey, code, allowPublicShare && !live)
+      useArtifactPanel.getState().syncHtml(blockKey, code, allowPublicShare && !live, pageAssets)
     }
-  }, [isHtml, live, code, blockKey, ownsPreview, allowPublicShare])
+  }, [isHtml, live, code, blockKey, ownsPreview, allowPublicShare, pageAssets])
 
   return (
     <CodeBlockFrame
@@ -120,7 +119,7 @@ export function CodeBlock({ code, lang, className, live = false, previewKey, all
           ) : null}
           {isHtml ? (
             <IconAction
-              onClick={() => useArtifactPanel.getState().openArtifact({ type: 'html', sourceKey: blockKey, html: code, shareable: allowPublicShare && !live })}
+              onClick={() => useArtifactPanel.getState().openArtifact({ type: 'html', sourceKey: blockKey, html: code, shareable: allowPublicShare && !live, assets: pageAssets })}
               label={t('code.preview')}
             >
               <AppWindow size={13} aria-hidden />

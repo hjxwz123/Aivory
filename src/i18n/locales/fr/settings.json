@@ -32,22 +32,22 @@
   },
   "conversations": {
     "title": "Discussions et liens",
-    "subtitle": "Gérez vos discussions archivées, vos discussions partagées et vos liens d’aperçu HTML.",
+    "subtitle": "Gérez vos discussions archivées, vos discussions partagées et vos Artifacts.",
     "descriptions": {
       "archived": "Consultez vos discussions archivées ou restaurez-les dans votre liste.",
       "shared": "Gérez les liens de vos discussions partagées. Révoquez un lien pour mettre fin à l’accès public.",
-      "html": "Gérez vos liens d’aperçu HTML publics. Copiez-les ou révoquez-les à tout moment."
+      "html": "Gérez les Artifacts que vous avez publiés. Copiez ou révoquez leurs liens à tout moment ; les fichiers restent dans Mes fichiers."
     },
     "refreshLabel": "Actualiser",
     "views": {
       "archived": "Archivées",
       "shared": "Partagées",
-      "html": "Liens HTML"
+      "html": "Artifacts"
     },
     "empty": {
       "archived": "Aucune discussion archivée",
       "shared": "Aucune discussion partagée",
-      "html": "Aucun lien d'aperçu HTML"
+      "html": "Aucun Artifact pour l’instant"
     },
     "refresh": "Actualiser la liste",
     "restore": "Désarchiver",
@@ -64,7 +64,15 @@
     "actionFailed": "L'opération a échoué. Réessayez.",
     "deleteConfirm": "Supprimer « {{title}} » ? La discussion et tous ses messages seront définitivement supprimés.",
     "revokeConfirm": "Révoquer ce lien public ? L'accès via ce lien sera supprimé. Le contenu original sera conservé.",
-    "sharingDisabled": "Le partage est désactivé pour ce compte."
+    "sharingDisabled": "Le partage est désactivé pour ce compte.",
+    "untitledArtifact": "Artifact sans titre",
+    "artifactSource": {
+      "chat": "Chat",
+      "work": "Mode travail",
+      "legacy": "Ancien aperçu HTML"
+    },
+    "artifactFiles_one": "{{count}} fichier",
+    "artifactFiles_other": "{{count}} fichiers"
   },
   "about": {
     "desktopVersion": "Application pour ordinateur",
@@ -405,9 +413,9 @@
       "archivedTitle": "Conversations archivées",
       "archivedDescription": "Consultez, désarchivez ou supprimez vos conversations archivées.",
       "linksTitle": "Liens partagés",
-      "linksDescription": "Gérez les liens de partage des conversations et du HTML.",
+      "linksDescription": "Gérez les liens de conversation et les Artifacts.",
       "conversationLinks": "Liens de conversation",
-      "htmlLinks": "Liens HTML"
+      "htmlLinks": "Artifacts"
     },
     "title": "Confidentialité et données",
     "subtitle": "Vos conversations vous appartiennent.",

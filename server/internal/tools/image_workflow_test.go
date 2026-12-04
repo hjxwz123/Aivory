@@ -587,3 +587,38 @@ func TestArtifactPersistenceFailureReturnsErrorWithoutImageUsage(t *testing.T) {
 		t.Fatalf("database failure left orphan files: entries=%d err=%v", len(entries), readErr)
 	}
 }
+
+// Work mode has no chat message: an ImageSink receives the images instead of
+// the conversation artifact store, and usage is still metered.
+func TestImageSinkReceivesImagesWithoutChatMessage(t *testing.T) {
+	tool, _ := seedImageWorkflow(t, "openai", "gpt-image-1.5")
+	imageData := sizedPNG(t, 16, 16)
+	useImageTestHTTPClient(t, func(*http.Request) (*http.Response, error) {
+		return imageSuccessResponse(`{"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString(imageData) + `"}]}`), nil
+	})
+	var received [][]byte
+	var names []string
+	_, _, err := tool.Execute(context.Background(), []byte(`{"prompt":"draw a fox","action":"generate","base_image":"none","n":1}`), &llm.ToolContext{
+		UserID: "u_flow", MessageID: "work_sink", ImageModelID: "m_flow", DB: tool.db,
+		ImageSink: func(_ context.Context, name, mime string, data []byte) error {
+			if mime != "image/png" {
+				t.Fatalf("sink mime = %q", mime)
+			}
+			names = append(names, name)
+			received = append(received, data)
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("generate with sink: %v", err)
+	}
+	if len(received) != 1 || !bytes.Equal(received[0], imageData) || names[0] != "image_1.png" {
+		t.Fatalf("sink received %d images, names=%v", len(received), names)
+	}
+	var artifacts, usage int
+	_ = tool.db.QueryRow(`SELECT COUNT(*) FROM artifacts`).Scan(&artifacts)
+	_ = tool.db.QueryRow(`SELECT COUNT(*) FROM usage_logs WHERE purpose='image' AND user_id='u_flow'`).Scan(&usage)
+	if artifacts != 0 || usage != 1 {
+		t.Fatalf("artifacts=%d usage=%d", artifacts, usage)
+	}
+}

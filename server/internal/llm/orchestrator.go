@@ -194,6 +194,10 @@ type ToolContext struct {
 	// OnArtifact lets a tool surface a produced file (sandbox output, image).
 	// The orchestrator persists it + streams an "artifact" SSE event.
 	OnArtifact func(ArtifactRef)
+	// ImageSink, when set, receives each generated image instead of the chat
+	// artifact store. Work mode has no chat message to attach images to, so it
+	// keeps them in the member's file space and hands them to the desktop.
+	ImageSink func(ctx context.Context, name, mime string, data []byte) error
 
 	// budgetMu guards call counters and the tool-time clock.
 	budgetMu            sync.Mutex

@@ -151,6 +151,11 @@ function registerDesktopBridge() {
         const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
         return result.canceled ? null : result.filePaths[0] ?? null
       },
+      pickFiles: async () => {
+        const options = { properties: ['openFile', 'multiSelections'] }
+        const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+        return result.canceled ? [] : result.filePaths
+      },
       openPath: (dir) => shell.openPath(dir),
       serverBaseUrl: () => baseUrl || '',
       fetchWorkKey: (url, options) => net.fetch(url.href, options),

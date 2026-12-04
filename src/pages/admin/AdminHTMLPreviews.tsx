@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Check, Copy, ExternalLink, Link2, Trash2 } from '@/components/icons'
+import { AlertCircle, AppWindow, Check, Copy, ExternalLink, Trash2 } from '@/components/icons'
 
-import { adminApi, apiUrl, ApiError } from '@/api'
-import type { ApiAdminHTMLPreviewShare, ApiAdminHTMLPreviewSharePage } from '@/api/types'
+import { ApiError } from '@/api'
+import { artifactPublicUrl, webArtifactsApi, type AdminPublishedArtifactsPage, type PublishedArtifact } from '@/api/web-artifacts'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Button } from '@/components/ui/button'
 import { AdminTable } from '@/components/admin/AdminTable'
@@ -20,31 +20,29 @@ import { Pagination } from '@/components/ui/pagination'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip } from '@/components/ui/tooltip'
 import { toast } from '@/hooks/use-toast'
-import { copyText } from '@/lib/utils'
+import { copyText, formatBytes } from '@/lib/utils'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { AdminListToolbar } from '@/components/admin/admin-list-toolbar'
-import { publicServerUrl } from '@/lib/server-url'
 
 const PAGE_SIZE = 50
 
-function ownerLabel(item: ApiAdminHTMLPreviewShare): string {
+function ownerLabel(item: PublishedArtifact): string {
   return item.user_name || item.user_email || item.user_id || '—'
 }
 
-function previewUrl(id: string): string {
-  return publicServerUrl(apiUrl(`/public/html-previews/${encodeURIComponent(id)}`))
-}
+const previewUrl = (item: PublishedArtifact) => artifactPublicUrl(item.url)
 
+/** Artifacts members published (from chat or work mode), and older single-page preview links. */
 export default function AdminHTMLPreviews() {
   const { t, i18n } = useTranslation(['admin', 'common'])
   const [search, setSearch] = useState('')
   const [searchDebounced, setSearchDebounced] = useState('')
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<ApiAdminHTMLPreviewSharePage | null>(null)
+  const [data, setData] = useState<AdminPublishedArtifactsPage | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [copiedID, setCopiedID] = useState('')
-  const [deleteTarget, setDeleteTarget] = useState<ApiAdminHTMLPreviewShare | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<PublishedArtifact | null>(null)
   const [deleting, setDeleting] = useState(false)
   const requestRef = useRef(0)
   const copyTimerRef = useRef<number | null>(null)
@@ -68,7 +66,7 @@ export default function AdminHTMLPreviews() {
     setLoading(true)
     setError('')
     try {
-      const result = await adminApi.htmlPreviewShares({
+      const result = await webArtifactsApi.adminList({
         q: searchDebounced,
         limit: PAGE_SIZE,
         offset: (page - 1) * PAGE_SIZE,
@@ -98,8 +96,8 @@ export default function AdminHTMLPreviews() {
     return dateFormatter.format(new Date(value > 1_000_000_000_000 ? value : value * 1000))
   }
 
-  async function copyLink(item: ApiAdminHTMLPreviewShare) {
-    if (!(await copyText(previewUrl(item.id)))) {
+  async function copyLink(item: PublishedArtifact) {
+    if (!(await copyText(previewUrl(item)))) {
       toast.error(t('admin:htmlPreviews.copyFailed'))
       return
     }
@@ -114,7 +112,7 @@ export default function AdminHTMLPreviews() {
     deletingRef.current = true
     setDeleting(true)
     try {
-      await adminApi.removeHTMLPreviewShare(deleteTarget.id)
+      await webArtifactsApi.adminRevoke(deleteTarget.id)
       toast.success(t('admin:htmlPreviews.deleted'))
       setDeleteTarget(null)
       if ((data?.items.length ?? 0) === 1 && page > 1) setPage((current) => current - 1)
@@ -175,10 +173,27 @@ export default function AdminHTMLPreviews() {
               label={t('admin:htmlPreviews.title')}
               embedded
               columns={[
-                { id: 'link', header: t('admin:htmlPreviews.table.link'), width: 320, render: (item) => <code className="block truncate font-mono text-[12px]" title={previewUrl(item.id)}>{previewUrl(item.id)}</code> },
+                { id: 'artifact', header: t('admin:htmlPreviews.table.artifact'), width: 340, render: (item) => (
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]"><AppWindow size={16} aria-hidden /></span>
+                    <div className="min-w-0">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate font-medium" title={item.title}>{item.title || t('admin:htmlPreviews.untitled')}</span>
+                        {item.kind === 'legacy' && <span className="shrink-0 rounded-full bg-[var(--color-bg-muted)] px-1.5 py-px text-[11px] text-[var(--color-fg-muted)]">{t('admin:htmlPreviews.legacy')}</span>}
+                      </span>
+                      <code className="block truncate font-mono text-[11.5px] text-[var(--color-fg-subtle)]" title={previewUrl(item)}>{previewUrl(item)}</code>
+                    </div>
+                  </div>
+                ) },
+                { id: 'contents', header: t('admin:htmlPreviews.table.contents'), width: 190, render: (item) => (
+                  <div className="min-w-0 text-[12.5px]">
+                    <span className="block tabular-nums">{t('admin:htmlPreviews.files', { count: item.file_count || 1 })}{item.size_bytes ? ` · ${formatBytes(item.size_bytes)}` : ''}</span>
+                    <span className="block text-[12px] text-[var(--color-fg-muted)]">{t(`admin:htmlPreviews.source.${item.kind === 'legacy' ? 'chat' : item.source}`)}</span>
+                  </div>
+                ) },
                 { id: 'creator', header: t('admin:htmlPreviews.table.creator'), width: 240, render: (item) => <div className="min-w-0"><span className="block truncate font-medium" title={[item.user_name, item.user_email, item.user_id].filter(Boolean).join(' / ')}>{ownerLabel(item)}</span>{item.user_email && item.user_name ? <span className="block truncate text-[12px] text-[var(--color-fg-muted)]">{item.user_email}</span> : null}</div> },
                 { id: 'created', header: t('admin:htmlPreviews.table.created'), width: 170, render: (item) => <time className="text-[12px] tabular-nums text-[var(--color-fg-muted)]">{formatDate(item.created_at)}</time> },
-                { id: 'actions', header: t('admin:common.actions'), width: 168, align: 'right', render: (item) => <RowActions item={item} url={previewUrl(item.id)} copied={copiedID === item.id} onCopy={copyLink} onDelete={setDeleteTarget} t={t} /> },
+                { id: 'actions', header: t('admin:common.actions'), width: 168, align: 'right', render: (item) => <RowActions item={item} url={previewUrl(item)} copied={copiedID === item.id} onCopy={copyLink} onDelete={setDeleteTarget} t={t} /> },
               ]}
             />
 
@@ -186,7 +201,7 @@ export default function AdminHTMLPreviews() {
           </div>
         ) : (
           <EmptyState size="panel"
-            icon={<Link2 size={21} aria-hidden />}
+            icon={<AppWindow size={21} aria-hidden />}
             title={t(searchDebounced ? 'admin:htmlPreviews.emptyFiltered' : 'admin:htmlPreviews.empty')}
             description={searchDebounced ? undefined : t('admin:htmlPreviews.emptyLead')}
           />
@@ -201,7 +216,7 @@ export default function AdminHTMLPreviews() {
           </DialogHeader>
           <DialogBody>
             <code className="block break-all rounded-[8px] bg-[var(--color-surface-sunken)] px-3 py-2.5 font-mono text-[12px] text-[var(--color-fg-muted)]">
-              {deleteTarget ? previewUrl(deleteTarget.id) : ''}
+              {deleteTarget ? previewUrl(deleteTarget) : ''}
             </code>
           </DialogBody>
           <DialogFooter>
@@ -219,11 +234,11 @@ export default function AdminHTMLPreviews() {
 }
 
 interface RowActionsProps {
-  item: ApiAdminHTMLPreviewShare
+  item: PublishedArtifact
   url: string
   copied: boolean
-  onCopy: (item: ApiAdminHTMLPreviewShare) => Promise<void>
-  onDelete: (item: ApiAdminHTMLPreviewShare) => void
+  onCopy: (item: PublishedArtifact) => Promise<void>
+  onDelete: (item: PublishedArtifact) => void
   t: ReturnType<typeof useTranslation>['t']
   mobile?: boolean
 }

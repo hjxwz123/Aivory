@@ -3150,29 +3150,40 @@
     }
   },
   "htmlPreviews": {
-    "title": "HTML previews",
-    "lead": "Review and revoke public HTML preview links created from completed assistant responses.",
-    "total": "{{count}} public link(s)",
-    "searchPlaceholder": "Search link, name, or email",
-    "loadFailed": "Could not load public HTML preview links.",
-    "empty": "No public HTML preview links yet",
+    "title": "Artifacts",
+    "lead": "Review and revoke the Artifacts members published from chat or work mode, including older HTML preview links. Revoking only disables the link; the files stay in the member’s My files.",
+    "searchPlaceholder": "Search titles, links, names or emails",
+    "loadFailed": "Couldn’t load Artifacts.",
+    "empty": "No Artifacts yet",
     "emptyFiltered": "No links match this search",
-    "emptyLead": "Links appear here after a user copies a public preview link from an HTML response.",
-    "open": "Open preview",
-    "copyLabel": "Copy public preview link",
-    "deleteLabel": "Delete public preview link",
-    "copied": "Public preview link copied",
-    "copyFailed": "Could not copy the public preview link.",
-    "deleted": "Public preview link deleted",
-    "deleteFailed": "Could not delete the public preview link.",
-    "deleteTitle": "Delete this public preview link?",
-    "deleteDescription": "Anyone using this link will immediately lose access. This action cannot be undone.",
+    "emptyLead": "Artifacts appear here once members publish them.",
+    "open": "Open Artifact",
+    "copyLabel": "Copy Artifact link",
+    "deleteLabel": "Revoke Artifact",
+    "copied": "Artifact link copied",
+    "copyFailed": "Couldn’t copy the Artifact link.",
+    "deleted": "Artifact revoked",
+    "deleteFailed": "Couldn’t revoke the Artifact.",
+    "deleteTitle": "Revoke this Artifact?",
+    "deleteDescription": "Nobody will be able to open this link any more. The files stay in the member’s My files. This can’t be undone.",
     "table": {
       "link": "Public link",
       "creator": "Creator",
       "created": "Created",
-      "actions": "Actions"
-    }
+      "actions": "Actions",
+      "artifact": "Artifact",
+      "contents": "Contents"
+    },
+    "untitled": "Untitled",
+    "legacy": "Older",
+    "source": {
+      "chat": "From chat",
+      "work": "From work mode"
+    },
+    "files_one": "{{count}} file",
+    "files_other": "{{count}} files",
+    "total_one": "{{count}} Artifact",
+    "total_other": "{{count}} Artifacts"
   },
   "domains": {
     "permissionsNoticeTitle": "Enable all permissions in the default user group",

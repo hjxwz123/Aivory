@@ -987,6 +987,31 @@ CREATE TABLE IF NOT EXISTS files (
 CREATE INDEX IF NOT EXISTS idx_files_user ON files(user_id);
 CREATE INDEX IF NOT EXISTS idx_files_conversation_id ON files(conversation_id);
 
+-- Artifacts: public, capability-addressed multi-file web pages (HTML with its
+-- CSS, scripts and assets) published from chat replies or work-mode tasks. The
+-- bytes live in the owner's file space (files rows, counted in the storage
+-- quota); this table maps each served path to its file. Like the legacy
+-- html_preview_shares, every response is served under a CSP sandbox.
+CREATE TABLE IF NOT EXISTS web_artifacts (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title      TEXT NOT NULL DEFAULT '',
+  entry      TEXT NOT NULL DEFAULT 'index.html',
+  source     TEXT NOT NULL DEFAULT 'chat',
+  file_count INTEGER NOT NULL DEFAULT 0,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_web_artifacts_user ON web_artifacts(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_web_artifacts_created ON web_artifacts(created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS web_artifact_files (
+  artifact_id TEXT NOT NULL REFERENCES web_artifacts(id) ON DELETE CASCADE,
+  path        TEXT NOT NULL,
+  file_id     TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  PRIMARY KEY (artifact_id, path)
+);
+CREATE INDEX IF NOT EXISTS idx_web_artifact_files_file ON web_artifact_files(file_id);
+
 CREATE TABLE IF NOT EXISTS documents (
   id              TEXT PRIMARY KEY,
   kb_id           TEXT REFERENCES knowledge_bases(id) ON DELETE CASCADE,

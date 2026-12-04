@@ -1,128 +1,148 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Blocks, ChevronDown, Plus, Settings2, Sparkles } from '@/components/icons'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { AppWindow, Blocks, ChevronLeft, Image as ImageIcon, Plus, Settings2, Sparkles } from '@/components/icons'
 import { Switch } from '@/components/ui/switch'
-import { Tooltip } from '@/components/ui/tooltip'
 import { LucideGlyph } from '@/components/ui/lucide-icon'
 import { useOpenSettings } from '@/hooks/use-open-settings'
 import { userPermissions } from '@/lib/user-permissions'
-import { cn } from '@/lib/utils'
-import { serverKey, setWorkToolEnabled, skillKey, subscribeWorkTools, workToolsSnapshot, type WorkToolServer } from '@/lib/work-tools'
+import { builtinKey, serverKey, setWorkToolEnabled, skillKey, subscribeWorkTools, workToolsSnapshot, type WorkBuiltin, type WorkToolServer } from '@/lib/work-tools'
 import { ADD_PERSONAL_MCP_PATH, ADD_PERSONAL_SKILL_PATH } from '@/lib/work-tools-refresh'
 import { useAuth } from '@/store/auth'
-import { COMPOSER_CHIP } from './work-format'
 
 const serverSource = (server: WorkToolServer) =>
   server.connector_id ? 'tools.sourceConnector' : server.kind === 'usermcp' ? 'tools.sourceMine' : 'tools.sourceAdmin'
 
-const ADD_ROW = 'interactive flex w-full items-center gap-2.5 rounded-[10px] px-2 py-1.5 text-left text-[13px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]'
+const BUILTINS: { id: WorkBuiltin; icon: typeof AppWindow; title: string; body: string }[] = [
+  { id: 'artifacts', icon: AppWindow, title: 'tools.builtinArtifacts', body: 'tools.builtinArtifactsBody' },
+  { id: 'image_generation', icon: ImageIcon, title: 'tools.builtinImages', body: 'tools.builtinImagesBody' },
+]
+
+/** How many connectors, skills and built-in tools are switched on. */
+export function useWorkToolsCount() {
+  const { catalog, off } = useSyncExternalStore(subscribeWorkTools, workToolsSnapshot)
+  const builtins = BUILTINS.filter(({ id }) => catalog.features?.[id] && !off.has(builtinKey(id))).length
+  return catalog.servers.filter((server) => !off.has(serverKey(server.id))).length
+    + catalog.skills.filter((skill) => !off.has(skillKey(skill.id))).length + builtins
+}
+
+const ROW = 'flex min-h-11 cursor-pointer items-center gap-3 rounded-[12px] px-2.5 py-1.5 hover:bg-[var(--color-bg-muted)]'
+const TILE = 'inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]'
+const ADD_ROW = 'interactive flex w-full items-center gap-3 rounded-[12px] px-2.5 py-1.5 text-left text-[13px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]'
+
+function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="pb-1">
+      <div className="flex h-8 items-center justify-between gap-2 px-2.5">
+        <h3 className="text-[11.5px] font-medium text-[var(--color-fg-subtle)]">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function ToggleRow({ icon, name, detail, enabled, onChange, sourceId }: {
+  icon: ReactNode
+  name: string
+  detail: string
+  enabled: boolean
+  onChange: (value: boolean) => void
+  sourceId?: string
+}) {
+  return (
+    <label className={ROW} data-state={enabled ? 'on' : 'off'}>
+      <span className={TILE}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className={enabled ? 'block truncate text-[13px] font-medium text-[var(--color-fg)]' : 'block truncate text-[13px] font-medium text-[var(--color-fg-muted)]'}>{name}</span>
+        <span className="block truncate text-[11.5px] text-[var(--color-fg-subtle)]" data-work-tools-source={sourceId}>{detail}</span>
+      </span>
+      <Switch checked={enabled} onCheckedChange={onChange} aria-label={name} />
+    </label>
+  )
+}
 
 /**
- * Composer chip listing the connectors, MCP services and skills work mode
- * shares with chat mode (administrator-provided and the member's own), each
- * with an on/off switch for this computer. Personal MCP services and skills
- * are added in the same library page chat mode uses.
+ * The connectors, MCP services, skills and built-in tools work mode shares
+ * with chat mode, each with an on/off switch for this computer. Shown inside
+ * the composer's "+" menu.
  */
-export function WorkToolsMenu({ disabled }: { disabled?: boolean }) {
+export function WorkToolsPanel({ onBack, onClose }: { onBack?: () => void; onClose: () => void }) {
   const { t } = useTranslation('work')
   const openSettings = useOpenSettings()
   const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
   const permissions = userPermissions(useAuth((state) => state.user))
   const canAddSkill = permissions.allow_skills && permissions.skills.mode === 'all'
-  const go = (path: string) => { setOpen(false); navigate(path) }
+  const go = (path: string) => { onClose(); navigate(path) }
+  const manage = () => { onClose(); openSettings('connectors') }
   const { catalog, off, loaded } = useSyncExternalStore(subscribeWorkTools, workToolsSnapshot)
-  const servers = catalog.servers
-  const skills = catalog.skills
-  const activeServers = servers.filter((server) => !off.has(serverKey(server.id))).length
-  const activeSkills = skills.filter((skill) => !off.has(skillKey(skill.id))).length
-  const count = activeServers + activeSkills
-  const label = count ? t('tools.active', { count }) : t('tools.title')
+  const builtins = BUILTINS.filter(({ id }) => catalog.features?.[id])
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip content={t('tools.hint')}>
-        <PopoverTrigger asChild disabled={disabled}>
-          <button type="button" aria-label={`${t('tools.title')}: ${label}`} data-work-tools
-            className={cn(COMPOSER_CHIP, count ? 'text-[var(--color-fg)] hover:bg-[var(--color-bg-muted)]' : 'text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)]')}>
-            <Blocks size={14} aria-hidden className={cn('shrink-0', count ? 'text-[var(--color-accent)]' : '')} />
-            <span className="min-w-0 truncate max-sm:hidden">{label}</span>
-            <ChevronDown size={12} aria-hidden className="shrink-0 opacity-70" />
+    <div data-work-tools-menu className="flex max-h-[min(30rem,70vh)] flex-col">
+      <header className="flex h-10 shrink-0 items-center gap-1 px-1">
+        {onBack && (
+          <button type="button" onClick={onBack} aria-label={t('tools.back')} data-work-tools-back
+            className="interactive inline-flex size-7 items-center justify-center rounded-[8px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+            <ChevronLeft size={15} aria-hidden />
           </button>
-        </PopoverTrigger>
-      </Tooltip>
-      <PopoverContent side="top" align="start" collisionPadding={12} className="w-[21rem] max-w-[calc(100vw-2rem)] p-1.5" data-work-tools-menu>
-        <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-1.5">
-          <span className="text-[12px] font-medium text-[var(--color-fg-muted)]">{t('tools.connectors')}</span>
-          <button type="button" onClick={() => { setOpen(false); openSettings('connectors') }}
-            className="interactive inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
-            <Settings2 size={12} aria-hidden />{t('tools.manage')}
-          </button>
-        </div>
-        <div className="max-h-[min(22rem,50vh)] overflow-y-auto">
-          {servers.length === 0 ? (
-            <button type="button" onClick={() => { setOpen(false); openSettings('connectors') }}
-              className="interactive mx-0.5 mb-1 flex w-[calc(100%-0.25rem)] items-center gap-2.5 rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2.5 text-left hover:bg-[var(--color-tool-idle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
-              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-surface)] text-[var(--color-accent)] shadow-[var(--shadow-xs)]"><Blocks size={15} aria-hidden /></span>
+        )}
+        <h2 className="min-w-0 flex-1 truncate px-1 text-[13px] font-semibold text-[var(--color-fg)]">{t('tools.title')}</h2>
+        <button type="button" onClick={manage}
+          className="interactive inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+          <Settings2 size={12} aria-hidden />{t('tools.manage')}
+        </button>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-thin">
+        {builtins.length > 0 && (
+          <Section title={t('tools.builtin')}>
+            {builtins.map(({ id, icon: Icon, title, body }) => (
+              <ToggleRow key={id} icon={<Icon size={15} aria-hidden />} name={t(title)} detail={t(body)}
+                enabled={!off.has(builtinKey(id))} onChange={(value) => setWorkToolEnabled(builtinKey(id), value)} />
+            ))}
+          </Section>
+        )}
+        <Section title={t('tools.connectors')}>
+          {catalog.servers.length === 0 ? (
+            <button type="button" onClick={manage}
+              className="interactive mx-1 mb-1 flex w-[calc(100%-0.5rem)] items-center gap-3 rounded-[14px] bg-[var(--color-bg-muted)] px-3 py-3 text-left hover:bg-[var(--color-tool-idle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-[var(--color-surface)] text-[var(--color-accent)] shadow-[var(--shadow-xs)]"><Blocks size={16} aria-hidden /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-medium text-[var(--color-fg)]">{loaded ? t('tools.emptyTitle') : t('tools.loading')}</span>
                 <span className="block text-[12px] leading-snug text-[var(--color-fg-muted)]">{t('tools.emptyBody')}</span>
               </span>
             </button>
-          ) : servers.map((server) => {
-            const enabled = !off.has(serverKey(server.id))
-            return (
-              <label key={server.id} className="flex cursor-pointer items-center gap-2.5 rounded-[10px] px-2 py-1.5 hover:bg-[var(--color-bg-muted)]">
-                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]">
-                  <LucideGlyph name={server.icon || 'Blocks'} size={14} aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] text-[var(--color-fg)]">{server.name}</span>
-                  <span className="block truncate text-[11.5px] text-[var(--color-fg-muted)]" data-work-tools-source={server.id}>{t(serverSource(server))} · {t('tools.toolCount', { count: server.tools.length })}</span>
-                </span>
-                <Switch checked={enabled} onCheckedChange={(value) => setWorkToolEnabled(serverKey(server.id), value)} aria-label={server.name} />
-              </label>
-            )
-          })}
-          {skills.length > 0 && (
-            <>
-              <div className="px-2 pb-1 pt-2.5 text-[12px] font-medium text-[var(--color-fg-muted)]">{t('tools.skills')}</div>
-              {skills.map((skill) => {
-                const enabled = !off.has(skillKey(skill.id))
-                return (
-                  <label key={skill.id} className="flex cursor-pointer items-center gap-2.5 rounded-[10px] px-2 py-1.5 hover:bg-[var(--color-bg-muted)]">
-                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]">
-                      {skill.icon ? <LucideGlyph name={skill.icon} size={14} aria-hidden /> : <Sparkles size={14} aria-hidden />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] text-[var(--color-fg)]">{skill.name}</span>
-                      <span className="block truncate text-[11.5px] text-[var(--color-fg-muted)]" data-work-tools-source={skill.id}>
-                        {t(skill.source === 'user' ? 'tools.sourceMine' : 'tools.sourceAdmin')}{skill.description ? ` · ${skill.description}` : ''}
-                      </span>
-                    </span>
-                    <Switch checked={enabled} onCheckedChange={(value) => setWorkToolEnabled(skillKey(skill.id), value)} aria-label={skill.name} />
-                  </label>
-                )
-              })}
-            </>
-          )}
-        </div>
-        <div className="mt-1 flex flex-col pt-1">
+          ) : catalog.servers.map((server) => (
+            <ToggleRow key={server.id} sourceId={server.id} name={server.name}
+              icon={<LucideGlyph name={server.icon || 'Blocks'} size={15} aria-hidden />}
+              detail={`${t(serverSource(server))} · ${t('tools.toolCount', { count: server.tools.length })}`}
+              enabled={!off.has(serverKey(server.id))} onChange={(value) => setWorkToolEnabled(serverKey(server.id), value)} />
+          ))}
+        </Section>
+        {catalog.skills.length > 0 && (
+          <Section title={t('tools.skills')}>
+            {catalog.skills.map((skill) => (
+              <ToggleRow key={skill.id} sourceId={skill.id} name={skill.name}
+                icon={skill.icon ? <LucideGlyph name={skill.icon} size={15} aria-hidden /> : <Sparkles size={15} aria-hidden />}
+                detail={`${t(skill.source === 'user' ? 'tools.sourceMine' : 'tools.sourceAdmin')}${skill.description ? ` · ${skill.description}` : ''}`}
+                enabled={!off.has(skillKey(skill.id))} onChange={(value) => setWorkToolEnabled(skillKey(skill.id), value)} />
+            ))}
+          </Section>
+        )}
+        <div className="flex flex-col pb-1">
           <button type="button" className={ADD_ROW} onClick={() => go(ADD_PERSONAL_MCP_PATH)} data-work-tools-add="mcp">
-            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-bg-muted)]"><Plus size={14} aria-hidden /></span>
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] text-[var(--color-fg-subtle)]"><Plus size={15} aria-hidden /></span>
             {t('tools.addMcp')}
           </button>
           {canAddSkill && (
             <button type="button" className={ADD_ROW} onClick={() => go(ADD_PERSONAL_SKILL_PATH)} data-work-tools-add="skill">
-              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-bg-muted)]"><Plus size={14} aria-hidden /></span>
+              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] text-[var(--color-fg-subtle)]"><Plus size={15} aria-hidden /></span>
               {t('tools.addSkill')}
             </button>
           )}
         </div>
-        <p className="px-2 pb-1 pt-1.5 text-[11.5px] leading-snug text-[var(--color-fg-subtle)]">{t('tools.footnote')}</p>
-      </PopoverContent>
-    </Popover>
+        <p className="mx-1 mb-1 rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2.5 text-[11.5px] leading-snug text-[var(--color-fg-subtle)]">{t('tools.footnote')}</p>
+      </div>
+    </div>
   )
 }

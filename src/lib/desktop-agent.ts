@@ -87,6 +87,25 @@ export interface WorkMessage {
   toolName?: string
   isError?: boolean
   patch?: string
+  /** publish_artifact: the Artifact the tool created. */
+  artifact?: WorkArtifact
+  /** generate_image: images saved in the workspace (workspace-relative paths). */
+  images?: WorkGeneratedImage[]
+}
+
+export interface WorkArtifact {
+  url: string
+  title: string
+  entry: string
+  files: number
+  size: number
+  folder: string
+}
+
+export interface WorkGeneratedImage {
+  path: string
+  mimeType: string
+  size: number
 }
 
 export interface WorkStreamTool {

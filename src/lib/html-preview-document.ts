@@ -61,7 +61,8 @@ function usesTailwindUtilities(html: string): boolean {
   return false
 }
 
-function rewriteRestrictedResources(html: string): string {
+/** Google Fonts → a mirror reachable everywhere (used for published HTML and CSS too). */
+export function rewriteRestrictedResources(html: string): string {
   return html
     .replace(GOOGLE_FONTS_STYLESHEET_HOST, 'https://fonts.loli.net')
     .replace(GOOGLE_FONTS_FILE_HOST, 'https://gstatic.loli.net')

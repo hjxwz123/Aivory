@@ -17,8 +17,8 @@ import (
 // jsonRequestBodySizeCap caps JSON request bodies (§FIX-2); env-overridable.
 var jsonRequestBodySizeCap = envcfg.Int64("AIVORY_API_JSON_REQUEST_BODY_SIZE_CAP", 4<<20)
 
-// mux is a tiny path-param router. Routes use the `:name` syntax which is
-// captured into the request context.
+// mux is a tiny path-param router. Routes use the `:name` syntax (one segment)
+// or a trailing `*name` (the rest of the path), captured into the request context.
 type mux struct {
 	routes    []route
 	auditDeps *Deps
@@ -90,12 +90,23 @@ func splitPath(p string) []string {
 	return strings.Split(p, "/")
 }
 
+// matchPath compares segment by segment. `:name` captures one segment; a
+// final `*name` captures one or more remaining segments joined by "/".
 func matchPath(pattern, actual []string) (map[string]string, bool) {
-	if len(pattern) != len(actual) {
+	rest := len(pattern) > 0 && strings.HasPrefix(pattern[len(pattern)-1], "*")
+	if rest {
+		if len(actual) < len(pattern) {
+			return nil, false
+		}
+	} else if len(pattern) != len(actual) {
 		return nil, false
 	}
 	params := map[string]string{}
 	for i, p := range pattern {
+		if rest && i == len(pattern)-1 {
+			params[p[1:]] = strings.Join(actual[i:], "/")
+			break
+		}
 		if strings.HasPrefix(p, ":") {
 			params[p[1:]] = actual[i]
 			continue

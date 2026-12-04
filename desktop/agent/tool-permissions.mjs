@@ -83,6 +83,8 @@ export class ToolPermissions {
   /** Approvals the user extended to the rest of this task (until it closes). */
   #grants = new Set()
   #extra = new Map()
+  /** Files the user attached to a message: readable without asking. */
+  #attached = new Set()
 
   constructor(manager, notify, initialMode) {
     this.manager = manager
@@ -97,6 +99,20 @@ export class ToolPermissions {
 
   persist() {
     this.manager.appendCustomEntry(PERMISSION_ENTRY, this.mode)
+  }
+
+  /** Lets read tools open files the user attached (canonical absolute paths). */
+  allowRead(files) {
+    for (const file of files) this.#attached.add(file)
+  }
+
+  async #isAttachedRead(input) {
+    if (!this.#attached.size || typeof input.path !== 'string' || !path.isAbsolute(input.path)) return false
+    try {
+      return this.#attached.has(await realpath(input.path))
+    } catch {
+      return false
+    }
   }
 
   /** MCP tools shared with chat mode: name → label shown on the approval card. */
@@ -125,7 +141,7 @@ export class ToolPermissions {
     if (this.#stopping) return BLOCKED
     if (toolName === ASK_USER_TOOL) return
     if (this.mode === 'full') return
-    if (READ_TOOLS.includes(toolName) && (await isWorkspaceRead(this.cwd, input) || await isRootRead(this.readRoots, input))) {
+    if (READ_TOOLS.includes(toolName) && (await isWorkspaceRead(this.cwd, input) || await isRootRead(this.readRoots, input) || await this.#isAttachedRead(input))) {
       return this.#stopping ? BLOCKED : undefined
     }
     if (this.#stopping) return BLOCKED

@@ -4,6 +4,7 @@ import { useConversationFiles } from './conversation-files'
 import { useSandboxFiles } from './sandbox-files'
 import type { Attachment } from '@/types/chat'
 import { useAuth } from './auth'
+import { sameAssets, type WebArtifactAsset } from '@/lib/web-artifact-files'
 
 /**
  * One right-edge Artifact panel, two kinds of source.
@@ -18,7 +19,14 @@ import { useAuth } from './auth'
  * unifying them keeps the conversation readable while a document is open.
  */
 export type ArtifactSource =
-  | { type: 'html'; sourceKey: string; html: string; shareable: boolean }
+  | {
+      type: 'html'
+      sourceKey: string
+      html: string
+      shareable: boolean
+      /** Stylesheets and scripts from sibling code blocks the page loads by name. */
+      assets?: WebArtifactAsset[]
+    }
   | {
       type: 'file'
       name: string
@@ -41,7 +49,7 @@ interface ArtifactPanelStore {
   source: ArtifactSource | null
   openArtifact: (source: ArtifactSource) => void
   /** Update markup without stealing ownership — no-op unless `sourceKey` owns the panel. */
-  syncHtml: (sourceKey: string, html: string, shareable?: boolean) => void
+  syncHtml: (sourceKey: string, html: string, shareable?: boolean, assets?: WebArtifactAsset[]) => void
   close: () => void
 }
 
@@ -55,11 +63,11 @@ export const useArtifactPanel = create<ArtifactPanelStore>((set, get) => ({
     useSandboxFiles.getState().close()
     set({ open: true, source })
   },
-  syncHtml(sourceKey, html, shareable = false) {
+  syncHtml(sourceKey, html, shareable = false, assets = []) {
     const { source } = get()
     if (!source || source.type !== 'html' || source.sourceKey !== sourceKey) return
-    if (source.html === html && source.shareable === shareable) return
-    set({ source: { type: 'html', sourceKey, html, shareable } })
+    if (source.html === html && source.shareable === shareable && sameAssets(source.assets, assets)) return
+    set({ source: { type: 'html', sourceKey, html, shareable, assets } })
   },
   close() {
     set({ open: false })
@@ -79,11 +87,11 @@ useAuth.subscribe((state, previous) => {
   useArtifactPanel.setState({ open: false, source: null })
 })
 
-export function autoOpenPreview(sourceKey: string, html: string): void {
+export function autoOpenPreview(sourceKey: string, html: string, assets: WebArtifactAsset[] = []): void {
   if (autoOpened.has(sourceKey)) {
-    useArtifactPanel.getState().syncHtml(sourceKey, html, false)
+    useArtifactPanel.getState().syncHtml(sourceKey, html, false, assets)
     return
   }
   autoOpened.add(sourceKey)
-  useArtifactPanel.getState().openArtifact({ type: 'html', sourceKey, html, shareable: false })
+  useArtifactPanel.getState().openArtifact({ type: 'html', sourceKey, html, shareable: false, assets })
 }

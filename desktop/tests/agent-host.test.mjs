@@ -2,11 +2,11 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { fork } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AgentHost, promptImages } from '../agent/host.mjs'
+import { AgentHost, attachedFiles, promptImages } from '../agent/host.mjs'
 import { proxyToolName } from '../agent/work-tools.mjs'
 
 const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
@@ -348,6 +348,18 @@ test('images must use bounded canonical base64 and match a supported image type'
   assert.throws(() => promptImages([{ data: '!', mimeType: 'image/png' }]), { code: 'invalid_images' })
   assert.throws(() => promptImages(Array(11).fill(good)), { code: 'invalid_images' })
   assert.throws(() => promptImages([{ ...good, data: 'A'.repeat(7 * 1024 * 1024) }]), { code: 'invalid_images' })
+})
+
+test('attached files must be absolute paths to regular files; moved files are skipped', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'aivory-attach-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'brief.md')
+  writeFileSync(file, '# brief')
+  assert.deepEqual(await attachedFiles(undefined), [])
+  assert.deepEqual(await attachedFiles([file, path.join(dir, 'gone.md'), dir]), [realpathSync(file)])
+  await assert.rejects(attachedFiles(['brief.md']), { code: 'invalid_files' })
+  await assert.rejects(attachedFiles('x'), { code: 'invalid_files' })
+  await assert.rejects(attachedFiles(Array(21).fill(file)), { code: 'invalid_files' })
 })
 
 test('folderless sessions use separate app workspaces and gate a real SDK write until approved', { timeout: 15_000 }, async (t) => {

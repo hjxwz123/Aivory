@@ -55,10 +55,11 @@ interface WorkState {
   forgetWorkspace: (path: string) => Promise<void>
   revealWorkspace: (path: string) => Promise<void>
   openSession: (sessionId: string) => Promise<WorkSessionView>
-  startSession: (input: { cwd?: string; permission: WorkPermission; text: string; images?: WorkImage[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel }) => Promise<string>
-  prompt: (sessionId: string, text: string, images?: WorkImage[]) => Promise<void>
+  startSession: (input: { cwd?: string; permission: WorkPermission; text: string; images?: WorkImage[]; files?: string[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel }) => Promise<string>
+  /** `files`: paths the user attached from the computer, readable by the agent. */
+  prompt: (sessionId: string, text: string, images?: WorkImage[], files?: string[]) => Promise<void>
   /** Sends a message while the agent works; it joins the queue for the next model call. */
-  steer: (sessionId: string, text: string, images?: WorkImage[]) => Promise<void>
+  steer: (sessionId: string, text: string, images?: WorkImage[], files?: string[]) => Promise<void>
   clearQueue: (sessionId: string) => Promise<WorkQueue>
   compact: (sessionId: string) => Promise<void>
   loadImage: (sessionId: string, messageId: string, index: number) => Promise<WorkImage>
@@ -308,7 +309,7 @@ export const useWork = create<WorkState>((set, get) => {
       return view
     },
 
-    startSession: async ({ cwd, permission, text, images, provider, modelId, thinkingLevel }) => {
+    startSession: async ({ cwd, permission, text, images, files, provider, modelId, thinkingLevel }) => {
       const view = await agentCall<WorkSessionView>('sessions.create', {
         ...(cwd ? { cwd } : {}),
         permission,
@@ -320,11 +321,11 @@ export const useWork = create<WorkState>((set, get) => {
         views: { ...s.views, [view.sessionId]: view },
         streams: { ...s.streams, [view.sessionId]: EMPTY_STREAM },
       }))
-      await get().prompt(view.sessionId, text, images)
+      await get().prompt(view.sessionId, text, images, files)
       return view.sessionId
     },
 
-    prompt: async (sessionId, text, images = []) => {
+    prompt: async (sessionId, text, images = [], files = []) => {
       const pending = {
         id: PENDING_ID, role: 'user' as const, timestamp: new Date().toISOString(),
         blocks: [{ kind: 'text' as const, text }, ...images.map(({ mimeType, data }) => ({ kind: 'image' as const, mimeType, data, text: '' }))],
@@ -338,7 +339,7 @@ export const useWork = create<WorkState>((set, get) => {
         }
       })
       try {
-        await withSession(sessionId, () => agentCall('session.prompt', { sessionId, text, images }))
+        await withSession(sessionId, () => agentCall('session.prompt', { sessionId, text, images, ...(files.length ? { files } : {}) }))
       } catch (error) {
         set((s) => {
           const view = s.views[sessionId]
@@ -348,9 +349,9 @@ export const useWork = create<WorkState>((set, get) => {
       }
     },
 
-    steer: async (sessionId, text, images = []) => {
+    steer: async (sessionId, text, images = [], files = []) => {
       set((s) => ({ errors: { ...s.errors, [sessionId]: null } }))
-      const reply = await withSession(sessionId, () => agentCall<{ accepted: boolean; queued?: boolean }>('session.steer', { sessionId, text, images }))
+      const reply = await withSession(sessionId, () => agentCall<{ accepted: boolean; queued?: boolean }>('session.steer', { sessionId, text, images, ...(files.length ? { files } : {}) }))
       if (reply.queued) return
       // The turn ended before the message arrived, so it started a new one.
       set((s) => {

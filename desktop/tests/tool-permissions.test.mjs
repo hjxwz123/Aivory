@@ -130,3 +130,25 @@ test('connector tools ask by name, skills folders read freely, and read-only mod
   gate.setMode('read-only')
   assert.equal(gate.tools.includes('mcp__fetch-doc_1234abcd'), false)
 })
+
+test('files the user attached are readable without asking, and nothing beside them is', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'aivory-attached-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const cwd = path.join(dir, 'work')
+  await mkdir(cwd)
+  await mkdir(path.join(dir, 'Reports'))
+  await writeFile(path.join(dir, 'Reports', 'q3.pdf'), 'pdf')
+  await writeFile(path.join(dir, 'Reports', 'salary.xlsx'), 'no')
+  const entries = []
+  const manager = { getCwd: () => cwd, getEntries: () => entries, appendCustomEntry: (customType, data) => entries.push({ type: 'custom', customType, data }) }
+  const gate = new ToolPermissions(manager, () => {})
+  gate.setMode('read-only')
+  const attached = path.join(dir, 'Reports', 'q3.pdf')
+  assert.equal((await gate.check({ toolName: 'read', input: { path: attached } })).block, true)
+  gate.allowRead([attached])
+  assert.equal(await gate.check({ toolName: 'read', input: { path: attached } }), undefined)
+  assert.equal(await gate.check({ toolName: 'read', input: { path: path.join(dir, 'Reports', '..', 'Reports', 'q3.pdf') } }), undefined)
+  assert.equal((await gate.check({ toolName: 'read', input: { path: path.join(dir, 'Reports', 'salary.xlsx') } })).block, true)
+  assert.equal((await gate.check({ toolName: 'read', input: { path: path.join(dir, 'Reports') } })).block, true)
+  assert.equal((await gate.check({ toolName: 'edit', input: { path: attached } })).block, true)
+})
