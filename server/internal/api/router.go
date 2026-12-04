@@ -382,6 +382,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("POST", "/api/me/connectors/:id/connect", requireAuth(d, connectMyConnectorHandler))
 	mux.handle("DELETE", "/api/me/connectors/:id", requireAuth(d, disconnectMyConnectorHandler))
 	mux.handle("GET", "/api/work/tools", requireAuth(d, listWorkToolsHandler))
+	mux.handle("POST", "/api/work/title", requireAuth(d, workTitleHandler))
 	// Work-mode account models: the member catalog, relay keys and usage.
 	mux.handle("GET", "/api/work/models", requireAuth(d, listWorkModelsHandler))
 	mux.handle("POST", "/api/work/key", requireAuth(d, issueWorkKeyHandler))

@@ -6,6 +6,10 @@ const mocks = vi.hoisted(() => ({
   user: { id: 'u1' } as { id: string } | null,
 }))
 vi.mock('@/api/client', () => ({ api: mocks.api }))
+vi.mock('@/i18n', () => ({
+  default: { resolvedLanguage: 'zh' },
+  normalizeLanguage: (language: string) => language,
+}))
 vi.mock('@/store/auth', () => ({
   useAuth: { getState: () => ({ user: mocks.user }), subscribe: () => () => {} },
 }))
@@ -40,6 +44,7 @@ describe('work tools', () => {
       }
       if (path === '/work/skills/sk1/files') return { files: [{ path: 'a.md', data: 'IyBB' }] }
       if (path === '/work/tools/call') return (options?.body as { name: string }).name === 'mcp_fetch-doc_a' ? { ok: true, output: 'Quarterly plan' } : { ok: false, error: 'token expired' }
+      if (path === '/work/title') return { title: '季度计划' }
       throw new Error(`unexpected ${path}`)
     })
     const tools = await import('@/lib/work-tools')
@@ -73,5 +78,12 @@ describe('work tools', () => {
     expect(mocks.api).toHaveBeenCalledWith('/work/tools/call', { method: 'POST', body: { name: 'mcp_fetch-doc_a', arguments: { id: 'doc-7' } } })
     expect(calls.find(({ params }) => params.requestId === 'r1')?.params).toEqual({ requestId: 'r1', ok: true, output: 'Quarterly plan', error: '' })
     expect(calls.find(({ params }) => params.requestId === 'r2')?.params).toEqual({ requestId: 'r2', ok: false, output: '', error: 'token expired' })
+
+    listener!({ event: 'tool.call', data: { requestId: 'title', name: 'aivory:generate_title', arguments: { text: 'Summarize the plan', model: 'ignored' } } })
+    await vi.waitFor(() => expect(calls.find(({ params }) => params.requestId === 'title')?.params)
+      .toEqual({ requestId: 'title', ok: true, result: { title: '季度计划' } }))
+    expect(mocks.api).toHaveBeenCalledWith('/work/title', expect.objectContaining({
+      method: 'POST', body: { text: 'Summarize the plan', locale: 'zh' },
+    }))
   })
 })

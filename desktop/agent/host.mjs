@@ -1071,37 +1071,25 @@ export class AgentHost {
       }
       const error = status === 'error' ? run.error ?? truncate(String(assistant?.errorMessage ?? ''), 2_000) : null
       manager.appendCustomEntry(OUTCOME_ENTRY, { userId, status, error, tools: Object.values(run.tools) })
-    } else if ((status === 'stop' || status === 'length') && branch.filter(isUser).length === 1) {
-      void this.summarizeTitle(rt, request.text, assistant)
+    } else if ((status === 'stop' || status === 'length') && !rt.session.sessionName && !rt.titleRequest) {
+      const first = branch.find(isUser)
+      const source = requestForUser(manager, first)?.text?.trim()
+        || assistant.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n').trim()
+      if (source) void this.summarizeTitle(rt, source)
     }
   }
 
-  async summarizeTitle(rt, text, assistant) {
+  async summarizeTitle(rt, source) {
     const { session } = rt
-    const model = this.modelRuntime.getModel(assistant.provider, assistant.model)
-    if (!model || rt.titleRequest || session.sessionName) return
-    const answer = assistant.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n').trim()
-    if (!text && !answer) return
     const controller = new AbortController()
     rt.titleRequest = controller
     try {
-      const levels = getSupportedThinkingLevels(model)
-      const result = await this.modelRuntime.completeSimple(model, {
-        systemPrompt: 'Write a concise title for this conversation in the user’s language. Use at most 8 words. Return only the title.',
-        messages: [{ role: 'user', timestamp: this.now(), content: JSON.stringify({ request: text.slice(0, 1200), reply: answer.slice(0, 1200) }) }],
-      }, {
-        maxTokens: levels.includes('off') ? 96 : 1024,
-        reasoning: levels[0] === 'off' ? undefined : levels[0],
-        cacheRetention: 'none',
-        identity: AIVORY_IDENTITY,
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
-      })
-      if (result.stopReason !== 'stop' || controller.signal.aborted || session.sessionName) return
-      const firstLine = result.content.filter((block) => block.type === 'text').map((block) => block.text).join('').trim().split(/\r?\n/, 1)[0]
-      const title = truncate(firstLine.replace(/^["“「『]+|["”」』]+$/g, '').trim(), 80)
+      const { result } = await this.workTools.relay('aivory:generate_title', { text: source.slice(0, 1200) }, controller.signal, 35_000)
+      if (controller.signal.aborted || session.sessionName) return
+      const title = typeof result?.title === 'string' ? result.title.trim() : ''
       if (title) session.setSessionName(title)
     } catch {
-      // The first user message remains the title if the provider cannot summarize it.
+      // A failed title request leaves the task unnamed so a later turn can retry.
     } finally {
       rt.titleRequest = null
     }

@@ -885,6 +885,21 @@ func (o *Orchestrator) enqueueTitleTask(convID, userID, sourceText, locale strin
 	if o.queue == nil || o.task == nil || strings.TrimSpace(sourceText) == "" {
 		return
 	}
+	o.queue.Enqueue("title.generate", func(ctx context.Context) error {
+		title, err := o.GenerateTitle(ctx, convID, userID, sourceText, locale)
+		if err == nil && title != "" {
+			o.persistGeneratedTitle(ctx, convID, userID, title)
+		}
+		return err
+	})
+}
+
+// GenerateTitle uses the configured title task for chat conversations and local
+// Work sessions. A Work session has no server-side conversation ID.
+func (o *Orchestrator) GenerateTitle(ctx context.Context, convID, userID, sourceText, locale string) (string, error) {
+	if o.task == nil {
+		return "", errors.New("title task is not available")
+	}
 	// Force the title language to the user's UI language. The task model is a
 	// separate, often language-biased model that ignores a soft "follow the user"
 	// hint, so we append an authoritative directive WRITTEN IN the target language
@@ -895,32 +910,20 @@ func (o *Orchestrator) enqueueTitleTask(convID, userID, sourceText, locale strin
 	} else {
 		sys += systemprompts.Text(o.db, "title.language.auto")
 	}
-	o.queue.Enqueue("title.generate", func(ctx context.Context) error {
-		text, err := o.task.Run(ctx, TaskTitle, sourceText, RunOpts{
-			UserID:          userID,
-			ConversationID:  convID,
-			MaxOutputTokens: titleGenerationOutputTokens,
-			SystemPrompt:    sys,
-		})
-		if err != nil {
-			return err
-		}
-		if strings.TrimSpace(text) == "" {
-			if o.logger != nil {
-				o.logger.Printf("title generation: task returned no visible text (conv=%s user=%s)", convID, userID)
-			}
-			return nil
-		}
-		title := cleanTitle(text)
-		if title == "" {
-			if o.logger != nil {
-				o.logger.Printf("title generation: task output was empty after cleanup (conv=%s user=%s)", convID, userID)
-			}
-			return nil
-		}
-		o.persistGeneratedTitle(ctx, convID, userID, title)
-		return nil
+	text, err := o.task.Run(ctx, TaskTitle, sourceText, RunOpts{
+		UserID:          userID,
+		ConversationID:  convID,
+		MaxOutputTokens: titleGenerationOutputTokens,
+		SystemPrompt:    sys,
 	})
+	if err != nil {
+		return "", err
+	}
+	title := cleanTitle(text)
+	if title == "" && o.logger != nil {
+		o.logger.Printf("title generation: task returned no usable title (conv=%s user=%s)", convID, userID)
+	}
+	return title, nil
 }
 
 func imageConversationTitle(attachments []Attachment, locale string) string {
