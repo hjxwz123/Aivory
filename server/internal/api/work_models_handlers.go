@@ -254,6 +254,9 @@ func (p workModelPayload) model(r *http.Request, d Deps, current *store.WorkMode
 		return model, errWorkModelAPI
 	}
 	model.API = p.API
+	if model.API == store.WorkAPIGemini && !validWorkGeminiID(model.Model, 128) {
+		return model, errWorkModelID
+	}
 	model.Reasoning = p.Reasoning
 	model.ThinkingLevels = []string{}
 	if p.Reasoning {
@@ -312,7 +315,7 @@ func (p workModelPayload) model(r *http.Request, d Deps, current *store.WorkMode
 		}
 		seen[binding.ChannelID] = true
 		upstream := strings.TrimSpace(binding.UpstreamModel)
-		if len(upstream) > 200 {
+		if len(upstream) > 200 || (model.API == store.WorkAPIGemini && upstream != "" && !validWorkGeminiID(upstream, 200)) {
 			return model, errWorkModelChannels
 		}
 		model.Channels = append(model.Channels, store.WorkModelChannel{
@@ -404,6 +407,7 @@ type workCatalogModel struct {
 	Description     string              `json:"description"`
 	Icon            string              `json:"icon"`
 	API             string              `json:"api"`
+	GeminiModel     string              `json:"gemini_model,omitempty"`
 	Reasoning       bool                `json:"reasoning"`
 	ThinkingLevels  []string            `json:"thinking_levels"`
 	Vision          bool                `json:"vision"`
@@ -437,7 +441,8 @@ func listWorkModelsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		current, period := model.PriceAt(now, loc)
 		item := workCatalogModel{
 			ID: model.Model, Label: model.Label, Description: model.Description, Icon: model.Icon, API: model.API,
-			Reasoning: model.Reasoning, ThinkingLevels: model.ThinkingLevels, Vision: model.Vision,
+			GeminiModel: workGeminiModel(model),
+			Reasoning:   model.Reasoning, ThinkingLevels: model.ThinkingLevels, Vision: model.Vision,
 			ContextWindow: model.ContextWindow, MaxOutputTokens: model.MaxOutputTokens,
 			Price: workCreditPrice(current, ratio), BasePrice: workCreditPrice(model.Price, ratio), Periods: []workCatalogPeriod{},
 			Free: !billable || workPriceZero(current),

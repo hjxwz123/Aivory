@@ -3482,6 +3482,7 @@
     "fields": {
       "model": "ID du modèle",
       "modelHint": "L’ID demandé par les clients, par exemple gpt-5.2.",
+      "geminiModelHint": "Utilisez le nom du modèle Gemini ou un alias composé de lettres, chiffres, points, tirets et underscores. Pour un alias, saisissez le nom natif du modèle dans le canal associé.",
       "label": "Nom affiché",
       "labelPlaceholder": "ex. GPT-5.2",
       "api": "Format d’API",
@@ -3497,6 +3498,7 @@
       "vision": "Entrée d’images",
       "thinkingLevels": "Niveaux de raisonnement",
       "thinkingLevelsHint": "Les membres peuvent choisir ces niveaux dans l’application de bureau.",
+      "geminiThinkingHint": "Choisissez les niveaux pour cette version de Gemini. Laissez vide pour utiliser les niveaux pris en charge par défaut.",
       "price": "Prix (entrée / sortie)",
       "channels": "Canaux",
       "enabled": "Activé"
@@ -3505,6 +3507,7 @@
       "openai-responses": "POST /responses — OpenAI Responses (modèles OpenAI récents).",
       "openai-completions": "POST /chat/completions — le format compatible OpenAI pris en charge par la plupart des fournisseurs.",
       "anthropic-messages": "POST /messages — le format Anthropic Messages.",
+      "google-generative-ai": "API Gemini native avec diffusion en continu, raisonnement, appels d’outils et images en entrée. Associez les canaux de secours à des modèles Gemini aux capacités compatibles.",
       "deepseek": "POST /chat/completions avec les champs de raisonnement DeepSeek."
     },
     "periodsBadge": "{{count}} créneaux",
@@ -3555,7 +3558,7 @@
       "name": "Nom",
       "namePlaceholder": "ex. OpenAI",
       "baseUrl": "URL de base",
-      "baseUrlHint": "Incluez le chemin de version, par exemple https://api.openai.com/v1 ou https://api.anthropic.com/v1 ; /chat/completions, /responses ou /messages est ajouté.",
+      "baseUrlHint": "Incluez la version de l’API, par exemple https://api.openai.com/v1. Pour Gemini natif, utilisez {{gemini}} et saisissez une clé API Google AI Studio.",
       "key": "Clé API",
       "keyKeep": "Clé actuelle {{key}} ; laissez vide pour la conserver.",
       "keyKeepPlaceholder": "Laisser vide pour conserver la clé",

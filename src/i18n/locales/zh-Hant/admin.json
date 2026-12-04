@@ -3479,6 +3479,7 @@
     "fields": {
       "model": "模型 ID",
       "modelHint": "用戶端請求時使用的 ID，例如 gpt-5.2。",
+      "geminiModelHint": "使用 Gemini 模型名稱或別名，支援字母、數字、點、連字號與底線。使用別名時，請在管道繫結中填寫原生模型名稱。",
       "label": "顯示名稱",
       "labelPlaceholder": "例如 GPT-5.2",
       "api": "介面類型",
@@ -3494,6 +3495,7 @@
       "vision": "支援圖片輸入",
       "thinkingLevels": "可選推理強度",
       "thinkingLevelsHint": "使用者可以在桌面端切換這些強度。",
+      "geminiThinkingHint": "依 Gemini 模型版本選擇強度。留空時使用模型預設支援的強度。",
       "price": "價格（輸入 / 輸出）",
       "channels": "通道",
       "enabled": "啟用"
@@ -3502,6 +3504,7 @@
       "openai-responses": "POST /responses，OpenAI Responses 介面（新版 OpenAI 模型）。",
       "openai-completions": "POST /chat/completions，大多數服務商相容的 OpenAI 格式。",
       "anthropic-messages": "POST /messages，Anthropic Messages 介面。",
+      "google-generative-ai": "Gemini 原生介面，支援串流輸出、思考、工具呼叫和圖片輸入。備援管道應繫結支援相同能力的 Gemini 模型。",
       "deepseek": "POST /chat/completions，帶 DeepSeek 推理欄位。"
     },
     "periodsBadge": "分時 {{count}}",
@@ -3552,7 +3555,7 @@
       "name": "名稱",
       "namePlaceholder": "例如 OpenAI 官方",
       "baseUrl": "Base URL",
-      "baseUrlHint": "填到版本路徑，例如 https://api.openai.com/v1 或 https://api.anthropic.com/v1；轉發時會接上 /chat/completions、/responses 或 /messages。",
+      "baseUrlHint": "填寫含版本的端點，例如 https://api.openai.com/v1。Gemini 原生管道使用 {{gemini}}，金鑰填入 Google AI Studio API 金鑰。",
       "key": "API 金鑰",
       "keyKeep": "目前金鑰 {{key}}，留空則保留。",
       "keyKeepPlaceholder": "留空保留目前金鑰",

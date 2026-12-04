@@ -20,7 +20,7 @@ const FORWARDED = new Set([
   'session.steer', 'session.clearQueue', 'session.compact', 'session.image', 'session.answer',
   'tools.sync', 'tools.putSkillFiles', 'tools.respond', 'tools.summary',
 ])
-const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'deepseek'])
+const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])
 const MAX_ACCOUNT_MODELS = 100
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const MAX_WORKSPACES = 30
@@ -238,6 +238,7 @@ class AgentBridge {
         id: model.id.trim().slice(0, 128),
         name: typeof model.name === 'string' ? model.name.trim().slice(0, 100) : '',
         api: model.api,
+        ...(model.api === 'google-generative-ai' && typeof model.geminiModel === 'string' ? { geminiModel: model.geminiModel.slice(0, 200) } : {}),
         reasoning: model.reasoning === true,
         thinkingLevels: Array.isArray(model.thinkingLevels) ? model.thinkingLevels.filter((level) => typeof level === 'string').slice(0, 8) : [],
         vision: model.vision === true,

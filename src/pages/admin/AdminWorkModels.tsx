@@ -28,6 +28,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/hooks/use-toast'
 import '@/i18n/work-resources'
 import { formatContextWindow, formatWorkCredits } from '@/lib/work-account-state'
+import { GEMINI_BASE_URL, geminiThinkingLevels } from '@/lib/work-gemini'
 import { cn } from '@/lib/utils'
 
 type Tab = 'models' | 'channels'
@@ -36,6 +37,7 @@ const API_LABELS: Record<WorkModelAPI, string> = {
   'openai-responses': 'OpenAI Responses',
   'openai-completions': 'Chat Completions',
   'anthropic-messages': 'Anthropic Messages',
+  'google-generative-ai': 'Gemini API',
   deepseek: 'DeepSeek',
 }
 const CONTEXT_PRESETS = [128_000, 200_000, 256_000, 400_000, 1_000_000]
@@ -87,6 +89,17 @@ function channelDraft(row: ApiWorkChannel | null): ChannelDraft {
 }
 
 const clock = /^([01]\d|2[0-3]):[0-5]\d$/
+const validGeminiId = (id: string, max: number) => id.length <= max && !id.includes('..') && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)
+
+function modelThinkingLevels(draft: ModelDraft): readonly WorkModelThinkingLevel[] {
+  if (draft.api !== 'google-generative-ai') return WORK_THINKING_LEVELS
+  const upstream = [...draft.channels]
+    .sort((a, b) => a.priority - b.priority || b.weight - a.weight || a.channel_id.localeCompare(b.channel_id))
+    .map((binding) => binding.upstream_model.trim() || draft.model.trim())
+    .find((id) => /^(?:gemini-|gemma-|gemma4-)/.test(id))
+  return geminiThinkingLevels(upstream ?? draft.model.trim())
+}
+
 const numberValue = (value: string, fallback = 0) => {
   const parsed = Number(value)
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
@@ -141,8 +154,10 @@ export default function AdminWorkModels() {
   const saveModel = async () => {
     if (!modelEditor) return
     const { row, draft } = modelEditor
+    const levels = modelThinkingLevels(draft)
     const body: ApiWorkModelInput = {
       ...draft,
+      thinking_levels: draft.thinking_levels.filter((level) => levels.includes(level)),
       price_periods: draft.price_periods.map(({ uid: _uid, ...period }) => period),
       channels: draft.channels.map(({ uid: _uid, consecutive_errors: _errors, disabled_until: _until, ...binding }) => binding),
     }
@@ -416,9 +431,11 @@ function ModelEditor({ editor, setEditor, channels, ratio, zone, saving, onSave 
     thinking_levels: draft.thinking_levels.includes(level) ? draft.thinking_levels.filter((item) => item !== level) : [...draft.thinking_levels, level],
   })
   const unbound = channels.filter((channel) => !draft?.channels.some((binding) => binding.channel_id === channel.id))
-  const valid = Boolean(draft && /^[A-Za-z0-9._\-:/@+]{1,128}$/.test(draft.model.trim()) && draft.label.trim() && draft.context_window >= 1000 &&
+  const gemini = draft?.api === 'google-generative-ai'
+  const levels = draft ? modelThinkingLevels(draft) : WORK_THINKING_LEVELS
+  const valid = Boolean(draft && (gemini ? validGeminiId(draft.model.trim(), 128) : /^[A-Za-z0-9._\-:/@+]{1,128}$/.test(draft.model.trim())) && draft.label.trim() && draft.context_window >= 1000 &&
     draft.price_periods.every((period) => clock.test(period.start) && clock.test(period.end) && period.start !== period.end) &&
-    draft.channels.every((binding) => binding.channel_id))
+    draft.channels.every((binding) => binding.channel_id && (!gemini || !binding.upstream_model.trim() || validGeminiId(binding.upstream_model.trim(), 200))))
   const credits = (value: number) => formatWorkCredits(value * ratio)
 
   return (
@@ -442,8 +459,8 @@ function ModelEditor({ editor, setEditor, channels, ratio, zone, saving, onSave 
 
             <EditorSection title={t('admin:workModels.sections.basics')}>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label={t('admin:workModels.fields.model')} htmlFor="wm-model" hint={t('admin:workModels.fields.modelHint')}>
-                  <Input id="wm-model" dir="ltr" value={draft.model} onChange={(event) => update({ model: event.target.value })} placeholder="gpt-5.2" spellCheck={false} />
+                <Field label={t('admin:workModels.fields.model')} htmlFor="wm-model" hint={t(gemini ? 'admin:workModels.fields.geminiModelHint' : 'admin:workModels.fields.modelHint')}>
+                  <Input id="wm-model" dir="ltr" value={draft.model} onChange={(event) => update({ model: event.target.value })} placeholder={gemini ? 'gemini-3.1-pro-preview' : 'gpt-5.2'} spellCheck={false} />
                 </Field>
                 <Field label={t('admin:workModels.fields.label')} htmlFor="wm-label">
                   <Input id="wm-label" value={draft.label} onChange={(event) => update({ label: event.target.value })} placeholder={t('admin:workModels.fields.labelPlaceholder')} />
@@ -484,7 +501,7 @@ function ModelEditor({ editor, setEditor, channels, ratio, zone, saving, onSave 
                 </div>
                 <label className="flex items-center justify-between gap-3 rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2.5">
                   <span className="inline-flex items-center gap-2 text-sm text-[var(--color-fg)]"><Brain size={14} aria-hidden className="text-[var(--color-fg-subtle)]" />{t('admin:workModels.fields.reasoning')}</span>
-                  <Switch checked={draft.reasoning} onCheckedChange={(reasoning) => update({ reasoning, thinking_levels: reasoning && draft.thinking_levels.length === 0 ? ['off', 'low', 'medium', 'high'] : draft.thinking_levels })} />
+                  <Switch checked={draft.reasoning} onCheckedChange={(reasoning) => update({ reasoning, thinking_levels: !gemini && reasoning && draft.thinking_levels.length === 0 ? ['off', 'low', 'medium', 'high'] : draft.thinking_levels })} />
                 </label>
                 <label className="flex items-center justify-between gap-3 rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2.5">
                   <span className="inline-flex items-center gap-2 text-sm text-[var(--color-fg)]"><ImageIcon size={14} aria-hidden className="text-[var(--color-fg-subtle)]" />{t('admin:workModels.fields.vision')}</span>
@@ -493,9 +510,9 @@ function ModelEditor({ editor, setEditor, channels, ratio, zone, saving, onSave 
                 {draft.reasoning && (
                   <div className="sm:col-span-2">
                     <p className="text-sm font-medium text-[var(--color-fg)]">{t('admin:workModels.fields.thinkingLevels')}</p>
-                    <p className="mt-0.5 text-[12px] text-[var(--color-fg-subtle)]">{t('admin:workModels.fields.thinkingLevelsHint')}</p>
+                    <p className="mt-0.5 text-[12px] text-[var(--color-fg-subtle)]">{t(gemini ? 'admin:workModels.fields.geminiThinkingHint' : 'admin:workModels.fields.thinkingLevelsHint')}</p>
                     <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t('admin:workModels.fields.thinkingLevels')}>
-                      {WORK_THINKING_LEVELS.map((level) => {
+                      {levels.map((level) => {
                         const on = draft.thinking_levels.includes(level)
                         return (
                           <button key={level} type="button" aria-pressed={on} onClick={() => toggleLevel(level)}
@@ -643,7 +660,7 @@ function ChannelEditor({ editor, setEditor, saving, onSave }: {
                   <Input id="wc-key" type="password" autoComplete="off" dir="ltr" value={draft.api_key ?? ''} onChange={(event) => update({ api_key: event.target.value })}
                     placeholder={editor?.row?.has_key ? t('admin:workModels.channel.keyKeepPlaceholder') : 'sk-…'} leadingIcon={<KeyRound size={13} aria-hidden />} />
                 </Field>
-                <Field label={t('admin:workModels.channel.baseUrl')} htmlFor="wc-url" hint={t('admin:workModels.channel.baseUrlHint')} className="sm:col-span-2">
+                <Field label={t('admin:workModels.channel.baseUrl')} htmlFor="wc-url" hint={t('admin:workModels.channel.baseUrlHint', { gemini: GEMINI_BASE_URL })} className="sm:col-span-2">
                   <Input id="wc-url" type="url" dir="ltr" value={draft.base_url} onChange={(event) => update({ base_url: event.target.value })} placeholder="https://api.openai.com/v1" spellCheck={false} />
                 </Field>
               </div>

@@ -72,12 +72,22 @@ test('account models go to the server relay with the work key and report credits
     const message = ['aivory/work-proof/v1', timestamp, nonce, req.method, req.url, digest(token ?? ''), digest(body)].join('\0')
     const signed = signature && req.headers['x-aivory-work-body-sha256'] === digest(body)
       && verify(null, Buffer.from(message), publicKey, Buffer.from(signature, 'base64url'))
-    requests.push({ url: req.url, auth: req.headers.authorization, key: req.headers['x-api-key'], body: parsed, nonce, signed })
+    requests.push({ url: req.url, auth: req.headers.authorization, key: req.headers['x-api-key'], googleKey: req.headers['x-goog-api-key'], body: parsed, nonce, signed })
     if (!signed) {
       res.writeHead(401, { 'content-type': 'application/json' })
       return res.end('{"error":{"message":"No valid work proof"}}')
     }
     res.writeHead(200, { 'content-type': 'text/event-stream' })
+    if (req.url.startsWith('/api/work/v1beta/models/')) {
+      const send = (parts, finishReason) => res.write(`data: ${JSON.stringify({
+        candidates: [{ index: 0, content: { role: 'model', parts }, finishReason }],
+        usageMetadata: { promptTokenCount: 1000, cachedContentTokenCount: 100, candidatesTokenCount: 300, thoughtsTokenCount: 200, totalTokenCount: 1500 },
+      })}\n\n`)
+      const followUp = parsed.contents.some(({ role, parts }) => role === 'user' && parts.some((part) => part.text?.includes('Follow up Gemini')))
+      send([{ thought: true, text: 'Gemini thought', thoughtSignature: 'dGhvdWdodA==' }])
+      send([{ text: followUp ? 'Gemini follow-up' : 'Gemini says hi', thoughtSignature: 'YW5zd2Vy' }], 'STOP')
+      return res.end()
+    }
     if (req.url.startsWith('/api/work/v1/messages')) {
       const event = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
       event('message_start', { message: { id: 'm1', type: 'message', role: 'assistant', model: parsed.model, content: [], usage: { input_tokens: 1000, output_tokens: 1 } } })
@@ -114,13 +124,14 @@ test('account models go to the server relay with the work key and report credits
     models: [
       { id: 'aivory-chat', name: 'Aivory Chat', api: 'openai-completions', contextWindow: 256000, maxTokens: 32000, cost: { input: 2, output: 8 } },
       { id: 'aivory-claude', name: 'Aivory Claude', api: 'anthropic-messages', reasoning: true, thinkingLevels: ['off', 'low', 'high'], vision: true, contextWindow: 200000, cost: { input: 30, output: 150 } },
-      { id: 'gemini-x', api: 'google-generative-ai' },
+      { id: 'studio-pro', name: 'Gemini Pro', api: 'google-generative-ai', geminiModel: 'gemini-3.1-pro-preview', reasoning: true, thinkingLevels: ['low', 'medium', 'high'], vision: true, contextWindow: 1000000, maxTokens: 64000, cost: { input: 2, output: 8, cacheRead: 0.5 } },
+      { id: 'studio-flash', name: 'Gemini Flash', api: 'google-generative-ai', geminiModel: 'gemini-2.5-flash', reasoning: true, thinkingLevels: ['off', 'low', 'high'] },
     ],
   })
-  assert.deepEqual(registered, { ok: true, models: 2 })
+  assert.deepEqual(registered, { ok: true, models: 4 })
   const models = (await host.call('models.list')).filter(({ provider }) => provider === 'aivory')
   assert.deepEqual(models.map(({ id, name, contextWindow }) => [id, name, contextWindow]),
-    [['aivory-chat', 'Aivory Chat', 256000], ['aivory-claude', 'Aivory Claude', 200000]])
+    [['aivory-chat', 'Aivory Chat', 256000], ['aivory-claude', 'Aivory Claude', 200000], ['studio-pro', 'Gemini Pro', 1000000], ['studio-flash', 'Gemini Flash', 1048576]])
   assert.deepEqual(models[1].thinkingLevels.filter((level) => level !== 'off'), ['low', 'high'])
   const provider = (await host.call('providers.list')).find(({ id }) => id === 'aivory')
   assert.equal(provider.account, true)
@@ -154,6 +165,37 @@ test('account models go to the server relay with the work key and report credits
   assert.notEqual(chatRequest.nonce, claudeRequest.nonce)
   assert.equal(claudeRequest.body.model, 'aivory-claude')
 
+  const pro = await host.call('sessions.create', { provider: 'aivory', modelId: 'studio-pro', thinkingLevel: 'medium' })
+  const image = { mimeType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==' }
+  const reply = (sessionId, text) => host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === sessionId && !data.running &&
+    data.messages.at(-1)?.blocks.some((block) => block.text === text))
+  await host.call('session.prompt', { sessionId: pro.sessionId, text: 'Hello Gemini', images: [image] })
+  const proReply = (await reply(pro.sessionId, 'Gemini says hi')).data.messages.at(-1)
+  assert.equal(proReply.model, 'aivory/studio-pro')
+  assert.ok(proReply.blocks.some((block) => block.kind === 'thinking' && block.text === 'Gemini thought'))
+  assert.deepEqual([proReply.usage.input, proReply.usage.output, proReply.usage.cacheRead], [900, 500, 100])
+  assert.ok(Math.abs(proReply.usage.cost - 0.00585) < 1e-9)
+  const proRequest = requests.find(({ url }) => url.startsWith('/api/work/v1beta/models/studio-pro:'))
+  assert.equal(proRequest.url, '/api/work/v1beta/models/studio-pro:streamGenerateContent?alt=sse')
+  assert.equal(proRequest.auth, 'Bearer work-key-1')
+  assert.equal(proRequest.googleKey, undefined)
+  assert.equal(proRequest.signed, true)
+  assert.deepEqual(proRequest.body.generationConfig.thinkingConfig, { includeThoughts: true, thinkingLevel: 'MEDIUM' })
+  assert.equal(proRequest.body.generationConfig.maxOutputTokens, 64000)
+  assert.deepEqual(proRequest.body.contents.flatMap(({ parts }) => parts).find(({ inlineData }) => inlineData)?.inlineData, image)
+  assert.ok(proRequest.body.tools[0].functionDeclarations.length > 0)
+
+  await host.call('session.prompt', { sessionId: pro.sessionId, text: 'Follow up Gemini' })
+  await reply(pro.sessionId, 'Gemini follow-up')
+  const followUp = requests.find(({ body }) => body.contents?.some(({ role, parts }) => role === 'user' && parts.some((part) => part.text?.includes('Follow up Gemini'))))
+  assert.ok(followUp.body.contents.find(({ role }) => role === 'model').parts.some(({ thoughtSignature }) => thoughtSignature === 'YW5zd2Vy'))
+
+  const flash = await host.call('sessions.create', { provider: 'aivory', modelId: 'studio-flash', thinkingLevel: 'low' })
+  await host.call('session.prompt', { sessionId: flash.sessionId, text: 'Hello Flash' })
+  await reply(flash.sessionId, 'Gemini says hi')
+  const flashRequest = requests.find(({ url }) => url.startsWith('/api/work/v1beta/models/studio-flash:'))
+  assert.deepEqual(flashRequest.body.generationConfig.thinkingConfig, { includeThoughts: true, thinkingBudget: 2048 })
+
   // A new key replaces the old one; clearing the account removes its models.
   await host.call('providers.registerAccount', { server: origin, apiKey: 'work-key-2', signingKey, models: [{ id: 'aivory-chat', api: 'openai-completions' }] })
   assert.deepEqual((await host.call('models.list')).filter(({ provider }) => provider === 'aivory').map(({ id }) => id), ['aivory-chat'])
@@ -183,9 +225,9 @@ test('the bridge keeps the synced account for the connected server and replays i
     .map((name) => [name, `fixture-${name}`]))
   const result = await bridge.request('account.sync', {
     headers: { ...headers, 'x-untrusted': 'drop this' }, server: 'https://other.example.test',
-    models: [{ id: 'aivory-chat', name: 'Chat', api: 'openai-responses', contextWindow: 400000, cost: { input: 1.25, output: -3 } }, { id: 'bad', api: 'gemini' }],
+    models: [{ id: 'aivory-chat', name: 'Chat', api: 'openai-responses', contextWindow: 400000, cost: { input: 1.25, output: -3 } }, { id: 'studio-pro', api: 'google-generative-ai', geminiModel: 'gemini-3.1-pro-preview' }, { id: 'bad', api: 'gemini' }],
   })
-  assert.deepEqual(result, { ok: true, models: 1, expiresAt })
+  assert.deepEqual(result, { ok: true, models: 2, expiresAt })
   assert.equal(minted.url, 'https://aivory.example.test/api/work/key')
   assert.equal(minted.redirect, 'error')
   assert.deepEqual(JSON.parse(minted.body), { public_key: publicKey })
@@ -198,6 +240,7 @@ test('the bridge keeps the synced account for the connected server and replays i
   assert.equal(createPublicKey(account.signingKey).export({ format: 'jwk' }).x, publicKey)
   assert.deepEqual(account.models[0].cost, { input: 1.25, output: 0, cacheRead: 0, cacheWrite: 0 })
   assert.equal(account.models[0].contextWindow, 400000)
+  assert.equal(account.models[1].geminiModel, 'gemini-3.1-pro-preview')
 
   // After switching servers the old account is not replayed.
   server = 'https://other.example.test'

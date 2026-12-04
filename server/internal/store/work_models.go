@@ -25,6 +25,7 @@ const (
 	WorkAPIChat      = "openai-completions"
 	WorkAPIResponses = "openai-responses"
 	WorkAPIMessages  = "anthropic-messages"
+	WorkAPIGemini    = "google-generative-ai"
 	WorkAPIDeepSeek  = "deepseek"
 )
 
@@ -40,7 +41,7 @@ var (
 // WorkAPIValid reports whether api is a supported work wire format.
 func WorkAPIValid(api string) bool {
 	switch api {
-	case WorkAPIChat, WorkAPIResponses, WorkAPIMessages, WorkAPIDeepSeek:
+	case WorkAPIChat, WorkAPIResponses, WorkAPIMessages, WorkAPIGemini, WorkAPIDeepSeek:
 		return true
 	}
 	return false
@@ -68,8 +69,8 @@ type WorkPricePeriod struct {
 }
 
 // WorkChannel is an upstream endpoint for work models. BaseURL includes the API
-// version (https://api.openai.com/v1, https://api.anthropic.com/v1); the relay
-// appends /chat/completions, /responses or /messages.
+// version (for example, https://api.openai.com/v1 or
+// https://generativelanguage.googleapis.com/v1beta).
 type WorkChannel struct {
 	ID                 string            `json:"id"`
 	Name               string            `json:"name"`

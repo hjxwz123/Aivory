@@ -3479,6 +3479,7 @@
     "fields": {
       "model": "モデル ID",
       "modelHint": "クライアントが指定する ID（例: gpt-5.2）。",
+      "geminiModelHint": "Gemini のモデル名、または英数字・ピリオド・ハイフン・アンダースコアの別名を指定します。別名を使う場合はチャネルの設定に正式なモデル名を入力します。",
       "label": "表示名",
       "labelPlaceholder": "例: GPT-5.2",
       "api": "API 形式",
@@ -3494,6 +3495,7 @@
       "vision": "画像入力に対応",
       "thinkingLevels": "推論レベル",
       "thinkingLevelsHint": "メンバーはデスクトップアプリでこれらを切り替えられます。",
+      "geminiThinkingHint": "Gemini のモデルバージョンに合わせて強度を選びます。空欄の場合はモデルが標準で対応する強度を使用します。",
       "price": "価格（入力 / 出力）",
       "channels": "チャネル",
       "enabled": "有効"
@@ -3502,6 +3504,7 @@
       "openai-responses": "POST /responses — OpenAI Responses（新しい OpenAI モデル）。",
       "openai-completions": "POST /chat/completions — 多くのプロバイダーが対応する OpenAI 互換形式。",
       "anthropic-messages": "POST /messages — Anthropic Messages 形式。",
+      "google-generative-ai": "ストリーミング、思考、ツール呼び出し、画像入力に対応する Gemini のネイティブ API です。予備のチャネルには互換性のある Gemini モデルを指定します。",
       "deepseek": "POST /chat/completions — DeepSeek の推論フィールド付き。"
     },
     "periodsBadge": "時間帯 {{count}}",
@@ -3552,7 +3555,7 @@
       "name": "名前",
       "namePlaceholder": "例: OpenAI 公式",
       "baseUrl": "Base URL",
-      "baseUrlHint": "バージョンのパスまで入力します（例 https://api.openai.com/v1、https://api.anthropic.com/v1）。転送時に /chat/completions、/responses、/messages を付けます。",
+      "baseUrlHint": "API バージョンまで入力します（例 https://api.openai.com/v1）。Gemini のネイティブ API には {{gemini}} と Google AI Studio の API キーを使用します。",
       "key": "API キー",
       "keyKeep": "現在のキー {{key}}。空欄なら変更しません。",
       "keyKeepPlaceholder": "空欄で現在のキーを維持",

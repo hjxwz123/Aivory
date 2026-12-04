@@ -1,6 +1,7 @@
 import { createHash, createPrivateKey, randomBytes, sign } from 'node:crypto'
 
 const PATHS = new Set(['/api/work/v1/chat/completions', '/api/work/v1/responses', '/api/work/v1/messages'])
+const GEMINI_PATH = /^\/api\/work\/v1beta\/models\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}):(streamGenerateContent|generateContent)$/
 const MAX_BODY_BYTES = 64 * 1024 * 1024
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 
@@ -12,7 +13,9 @@ export function createWorkRelayFetch(server, token, signingKey) {
   return async (input, options) => {
     const request = new Request(input, options)
     const url = new URL(request.url)
-    if (url.origin !== origin || url.username || url.password || request.method !== 'POST' || !PATHS.has(url.pathname)) {
+    const gemini = GEMINI_PATH.exec(url.pathname)
+    const allowedGemini = gemini && !gemini[1].includes('..') && url.search === (gemini[2] === 'streamGenerateContent' ? '?alt=sse' : '')
+    if (url.origin !== origin || url.username || url.password || request.method !== 'POST' || (!PATHS.has(url.pathname) && !allowedGemini)) {
       throw new Error('Invalid Aivory work relay destination')
     }
     const body = Buffer.from(await request.arrayBuffer())
@@ -24,6 +27,7 @@ export function createWorkRelayFetch(server, token, signingKey) {
     const headers = new Headers(request.headers)
     headers.delete('authorization')
     headers.delete('x-api-key')
+    headers.delete('x-goog-api-key')
     headers.delete('cookie')
     if (url.pathname.endsWith('/messages')) headers.set('x-api-key', token)
     else headers.set('authorization', `Bearer ${token}`)
@@ -32,5 +36,35 @@ export function createWorkRelayFetch(server, token, signingKey) {
     headers.set('x-aivory-work-body-sha256', bodyDigest)
     headers.set('x-aivory-work-proof', sign(null, Buffer.from(proof), key).toString('base64url'))
     return fetch(url, { method: request.method, headers, body, signal: request.signal, redirect: 'error' })
+  }
+}
+
+// The SDK selects Gemini thinking and tool formats by model name. Adapt the
+// name at the SDK boundary so the relay and saved transcripts keep the alias
+// and same-model history still carries its thought signatures.
+export function streamGeminiAlias(streamSimple, model, geminiModel, context, options) {
+  const messages = context.messages.map((message) => {
+    if (message.role !== 'assistant' || message.provider !== model.provider) return message
+    if (message.model === model.id) return { ...message, model: geminiModel }
+    if (message.model === geminiModel) return { ...message, model: model.id }
+    return message
+  })
+  const stream = streamSimple({ ...model, id: geminiModel }, { ...context, messages }, {
+    ...options,
+    onPayload: async (payload) => {
+      const request = { ...payload, model: model.id }
+      return (await options.onPayload?.(request, model)) ?? request
+    },
+  })
+  const alias = (message) => ({ ...message, model: model.id })
+  return {
+    result: async () => alias(await stream.result()),
+    async *[Symbol.asyncIterator]() {
+      for await (const event of stream) {
+        if (event.type === 'done') yield { ...event, message: alias(event.message) }
+        else if (event.type === 'error') yield { ...event, error: alias(event.error) }
+        else yield { ...event, partial: alias(event.partial) }
+      }
+    },
   }
 }
