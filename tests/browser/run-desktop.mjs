@@ -9,7 +9,9 @@ import { once } from 'node:events'
 import puppeteer from 'puppeteer-core'
 import { prepareApp } from '../../desktop/prepare.mjs'
 import localWeb from '../../desktop/local-web.cjs'
+import windowChrome from '../../desktop/window-chrome.cjs'
 const { APP_URL } = localWeb
+const { MAC_TITLEBAR_HEIGHT } = windowChrome
 
 const requireDesktop = createRequire(new URL('../../desktop/package.json', import.meta.url))
 const currentVersion = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version
@@ -300,7 +302,7 @@ try {
     assert.deepEqual(await page.$eval('#root', (element) => {
       const rect = element.getBoundingClientRect()
       return { top: Math.round(rect.top), bottomGap: Math.round(innerHeight - rect.bottom) }
-    }), { top: 36, bottomGap: 0 })
+    }), { top: MAC_TITLEBAR_HEIGHT, bottomGap: 0 })
     await page.evaluate(() => document.documentElement.style.setProperty('--color-bg', '#111113'))
     assert.equal(await page.$eval('#aivory-window-drag', (element) => getComputedStyle(element).backgroundColor), 'rgb(17, 17, 19)')
     assert.equal(await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight), true)
@@ -321,15 +323,107 @@ try {
       const style = getComputedStyle(element)
       return { width: style.width, background: style.backgroundColor }
     }), { width: '280px', background: 'rgb(32, 32, 36)' })
-    assert.equal(await page.$eval('aside', (element) => getComputedStyle(element).paddingTop), '36px')
+    await page.waitForFunction((height) => getComputedStyle(document.querySelector('aside')).paddingTop === height + 'px', {}, MAC_TITLEBAR_HEIGHT)
     await page.$eval('aside', (element) => { element.style.width = '320px' })
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--aivory-chrome-sidebar-width') === '320px')
     await page.$eval('aside', (element) => { element.dataset.collapsed = 'true'; element.style.width = '52px' })
     await page.waitForFunction(() => document.documentElement.dataset.aivoryChrome === 'band')
-    await page.waitForFunction(() => Math.round(document.getElementById('root').getBoundingClientRect().top) === 36)
+    await page.waitForFunction((height) => Math.round(document.getElementById('root').getBoundingClientRect().top) === height, {}, MAC_TITLEBAR_HEIGHT)
     await page.$eval('aside', (element) => element.remove())
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--aivory-chrome-sidebar-width') === '0px')
     console.log('PASS: Mac traffic lights sit in the open sidebar, and in a band when it collapses or is gone')
+
+    await page.evaluate(() => {
+      const sidebar = document.createElement('aside')
+      sidebar.dataset.variant = 'desktop'
+      sidebar.dataset.collapsed = 'false'
+      sidebar.style.width = '224px'
+      sidebar.style.transition = 'width 220ms ease-out'
+      sidebar.innerHTML = `<div data-window-sidebar-header>
+        <a href="#home">Aivory</a><button type="button" aria-label="Toggle sidebar">‹</button>
+      </div>`
+      const header = sidebar.firstElementChild
+      const reopen = document.createElement('button')
+      reopen.id = 'aivory-sidebar-reopen'
+      reopen.textContent = 'Open'
+      document.body.append(reopen)
+      const body = document.getElementById('root')
+      body.style.display = 'flex'
+      const content = document.createElement('main')
+      content.dataset.windowMain = ''
+      content.style.flex = '1'
+      content.style.position = 'relative'
+      content.append(...body.childNodes)
+      const home = document.createElement('div')
+      home.dataset.windowHome = ''
+      home.innerHTML = '<div data-window-home-mode style="position:absolute;left:50%;height:36px"><button type="button">Modes</button></div>'
+      content.append(home)
+      body.append(content)
+      const style = document.createElement('style')
+      style.textContent = '[data-window-sidebar-header] { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 12px; } #aivory-sidebar-reopen { display: none; }'
+      sidebar.append(style)
+      sidebar.addEventListener('transitionrun', (event) => {
+        if (event.propertyName === 'width') sidebar.dataset.widthAnimated = sidebar.dataset.collapsed
+      })
+      header.querySelector('button').addEventListener('click', () => {
+        sidebar.dataset.collapsed = 'true'
+      })
+      reopen.addEventListener('click', () => {
+        sidebar.dataset.collapsed = 'false'
+      })
+      body.prepend(sidebar)
+    })
+    const header = '[data-window-sidebar-header]'
+    const waitForHeader = () => page.waitForFunction((selector, height) => {
+      const rect = document.querySelector(selector).getBoundingClientRect()
+      return Math.abs(rect.top) < 1 && rect.height === height
+    }, {}, header, MAC_TITLEBAR_HEIGHT)
+    await waitForHeader()
+    assert.equal(await page.$eval(header, element => getComputedStyle(element).webkitAppRegion), 'drag')
+    const controls = await page.$$eval(`${header} a, ${header} button`, (elements, height) => elements.map(control => {
+      const rect = control.getBoundingClientRect()
+      const dragWidth = document.getElementById('aivory-window-drag').getBoundingClientRect().width
+      const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      return {
+        label: control.getAttribute('aria-label') ?? control.textContent,
+        inTitleRow: rect.left >= dragWidth && rect.top >= 0 && rect.bottom <= height && rect.right <= 224,
+        clickable: control.contains(target) && getComputedStyle(control).webkitAppRegion === 'no-drag',
+      }
+    }), MAC_TITLEBAR_HEIGHT)
+    assert.deepEqual(controls, [
+      { label: 'Aivory', inTitleRow: true, clickable: true },
+      { label: 'Toggle sidebar', inTitleRow: true, clickable: true },
+    ])
+    await page.click(`${header} a`)
+    await page.waitForFunction(() => location.hash === '#home')
+    await page.evaluate(() => history.replaceState(null, '', location.pathname + location.search))
+    await page.click(`${header} button`)
+    await page.waitForFunction(() => {
+      const sidebar = document.querySelector('aside[data-variant="desktop"]')
+      const content = document.querySelector('#root main').getBoundingClientRect()
+      return document.documentElement.dataset.aivoryChrome === 'navigation'
+        && sidebar.dataset.widthAnimated === 'true'
+        && sidebar.getBoundingClientRect().width === 0 && getComputedStyle(sidebar).visibility === 'hidden'
+        && content.left === 0 && content.top === 0
+    }, { timeout: 5000 })
+    assert.ok(await page.$eval('#aivory-sidebar-reopen', (button, height) => {
+      const rect = button.getBoundingClientRect()
+      const point = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      const mode = document.querySelector('[data-window-home-mode]').getBoundingClientRect()
+      return rect.left >= 88 && Math.abs(rect.y + rect.height / 2 - height / 2) < 1
+        && Math.abs(rect.y + rect.height / 2 - (mode.y + mode.height / 2)) < 1
+        && getComputedStyle(button).webkitAppRegion === 'no-drag' && button.contains(point)
+    }, MAC_TITLEBAR_HEIGHT))
+    await page.click('#aivory-sidebar-reopen')
+    await waitForHeader()
+    await page.waitForFunction(() => {
+      const sidebar = document.querySelector('aside[data-variant="desktop"]')
+      return sidebar.dataset.widthAnimated === 'false' && sidebar.getBoundingClientRect().width === 224
+        && document.querySelector('#root main').getBoundingClientRect().top === 0
+    }, { timeout: 5000 })
+    await page.$eval('aside', (element) => element.remove())
+    await page.$eval('#aivory-sidebar-reopen', (element) => element.remove())
+    console.log('PASS: Mac sidebar animates both ways while main content and the mode switch stay on the native title row')
 
     const checkFullscreenLayout = async (fullscreen) => {
       await page.waitForFunction((fullscreen) => document.documentElement.hasAttribute('data-aivory-fullscreen') === fullscreen, { timeout: 15000 }, fullscreen)
@@ -337,7 +431,7 @@ try {
         const rect = document.getElementById('root').getBoundingClientRect()
         return Math.abs(rect.top - inset) < 1 && Math.abs(rect.bottom - innerHeight) < 1
           && document.scrollingElement.scrollHeight <= innerHeight
-      }, { timeout: 15000 }, fullscreen ? 0 : 36)
+      }, { timeout: 15000 }, fullscreen ? 0 : MAC_TITLEBAR_HEIGHT)
       assert.equal(await page.$eval('#aivory-window-drag', (element) => getComputedStyle(element).display), fullscreen ? 'none' : 'block')
     }
     await page.evaluate(() => window.desktopSmoke.native('focus'))
