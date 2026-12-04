@@ -325,7 +325,7 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
           event.preventDefault()
           void submit()
         }}
-        className="block max-h-60 min-h-[3.25rem] w-full resize-none bg-transparent px-4 pb-1.5 pt-3.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)] disabled:cursor-not-allowed"
+        className="block max-h-60 min-h-20 w-full resize-none bg-transparent px-4 pb-1.5 pt-3.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)] disabled:cursor-not-allowed"
       />
       <div className="flex min-w-0 items-center gap-1 px-2 pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-none">
