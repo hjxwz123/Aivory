@@ -18,6 +18,7 @@ import { useWork } from '@/store/work'
 import { ModeSwitch } from './mode-switch'
 import { workErrorMessage } from './work-errors'
 import { compactTime } from './work-format'
+import { workSidebarItems } from './work-sidebar-items'
 import { clockDuration, useNow } from './work-time'
 
 const COLLAPSED_KEY = 'aivory.work.sidebar.collapsed'
@@ -55,16 +56,12 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
     store.loadSessions().then(() => setFailed(false), () => setFailed(true))
   }, [])
 
-  const groups = useMemo(() => {
+  const items = useMemo(() => {
     const term = query.trim().toLowerCase()
-    const byCwd = new Map<string, WorkSessionRow[]>()
-    const sorted = [...sessions].sort((a, b) => Date.parse(b.modified) - Date.parse(a.modified))
-    for (const session of sorted) {
-      if (term && !(session.title || '').toLowerCase().includes(term) && !session.cwd.toLowerCase().includes(term)) continue
-      const group = session.scratch ? '' : session.cwd
-      byCwd.set(group, [...(byCwd.get(group) ?? []), session])
-    }
-    return [...byCwd.entries()]
+    const sorted = sessions
+      .filter((session) => !term || (session.title || '').toLowerCase().includes(term) || session.cwd.toLowerCase().includes(term))
+      .sort((a, b) => Date.parse(b.modified) - Date.parse(a.modified))
+    return workSidebarItems(sorted, (session) => session.scratch ? '' : session.cwd)
   }, [sessions, query])
 
   const toggleGroup = (cwd: string) => {
@@ -78,6 +75,21 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
     navigate('/work', { state: { cwd } })
     onClose?.()
   }
+  const renderSession = (session: WorkSessionRow, cwd = '') => (
+    <SessionRow
+      key={`session:${session.id}`}
+      session={session}
+      inFolder={Boolean(cwd)}
+      active={session.id === activeId}
+      onSelect={onClose}
+      onRename={() => setRenaming(session)}
+      onDelete={() => setDeleting(session)}
+      onNewHere={cwd ? () => newTaskIn(cwd) : undefined}
+      onReveal={cwd ? () => {
+        useWork.getState().revealWorkspace(cwd).catch((error) => toast.error(workErrorMessage(t, error)))
+      } : undefined}
+    />
+  )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-work-sidebar>
@@ -120,17 +132,19 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
               <Loader2 size={12} aria-hidden className="animate-spin" />
               {t('sidebar.loading')}
             </p>
-          ) : groups.length === 0 ? (
+          ) : items.length === 0 ? (
             <p className="px-[18px] py-2 text-[12.5px] text-[var(--color-fg-subtle)]">{query.trim() ? t('sidebar.noMatch') : t('sidebar.empty')}</p>
           ) : (
-            groups.map(([cwd, rows]) => {
-              const label = cwd ? workspaceName(cwd) : t('home.noWorkspace')
+            items.map((item) => {
+              if (item.kind === 'session') return renderSession(item.session)
+              const { folder: cwd, sessions: rows } = item
+              const label = workspaceName(cwd)
               const closed = closedGroups.includes(cwd) && !query.trim()
               const hasActive = rows.some((row) => row.id === activeId)
               return (
-                <section key={cwd || 'scratch'} className="pt-1.5" aria-label={label}>
+                <section key={`folder:${cwd}`} className="pt-1.5" aria-label={label}>
                   <div className="group/folder mx-2 flex h-7 items-center rounded-[8px] pr-1 hover:bg-[var(--color-sidebar-hover)]">
-                    <button type="button" aria-expanded={!closed} onClick={() => toggleGroup(cwd)} title={cwd || t('home.noWorkspaceHint')}
+                    <button type="button" aria-expanded={!closed} onClick={() => toggleGroup(cwd)} title={cwd}
                       className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[8px] pl-2.5 text-left text-[12px] font-medium text-[var(--color-fg-subtle)] hover:text-[var(--color-fg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
                       <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
                         {closed ? <Folder size={13} aria-hidden className="group-hover/folder:opacity-0" /> : <FolderOpen size={13} aria-hidden className="group-hover/folder:opacity-0" />}
@@ -140,29 +154,14 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
                       {closed && <span className="shrink-0 tabular-nums text-[var(--color-fg-faint)]">{rows.length}</span>}
                       {closed && hasActive && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[var(--color-accent)]" />}
                     </button>
-                    {cwd && (
-                      <Tooltip content={t('sidebar.newTaskHere')}>
-                        <button type="button" aria-label={t('sidebar.newTaskIn', { name: label })} onClick={() => newTaskIn(cwd)}
-                          className="inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--color-fg-muted)] opacity-0 interactive hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] group-hover/folder:opacity-100 max-lg:opacity-100">
-                          <Plus size={13} aria-hidden />
-                        </button>
-                      </Tooltip>
-                    )}
+                    <Tooltip content={t('sidebar.newTaskHere')}>
+                      <button type="button" aria-label={t('sidebar.newTaskIn', { name: label })} onClick={() => newTaskIn(cwd)}
+                        className="inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--color-fg-muted)] opacity-0 interactive hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] group-hover/folder:opacity-100 max-lg:opacity-100">
+                        <Plus size={13} aria-hidden />
+                      </button>
+                    </Tooltip>
                   </div>
-                  {!closed && rows.map((session) => (
-                    <SessionRow
-                      key={session.id}
-                      session={session}
-                      active={session.id === activeId}
-                      onSelect={onClose}
-                      onRename={() => setRenaming(session)}
-                      onDelete={() => setDeleting(session)}
-                      onNewHere={cwd ? () => newTaskIn(cwd) : undefined}
-                      onReveal={cwd ? () => {
-                        useWork.getState().revealWorkspace(cwd).catch((error) => toast.error(workErrorMessage(t, error)))
-                      } : undefined}
-                    />
-                  ))}
+                  {!closed && rows.map((session) => renderSession(session, cwd))}
                 </section>
               )
             })
@@ -185,8 +184,9 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   )
 }
 
-function SessionRow({ session, active, onSelect, onRename, onDelete, onNewHere, onReveal }: {
+function SessionRow({ session, inFolder, active, onSelect, onRename, onDelete, onNewHere, onReveal }: {
   session: WorkSessionRow
+  inFolder: boolean
   active: boolean
   onSelect?: () => void
   onRename: () => void
@@ -208,7 +208,10 @@ function SessionRow({ session, active, onSelect, onRename, onDelete, onNewHere, 
         to={`/work/${encodeURIComponent(session.id)}`}
         onClick={onSelect}
         aria-current={active ? 'page' : undefined}
-        className="flex min-h-8 items-center gap-2 rounded-[8px] py-1.5 pl-[30px] pr-2.5 max-lg:pr-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-lg:min-h-[var(--tap-min)] max-sm:!min-h-9"
+        className={cn(
+          'flex min-h-8 items-center gap-2 rounded-[8px] py-1.5 pr-2.5 max-lg:pr-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-lg:min-h-[var(--tap-min)] max-sm:!min-h-9',
+          inFolder ? 'pl-[30px]' : 'pl-2.5',
+        )}
       >
         <span
           title={title}

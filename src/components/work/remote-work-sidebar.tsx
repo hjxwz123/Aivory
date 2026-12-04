@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { listenForDeviceUpdates, useRemoteWork } from '@/store/remote-work'
 import { ModeSwitch } from './mode-switch'
 import { compactTime } from './work-format'
+import { workSidebarItems } from './work-sidebar-items'
 import { parseRemoteWorkPath, rememberDevice, rememberedDevice, remoteWorkPath } from './remote-work-paths'
 
 const OPEN_KEY = 'aivory.remoteWork.openDevices'
@@ -144,16 +145,16 @@ function DeviceGroup({ device, selected, expanded, activeSession, query, onToggl
     useRemoteWork.getState().loadSessions(device.id).then(() => setFailed(false), () => setFailed(true))
   }, [expanded, device.id])
 
-  const groups = useMemo(() => {
+  const items = useMemo(() => {
     const term = query.trim().toLowerCase()
-    const byFolder = new Map<string, ApiDeviceSession[]>()
-    for (const session of sessions ?? []) {
-      if (term && !session.title.toLowerCase().includes(term) && !session.workspace.toLowerCase().includes(term)) continue
-      const key = session.scratch ? '' : session.workspace
-      byFolder.set(key, [...(byFolder.get(key) ?? []), session])
-    }
-    return [...byFolder.entries()]
+    const matching = (sessions ?? []).filter((session) => !term || session.title.toLowerCase().includes(term) || session.workspace.toLowerCase().includes(term))
+    return workSidebarItems(matching, (session) => session.scratch ? '' : session.workspace)
   }, [sessions, query])
+
+  const renderSession = (session: ApiDeviceSession, inFolder = false) => (
+    <RemoteSessionRow key={`session:${session.id}`} deviceId={device.id} session={session}
+      inFolder={inFolder} active={session.id === activeSession} onSelect={onNavigate} />
+  )
 
   const status = device.online ? t('remote.online') : t('remote.offline')
   return (
@@ -184,27 +185,27 @@ function DeviceGroup({ device, selected, expanded, activeSession, query, onToggl
           <p className="inline-flex items-center gap-2 py-1.5 pl-[38px] text-[12px] text-[var(--color-fg-subtle)]">
             <Loader2 size={11} aria-hidden className="animate-spin" />{t('sidebar.loading')}
           </p>
-        ) : groups.length === 0 ? (
+        ) : items.length === 0 ? (
           <p className="py-1.5 pl-[38px] pr-3 text-[12px] text-[var(--color-fg-subtle)]">{query.trim() ? t('sidebar.noMatch') : t('remote.noTasks')}</p>
-        ) : groups.map(([folder, rows]) => (
-          <div key={folder || 'scratch'} className="pt-0.5">
-            {groups.length > 1 || folder ? (
+        ) : items.map((item) => {
+          if (item.kind === 'session') return renderSession(item.session)
+          const { folder, sessions: rows } = item
+          return (
+            <div key={`folder:${folder}`} className="pt-0.5">
               <div className="flex h-6 items-center gap-1.5 pl-[30px] pr-3 text-[11.5px] font-medium text-[var(--color-fg-subtle)]">
                 <Folder size={11} aria-hidden className="shrink-0" />
-                <span className="min-w-0 truncate">{folder || t('home.noWorkspace')}</span>
+                <span className="min-w-0 truncate">{folder}</span>
               </div>
-            ) : null}
-            {rows.map((session) => (
-              <RemoteSessionRow key={session.id} deviceId={device.id} session={session} active={session.id === activeSession} onSelect={onNavigate} />
-            ))}
-          </div>
-        ))
+              {rows.map((session) => renderSession(session, true))}
+            </div>
+          )
+        })
       )}
     </section>
   )
 }
 
-function RemoteSessionRow({ deviceId, session, active, onSelect }: { deviceId: string; session: ApiDeviceSession; active: boolean; onSelect?: () => void }) {
+function RemoteSessionRow({ deviceId, session, inFolder, active, onSelect }: { deviceId: string; session: ApiDeviceSession; inFolder: boolean; active: boolean; onSelect?: () => void }) {
   const { t, i18n } = useTranslation('work')
   const title = session.title || t('session.untitled')
   const modified = new Date(session.modified_at || session.synced_at * 1000).toISOString()
@@ -214,7 +215,8 @@ function RemoteSessionRow({ deviceId, session, active, onSelect }: { deviceId: s
       onClick={onSelect}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group/work mx-2 my-px flex min-h-8 items-center gap-2 rounded-[8px] py-1.5 pl-[38px] pr-2.5 interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-lg:min-h-[var(--tap-min)] max-sm:!min-h-9',
+        'group/work mx-2 my-px flex min-h-8 items-center gap-2 rounded-[8px] py-1.5 pr-2.5 interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-lg:min-h-[var(--tap-min)] max-sm:!min-h-9',
+        inFolder ? 'pl-[38px]' : 'pl-[30px]',
         active ? 'bg-[var(--color-sidebar-active)] shadow-[var(--shadow-xs)]' : 'hover:bg-[var(--color-sidebar-hover)]',
       )}
     >
