@@ -28,6 +28,9 @@ it('keeps the add-provider action beside the section heading and opens its form 
 
   try {
     await act(async () => root.render(<QuietSurfaceContext.Provider value><WorkModelSettings /></QuietSurfaceContext.Provider>))
+    expect(container.querySelector('[data-work-account-models]')).not.toBeNull()
+    expect(container.textContent).not.toContain('account.title')
+    expect(container.textContent).not.toContain('account.lead')
     const section = container.querySelector('[aria-labelledby="work-settings-custom"]')!
     const add = [...section.querySelectorAll('button')].find((button) => button.textContent === 'settings.add')!
     expect(section.firstElementChild?.contains(add)).toBe(true)

@@ -52,7 +52,7 @@ describe('work model picker', () => {
     ]
     const onChange = vi.fn()
     await act(async () => root.render(createElement(TooltipProvider, null, createElement(ModelPicker, {
-      models, value: { provider: 'aivory', id: 'glm-4.6' }, onChange, onConfigure: vi.fn(), providerNames: { openai: 'OpenAI' },
+      models, value: { provider: 'aivory', id: 'glm-4.6' }, onChange, providerNames: { openai: 'OpenAI' },
     }))))
     const trigger = container.querySelector<HTMLButtonElement>('button')!
     expect(trigger.textContent).toContain('GLM 4.6')
@@ -62,6 +62,7 @@ describe('work model picker', () => {
     })
     const menu = document.querySelector('[data-work-model-menu]')!
     expect(menu).not.toBeNull()
+    expect(menu.querySelector('[role="menuitem"]')).toBeNull()
     const groups = [...menu.querySelectorAll('[data-work-model-group]')]
     expect(groups.map((group) => group.getAttribute('data-work-model-group'))).toEqual(['aivory', 'openai'])
     expect(groups[0].textContent).toContain('account.group')
@@ -73,5 +74,10 @@ describe('work model picker', () => {
     expect(groups[1].textContent).toContain('OpenAI')
     expect(groups[1].textContent).toContain('account.context(400K)')
     expect(groups[1].textContent).not.toContain('account.priceLine')
+  })
+
+  it('omits the picker when there are no models', async () => {
+    await act(async () => root.render(createElement(ModelPicker, { models: [], value: null, onChange: vi.fn() })))
+    expect(container.querySelector('button')).toBeNull()
   })
 })

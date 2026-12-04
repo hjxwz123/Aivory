@@ -3,14 +3,13 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
 import './work.css'
-import { ChevronRight, ExternalLink, Folder, FolderOpen, KeyRound, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from '@/components/icons'
+import { ChevronRight, ExternalLink, Folder, FolderOpen, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from '@/components/icons'
 import { SidebarNavItem } from '@/components/sidebar/sidebar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Tooltip } from '@/components/ui/tooltip'
-import { useOpenSettings } from '@/hooks/use-open-settings'
 import { toast } from '@/hooks/use-toast'
 import { workspaceName, type WorkSessionRow } from '@/lib/desktop-agent'
 import { cn } from '@/lib/utils'
@@ -40,7 +39,6 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   const { t } = useTranslation('work')
   const location = useLocation()
   const navigate = useNavigate()
-  const openSettings = useOpenSettings()
   const sessions = useWork((s) => s.sessions)
   const loaded = useWork((s) => s.sessionsLoaded)
   const [failed, setFailed] = useState(false)
@@ -168,11 +166,6 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
           )}
         </div>
       ) : <div className="flex-1" />}
-
-      <div className="shrink-0 px-2 pb-1 pt-1">
-        <SidebarNavItem icon={KeyRound} label={t('sidebar.models')} collapsed={collapsed}
-          onClick={() => { onClose?.(); openSettings('models') }} />
-      </div>
 
       <RenameDialog session={renaming} onClose={() => setRenaming(null)} />
       <DeleteDialog
