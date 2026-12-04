@@ -5,6 +5,10 @@
     "work": "工作",
     "switchTo": "切换到{{mode}}"
   },
+  "share": {
+    "textOnly": "公开快照包含当前分支的对话文本。思考过程、工具记录和本地附件不会公开。",
+    "noText": "当前会话没有可分享的文本。"
+  },
   "home": {
     "placeholder": "描述要完成的任务…",
     "chooseWorkspace": "选择文件夹",

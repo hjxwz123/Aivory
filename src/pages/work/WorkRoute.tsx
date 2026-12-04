@@ -15,6 +15,7 @@ import { modelKey } from '@/components/work/work-model'
 import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
 import { WorkQuestionCard } from '@/components/work/work-question'
 import { WorkTimer } from '@/components/work/work-timer'
+import { WorkSessionShare } from '@/components/work/work-session-share'
 import { activateWorkTools } from '@/lib/work-tools'
 import { activateWorkAccount, onWorkAccountModelsChanged } from '@/lib/work-account'
 import { WorkTranscript } from '@/components/work/work-transcript'
@@ -30,7 +31,7 @@ import {
 import { listenForWorkNotificationClicks } from '@/lib/work-notifications'
 import { useAuth } from '@/store/auth'
 import { useUI } from '@/store/ui'
-import { rememberModel, rememberedModel, useWork } from '@/store/work'
+import { PENDING_ID, rememberModel, rememberedModel, useWork } from '@/store/work'
 import { useWorkspaces } from '@/store/workspaces'
 
 const CWD_KEY = 'aivory.work.cwd'
@@ -503,6 +504,8 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               {toggles.map(({ tab, icon: Icon, badge }) => {
                 const active = panel.open && panel.tab === tab
                 return (
+          <WorkSessionShare sessionId={sessionId} title={view.name || t('session.untitled')}
+            messages={view.messages} pendingMessageId={PENDING_ID} />
                   <WorkIconButton key={tab} label={t(`workspace.tabs.${tab}`)} active={active} aria-pressed={active}
                     onClick={() => showTab(tab)} className="relative">
                     <Icon size={16} aria-hidden />

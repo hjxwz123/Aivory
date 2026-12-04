@@ -5,6 +5,10 @@
     "work": "Travail",
     "switchTo": "Passer en {{mode}}"
   },
+  "share": {
+    "textOnly": "La copie publique contient le texte de la conversation sur la branche actuelle. Le raisonnement, les journaux des outils et les pièces jointes locales restent privés.",
+    "noText": "Cette session ne contient aucun texte à partager."
+  },
   "home": {
     "placeholder": "Décrivez la tâche…",
     "chooseWorkspace": "Choisir un dossier",

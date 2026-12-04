@@ -244,7 +244,7 @@ func deleteShareHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 // publicSharedHandler serves a share snapshot to anyone with the token. No auth.
 func publicSharedHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	token := pathParam(r, "token")
-	share, err := store.GetShareByToken(r.Context(), d.DB, token)
+	share, err := store.GetPublicConversationShare(r.Context(), d.DB, token)
 	if err != nil {
 		writeError(w, 404, errNotFound)
 		return
@@ -281,7 +281,7 @@ func redactPublicShareSnapshot(raw json.RawMessage) json.RawMessage {
 func cloneSharedConversationHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	u := authUser(r)
 	token := pathParam(r, "token")
-	share, err := store.GetShareByToken(r.Context(), d.DB, token)
+	share, err := store.GetPublicConversationShare(r.Context(), d.DB, token)
 	if err != nil {
 		writeError(w, 404, errNotFound)
 		return

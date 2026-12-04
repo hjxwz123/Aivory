@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
@@ -21,6 +21,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -38,12 +39,20 @@ interface ShareConversationDialogProps {
   conversationId: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  shareApi?: Pick<typeof conversationsApi, 'getShare' | 'createShare' | 'deleteShare'>
+  trigger?: ReactElement
+  note?: string
+  canSave?: boolean
 }
 
 export function ShareConversationDialog({
   conversationId,
   open,
   onOpenChange,
+  shareApi = conversationsApi,
+  trigger,
+  note,
+  canSave = true,
 }: ShareConversationDialogProps) {
   const { t } = useTranslation(['chat', 'common'])
   const [share, setShare] = useState<ApiShareInfo | null>(null)
@@ -52,6 +61,7 @@ export function ShareConversationDialog({
   const [confirmRevoke, setConfirmRevoke] = useState(false)
   const requestVersion = useRef(0)
   const { copied, copy } = useCopy()
+  const { getShare, createShare, deleteShare } = shareApi
 
   const shareUrl = publicShareUrl(share?.id)
 
@@ -60,7 +70,7 @@ export function ShareConversationDialog({
     setShare(null)
     setLoadState('loading')
     try {
-      const result = await conversationsApi.getShare(conversationId)
+      const result = await getShare(conversationId)
       if (requestVersion.current !== version) return
       setShare(result.share)
       setLoadState('ready')
@@ -68,7 +78,7 @@ export function ShareConversationDialog({
       if (requestVersion.current !== version) return
       setLoadState('error')
     }
-  }, [conversationId])
+  }, [conversationId, getShare])
 
   useEffect(() => {
     if (!open) {
@@ -89,7 +99,7 @@ export function ShareConversationDialog({
   async function saveShare(mode: 'create' | 'update') {
     setBusyAction('share')
     try {
-      const nextShare = await conversationsApi.createShare(conversationId)
+      const nextShare = await createShare(conversationId)
       setShare(nextShare)
       setLoadState('ready')
       const copied = await copy(publicShareUrl(nextShare.id))
@@ -123,7 +133,7 @@ export function ShareConversationDialog({
   async function revokeShare() {
     setBusyAction('revoke')
     try {
-      await conversationsApi.deleteShare(conversationId)
+      await deleteShare(conversationId)
       setShare(null)
       setConfirmRevoke(false)
       toast.success(t('chat:share.revoked'))
@@ -139,6 +149,7 @@ export function ShareConversationDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
+      {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
       <DialogContent
         size="sm"
         showClose={!busyAction}
@@ -149,6 +160,7 @@ export function ShareConversationDialog({
           <DialogTitle>{t('chat:share.title')}</DialogTitle>
           <DialogDescription className={isLoading ? 'sr-only' : undefined}>
             {description}
+            {note && <span className="mt-1.5 block">{note}</span>}
           </DialogDescription>
         </DialogHeader>
 
@@ -246,6 +258,7 @@ export function ShareConversationDialog({
           <DialogFooter className="border-t-0">
             <Button
               loading={busyAction === 'share'}
+              disabled={!canSave}
               leadingIcon={<Link2 size={15} aria-hidden />}
               onClick={() => void saveShare('create')}
             >
@@ -268,6 +281,7 @@ export function ShareConversationDialog({
             <Button
               className="min-w-0 whitespace-normal px-2 leading-tight"
               loading={busyAction === 'share'}
+              disabled={!canSave}
               leadingIcon={<Copy size={15} aria-hidden />}
               onClick={() => void saveShare('update')}
             >
