@@ -122,7 +122,7 @@ const groupOrder: DateBucket[] = ['today', 'yesterday', 'last_7', 'last_30', 'ol
 const DesktopWorkSidebar = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-sidebar')) : null
 // The web's work mode lists the account's desktop devices and their tasks.
 const RemoteWorkSidebar = __AIVORY_DESKTOP_AGENT__ ? null : lazy(() => import('@/components/work/remote-work-sidebar'))
-const DesktopModeSwitch = lazy(() => import('@/components/work/mode-switch'))
+const DesktopModeSwitch = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/mode-switch')) : null
 
 function isConversationStreaming(conversation: Conversation): boolean {
   return conversation.messages.some((message) => message.streaming)

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, KeyRound, Loader2, Minimize2, Plus, StopCircle, Undo2 } from '@/components/icons'
+import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, Loader2, Minimize2, Plus, StopCircle, Undo2 } from '@/components/icons'
 import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
+import { SceneOrnament } from '@/components/chat/home-scene'
 import { ModelIcon } from '@/components/chat/model-icon'
 import { ACCOUNT_PROVIDER, isAccountModel, useWorkAccount } from '@/lib/work-account-state'
 import { ModelMeta } from './work-account-models'
@@ -54,6 +55,7 @@ interface WorkComposerProps {
   running?: boolean
   disabled?: boolean
   autoFocus?: boolean
+  illustrated?: boolean
   /**
    * Resolves true when the text was accepted; the draft is kept otherwise.
    * Attached files are listed in the text and their paths passed in `files`.
@@ -84,7 +86,7 @@ const MENTION = /(?:^|\s)@([^\s@"]{0,120})$/
 const MAX_MENTIONS = 8
 
 
-export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true, files: allowFiles = false, connectors = false, draftKey, searchFiles }: WorkComposerProps) {
+export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, illustrated = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true, files: allowFiles = false, connectors = false, draftKey, searchFiles }: WorkComposerProps) {
   const { t } = useTranslation('work')
   const mentionListId = useId()
   // The text and the task it belongs to change together, so a task switch
@@ -292,7 +294,8 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
       }}
       className="chat-composer-shell relative isolate w-full min-w-0 max-w-full rounded-popup border-0 bg-[var(--color-surface)]"
     >
-      {attachments.length > 0 && <div className="flex items-stretch gap-1.5 overflow-x-auto px-3 pb-1 pt-2.5 scrollbar-none">
+      {illustrated && <SceneOrnament surface="composer" />}
+      {attachments.length > 0 && <div className="relative z-[2] flex items-stretch gap-1.5 overflow-x-auto px-3 pb-1 pt-2.5 scrollbar-none">
         {attachments.map((item) => <AttachmentChip key={item.id}
           attachment={item.kind === 'image'
             ? { id: item.id, name: item.name, size: item.size, kind: 'image', previewUrl: `data:${item.mimeType};base64,${item.data}` }
@@ -376,10 +379,10 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
           event.preventDefault()
           void submit()
         }}
-        className="block max-h-60 min-h-20 w-full resize-none bg-transparent px-4 pb-1.5 pt-3.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)] disabled:cursor-not-allowed"
+        className="relative z-[2] block max-h-60 min-h-20 w-full resize-none bg-transparent px-4 pb-1.5 pt-3.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-subtle)] disabled:cursor-not-allowed"
       />
-      {voice.preview && <p data-work-voice-preview className="max-h-24 overflow-y-auto px-4 pb-2 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg-muted)] whitespace-pre-wrap break-words">{voice.preview}</p>}
-      <div className="flex min-w-0 items-center gap-1 px-2 pb-2">
+      {voice.preview && <p data-work-voice-preview className="relative z-[2] max-h-24 overflow-y-auto px-4 pb-2 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg-muted)] whitespace-pre-wrap break-words">{voice.preview}</p>}
+      <div className="relative z-[2] flex min-w-0 items-center gap-1 px-2 pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-none">
           <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden onChange={(event) => {
             void addFiles(Array.from(event.target.files ?? []))
@@ -537,24 +540,16 @@ interface ModelPickerProps {
   models: WorkModel[]
   value: Pick<WorkModel, 'provider' | 'id'> | null
   onChange: (model: WorkModel) => void
-  onConfigure: () => void
   disabled?: boolean
   /** Display names by provider id. */
   providerNames?: Record<string, string>
 }
 
-/** Model choice grouped by provider; with no usable model it opens settings. */
-export function ModelPicker({ models, value, onChange, onConfigure, disabled, providerNames }: ModelPickerProps) {
+/** Model choice grouped by provider. */
+export function ModelPicker({ models, value, onChange, disabled, providerNames }: ModelPickerProps) {
   const { t } = useTranslation('work')
   const account = useWorkAccount()
-  if (models.length === 0) {
-    return (
-      <button type="button" onClick={onConfigure} className={cn(PICKER, 'text-[var(--color-accent)] hover:text-[var(--color-accent)]')}>
-        <KeyRound size={14} aria-hidden />
-        <span className="truncate">{t('home.configureModels')}</span>
-      </button>
-    )
-  }
+  if (models.length === 0) return null
   const groups = new Map<string, WorkModel[]>()
   for (const model of models) groups.set(model.provider, [...(groups.get(model.provider) ?? []), model])
   const selected = models.find((model) => modelKey(model) === modelKey(value))
@@ -599,10 +594,6 @@ export function ModelPicker({ models, value, onChange, onConfigure, disabled, pr
             </div>
           ))}
         </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onConfigure}>
-          <KeyRound size={14} aria-hidden />{t('sidebar.models')}
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

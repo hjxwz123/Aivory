@@ -60,7 +60,7 @@ export default function WorkModelSettings() {
     <SettingsSection id="work-settings-models" title={t('settings.title')} description={t('settings.persistent')} bodyClassName="pt-3">
       {login.view && <WorkProviderLogin key={login.view.id} view={login.view}
         providerName={providers.find((provider) => provider.id === login.view?.providerId)?.name ?? login.view.providerId} />}
-      <SettingsSection id="work-settings-account" title={t('account.title')} description={t('account.lead')}>
+      <SettingsSection>
         <AccountModels />
       </SettingsSection>
       <SettingsSection

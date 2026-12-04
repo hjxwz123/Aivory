@@ -118,6 +118,7 @@ try {
       await activate('button[aria-label="折叠 / 展开侧边栏"]')
       await page.waitForSelector('aside[data-variant="sheet"]')
     }
+    assert.equal(await page.$('aside [data-mode-switch="sidebar"]'), null, 'Web chat sidebar omits the work mode switch')
     await accountSubmenu('语言', 'sidebar')
     await accountSubmenu('空间', 'sidebar')
     await activate('aside button[aria-label="会话操作"]')

@@ -1,8 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
 import '@/components/work/work.css'
+import { HomeSceneCanvas } from '@/components/chat/home-scene'
 import {
   ArrowDown, BookOpen, Bug, Files, Folder, FolderOpen, GitBranch, ListChecks, Loader2, Menu, ShieldCheck, Terminal, Wand2, X, type IconComponent,
 } from '@/components/icons'
@@ -14,14 +15,15 @@ import { workErrorMessage } from '@/components/work/work-errors'
 import { modelKey } from '@/components/work/work-model'
 import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
 import { WorkQuestionCard } from '@/components/work/work-question'
-import { WorkTimer } from '@/components/work/work-timer'
 import { WorkSessionShare } from '@/components/work/work-session-share'
+import { WorkTimer } from '@/components/work/work-timer'
 import { activateWorkTools } from '@/lib/work-tools'
 import { activateWorkAccount, onWorkAccountModelsChanged } from '@/lib/work-account'
 import { WorkTranscript } from '@/components/work/work-transcript'
 import { WorkIconButton, WorkNotice } from '@/components/work/work-ui'
 import type { WorkspaceTab } from '@/components/work/workspace/workspace-panel'
 import { workspaceCall, type FileSearch, type GitStatus } from '@/components/work/workspace/workspace-api'
+import { SceneAppearanceContext } from '@/contexts/scene-appearance'
 import { useOpenSettings } from '@/hooks/use-open-settings'
 import { toast } from '@/hooks/use-toast'
 import {
@@ -138,6 +140,7 @@ const SUGGESTIONS: ReadonlyArray<{ id: string; icon: IconComponent }> = [
 
 function WorkHome() {
   const { t } = useTranslation(['work', 'chat'])
+  const { scene } = useContext(SceneAppearanceContext)
   const navigate = useNavigate()
   const location = useLocation()
   const openSettings = useOpenSettings()
@@ -213,13 +216,14 @@ function WorkHome() {
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden" data-work-home data-window-home>
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden" data-work-home data-window-home data-home-scene={scene}>
+      {scene !== 'plain' && <HomeSceneCanvas scene={scene} />}
       <div data-window-home-bar className="relative z-10 flex h-12 shrink-0 items-center justify-center px-3">
         <div className="absolute left-3 top-1/2 -translate-y-1/2"><MenuButton /></div>
         <ModeSwitch mode="work" />
       </div>
-      <div aria-hidden
-        className="pointer-events-none absolute left-1/2 top-[14%] hidden size-[34rem] max-w-[88vw] -translate-x-1/2 rounded-full bg-[var(--color-accent)] opacity-[0.06] blur-[90px] sm:block" />
+      {scene === 'plain' && <div aria-hidden
+        className="pointer-events-none absolute left-1/2 top-[14%] hidden size-[34rem] max-w-[88vw] -translate-x-1/2 rounded-full bg-[var(--color-accent)] opacity-[0.06] blur-[90px] sm:block" />}
       <div className="relative z-[1] mx-auto flex w-full max-w-[var(--layout-message-max-w)] flex-1 flex-col justify-center px-[var(--layout-gutter-mobile)] pb-12 pt-4 sm:px-8">
         <header className="text-center">
           <h1 className="text-balance font-sans text-[1.6rem] font-semibold leading-[1.14] tracking-tight text-[var(--color-fg)] sm:text-[2.5rem] sm:leading-[1.12]">
@@ -238,6 +242,7 @@ function WorkHome() {
           <WorkComposer
             draftKey="new"
             autoFocus
+            illustrated
             prefill={prefill}
             placeholder={current ? t('home.placeholderIn', { name: current.name }) : t('home.placeholder')}
             disabled={noModels}
@@ -250,7 +255,7 @@ function WorkHome() {
             </>}
             trailing={<>
               <ThinkingPicker levels={thinkingLevels} value={selectedThinking ?? null} onChange={setThinking} />
-              <ModelPicker models={models} value={model} onChange={chooseModel} onConfigure={() => openSettings('models')} providerNames={providerNames} />
+              <ModelPicker models={models} value={model} onChange={chooseModel} providerNames={providerNames} />
             </>}
           />
         </div>
@@ -267,9 +272,8 @@ function WorkHome() {
             ))}
           </div>
           <RecentTasks />
-          <p className="mt-8 flex items-center justify-center gap-1.5 text-center text-xs text-[var(--color-fg-subtle)]">
-            <ShieldCheck size={13} aria-hidden className="shrink-0" />
-            <span>{t('home.footnote')}</span>
+          <p className="home-disclaimer mt-8 text-center text-xs text-[var(--color-fg-subtle)]">
+            <span><ShieldCheck size={13} aria-hidden className="mr-1.5 inline-block align-text-bottom" />{t('home.footnote')}</span>
           </p>
         </div>
       </div>
@@ -284,26 +288,28 @@ function RecentTasks() {
   const recent = useMemo(() => [...sessions].sort((a, b) => Date.parse(b.modified) - Date.parse(a.modified)).slice(0, 3), [sessions])
   if (!recent.length) return null
   return (
-    <section aria-label={t('home.recent')} className="mx-auto mt-8 w-full max-w-[34rem]">
-      <h2 className="mb-1.5 px-3 text-[12px] font-medium text-[var(--color-fg-subtle)]">{t('home.recent')}</h2>
-      <ul className="flex flex-col gap-px">
-        {recent.map((session) => (
-          <li key={session.id}>
-            <button type="button" onClick={() => navigate(`/work/${encodeURIComponent(session.id)}`)}
-              className="interactive flex w-full min-w-0 items-center gap-3 rounded-[12px] px-3 py-2 text-left hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
-              <span className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--color-fg)]">{session.title || t('session.untitled')}</span>
-              <span className="inline-flex max-w-[40%] shrink-0 items-center gap-1 text-[12px] text-[var(--color-fg-subtle)]">
-                {session.running ? <Loader2 size={12} aria-label={t('sidebar.running')} className="animate-spin text-[var(--color-accent)]" />
-                  : <Folder size={12} aria-hidden className="shrink-0" />}
-                <span className="truncate">{session.scratch ? t('home.noWorkspace') : workspaceName(session.cwd)}</span>
-                <span aria-hidden>·</span>
-                <time dateTime={session.modified} className="shrink-0">{new Date(session.modified).toLocaleDateString(i18n.language, { month: 'numeric', day: 'numeric' })}</time>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div className="home-recent-slot mx-auto mt-8 w-full max-w-[34rem]">
+      <section aria-label={t('home.recent')}>
+        <h2 className="mb-1.5 px-3 text-[12px] font-medium text-[var(--color-fg-subtle)]">{t('home.recent')}</h2>
+        <ul className="flex flex-col gap-px">
+          {recent.map((session) => (
+            <li key={session.id}>
+              <button type="button" onClick={() => navigate(`/work/${encodeURIComponent(session.id)}`)}
+                className="interactive flex w-full min-w-0 items-center gap-3 rounded-[12px] px-3 py-2 text-left hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+                <span className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--color-fg)]">{session.title || t('session.untitled')}</span>
+                <span className="inline-flex max-w-[40%] shrink-0 items-center gap-1 text-[12px] text-[var(--color-fg-subtle)]">
+                  {session.running ? <Loader2 size={12} aria-label={t('sidebar.running')} className="animate-spin text-[var(--color-accent)]" />
+                    : <Folder size={12} aria-hidden className="shrink-0" />}
+                  <span className="truncate">{session.scratch ? t('home.noWorkspace') : workspaceName(session.cwd)}</span>
+                  <span aria-hidden>·</span>
+                  <time dateTime={session.modified} className="shrink-0">{new Date(session.modified).toLocaleDateString(i18n.language, { month: 'numeric', day: 'numeric' })}</time>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   )
 }
 
@@ -358,7 +364,6 @@ function useGitSummary(sessionId: string, enabled: boolean) {
 function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation('work')
   const navigate = useNavigate()
-  const openSettings = useOpenSettings()
   const view = useWork((s) => s.views[sessionId])
   const stream = useWork((s) => s.streams[sessionId]) ?? EMPTY_STREAM
   const notice = useWork((s) => s.notices[sessionId])
@@ -499,13 +504,13 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
             )}
           </div>
           <WorkTimer workMs={view.workMs} runStartedAt={view.runStartedAt} className="max-sm:hidden" />
+          <WorkSessionShare sessionId={sessionId} title={view.name || t('session.untitled')}
+            messages={view.messages} pendingMessageId={PENDING_ID} />
           {!view.readOnly && (
             <div role="group" aria-label={t('workspace.title')} className="flex shrink-0 items-center gap-0.5">
               {toggles.map(({ tab, icon: Icon, badge }) => {
                 const active = panel.open && panel.tab === tab
                 return (
-          <WorkSessionShare sessionId={sessionId} title={view.name || t('session.untitled')}
-            messages={view.messages} pendingMessageId={PENDING_ID} />
                   <WorkIconButton key={tab} label={t(`workspace.tabs.${tab}`)} active={active} aria-pressed={active}
                     onClick={() => showTab(tab)} className="relative">
                     <Icon size={16} aria-hidden />
@@ -617,8 +622,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
                 <ThinkingPicker levels={view.thinkingLevels} value={view.thinkingLevel} disabled={view.running}
                   onChange={(level) => run(() => useWork.getState().setThinkingLevel(sessionId, level))} />
                 <ModelPicker models={models} value={view.model} disabled={view.running} providerNames={providerNames}
-                  onChange={(model) => run(() => useWork.getState().setModel(sessionId, model))}
-                  onConfigure={() => openSettings('models')} />
+                  onChange={(model) => run(() => useWork.getState().setModel(sessionId, model))} />
               </>
             )}
           />

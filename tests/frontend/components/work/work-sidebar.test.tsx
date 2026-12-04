@@ -59,7 +59,7 @@ async function render(sidebar: ReactNode, path: string) {
   await act(async () => root.render(<TooltipProvider><MemoryRouter initialEntries={[path]}>{sidebar}</MemoryRouter></TooltipProvider>))
 }
 
-it('places local folderless tasks alongside folders, even with a saved collapsed folderless group', async () => {
+it('lists local standalone tasks after folders, even with a saved collapsed folderless group', async () => {
   localStorage.setItem('aivory.work.sidebar.collapsed', '[""]')
   local.sessions = [session('older', 10, true), session('nested', 20, false), session('recent', 30, true)]
   await render(<WorkSidebar collapsed={false} />, '/work/recent')
@@ -71,14 +71,14 @@ it('places local folderless tasks alongside folders, even with a saved collapsed
   expect(older.parentElement?.parentElement).toBe(folder.parentElement)
   expect(recent.getAttribute('aria-current')).toBe('page')
   expect(container.textContent).not.toContain('home.noWorkspace')
-  expect([...container.querySelectorAll('a')].map((row) => row.getAttribute('href'))).toEqual(['/work/recent', '/work/nested', '/work/older'])
+  expect([...container.querySelectorAll('a')].map((row) => row.getAttribute('href'))).toEqual(['/work/nested', '/work/recent', '/work/older'])
 
   await act(async () => folder.querySelector('button[aria-expanded]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
   expect(folder.querySelector('a')).toBeNull()
   expect(container.contains(recent)).toBe(true)
 })
 
-it('places mirrored folderless tasks directly under their device alongside real folders', async () => {
+it('lists mirrored standalone tasks after their device folders', async () => {
   remote.devices = [{ id: 'studio', name: 'Studio', platform: 'darwin', app_version: '1.0.0', created_at: 1, last_seen_at: 2, session_count: 3, online: true }]
   remote.sessions = { studio: [session('recent', 30, true), session('nested', 20, false), session('older', 10, true)].map((row) => ({
     id: row.id, title: row.title, workspace: row.scratch ? '' : 'site', scratch: Boolean(row.scratch), running: false,
@@ -95,6 +95,6 @@ it('places mirrored folderless tasks directly under their device alongside real 
   expect(recent.getAttribute('aria-current')).toBe('page')
   expect(device.textContent).not.toContain('home.noWorkspace')
   expect([...device.querySelectorAll('a')].map((row) => row.getAttribute('href'))).toEqual([
-    '/work/studio/recent', '/work/studio/nested', '/work/studio/older',
+    '/work/studio/nested', '/work/studio/recent', '/work/studio/older',
   ])
 })

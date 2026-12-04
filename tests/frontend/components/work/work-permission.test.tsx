@@ -4,7 +4,9 @@ import { createRoot } from 'react-dom/client'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { SceneAppearanceContext } from '@/contexts/scene-appearance'
 import type { WorkSessionView } from '@/lib/desktop-agent'
+import type { HomeScene } from '@/types/settings'
 
 const mocks = vi.hoisted(() => ({
   init: vi.fn(),
@@ -55,9 +57,9 @@ vi.mock('@/store/work', () => {
     setViewing(id: string | null) { state.viewing = id },
   }
   return {
+    PENDING_ID: 'pending-user',
     rememberedModel: () => null,
     rememberModel: () => {},
-    PENDING_ID: 'pending-user',
     useWork: Object.assign((select: (value: typeof state) => unknown) => select(state), { getState: () => state }),
   }
 })
@@ -80,15 +82,28 @@ describe('work mode permissions and folder selection', () => {
     act(() => root.unmount())
     container.remove()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
-  async function render(url: string) {
-    await act(async () => root.render(<TooltipProvider>
+  async function render(url: string, scene: HomeScene = 'plain') {
+    await act(async () => root.render(<SceneAppearanceContext.Provider value={{ scene, dark: false }}><TooltipProvider>
       <MemoryRouter initialEntries={[url]}>
         <Routes><Route path="/work/:sessionId?" element={<WorkRoute />} /><Route path="/" element={<div data-personal-redirect />} /></Routes>
       </MemoryRouter>
-    </TooltipProvider>))
+    </TooltipProvider></SceneAppearanceContext.Provider>))
   }
+
+  it('updates the work home background and composer with the selected illustration', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    await render('/work', 'pottery')
+    expect(container.querySelector('[data-work-home][data-home-scene="pottery"] > canvas[data-scene-art="pottery"]')).not.toBeNull()
+    expect(container.querySelector('[data-work-composer] > [data-scene-band="composer"] canvas')).not.toBeNull()
+    await render('/work', 'darkroom')
+    expect(container.querySelector('[data-work-home] > canvas[data-scene-art="darkroom"]')).not.toBeNull()
+    await render('/work')
+    expect(container.querySelector('[data-work-home][data-home-scene="plain"]')).not.toBeNull()
+    expect(container.querySelector('[data-work-home] canvas')).toBeNull()
+  })
 
   it('keeps the folder and permission chips in the composer toolbar', async () => {
     await render('/work')
