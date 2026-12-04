@@ -558,6 +558,8 @@
       "dev": "Developer",
       "life": "Everyday",
       "custom": "Custom"
-    }
+    },
+    "customTitle": "Add your own MCP service",
+    "customBody": "Connect any service with a remote MCP endpoint. It is saved in your library and works in chat and work mode."
   }
 }

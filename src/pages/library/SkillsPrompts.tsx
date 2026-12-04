@@ -1,5 +1,6 @@
 import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import {
   Activity,
   Blocks,
@@ -64,6 +65,7 @@ import {
   workspacePolicyResolvedForScope,
 } from '@/lib/workspace-permissions'
 import { revokedLibraryResourceKinds } from '@/lib/library-resource-state'
+import { refreshWorkTools } from '@/lib/work-tools-refresh'
 
 type ItemKind = 'skill' | 'prompt' | 'mcp'
 type KindFilter = 'all' | ItemKind
@@ -241,6 +243,26 @@ export default function SkillsPrompts() {
     (resourceEnabled.skill && canCreateSkill) ||
     (resourceEnabled.prompt && canCreatePrompt) ||
     (resourceEnabled.mcp && canCreateMCP)
+
+  // Desktop work mode's tool menu links here with ?create=mcp|skill to add a
+  // personal item; the editor opens once the library and permissions load.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const createRequest = searchParams.get('create')
+  useEffect(() => {
+    if (loading || (createRequest !== 'mcp' && createRequest !== 'skill')) return
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('create')
+      return next
+    }, { replace: true })
+    if (createRequest === 'mcp' && resourceEnabled.mcp && canCreateMCP) setMcpEditor({ open: true, draft: newMCPDraft() })
+    if (createRequest === 'skill' && resourceEnabled.skill && canCreateSkill) setEditor(newEditor('skill'))
+  }, [loading, createRequest, setSearchParams, resourceEnabled.mcp, resourceEnabled.skill, canCreateMCP, canCreateSkill])
+
+  // Personal skills and MCP services are shared with desktop work mode.
+  useEffect(() => {
+    if (!loading && !workspaceId) refreshWorkTools()
+  }, [loading, workspaceId, skills, mcps])
 
   function operationIsCurrent(kind: ItemKind, epoch: number, requestedWorkspaceID: string | undefined) {
     return (

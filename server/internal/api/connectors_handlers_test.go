@@ -234,3 +234,58 @@ func TestConnectorEndpointMovesURLKeysIntoTheQueryCredential(t *testing.T) {
 		}
 	}
 }
+
+// Personal MCP services and skills added in chat mode's library are the same
+// rows work mode reads: nothing has to be configured twice.
+func TestWorkToolsShareTheMembersOwnMCPAndSkills(t *testing.T) {
+	db := openMigrated(t, filepath.Join(t.TempDir(), "work-tools.db"))
+	t.Cleanup(func() { _ = db.Close() })
+	mustExec(t, db, `INSERT INTO users(id,email,password_hash,role,status) VALUES
+		('u1','u1@example.test','h','user','active'),('u2','u2@example.test','h','user','active')`)
+	bridge := startConnectorBridge(t)
+	registry := toolregistry.NewRegistry(db, config.Config{}, log.New(io.Discard, "", 0))
+	registry.SetUserMCPHTTPClient(bridge.Client())
+	d := Deps{DB: db, Tools: registry, UserMCPHTTPClient: bridge.Client()}
+	mx := newMux()
+	mx.handle(http.MethodPost, "/api/me/mcps", wrap(d, createMyMCPServerHandler))
+	mx.handle(http.MethodPost, "/api/me/skills", wrap(d, createMySkillHandler))
+	mx.handle(http.MethodGet, "/api/work/tools", wrap(d, listWorkToolsHandler))
+	request := func(method, path, body, userID string) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		mx.ServeHTTP(recorder, libraryRequest(t, method, path, body, userID))
+		return recorder
+	}
+
+	if recorder := request(http.MethodPost, "/api/me/mcps", `{"name":"My Notes","icon":"NotebookPen","description":"Personal notes","url":"`+bridge.URL+`/mcp","headers":{"Authorization":"Bearer mine"}}`, "u1"); recorder.Code != http.StatusCreated {
+		t.Fatalf("create personal MCP: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if recorder := request(http.MethodPost, "/api/me/skills", `{"name":"weekly-report","description":"Summarise the week","instructions":"Group by project."}`, "u1"); recorder.Code != http.StatusCreated {
+		t.Fatalf("create personal skill: %d %s", recorder.Code, recorder.Body.String())
+	}
+
+	var catalog struct {
+		Servers []workServerResponse `json:"servers"`
+		Skills  []workSkillResponse  `json:"skills"`
+	}
+	recorder := request(http.MethodGet, "/api/work/tools", "", "u1")
+	if err := json.Unmarshal(recorder.Body.Bytes(), &catalog); err != nil || recorder.Code != http.StatusOK {
+		t.Fatalf("catalog: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if len(catalog.Servers) != 1 || catalog.Servers[0].Name != "My Notes" || catalog.Servers[0].Kind != "usermcp" ||
+		catalog.Servers[0].ConnectorID != "" || len(catalog.Servers[0].Tools) != 1 {
+		t.Fatalf("personal MCP missing from work mode: %+v", catalog.Servers)
+	}
+	if strings.Contains(recorder.Body.String(), "Bearer mine") {
+		t.Fatal("catalog leaked a personal MCP header")
+	}
+	if len(catalog.Skills) != 1 || catalog.Skills[0].Source != "user" || catalog.Skills[0].Name != "weekly-report" ||
+		catalog.Skills[0].Instructions != "Group by project." {
+		t.Fatalf("personal skill missing from work mode: %+v", catalog.Skills)
+	}
+
+	// Another member sees none of it.
+	other := request(http.MethodGet, "/api/work/tools", "", "u2")
+	if other.Code != http.StatusOK || strings.Contains(other.Body.String(), "My Notes") || strings.Contains(other.Body.String(), "weekly-report") {
+		t.Fatalf("another member saw personal items: %s", other.Body.String())
+	}
+}

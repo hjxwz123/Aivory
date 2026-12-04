@@ -525,6 +525,11 @@
     "toolCount_one": "{{count}} tool",
     "toolCount_other": "{{count}} tools",
     "skills": "Skills",
-    "footnote": "These switches apply to this computer. Skill changes apply to new tasks."
+    "footnote": "Switches apply to this computer. Your MCP services and skills are shared with chat and managed in the Library; skill changes apply to new tasks.",
+    "sourceConnector": "Connector",
+    "sourceMine": "Yours",
+    "sourceAdmin": "From your admin",
+    "addMcp": "Add your own MCP service",
+    "addSkill": "Add your own skill"
   }
 }

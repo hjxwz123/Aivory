@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ApiConnector } from '@/api/connectors'
 
@@ -46,9 +47,18 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+let location = ''
+function Where() { location = useLocation().pathname + useLocation().search; return null }
+
 async function render() {
   const { default: Connectors } = await import('@/pages/settings/Connectors')
-  await act(async () => { root.render(<TooltipProvider><Connectors /></TooltipProvider>) })
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/']}>
+        <TooltipProvider><Routes><Route path="*" element={<><Connectors /><Where /></>} /></Routes></TooltipProvider>
+      </MemoryRouter>,
+    )
+  })
 }
 
 describe('Settings → Connectors', () => {
@@ -78,5 +88,14 @@ describe('Settings → Connectors', () => {
     expect(document.querySelector('[data-connector-action="disconnect"]')).not.toBeNull()
     await act(async () => { (document.querySelector('[data-connector-action="disconnect"]') as HTMLButtonElement).click() })
     expect(mocks.disconnect).toHaveBeenCalledWith('builtin-tencent-docs')
+  }, 20_000)
+
+  it('sends any other MCP service to the personal library shared with chat', async () => {
+    const { useSettingsModal } = await import('@/store/settings-modal')
+    useSettingsModal.getState().openSettings('connectors')
+    await render()
+    act(() => (host.querySelector('[data-connector-custom]') as HTMLButtonElement).click())
+    expect(location).toBe('/skills?create=mcp')
+    expect(useSettingsModal.getState().open).toBe(false)
   })
 })

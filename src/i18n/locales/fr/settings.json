@@ -558,6 +558,8 @@
       "dev": "Développement",
       "life": "Quotidien",
       "custom": "Personnalisés"
-    }
+    },
+    "customTitle": "Ajouter votre service MCP",
+    "customBody": "Connectez n'importe quel service doté d'un point d'accès MCP distant. Il est enregistré dans votre bibliothèque et fonctionne dans le chat et le mode travail."
   }
 }
