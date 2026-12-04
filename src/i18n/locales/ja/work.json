@@ -59,7 +59,8 @@
     "clearSearch": "検索をクリア",
     "noMatch": "一致するタスクはありません",
     "newTaskHere": "このフォルダーで新規タスク",
-    "newTaskIn": "{{name}} で新規タスク"
+    "newTaskIn": "{{name}} で新規タスク",
+    "unread": "完了・未確認"
   },
   "session": {
     "untitled": "無題のタスク",
@@ -67,7 +68,7 @@
     "send": "送信",
     "working": "処理中…",
     "thought": "思考",
-    "placeholder": "指示を追加…",
+    "placeholder": "指示を追加、または @ でファイルを参照…",
     "chooseModel": "モデルを選択",
     "process": {
       "thinking": "思考済み"
@@ -377,7 +378,17 @@
     "requestTool": "エージェントのリクエスト：{{tool}}",
     "truncated": "ツールの引数は先頭部分のみ表示しています。",
     "deny": "拒否",
-    "allow": "今回のみ許可"
+    "allow": "今回のみ許可",
+    "allowSession": {
+      "command": "このタスク中はこのコマンドを常に許可",
+      "edits": "このタスク中のすべての変更を許可",
+      "exact": "このタスク中は常に許可"
+    },
+    "denyWithReason": "拒否して指示する",
+    "reasonLabel": "代わりにどうするかエージェントに伝える",
+    "reasonPlaceholder": "代わりにどうするか伝えてください（例：「既存のスクリプトを使って」）…",
+    "cancel": "キャンセル",
+    "denyAndSend": "拒否して送信"
   },
   "notifications": {
     "done": {
@@ -461,5 +472,11 @@
       "rate_limited": "送信が多すぎます。しばらくしてから再試行してください",
       "generic": "送信できませんでした。再試行してください"
     }
+  },
+  "mentions": {
+    "label": "ファイルを参照",
+    "hint": "ファイル名を入力してワークスペースのファイルを参照",
+    "searching": "検索中…",
+    "empty": "一致するファイルはありません"
   }
 }

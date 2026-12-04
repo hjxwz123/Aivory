@@ -47,11 +47,26 @@ beforeEach(() => {
   notifications.finished.length = 0
   notifications.approvals.length = 0
   responses.clear()
-  useWork.setState({ views: {}, streams: {}, errors: {}, notices: {}, sessions: [], hostStopped: false })
+  useWork.setState({ views: {}, streams: {}, errors: {}, notices: {}, sessions: [], hostStopped: false, unread: {}, viewing: null })
   useWork.getState().init()
 })
 
 describe('work store', () => {
+  it('marks tasks that finish off screen as unread until they are opened', async () => {
+    useWork.getState().setViewing('s1')
+    emit({ event: 'session.finished', data: { sessionId: 's1', runId: 'r1', status: 'done' } })
+    emit({ event: 'session.finished', data: { sessionId: 's2', runId: 'r2', status: 'done' } })
+    emit({ event: 'session.finished', data: { sessionId: 's3', runId: 'r3', status: 'aborted' } })
+    emit({ event: 'session.finished', data: { sessionId: 's4', runId: 'r4', status: 'error' } })
+    expect(useWork.getState().unread).toEqual({ s2: true, s4: true })
+    useWork.getState().setViewing('s2')
+    expect(useWork.getState().unread).toEqual({ s4: true })
+    // Deleted tasks drop their mark when the list refreshes.
+    responses.set('sessions.list', [[{ id: 's2', path: '', cwd: '/w', title: 't', created: '', modified: '', messageCount: 1, open: false, running: false }]])
+    await useWork.getState().loadSessions()
+    expect(useWork.getState().unread).toEqual({})
+  })
+
   it('shows the sent message at once and replaces it with the appended one', async () => {
     responses.set('sessions.open', [view()])
     await useWork.getState().openSession('s1')
@@ -136,8 +151,12 @@ describe('work store', () => {
 
     emit({ event: 'session.state', data: view({ running: true, permission: 'ask', approvals: [approval] }) })
     expect(useWork.getState().views.s1.approvals).toEqual([approval])
-    await useWork.getState().respondPermission('s1', 'one', false)
+    await useWork.getState().respondPermission('s1', 'one', { allow: false })
     expect(calls.at(-1)).toEqual({ method: 'session.respondPermission', params: { sessionId: 's1', id: 'one', allow: false } })
+    await useWork.getState().respondPermission('s1', 'one', { allow: false, reason: '  edit b.txt instead ' })
+    expect(calls.at(-1)?.params).toEqual({ sessionId: 's1', id: 'one', allow: false, reason: 'edit b.txt instead' })
+    await useWork.getState().respondPermission('s1', 'one', { allow: true, scope: 'session', reason: 'ignored' })
+    expect(calls.at(-1)?.params).toEqual({ sessionId: 's1', id: 'one', allow: true, scope: 'session' })
     emit({ event: 'host.exit', data: { code: 0 } })
     expect(useWork.getState().views.s1.approvals).toEqual([])
   })

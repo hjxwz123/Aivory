@@ -3,6 +3,7 @@ import {
   AgentError,
   agentCall,
   subscribeAgent,
+  type WorkApprovalDecision,
   type WorkCustomProvider,
   type WorkEvent,
   type WorkImage,
@@ -38,6 +39,11 @@ interface WorkState {
   notices: Record<string, WorkNotice | null>
   errors: Record<string, string | null>
   hostStopped: boolean
+  /** Tasks that finished while another task (or none) was on screen. */
+  unread: Record<string, true>
+  /** The task on screen; finishing it does not mark it unread. */
+  viewing: string | null
+  setViewing: (sessionId: string | null) => void
   init: () => void
   loadSessions: () => Promise<void>
   loadWorkspaces: () => Promise<void>
@@ -62,7 +68,7 @@ interface WorkState {
   setModel: (sessionId: string, model: Pick<WorkModel, 'provider' | 'id'>) => Promise<void>
   setThinkingLevel: (sessionId: string, level: WorkThinkingLevel) => Promise<void>
   setPermission: (sessionId: string, permission: WorkPermission) => Promise<void>
-  respondPermission: (sessionId: string, id: string, allow: boolean) => Promise<void>
+  respondPermission: (sessionId: string, id: string, decision: WorkApprovalDecision) => Promise<void>
   rename: (sessionId: string, name: string) => Promise<void>
   remove: (sessionId: string) => Promise<void>
   dismissError: (sessionId: string) => void
@@ -70,6 +76,28 @@ interface WorkState {
   deleteKey: (providerId: string) => Promise<void>
   saveCustomProvider: (input: Omit<WorkCustomProvider, 'hasKey'> & { apiKey?: string }) => Promise<void>
   deleteCustomProvider: (id: string) => Promise<void>
+}
+
+const UNREAD_KEY = 'aivory.work.unread'
+const MAX_UNREAD = 100
+
+function readUnread(): Record<string, true> {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(UNREAD_KEY) ?? '[]')
+    return Array.isArray(ids) ? Object.fromEntries(ids.filter((id): id is string => typeof id === 'string').slice(-MAX_UNREAD).map((id) => [id, true as const])) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveUnread(unread: Record<string, true>) {
+  try { localStorage.setItem(UNREAD_KEY, JSON.stringify(Object.keys(unread).slice(-MAX_UNREAD))) } catch { /* storage full or unavailable */ }
+}
+
+function withoutKey(unread: Record<string, true>, sessionId: string): Record<string, true> {
+  const next = { ...unread }
+  delete next[sessionId]
+  return next
 }
 
 const EMPTY_STREAM: WorkStream = { message: null, tools: [] }
@@ -155,9 +183,16 @@ export const useWork = create<WorkState>((set, get) => {
         set((s) => s.notices[sessionId]?.kind === kind ? { notices: { ...s.notices, [sessionId]: null } } : {})
         break
       }
-      case 'session.finished':
-        notifyTaskFinished(event.data.sessionId, event.data.runId, event.data.status)
+      case 'session.finished': {
+        const { sessionId, runId, status } = event.data
+        notifyTaskFinished(sessionId, runId, status)
+        if (status !== 'aborted' && get().viewing !== sessionId && !get().unread[sessionId]) {
+          const unread = { ...get().unread, [sessionId]: true as const }
+          saveUnread(unread)
+          set({ unread })
+        }
         break
+      }
       case 'sessions.changed':
         if (sessionsTimer) clearTimeout(sessionsTimer)
         sessionsTimer = setTimeout(() => { sessionsTimer = null; void get().loadSessions() }, 250)
@@ -175,6 +210,17 @@ export const useWork = create<WorkState>((set, get) => {
   }
 
   return {
+    unread: readUnread(),
+    viewing: null,
+    setViewing: (sessionId) => {
+      if (sessionId && get().unread[sessionId]) {
+        const unread = withoutKey(get().unread, sessionId)
+        saveUnread(unread)
+        set({ viewing: sessionId, unread })
+      } else {
+        set({ viewing: sessionId })
+      }
+    },
     sessions: [],
     sessionsLoaded: false,
     workspaces: [],
@@ -195,7 +241,17 @@ export const useWork = create<WorkState>((set, get) => {
 
     loadSessions: async () => {
       const sessions = await agentCall<WorkSessionRow[]>('sessions.list')
-      set({ sessions, sessionsLoaded: true })
+      // Forget unread marks of tasks that no longer exist.
+      const known = new Set(sessions.map((row) => row.id))
+      const unread = get().unread
+      const kept = Object.keys(unread).filter((id) => known.has(id))
+      if (kept.length !== Object.keys(unread).length) {
+        const next = Object.fromEntries(kept.map((id) => [id, true as const]))
+        saveUnread(next)
+        set({ sessions, sessionsLoaded: true, unread: next })
+      } else {
+        set({ sessions, sessionsLoaded: true })
+      }
     },
 
     loadWorkspaces: async () => {
@@ -336,8 +392,12 @@ export const useWork = create<WorkState>((set, get) => {
       await withSession(sessionId, () => agentCall('session.setPermission', { sessionId, permission }))
     },
 
-    respondPermission: async (sessionId, id, allow) => {
-      await agentCall('session.respondPermission', { sessionId, id, allow })
+    respondPermission: async (sessionId, id, { allow, scope, reason }) => {
+      await agentCall('session.respondPermission', {
+        sessionId, id, allow,
+        ...(allow && scope === 'session' ? { scope } : {}),
+        ...(!allow && reason?.trim() ? { reason: reason.trim() } : {}),
+      })
     },
 
     rename: async (sessionId, name) => {
@@ -358,7 +418,9 @@ export const useWork = create<WorkState>((set, get) => {
         const streams = { ...s.streams }
         delete views[sessionId]
         delete streams[sessionId]
-        return { views, streams, sessions: s.sessions.filter((row) => row.id !== sessionId) }
+        const unread = s.unread[sessionId] ? withoutKey(s.unread, sessionId) : s.unread
+        if (unread !== s.unread) saveUnread(unread)
+        return { views, streams, unread, sessions: s.sessions.filter((row) => row.id !== sessionId) }
       })
     },
 

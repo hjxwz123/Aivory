@@ -15,6 +15,17 @@ export interface WorkApproval {
   toolName: string
   details: string
   truncated: boolean
+  /** What "allow for this task" covers: this command, all edits in the folder, or this exact call. */
+  scope?: 'command' | 'edits' | 'exact'
+}
+
+/** How the user answered an approval request. */
+export interface WorkApprovalDecision {
+  allow: boolean
+  /** `session` also allows matching calls until the task closes. */
+  scope?: 'once' | 'session'
+  /** Instructions for the agent when denying. */
+  reason?: string
 }
 
 export type WorkThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'

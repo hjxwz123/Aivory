@@ -16,7 +16,7 @@ import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/wor
 import { WorkTranscript } from '@/components/work/work-transcript'
 import { WorkIconButton, WorkNotice } from '@/components/work/work-ui'
 import type { WorkspaceTab } from '@/components/work/workspace/workspace-panel'
-import { workspaceCall, type GitStatus } from '@/components/work/workspace/workspace-api'
+import { workspaceCall, type FileSearch, type GitStatus } from '@/components/work/workspace/workspace-api'
 import { useOpenSettings } from '@/hooks/use-open-settings'
 import { toast } from '@/hooks/use-toast'
 import {
@@ -212,6 +212,7 @@ function WorkHome() {
             </WorkNotice>
           )}
           <WorkComposer
+            draftKey="new"
             autoFocus
             prefill={prefill}
             placeholder={current ? t('home.placeholderIn', { name: current.name }) : t('home.placeholder')}
@@ -346,6 +347,10 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const git = useGitSummary(sessionId, ready && !view?.scratch)
   const [restore, setRestore] = useState<{ text: string; key: number; append: true }>()
   const loadImage = useCallback((messageId: string, index: number) => useWork.getState().loadImage(sessionId, messageId, index), [sessionId])
+  const searchFiles = useCallback(
+    async (query: string) => (await workspaceCall<FileSearch>(sessionId, 'files.search', { query, mode: 'name' })).results.map((result) => result.path),
+    [sessionId],
+  )
 
   useEffect(() => {
     const store = useWork.getState()
@@ -358,6 +363,11 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   }, [sessionId])
 
   useEffect(() => { if (view && status === 'loading') setStatus('ready') }, [view, status])
+
+  useEffect(() => {
+    useWork.getState().setViewing(sessionId)
+    return () => { if (useWork.getState().viewing === sessionId) useWork.getState().setViewing(null) }
+  }, [sessionId])
 
   useLayoutEffect(() => {
     const node = scrollRef.current
@@ -527,15 +537,17 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
           {approvals.length > 0 && (
             <div className="mb-2.5 flex max-h-[40vh] flex-col gap-2 overflow-y-auto">
               {approvals.map((request) => (
-                <WorkApprovalRequest key={request.id} request={request} onRespond={async (id, allow) => {
+                <WorkApprovalRequest key={request.id} request={request} onRespond={async (id, decision) => {
                   try {
-                    await useWork.getState().respondPermission(sessionId, id, allow)
+                    await useWork.getState().respondPermission(sessionId, id, decision)
                   } catch (failure) { toast.error(workErrorMessage(t, failure)) }
                 }} />
               ))}
             </div>
           )}
           <WorkComposer
+            draftKey={sessionId}
+            searchFiles={ready ? searchFiles : undefined}
             placeholder={view.readOnly ? t('session.readOnly') : view.running ? t('session.placeholderRunning') : t('session.placeholder')}
             running={view.running}
             disabled={view.readOnly}

@@ -303,7 +303,9 @@ export class AgentHost {
       case 'session.respondPermission': {
         const rt = this.require(params.sessionId)
         if (typeof params.allow !== 'boolean') throw new HostError('invalid_input', 'Expected a permission decision')
-        if (!rt.permissions.respond(params.id, params.allow)) {
+        if (params.scope !== undefined && params.scope !== 'once' && params.scope !== 'session') throw new HostError('invalid_input', 'Unknown approval scope')
+        if (params.reason !== undefined && typeof params.reason !== 'string') throw new HostError('invalid_input', 'Expected a text reason')
+        if (!rt.permissions.respond(params.id, params.allow, { scope: params.scope, reason: params.reason })) {
           throw new HostError('approval_expired', 'This tool request is no longer pending')
         }
         return { ok: true }

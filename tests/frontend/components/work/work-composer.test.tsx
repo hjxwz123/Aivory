@@ -106,3 +106,56 @@ describe('context meter', () => {
     expect(container.innerHTML).toBe('')
   })
 })
+
+describe('work composer drafts and mentions', () => {
+  const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)) })
+
+  it('keeps an unsent draft per task and clears it once sent', async () => {
+    const stored = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value) },
+      removeItem: (key: string) => { stored.delete(key) },
+    })
+    const onSubmit = vi.fn(async () => true)
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, draftKey: 'task-a' }))
+    await type('half a thought')
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, draftKey: 'task-b' }))
+    expect(textarea().value).toBe('')
+    await type('other task')
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, draftKey: 'task-a' }))
+    expect(textarea().value).toBe('half a thought')
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, draftKey: 'task-b' }))
+    expect(textarea().value).toBe('other task')
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(onSubmit).toHaveBeenCalledWith('other task', [])
+    await wait(350)
+    expect(JSON.parse(localStorage.getItem('aivory.work.drafts') ?? '{}')).toEqual({ 'task-a': expect.objectContaining({ text: 'half a thought' }) })
+    vi.unstubAllGlobals()
+  })
+
+  it('suggests workspace files after @ and inserts the chosen path', async () => {
+    const searchFiles = vi.fn(async () => ['src/app.ts', 'docs/read me.md'])
+    const onSubmit = vi.fn(async () => true)
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, searchFiles }))
+    await type('check @')
+    expect(container.querySelector('[data-work-mentions]')?.textContent).toBe('mentions.hint')
+    await type('check @rea')
+    await wait(160)
+    expect(searchFiles).toHaveBeenLastCalledWith('rea')
+    const options = container.querySelectorAll('[role="option"]')
+    expect(options).toHaveLength(2)
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(textarea().value).toBe('check @"docs/read me.md" ')
+    expect(container.querySelector('[data-work-mentions]')).toBeNull()
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    // Escape closes the list without sending; email-like text never opens it.
+    await type('mail a@b')
+    expect(container.querySelector('[data-work-mentions]')).toBeNull()
+    await type('see @x')
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(container.querySelector('[data-work-mentions]')).toBeNull()
+  })
+})

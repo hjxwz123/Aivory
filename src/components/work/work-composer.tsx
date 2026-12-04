@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Brain, Check, ChevronDown, Clock, Folder, FolderOpen, KeyRound, Loader2, Minimize2, Paperclip, Plus, StopCircle, Undo2 } from '@/components/icons'
+import { ArrowUp, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, KeyRound, Loader2, Minimize2, Paperclip, Plus, StopCircle, Undo2 } from '@/components/icons'
 import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
 import { ModelIcon } from '@/components/chat/model-icon'
 import {
@@ -8,7 +8,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { WorkImage, WorkModel, WorkThinkingLevel } from '@/lib/desktop-agent'
-import { COMPOSER_CHIP } from './work-format'
+import { COMPOSER_CHIP, mentionText } from './work-format'
+import { readDraft, saveDraft } from './work-drafts'
 import { modelKey } from './work-model'
 import { toast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
@@ -56,11 +57,42 @@ interface WorkComposerProps {
   prefill?: { text: string; key: number; append?: boolean }
   /** Image attachments (paste, drop, attach button); off for text-only targets. */
   attachments?: boolean
+  /** Keeps unsent text under this key across task switches and restarts. */
+  draftKey?: string
+  /** Enables @-mentions: returns workspace paths matching the typed name. */
+  searchFiles?: (query: string) => Promise<string[]>
 }
 
-export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true }: WorkComposerProps) {
+const MENTION = /(?:^|\s)@([^\s@"]{0,120})$/
+const MAX_MENTIONS = 8
+
+
+export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true, draftKey, searchFiles }: WorkComposerProps) {
   const { t } = useTranslation('work')
-  const [value, setValue] = useState('')
+  const mentionListId = useId()
+  // The text and the task it belongs to change together, so a task switch
+  // never saves one task's text under another's key.
+  const [draft, setDraft] = useState(() => ({ key: draftKey, text: readDraft(draftKey) }))
+  if (draft.key !== draftKey) setDraft({ key: draftKey, text: readDraft(draftKey) })
+  const value = draft.text
+  const setValue = useCallback((next: string | ((current: string) => string)) => {
+    setDraft((current) => ({ key: current.key, text: typeof next === 'function' ? next(current.text) : next }))
+  }, [])
+  const unsaved = useRef<{ key: string; text: string } | null>(null)
+  useEffect(() => {
+    if (!draft.key) return
+    unsaved.current = { key: draft.key, text: draft.text }
+    const timer = setTimeout(() => {
+      if (unsaved.current) saveDraft(unsaved.current.key, unsaved.current.text)
+      unsaved.current = null
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [draft])
+  // Leaving a task (or the page) writes what is still pending.
+  useEffect(() => () => {
+    if (unsaved.current) saveDraft(unsaved.current.key, unsaved.current.text)
+    unsaved.current = null
+  }, [draft.key])
   const [sending, setSending] = useState(false)
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [reading, setReading] = useState(false)
@@ -70,6 +102,50 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
   const ref = useRef<HTMLTextAreaElement>(null)
   const composing = useRef(false)
   const dragDepth = useRef(0)
+  const [mention, setMention] = useState<{ start: number; query: string } | null>(null)
+  const [matches, setMatches] = useState<{ query: string; paths: string[] } | null>(null)
+  const [matchIndex, setMatchIndex] = useState(0)
+  const searchRef = useRef(searchFiles)
+  useEffect(() => { searchRef.current = searchFiles }, [searchFiles])
+  const mentionOpen = Boolean(searchFiles && mention)
+  const mentionPaths = mention && matches?.query === mention.query ? matches.paths : null
+
+  const trackMention = (text: string, caret: number | null) => {
+    if (!searchRef.current || caret === null) return setMention(null)
+    const match = MENTION.exec(text.slice(0, caret))
+    setMention((current) => {
+      if (!match) return null
+      const next = { start: caret - match[1].length - 1, query: match[1] }
+      return current?.start === next.start && current.query === next.query ? current : next
+    })
+  }
+
+  useEffect(() => {
+    const typed = mention?.query
+    const query = typed?.trim()
+    if (!typed || !query) return
+    let alive = true
+    const timer = setTimeout(() => {
+      void searchRef.current?.(query).then(
+        (paths) => { if (alive) { setMatches({ query: typed, paths: paths.slice(0, MAX_MENTIONS) }); setMatchIndex(0) } },
+        () => { if (alive) setMatches({ query: typed, paths: [] }) },
+      )
+    }, 120)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [mention])
+
+  const pickMention = (path: string) => {
+    if (!mention) return
+    const insert = `${mentionText(path)} `
+    const end = mention.start + 1 + mention.query.length
+    const caret = mention.start + insert.length
+    setValue((current) => current.slice(0, mention.start) + insert + current.slice(end))
+    setMention(null)
+    requestAnimationFrame(() => {
+      ref.current?.focus()
+      ref.current?.setSelectionRange(caret, caret)
+    })
+  }
 
   useEffect(() => {
     if (!prefill) return
@@ -80,7 +156,7 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
       node.focus()
       node.setSelectionRange(node.value.length, node.value.length)
     })
-  }, [prefill])
+  }, [prefill, setValue])
 
   const addFiles = async (files: File[]) => {
     if (!allowImages || disabled || (running && !onQueue) || sending || readingRef.current || !files.length) return
@@ -128,6 +204,8 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
       if (await send(text, attachments.map(({ data, mimeType }) => ({ data, mimeType })))) {
         setValue('')
         setAttachments([])
+        saveDraft(draftKey, '')
+        unsaved.current = null
       }
     } finally {
       setSending(false)
@@ -171,6 +249,34 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
           onRetryIngest={() => {}}
         />)}
       </div>}
+      {mentionOpen && mention && (
+        <div className="absolute inset-x-2 bottom-full z-20 mb-2 overflow-hidden rounded-[14px] bg-[var(--color-surface)] p-1 shadow-[var(--shadow-lg)]" data-work-mentions>
+          {!mention.query.trim() ? (
+            <p className="px-2.5 py-2 text-[12.5px] text-[var(--color-fg-subtle)]">{t('mentions.hint')}</p>
+          ) : mentionPaths === null ? (
+            <p className="flex items-center gap-2 px-2.5 py-2 text-[12.5px] text-[var(--color-fg-subtle)]"><Loader2 size={12} aria-hidden className="animate-spin" />{t('mentions.searching')}</p>
+          ) : mentionPaths.length === 0 ? (
+            <p className="px-2.5 py-2 text-[12.5px] text-[var(--color-fg-subtle)]">{t('mentions.empty')}</p>
+          ) : (
+            <ul id={mentionListId} role="listbox" aria-label={t('mentions.label')}>
+              {mentionPaths.map((path, index) => {
+                const slash = path.lastIndexOf('/')
+                return (
+                  <li key={path} id={`${mentionListId}-${index}`} role="option" aria-selected={index === matchIndex}
+                    onMouseDown={(event) => { event.preventDefault(); pickMention(path) }}
+                    onMouseEnter={() => setMatchIndex(index)}
+                    className={cn('flex min-w-0 cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-[13px]',
+                      index === matchIndex ? 'bg-[var(--color-bg-muted)] text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]')}>
+                    <FileText size={14} aria-hidden className="shrink-0 text-[var(--color-fg-subtle)]" />
+                    <span className="shrink-0 truncate font-medium">{path.slice(slash + 1)}</span>
+                    {slash > 0 && <span className="min-w-0 truncate text-[12px] text-[var(--color-fg-subtle)]" dir="rtl"><bdi>{path.slice(0, slash)}</bdi></span>}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
       <textarea
         ref={ref}
         rows={1}
@@ -179,7 +285,15 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
         placeholder={placeholder}
         aria-label={placeholder}
         disabled={disabled}
-        onChange={(event) => setValue(event.target.value)}
+        onChange={(event) => {
+          setValue(event.target.value)
+          trackMention(event.target.value, event.target.selectionStart)
+        }}
+        onSelect={(event) => trackMention(event.currentTarget.value, event.currentTarget.selectionStart)}
+        onBlur={() => setMention(null)}
+        aria-autocomplete={searchFiles ? 'list' : undefined}
+        aria-controls={mentionOpen ? mentionListId : undefined}
+        aria-activedescendant={mentionOpen && mentionPaths?.length ? `${mentionListId}-${matchIndex}` : undefined}
         onPaste={(event) => {
           const images = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'))
           if (!images.length) return
@@ -189,6 +303,22 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
         onCompositionStart={() => { composing.current = true }}
         onCompositionEnd={() => { composing.current = false }}
         onKeyDown={(event) => {
+          if (mentionOpen && !composing.current && !event.nativeEvent.isComposing) {
+            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setMention(null); return }
+            if (mentionPaths?.length) {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault()
+                const step = event.key === 'ArrowDown' ? 1 : -1
+                setMatchIndex((index) => (index + step + mentionPaths.length) % mentionPaths.length)
+                return
+              }
+              if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+                event.preventDefault()
+                pickMention(mentionPaths[Math.min(matchIndex, mentionPaths.length - 1)])
+                return
+              }
+            }
+          }
           if (event.key !== 'Enter' || event.shiftKey || composing.current || event.nativeEvent.isComposing) return
           event.preventDefault()
           void submit()

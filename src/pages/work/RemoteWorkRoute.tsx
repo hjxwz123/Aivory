@@ -186,6 +186,7 @@ function RemoteHome({ deviceId }: { deviceId: string | null }) {
         <WorkComposer
           autoFocus
           attachments={false}
+          draftKey={`remote:${device.id}`}
           prefill={prefill}
           disabled={!device.online}
           placeholder={device.online ? t('remote.home.placeholder', { name: device.name }) : t('remote.home.offlinePlaceholder')}
@@ -453,6 +454,7 @@ function RemoteSessionPage({ deviceId, sessionId }: { deviceId: string; sessionI
           {online && queued.length > 0 && <div className="mb-2.5"><QueuedMessages items={queued} idle={!running} /></div>}
           <WorkComposer
             attachments={false}
+            draftKey={`remote:${deviceId}:${sessionId}`}
             disabled={!online || readOnly}
             placeholder={!online ? t('remote.session.offlinePlaceholder') : readOnly ? t('session.readOnly')
               : running ? t('remote.session.runningPlaceholder') : t('remote.session.placeholder', { name: deviceName })}

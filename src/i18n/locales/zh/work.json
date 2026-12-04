@@ -59,7 +59,8 @@
     "clearSearch": "清除搜索",
     "noMatch": "没有匹配的任务",
     "newTaskHere": "在此文件夹新建任务",
-    "newTaskIn": "在「{{name}}」中新建任务"
+    "newTaskIn": "在「{{name}}」中新建任务",
+    "unread": "已完成，未查看"
   },
   "session": {
     "untitled": "未命名任务",
@@ -67,7 +68,7 @@
     "send": "发送",
     "working": "正在处理…",
     "thought": "思考过程",
-    "placeholder": "继续补充要求…",
+    "placeholder": "继续补充要求，输入 @ 引用文件…",
     "chooseModel": "选择模型",
     "process": {
       "thinking": "已思考"
@@ -377,7 +378,17 @@
     "requestTool": "Agent 请求「{{tool}}」",
     "truncated": "这里只显示工具参数的开头。",
     "deny": "拒绝",
-    "allow": "允许一次"
+    "allow": "允许一次",
+    "allowSession": {
+      "command": "本任务内始终允许此命令",
+      "edits": "本任务内允许所有修改",
+      "exact": "本任务内始终允许"
+    },
+    "denyWithReason": "拒绝并说明",
+    "reasonLabel": "告诉 Agent 应该怎么做",
+    "reasonPlaceholder": "告诉 Agent 应该怎么做，例如“改用现有的脚本”…",
+    "cancel": "取消",
+    "denyAndSend": "拒绝并发送"
   },
   "notifications": {
     "done": {
@@ -461,5 +472,11 @@
       "rate_limited": "发送太频繁，请稍后再试",
       "generic": "发送失败，请重试"
     }
+  },
+  "mentions": {
+    "label": "引用文件",
+    "hint": "输入文件名来引用工作区里的文件",
+    "searching": "正在搜索…",
+    "empty": "没有匹配的文件"
   }
 }

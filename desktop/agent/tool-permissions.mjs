@@ -35,9 +35,42 @@ async function isWorkspaceRead(cwd, input) {
   }
 }
 
+/** A file that may not exist yet still has to resolve inside the workspace. */
+async function isWorkspaceWrite(cwd, requested) {
+  if (typeof requested !== 'string' || !requested) return false
+  const normalized = requested.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ')
+  if (/^(?:[@~]|file:\/\/)/i.test(normalized) || (process.platform === 'win32' && /^\/(?!\/)/.test(normalized))) return false
+  const target = path.resolve(cwd, normalized)
+  if (!inside(cwd, target) || target === path.resolve(cwd)) return false
+  try {
+    const root = await realpath(cwd)
+    // Resolve the deepest part that exists, so a symlinked folder cannot point outside.
+    let existing = target
+    const rest = []
+    for (;;) {
+      try {
+        const canonical = await realpath(existing)
+        return inside(root, path.join(canonical, ...rest))
+      } catch {
+        if (existing === path.dirname(existing)) return false
+        rest.unshift(path.basename(existing))
+        existing = path.dirname(existing)
+      }
+    }
+  } catch {
+    return false
+  }
+}
+
+const SHELL_TOOLS = ['bash', 'pwsh', 'powershell']
+const EDIT_TOOLS = ['edit', 'write']
+const MAX_REASON = 2_000
+
 export class ToolPermissions {
   #pending = new Map()
   #stopping = false
+  /** Approvals the user extended to the rest of this task (until it closes). */
+  #grants = new Set()
 
   constructor(manager, notify, initialMode) {
     this.manager = manager
@@ -73,24 +106,51 @@ export class ToolPermissions {
     if (this.#stopping) return BLOCKED
     if (this.mode === 'read-only') return { block: true, reason: 'Read-only mode allows reading files inside the workspace.' }
 
-    const command = ['bash', 'pwsh', 'powershell'].includes(toolName) ? input.command : undefined
+    const command = SHELL_TOOLS.includes(toolName) ? input.command : undefined
     const details = typeof command === 'string' ? command : JSON.stringify(input, null, 2) ?? ''
     // Confirm the whole command. For file writes a long body can be previewed.
     if (typeof command === 'string' && command.length > 64_000) {
       return { block: true, reason: 'The command is too long to show for approval.' }
     }
-    const request = { id: randomUUID(), toolName, details: details.slice(0, 64_000), truncated: details.length > 64_000 }
+    // What "allow for this task" would cover: this exact command, every file
+    // edit inside the workspace, or otherwise this exact call.
+    const scope = typeof command === 'string' ? 'command'
+      : EDIT_TOOLS.includes(toolName) && await isWorkspaceWrite(this.cwd, input.path) ? 'edits' : 'exact'
+    const grant = scope === 'command' ? `command\u0000${command}` : scope === 'edits' ? 'edits' : `exact\u0000${toolName}\u0000${details}`
+    if (this.#stopping) return BLOCKED
+    if (this.#grants.has(grant)) return
+    const request = { id: randomUUID(), toolName, details: details.slice(0, 64_000), truncated: details.length > 64_000, scope }
     return new Promise((resolve) => {
-      this.#pending.set(request.id, { request, resolve })
+      this.#pending.set(request.id, { request, grant, resolve })
       this.notify()
     })
   }
 
-  respond(id, allow) {
+  /**
+   * Answers a pending request. `scope: 'session'` also allows matching calls
+   * for the rest of this task; a denial can carry instructions for the agent.
+   */
+  respond(id, allow, { scope = 'once', reason } = {}) {
     const pending = this.#pending.get(id)
     if (!pending) return false
     this.#pending.delete(id)
-    pending.resolve(allow ? undefined : BLOCKED)
+    if (allow) {
+      pending.resolve(undefined)
+      if (scope === 'session') {
+        this.#grants.add(pending.grant)
+        // Parallel calls already waiting for the same approval go ahead too.
+        for (const [otherId, other] of this.#pending) {
+          if (other.grant !== pending.grant) continue
+          this.#pending.delete(otherId)
+          other.resolve(undefined)
+        }
+      }
+    } else {
+      const note = typeof reason === 'string' ? reason.trim().slice(0, MAX_REASON) : ''
+      pending.resolve(note
+        ? { block: true, reason: `The user declined this tool call and said:\n${note}` }
+        : BLOCKED)
+    }
     this.notify()
     return true
   }
