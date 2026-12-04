@@ -956,6 +956,18 @@ CREATE TABLE IF NOT EXISTS conversation_shares (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_conv_shares_conv ON conversation_shares(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_conv_shares_user ON conversation_shares(user_id);
 
+-- Work sessions can exist only on a desktop. Their public snapshots are owned
+-- by the publishing account, independently of device mirroring.
+CREATE TABLE IF NOT EXISTS work_shares (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  snapshot   TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE(user_id, session_id)
+);
+
 -- Public, capability-addressed HTML previews created from assistant replies.
 -- The public handler serves html verbatim under a CSP sandbox so executable
 -- previews cannot inherit the Aivory application's origin privileges.

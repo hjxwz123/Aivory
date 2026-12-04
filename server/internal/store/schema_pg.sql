@@ -902,6 +902,17 @@ CREATE TABLE IF NOT EXISTS conversation_shares (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_conv_shares_conv ON conversation_shares(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_conv_shares_user ON conversation_shares(user_id);
 
+-- The work session itself may only exist on its originating desktop.
+CREATE TABLE IF NOT EXISTS work_shares (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  snapshot   TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  UNIQUE(user_id, session_id)
+);
+
 -- Public HTML previews. Response-level CSP sandboxing gives each document an
 -- opaque origin even though it is served by the application host.
 CREATE TABLE IF NOT EXISTS html_preview_shares (

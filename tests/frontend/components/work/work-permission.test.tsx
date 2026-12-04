@@ -57,6 +57,7 @@ vi.mock('@/store/work', () => {
   return {
     rememberedModel: () => null,
     rememberModel: () => {},
+    PENDING_ID: 'pending-user',
     useWork: Object.assign((select: (value: typeof state) => unknown) => select(state), { getState: () => state }),
   }
 })

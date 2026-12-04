@@ -13,6 +13,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { ModeSwitch } from '@/components/work/mode-switch'
 import { QueuedMessages, WorkComposer } from '@/components/work/work-composer'
 import { COMPOSER_CHIP, compactTime } from '@/components/work/work-format'
+import { WorkSessionShare } from '@/components/work/work-session-share'
 import { WorkTranscript } from '@/components/work/work-transcript'
 import { WorkNotice } from '@/components/work/work-ui'
 import { rememberDevice, rememberedDevice, remoteWorkPath } from '@/components/work/remote-work-paths'
@@ -415,6 +416,7 @@ function RemoteSessionPage({ deviceId, sessionId }: { deviceId: string; sessionI
               t('remote.session.synced', { time: compactTime(new Date(detail.session.synced_at * 1000).toISOString(), i18n.language) })
             ) : null}
           </span>
+          <WorkSessionShare sessionId={sessionId} title={title} messages={mirror?.messages ?? []} />
         </header>
 
         <div

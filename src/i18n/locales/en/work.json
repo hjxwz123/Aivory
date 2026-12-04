@@ -5,6 +5,10 @@
     "work": "Work",
     "switchTo": "Switch to {{mode}}"
   },
+  "share": {
+    "textOnly": "The public snapshot includes the conversation text from the current branch. Reasoning, tool logs and local attachments stay private.",
+    "noText": "This session has no text to share."
+  },
   "home": {
     "placeholder": "Describe the task…",
     "chooseWorkspace": "Choose folder",

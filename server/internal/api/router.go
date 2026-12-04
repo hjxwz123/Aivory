@@ -524,6 +524,9 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("GET", "/api/conversations/:id/share", requireAuth(d, requireCapabilityHandler(errSharingGroupPermission, sharingPermission, getShareHandler)))
 	mux.handle("POST", "/api/conversations/:id/share", requireAuth(d, requireCapabilityHandler(errSharingGroupPermission, sharingPermission, createShareHandler)))
 	mux.handle("DELETE", "/api/conversations/:id/share", requireAuth(d, requireCapabilityHandler(errSharingGroupPermission, sharingPermission, deleteShareHandler)))
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+		mux.handle(method, "/api/work/sessions/:id/share", requireAuth(d, requireCapabilityHandler(errSharingGroupPermission, sharingPermission, workShareHandler)))
+	}
 	mux.handle("POST", "/api/shared/:token/clone", requireAuth(d, cloneSharedConversationHandler))
 
 	mux.handle("POST", "/api/files", requireAuth(d, requireCapabilityHandler(errFileUploadGroupPermission, func(p store.UserGroupPermissions) bool { return p.AllowFileUpload }, uploadFileHandler)))
