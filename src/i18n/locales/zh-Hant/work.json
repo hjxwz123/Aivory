@@ -392,5 +392,74 @@
       "title": "Aivory · 需要你的確認",
       "body": "Agent 正在等待你允許一項操作。"
     }
+  },
+  "remote": {
+    "devices": "裝置",
+    "loadFailed": "裝置載入失敗，請稍後再試",
+    "noDevicesShort": "還沒有電腦。在電腦上登入 Aivory 桌面版後會顯示在這裡。",
+    "manageDevices": "管理裝置",
+    "online": "在線",
+    "offline": "離線",
+    "collapse": "收合 {{name}}",
+    "expand": "展開 {{name}}",
+    "noTasks": "還沒有任務",
+    "chooseDevice": "選擇電腦",
+    "deviceMissing": "找不到這台電腦，它可能已被移除。",
+    "unknownDevice": "電腦",
+    "noDevices": "還沒有可用的電腦",
+    "noDevicesBody": "在電腦上安裝並登入 Aivory 桌面版後，就能在這裡查看它的工作任務；電腦在線時，還可以遠端傳送任務。",
+    "download": "下載桌面版",
+    "home": {
+      "prompt": "讓你的電腦開始工作。",
+      "placeholder": "描述要在「{{name}}」上完成的任務…",
+      "offlinePlaceholder": "電腦離線，暫時無法傳送",
+      "offline": "「{{name}}」目前離線。打開這台電腦上的 Aivory 後就能傳送任務，已同步的任務仍可查看。",
+      "emptyFolder": "新的空資料夾",
+      "emptyFolderHint": "從網頁發起的任務會在電腦上的一個新空資料夾中執行",
+      "recent": "「{{name}}」上的最近任務",
+      "footnote": "任務在你的電腦本機執行，網頁只同步顯示對話、轉送你傳送的訊息。",
+      "suggestions": {
+        "script": {
+          "title": "寫個腳本",
+          "prompt": "寫一個 Python 腳本："
+        },
+        "page": {
+          "title": "做個網頁",
+          "prompt": "做一個單頁網頁，內容是："
+        },
+        "report": {
+          "title": "整理文件",
+          "prompt": "調查下面的主題，整理成一份 Markdown 文件："
+        }
+      }
+    },
+    "session": {
+      "running": "執行中",
+      "synced": "已同步 · {{time}}",
+      "truncated": "較早的 {{count}} 則訊息只保存在電腦上。",
+      "readOnly": "電腦上的專案資料夾已移動或刪除，這個任務只能查看。",
+      "syncing": "正在從「{{name}}」同步對話…",
+      "notSynced": "這個任務的對話還沒有同步。「{{name}}」上線後會自動同步。",
+      "offline": "「{{name}}」目前離線，可以查看已同步的對話，電腦上線後才能傳送訊息。",
+      "approvals": "「{{name}}」上有 {{count}} 項操作等待確認，請在電腦上處理。",
+      "offlinePlaceholder": "電腦離線，暫時無法傳送",
+      "runningPlaceholder": "Agent 正在工作，訊息會在目前步驟後送達…",
+      "placeholder": "傳送給「{{name}}」繼續這個任務…"
+    },
+    "errors": {
+      "device_offline": "電腦已離線，訊息沒有傳送",
+      "device_timeout": "電腦沒有回應，請確認它已連網後再試",
+      "device_rejected": "電腦拒絕了這則訊息",
+      "session_busy": "任務正忙，請稍後再傳",
+      "session_read_only": "這個任務只能查看，無法繼續",
+      "session_not_found": "電腦上已找不到這個任務",
+      "session_not_open": "電腦上的任務沒有開啟，請再試一次",
+      "model_not_found": "電腦上沒有可用的模型，請先在桌面版設定",
+      "cwd_missing": "電腦上的專案資料夾不存在",
+      "unavailable": "這台電腦暫時無法接收任務",
+      "device_not_found": "找不到這台電腦",
+      "rate_limited": "傳送太頻繁，請稍後再試",
+      "generic": "傳送失敗，請再試一次"
+    }
   }
 }

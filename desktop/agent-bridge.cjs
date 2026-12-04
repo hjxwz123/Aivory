@@ -14,7 +14,7 @@ const FORWARDED = new Set([
   'git.status', 'git.control', 'git.diff', 'git.history', 'git.commit', 'git.commitDiff', 'git.write',
   'files.list', 'files.status', 'files.read', 'files.write', 'files.search',
   'terminal.create', 'terminal.attach', 'terminal.input', 'terminal.resize', 'terminal.close', 'terminal.list',
-  'sessions.list', 'sessions.open', 'sessions.close', 'sessions.delete', 'sessions.rename',
+  'sessions.list', 'sessions.open', 'sessions.snapshot', 'sessions.close', 'sessions.delete', 'sessions.rename',
   'session.get', 'session.prompt', 'session.abort', 'session.setModel', 'session.setThinkingLevel',
   'session.setPermission', 'session.respondPermission', 'session.branch', 'session.editPrompt', 'session.retry',
   'session.steer', 'session.clearQueue', 'session.compact', 'session.image',

@@ -48,6 +48,7 @@ import { activeWorkspaceId, useWorkspaces } from '@/store/workspaces'
 import { useModels } from '@/store/models'
 import { useDomainData } from '@/store/domain-data'
 import { envNum } from '@/lib/env-config'
+import { emitDeviceEvent, type DeviceRealtimeEvent } from '@/lib/device-events'
 import type { Conversation } from '@/types/chat'
 import type { KnowledgeBaseSelectionRequestGuard } from '@/store/conversations'
 
@@ -141,6 +142,8 @@ async function runLoop(uid: string, connectionKey: string, gen: number): Promise
           }
           lastHelloUserId = uid
           everConnected = true
+          // Device presence may have changed while the stream was down.
+          emitDeviceEvent({ type: 'device.updated' })
           continue
         }
         handleEvent(ev)
@@ -161,6 +164,10 @@ async function runLoop(uid: string, connectionKey: string, gen: number): Promise
 }
 
 function handleEvent(ev: RealtimeEvent): void {
+  if (ev.type === 'device.updated' || ev.type === 'device.session.updated') {
+    emitDeviceEvent(ev as DeviceRealtimeEvent)
+    return
+  }
   if (ev.type?.startsWith('compaction.')) {
     // Automatic compaction is background maintenance. Only an explicit
     // /compact command owns user-visible progress and result feedback.

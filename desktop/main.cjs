@@ -17,6 +17,7 @@ const { ApiRequests } = require('./api-requests.cjs')
 const { ReplyNotifications } = require('./reply-notifications.cjs')
 const { AgentBridge, registerAgentBridge } = require('./agent-bridge.cjs')
 const { migrateUserData } = require('./user-data.cjs')
+const { loadDeviceIdentity } = require('./device-identity.cjs')
 
 app.setName('Aivory')
 const oldUserData = app.getPath('userData')
@@ -166,7 +167,11 @@ function registerDesktopBridge() {
     if (!trusted(event)) throw new Error('Untrusted desktop request')
     return callback(...args)
   })
-  handle('desktop:info', () => ({ version: app.getVersion(), platform: process.platform }))
+  let deviceIdentity
+  handle('desktop:info', () => {
+    deviceIdentity ??= loadDeviceIdentity(app.getPath('userData'))
+    return { version: app.getVersion(), platform: process.platform, deviceId: deviceIdentity.id, deviceName: deviceIdentity.name }
+  })
   handle('desktop:browser-login', () => browserAuth.start())
   handle('desktop:cancel-browser-login', async () => { await browserAuth.cancel(); return { status: 'cancelled' } })
   handle('desktop:check-updates', () => updateChecker.check(true))

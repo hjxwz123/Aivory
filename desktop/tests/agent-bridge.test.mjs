@@ -241,7 +241,7 @@ test('only remembered workspace folders can be revealed in the file manager', as
 test('queue, compaction and image requests are forwarded to the host', async () => {
   const ctx = setup()
   try {
-    for (const method of ['session.steer', 'session.clearQueue', 'session.compact', 'session.image']) {
+    for (const method of ['session.steer', 'session.clearQueue', 'session.compact', 'session.image', 'sessions.snapshot']) {
       await ctx.bridge.request(method, { sessionId: 's' })
       assert.equal(ctx.children[0].received.findLast((message) => message.type === 'request')?.method, method)
     }

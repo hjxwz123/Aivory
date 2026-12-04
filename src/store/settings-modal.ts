@@ -11,6 +11,7 @@ export const SETTINGS_TABS = [
   'personalization',
   'appearance',
   'notifications',
+  'devices',
   'models',
   'privacy',
   'shortcuts',

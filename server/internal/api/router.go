@@ -266,6 +266,20 @@ func NewRouter(d Deps) http.Handler {
 	// §23 realtime notify stream: one long-lived SSE connection per open tab;
 	// pushes thin conversation-change events for multi-device live sync.
 	mux.handle("GET", "/api/events", requireAuth(d, eventsStreamHandler))
+	// § devices: desktop installs mirror their local work sessions for display
+	// and accept relayed text while online. No agent runs on the server.
+	mux.handle("GET", "/api/devices", requireAuth(d, listDevicesHandler))
+	mux.handle("POST", "/api/devices/register", requireAuth(d, registerDeviceHandler))
+	mux.handle("DELETE", "/api/devices/:id", requireAuth(d, deleteDeviceHandler))
+	mux.handle("GET", "/api/devices/:id/connect", requireAuth(d, deviceConnectHandler))
+	mux.handle("GET", "/api/devices/:id/sessions", requireAuth(d, listDeviceSessionsHandler))
+	mux.handle("PUT", "/api/devices/:id/sessions", requireAuth(d, putDeviceSessionIndexHandler))
+	mux.handle("GET", "/api/devices/:id/sessions/:sid", requireAuth(d, getDeviceSessionHandler))
+	mux.handle("PUT", "/api/devices/:id/sessions/:sid", requireAuth(d, putDeviceSessionHandler))
+	mux.handle("GET", "/api/devices/:id/sessions/:sid/live", requireAuth(d, getDeviceSessionLiveHandler))
+	mux.handle("PUT", "/api/devices/:id/sessions/:sid/live", requireAuth(d, putDeviceSessionLiveHandler))
+	mux.handle("POST", "/api/devices/:id/messages", requireAuth(d, sendDeviceMessageHandler))
+	mux.handle("POST", "/api/devices/:id/commands/:cid/ack", requireAuth(d, ackDeviceCommandHandler))
 	mux.handle("GET", "/api/me", requireAuth(d, meHandler))
 	mux.handle("PATCH", "/api/me", requireAuth(d, updateMeHandler))
 	mux.handle("DELETE", "/api/me", requireAuth(d, deleteMeHandler))

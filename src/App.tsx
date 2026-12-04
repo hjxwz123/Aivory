@@ -23,7 +23,7 @@ import { useUI } from '@/store/ui'
 import { useSettingsModal } from '@/store/settings-modal'
 import { initAppUpdate, maybeApplyUpdate } from '@/lib/app-update'
 import { initRealtime, setRealtimeEnabled } from '@/lib/realtime'
-import { isChatShellPath } from '@/lib/app-paths'
+import { isChatShellPath, isWorkPath } from '@/lib/app-paths'
 import { RouteErrorBoundary } from '@/components/ui/route-error-boundary'
 import { PanelFallback } from '@/components/ui/panel-fallback'
 import { DomainDataDialog } from '@/components/domain/domain-data-dialog'
@@ -35,6 +35,8 @@ const ChatLayout = lazy(() => import('@/pages/chat/ChatLayout'))
 const ChatRoute = lazy(() => import('@/pages/chat/ChatRoute'))
 // Desktop work mode; the literal flag removes this chunk from the web build.
 const WorkRoute = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/pages/work/WorkRoute')) : null
+// Web work mode: tasks of the account's desktop devices (display and relayed text only).
+const RemoteWorkRoute = __AIVORY_DESKTOP_AGENT__ ? null : lazy(() => import('@/pages/work/RemoteWorkRoute'))
 const ProjectsList = lazy(() => import('@/pages/projects/ProjectsList'))
 const ProjectDetail = lazy(() => import('@/pages/projects/ProjectDetail'))
 const KnowledgeBasesList = lazy(() => import('@/pages/kb/KnowledgeBasesList'))
@@ -225,8 +227,15 @@ function AppContent() {
     initRealtime()
     initAppUpdate()
   }, [])
+  // Desktop: this install appears on the web's device list and mirrors its work sessions.
   useEffect(() => {
-    setRealtimeEnabled(siteLoaded && (!siteClosed || isAdmin) && isChatShellPath(location.pathname))
+    if (!__AIVORY_DESKTOP_AGENT__ || !window.aivoryDesktop?.agent) return
+    void import('@/lib/device-sync').then((sync) => sync.startDeviceSync()).catch(() => {})
+  }, [])
+  useEffect(() => {
+    // The web's work page shows device sessions, which update over the same stream.
+    const remoteWork = !__AIVORY_DESKTOP_AGENT__ && isWorkPath(location.pathname)
+    setRealtimeEnabled(siteLoaded && (!siteClosed || isAdmin) && (isChatShellPath(location.pathname) || remoteWork))
   }, [location.pathname, siteClosed, siteLoaded, isAdmin])
   // A visible route navigation can apply a pending upgrade once reload guards
   // allow it. App/tab switching only detects updates and preserves this page. The
@@ -265,6 +274,13 @@ function AppContent() {
               <Route path="/work" element={<ChatLayout />}>
                 <Route index element={<WorkRoute />} />
                 <Route path=":sessionId" element={<WorkRoute />} />
+              </Route>
+            ) : null}
+            {RemoteWorkRoute ? (
+              <Route path="/work" element={<ChatLayout />}>
+                <Route index element={<RemoteWorkRoute />} />
+                <Route path=":deviceId" element={<RemoteWorkRoute />} />
+                <Route path=":deviceId/:sessionId" element={<RemoteWorkRoute />} />
               </Route>
             ) : null}
             <Route path="/projects" element={<ChatLayout />}>

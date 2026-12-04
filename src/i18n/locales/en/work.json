@@ -399,5 +399,75 @@
       "title": "Aivory · Approval needed",
       "body": "The agent is waiting for you to allow an action."
     }
+  },
+  "remote": {
+    "devices": "Devices",
+    "loadFailed": "Couldn't load devices. Try again later.",
+    "noDevicesShort": "No computers yet. Sign in to the Aivory desktop app on a computer and it will appear here.",
+    "manageDevices": "Manage devices",
+    "online": "Online",
+    "offline": "Offline",
+    "collapse": "Collapse {{name}}",
+    "expand": "Expand {{name}}",
+    "noTasks": "No tasks yet",
+    "chooseDevice": "Choose computer",
+    "deviceMissing": "This computer can't be found. It may have been removed.",
+    "unknownDevice": "Computer",
+    "noDevices": "No computers yet",
+    "noDevicesBody": "Install and sign in to the Aivory desktop app on a computer to see its work tasks here. While it is online, you can also send it tasks.",
+    "download": "Download desktop app",
+    "home": {
+      "prompt": "Put your computer to work.",
+      "placeholder": "Describe a task for {{name}}…",
+      "offlinePlaceholder": "The computer is offline",
+      "offline": "{{name}} is offline. Open Aivory on that computer to send tasks. Synced tasks can still be viewed.",
+      "emptyFolder": "New empty folder",
+      "emptyFolderHint": "Tasks started from the web run in a new empty folder on the computer",
+      "recent": "Recent on {{name}}",
+      "footnote": "Tasks run on your computer. The web only shows the synced conversation and relays your messages.",
+      "suggestions": {
+        "script": {
+          "title": "Write a script",
+          "prompt": "Write a Python script that "
+        },
+        "page": {
+          "title": "Build a web page",
+          "prompt": "Build a single web page about "
+        },
+        "report": {
+          "title": "Write a document",
+          "prompt": "Research this topic and write it up as a Markdown document: "
+        }
+      }
+    },
+    "session": {
+      "running": "Running",
+      "synced": "Synced {{time}}",
+      "truncated": "The {{count}} earlier messages are kept on the computer only.",
+      "readOnly": "The project folder on the computer was moved or deleted, so this task is view-only.",
+      "syncing": "Syncing the conversation from {{name}}…",
+      "notSynced": "This task's conversation hasn't synced yet. It will sync when {{name}} comes online.",
+      "offline": "{{name}} is offline. You can read the synced conversation and send messages once it is back online.",
+      "approvals_one": "{{count}} action is waiting for approval on {{name}}. Handle it on the computer.",
+      "approvals_other": "{{count}} actions are waiting for approval on {{name}}. Handle them on the computer.",
+      "offlinePlaceholder": "The computer is offline",
+      "runningPlaceholder": "The agent is working. Your message arrives after the current step…",
+      "placeholder": "Send to {{name}} to continue this task…"
+    },
+    "errors": {
+      "device_offline": "The computer went offline. Your message was not sent.",
+      "device_timeout": "The computer didn't respond. Check that it is online and try again.",
+      "device_rejected": "The computer declined this message.",
+      "session_busy": "The task is busy. Try again in a moment.",
+      "session_read_only": "This task is view-only and can't continue.",
+      "session_not_found": "This task no longer exists on the computer.",
+      "session_not_open": "The task isn't open on the computer. Try again.",
+      "model_not_found": "No model is available on the computer. Set one up in the desktop app first.",
+      "cwd_missing": "The project folder doesn't exist on the computer.",
+      "unavailable": "This computer can't take tasks right now.",
+      "device_not_found": "This computer can't be found.",
+      "rate_limited": "Too many messages. Try again shortly.",
+      "generic": "Couldn't send. Try again."
+    }
   }
 }

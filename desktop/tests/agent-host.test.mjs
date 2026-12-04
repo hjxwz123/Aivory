@@ -307,9 +307,19 @@ test('the host runs a Pi session end to end: tool call, streaming, transcript an
   // Closing and reopening restores the transcript and model from the file.
   await host.call('sessions.close', { sessionId: view.sessionId })
   await assert.rejects(host.call('session.get', { sessionId: view.sessionId }), { code: 'session_not_open' })
+  // The web mirror reads a closed session from its file without opening it.
+  const snapshot = await host.call('sessions.snapshot', { sessionId: view.sessionId })
+  assert.deepEqual(snapshot.messages.map((message) => message.role), ['user', 'assistant', 'tool', 'assistant'])
+  assert.equal(snapshot.name, 'Note check')
+  assert.equal(snapshot.readOnly, false)
+  assert.equal(snapshot.running, false)
+  assert.equal(snapshot.path, '')
+  await assert.rejects(host.call('session.get', { sessionId: view.sessionId }), { code: 'session_not_open' })
   const reopened = await host.call('sessions.open', { sessionId: view.sessionId })
   assert.equal(reopened.messages.length, 4)
   assert.equal(reopened.model.id, 'mock-1')
+  // An open session answers from its runtime.
+  assert.equal((await host.call('sessions.snapshot', { sessionId: view.sessionId })).model.id, 'mock-1')
 
   await host.call('sessions.delete', { sessionId: view.sessionId })
   assert.deepEqual(await host.call('sessions.list', {}), [])

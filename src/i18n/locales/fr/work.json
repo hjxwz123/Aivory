@@ -399,5 +399,75 @@
       "title": "Aivory · Validation requise",
       "body": "L’agent attend votre accord pour une action."
     }
+  },
+  "remote": {
+    "devices": "Appareils",
+    "loadFailed": "Impossible de charger les appareils. Réessayez plus tard.",
+    "noDevicesShort": "Aucun ordinateur pour l'instant. Connectez-vous à l'application de bureau Aivory sur un ordinateur pour le voir ici.",
+    "manageDevices": "Gérer les appareils",
+    "online": "En ligne",
+    "offline": "Hors ligne",
+    "collapse": "Replier {{name}}",
+    "expand": "Déplier {{name}}",
+    "noTasks": "Aucune tâche",
+    "chooseDevice": "Choisir l'ordinateur",
+    "deviceMissing": "Cet ordinateur est introuvable. Il a peut-être été retiré.",
+    "unknownDevice": "Ordinateur",
+    "noDevices": "Aucun ordinateur pour l'instant",
+    "noDevicesBody": "Installez l'application de bureau Aivory sur un ordinateur et connectez-vous pour voir ses tâches ici. Quand il est en ligne, vous pouvez aussi lui envoyer des tâches.",
+    "download": "Télécharger l'application",
+    "home": {
+      "prompt": "Mettez votre ordinateur au travail.",
+      "placeholder": "Décrivez une tâche pour {{name}}…",
+      "offlinePlaceholder": "L'ordinateur est hors ligne",
+      "offline": "{{name}} est hors ligne. Ouvrez Aivory sur cet ordinateur pour envoyer des tâches. Les tâches synchronisées restent consultables.",
+      "emptyFolder": "Nouveau dossier vide",
+      "emptyFolderHint": "Les tâches lancées depuis le web s'exécutent dans un nouveau dossier vide sur l'ordinateur",
+      "recent": "Récemment sur {{name}}",
+      "footnote": "Les tâches s'exécutent sur votre ordinateur. Le web affiche seulement la conversation synchronisée et transmet vos messages.",
+      "suggestions": {
+        "script": {
+          "title": "Écrire un script",
+          "prompt": "Écris un script Python qui "
+        },
+        "page": {
+          "title": "Créer une page web",
+          "prompt": "Crée une page web unique sur "
+        },
+        "report": {
+          "title": "Rédiger un document",
+          "prompt": "Fais des recherches sur ce sujet et rédige un document Markdown : "
+        }
+      }
+    },
+    "session": {
+      "running": "En cours",
+      "synced": "Synchronisé {{time}}",
+      "truncated": "Les {{count}} messages précédents sont conservés uniquement sur l'ordinateur.",
+      "readOnly": "Le dossier du projet a été déplacé ou supprimé sur l'ordinateur : cette tâche est en lecture seule.",
+      "syncing": "Synchronisation de la conversation depuis {{name}}…",
+      "notSynced": "La conversation de cette tâche n'est pas encore synchronisée. Elle le sera quand {{name}} sera en ligne.",
+      "offline": "{{name}} est hors ligne. Vous pouvez lire la conversation synchronisée et enverrez des messages quand il sera de retour.",
+      "approvals_one": "{{count}} action attend une validation sur {{name}}. Traitez-la sur l'ordinateur.",
+      "approvals_other": "{{count}} actions attendent une validation sur {{name}}. Traitez-les sur l'ordinateur.",
+      "offlinePlaceholder": "L'ordinateur est hors ligne",
+      "runningPlaceholder": "L'agent travaille. Votre message arrivera après l'étape en cours…",
+      "placeholder": "Envoyer à {{name}} pour poursuivre la tâche…"
+    },
+    "errors": {
+      "device_offline": "L'ordinateur s'est déconnecté. Le message n'a pas été envoyé.",
+      "device_timeout": "L'ordinateur ne répond pas. Vérifiez qu'il est en ligne et réessayez.",
+      "device_rejected": "L'ordinateur a refusé ce message.",
+      "session_busy": "La tâche est occupée. Réessayez dans un instant.",
+      "session_read_only": "Cette tâche est en lecture seule.",
+      "session_not_found": "Cette tâche n'existe plus sur l'ordinateur.",
+      "session_not_open": "La tâche n'est pas ouverte sur l'ordinateur. Réessayez.",
+      "model_not_found": "Aucun modèle n'est disponible sur l'ordinateur. Configurez-en un dans l'application de bureau.",
+      "cwd_missing": "Le dossier du projet n'existe pas sur l'ordinateur.",
+      "unavailable": "Cet ordinateur ne peut pas recevoir de tâches pour le moment.",
+      "device_not_found": "Cet ordinateur est introuvable.",
+      "rate_limited": "Trop de messages. Réessayez bientôt.",
+      "generic": "Échec de l'envoi. Réessayez."
+    }
   }
 }

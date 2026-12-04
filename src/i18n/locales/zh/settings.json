@@ -9,7 +9,8 @@
     "privacy": "隐私",
     "shortcuts": "快捷键",
     "about": "关于",
-    "work": "工作"
+    "work": "工作",
+    "devices": "设备"
   },
   "notifications": {
     "title": "通知",
@@ -481,5 +482,40 @@
     "saved": "工作空间信息已保存",
     "saveFailed": "无法保存工作空间信息，请重试。",
     "leaveConfirm": "退出后将无法访问此工作空间的对话和资料。确定退出吗？"
+  },
+  "devices": {
+    "title": "设备",
+    "listTitle": "我的电脑",
+    "listBody": "登录了 Aivory 桌面端的电脑。网页端可以查看它们的工作任务；电脑在线时，还可以发消息让它继续工作。任务始终在电脑本地运行。",
+    "loadFailed": "设备列表加载失败",
+    "empty": "还没有电脑登录桌面端。在电脑上安装并登录 Aivory 桌面端后，会显示在这里。",
+    "download": "下载桌面端",
+    "tasks": "{{count}} 个任务",
+    "thisDevice": "此设备",
+    "online": "在线",
+    "lastSeen": "离线 · 上次在线 {{time}}",
+    "openTasks": "查看任务",
+    "remove": "移除",
+    "removed": "已移除设备",
+    "removeFailed": "移除失败",
+    "removeConfirm": "移除「{{name}}」？",
+    "removeBody": "网页端保存的任务记录会被删除，电脑上的任务和文件不受影响。如果这台电脑正在运行，它会停止同步，需要在电脑上重新开启。",
+    "sync": {
+      "title": "此电脑",
+      "body": "决定网页端能否看到这台电脑上的工作任务。",
+      "enabled": "允许网页端访问",
+      "status": {
+        "online": "已连接，网页端可以看到这台电脑",
+        "connecting": "正在连接…",
+        "offline": "暂时离线，联网后会自动重连",
+        "off": "已关闭",
+        "unavailable": "当前不可用"
+      },
+      "revoked": "已从网页端移除，重新开启后恢复",
+      "permission": "网页端新建任务的权限",
+      "permissionBody": "用于从网页端在空文件夹中新建的任务。选择「每次询问」时，写入文件和运行命令需要在这台电脑上确认。",
+      "ask": "每次询问",
+      "full": "完全访问"
+    }
   }
 }

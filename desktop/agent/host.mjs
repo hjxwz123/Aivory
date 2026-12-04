@@ -219,6 +219,8 @@ export class AgentHost {
         return this.createSession(params)
       case 'sessions.open':
         return this.openSession(text(params.sessionId, 'sessionId'))
+      case 'sessions.snapshot':
+        return this.snapshotSession(text(params.sessionId, 'sessionId'))
       case 'sessions.close': {
         const rt = this.runtimes.get(text(params.sessionId, 'sessionId'))
         if (rt && !rt.session.isStreaming && !rt.prompting && !rt.navigating && !rt.gitWriting) this.closeRuntime(rt)
@@ -495,6 +497,28 @@ export class AgentHost {
     }
     const rt = await this.attach(this.sdk.SessionManager.open(file, this.sessionDir), {})
     return this.view(rt)
+  }
+
+  /**
+   * The transcript of a session for display elsewhere (the web mirror). An open
+   * session answers from its runtime; a closed one is read from its file
+   * without loading a model or tools, so mirroring never opens sessions.
+   */
+  async snapshotSession(sessionId) {
+    const open = this.runtimes.get(sessionId)
+    if (open) return this.view(open)
+    const known = await this.locate(sessionId)
+    const manager = this.sdk.SessionManager.open(await this.insideSessionDir(known.path), this.sessionDir)
+    const branch = manager.getBranch()
+    const messages = projectEntries(branch)
+    const missing = !(await isDirectory(known.cwd))
+    return {
+      sessionId, path: '', cwd: known.cwd, name: sessionTitle(manager.getSessionName(), messages),
+      model: null, thinkingLevel: null, thinkingLevels: ['off'], running: false, contextUsage: null,
+      scratch: this.isScratch(known.cwd), permission: DEFAULT_PERMISSION, approvals: [],
+      messages, branches: userBranches(manager, branch), retry: interruptedTurn(branch),
+      stream: emptyStream(), readOnly: missing, notice: missing ? 'cwd_missing' : null,
+    }
   }
 
   async attach(manager, { model, thinkingLevel, permission }) {

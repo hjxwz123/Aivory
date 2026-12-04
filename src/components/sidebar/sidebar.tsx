@@ -107,6 +107,7 @@ import { useTranslation } from 'react-i18next'
 import { useDomainData } from '@/store/domain-data'
 import type { TFunction } from 'i18next'
 import type { Conversation } from '@/types/chat'
+import { isWorkPath } from '@/lib/app-paths'
 
 interface SidebarProps {
   variant?: 'desktop' | 'sheet'
@@ -117,7 +118,9 @@ const groupOrder: DateBucket[] = ['today', 'yesterday', 'last_7', 'last_30', 'ol
 
 // Desktop work mode chunks (absent from the web build).
 const DesktopWorkSidebar = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-sidebar')) : null
-const DesktopModeSwitch = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/mode-switch')) : null
+// The web's work mode lists the account's desktop devices and their tasks.
+const RemoteWorkSidebar = __AIVORY_DESKTOP_AGENT__ ? null : lazy(() => import('@/components/work/remote-work-sidebar'))
+const DesktopModeSwitch = lazy(() => import('@/components/work/mode-switch'))
 
 function isConversationStreaming(conversation: Conversation): boolean {
   return conversation.messages.some((message) => message.streaming)
@@ -160,8 +163,12 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
   const location = useLocation()
   // Desktop build inside the desktop shell only; the literal flag removes all
   // of this from the web build.
-  const workModeEnabled = __AIVORY_DESKTOP_AGENT__ && !activeWsId && !domainLocked && typeof window !== 'undefined' && Boolean(window.aivoryDesktop?.agent)
-  const inWorkMode = workModeEnabled && (location.pathname === '/work' || location.pathname.startsWith('/work/'))
+  const webLocked = useWorkspaces((s) => !__AIVORY_DESKTOP_AGENT__ && Boolean(s.lockedWorkspaceId))
+  const workModeEnabled = __AIVORY_DESKTOP_AGENT__
+    ? !activeWsId && !domainLocked && typeof window !== 'undefined' && Boolean(window.aivoryDesktop?.agent)
+    : !activeWsId && !webLocked
+  const inWorkMode = workModeEnabled && isWorkPath(location.pathname)
+  const WorkModeSidebar = DesktopWorkSidebar ?? RemoteWorkSidebar
   const { t } = useTranslation('chat')
   const { t: tCommon } = useTranslation('common')
   const { t: tProjects } = useTranslation('projects')
@@ -593,10 +600,10 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
         )}
       </div>
 
-      {inWorkMode && DesktopWorkSidebar ? (
-        // Desktop work mode: its own actions and the local agent's tasks.
+      {inWorkMode && WorkModeSidebar ? (
+        // Work mode: the local agent's tasks on desktop, device tasks on the web.
         <Suspense fallback={<div className="flex-1" />}>
-          <DesktopWorkSidebar collapsed={collapsed} onClose={onClose} />
+          <WorkModeSidebar collapsed={collapsed} onClose={onClose} />
         </Suspense>
       ) : (
       <>
