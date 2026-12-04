@@ -502,7 +502,7 @@
     "untitled": "無題の会話",
     "roleUser": "ユーザー",
     "roleAssistant": "アシスタント",
-    "footer": "Aivory から共有 — 思慮深い AI ワークスペース。"
+    "footer": "Aivory から共有 — 思慮深い AI スペース。"
   },
   "code": {
     "wrap": "コードを折り返す",
@@ -677,7 +677,7 @@
   "visibility": {
     "public": "公開",
     "private": "非公開",
-    "publicTooltip": "このワークスペースの全メンバーが閲覧できます",
+    "publicTooltip": "このスペースの全メンバーが閲覧できます",
     "privateTooltip": "自分だけが閲覧できます",
     "creatorOnly": "公開範囲を変更できるのは会話の作成者だけです",
     "makePublic": "公開にする",
@@ -686,9 +686,9 @@
     "madePrivate": "会話を非公開にしました",
     "updateFailed": "会話の公開範囲を変更できませんでした",
     "privateConfirmTitle": "この会話を非公開にしますか？",
-    "privateConfirmBody": "他のワークスペースメンバーは、この会話と履歴を閲覧できなくなります。他のメンバーが以前に送信したメッセージは保持され、引き続きあなたには表示されます。",
+    "privateConfirmBody": "他のスペースメンバーは、この会話と履歴を閲覧できなくなります。他のメンバーが以前に送信したメッセージは保持され、引き続きあなたには表示されます。",
     "confirmPrivate": "非公開にする",
-    "privatePermissionRequired": "このワークスペースでのロールではプライベート会話を作成できません"
+    "privatePermissionRequired": "このスペースでのロールではプライベート会話を作成できません"
   },
   "buckets": {
     "today": "今日",
@@ -762,14 +762,14 @@
     "download": "コピーをダウンロード",
     "downloaded": "個人チャット {{count}} 件をダウンロードしました。",
     "downloadFailed": "個人チャットをダウンロードできませんでした",
-    "migrateTitle": "ワークスペースに移行",
-    "migrateDescription": "チャットを {{workspace}} に移し、自分とワークスペース管理者だけが閲覧できる状態を維持します。",
+    "migrateTitle": "スペースに移行",
+    "migrateDescription": "チャットを {{workspace}} に移し、自分とスペース管理者だけが閲覧できる状態を維持します。",
     "migrateUnavailable": "{{workspace}} で非公開チャットを作成する権限がないため、ダウンロードのみ可能です。",
     "migrate": "チャットを移行",
     "confirmTitle": "個人チャットを移行しますか？",
     "confirmDescription": "すべての個人チャットが {{workspace}} に移動します。完了後に個人スペースへ自動で戻すことはできません。",
-    "privateAfterMigration": "移行したチャットは通常のワークスペースメンバーには公開されません。",
-    "adminVisibility": "ワークスペースの所有者と管理者は管理権限により閲覧できます。",
+    "privateAfterMigration": "移行したチャットは通常のスペースメンバーには公開されません。",
+    "adminVisibility": "スペースの所有者と管理者は管理権限により閲覧できます。",
     "linksCleared": "スペースをまたぐ参照を防ぐため、個人プロジェクトとナレッジベースの関連付けは解除されます。メッセージと添付ファイルは保持されます。",
     "confirmMigrate": "移行を確認",
     "migrated": "個人チャット {{count}} 件を移行しました。",
@@ -914,34 +914,34 @@
     "scrollHint": "下にスクロールしてギャラリーを表示"
   },
   "workspace": {
-    "groupPermissionCeiling": "各メンバーのサイトグループ制限も適用されます。どちらかで禁止されると作成者も操作できません。ワークスペース管理者はメンバー単位の制限を受けませんが、グループと空間全体の制限には従います。",
-    "deleteGroupDenied": "所属グループではワークスペースの削除が許可されていません。",
-    "menu": "ワークスペース",
+    "groupPermissionCeiling": "各メンバーのサイトグループ制限も適用されます。どちらかで禁止されると作成者も操作できません。スペース管理者はメンバー単位の制限を受けませんが、グループと空間全体の制限には従います。",
+    "deleteGroupDenied": "所属グループではスペースの削除が許可されていません。",
+    "menu": "スペース",
     "personal": "個人スペース",
-    "create": "ワークスペースを作成",
+    "create": "スペースを作成",
     "createBody": "完全に独立した共有スペースです。中の会話・プロジェクト・ナレッジベースは全メンバーに公開されます。",
-    "created": "ワークスペースを作成しました",
-    "createFailed": "ワークスペースを作成できませんでした。",
+    "created": "スペースを作成しました",
+    "createFailed": "スペースを作成できませんでした。",
     "limitReached": "プランの作成上限に達しました。",
-    "disabled": "このプランではワークスペースを作成できません。",
-    "namePlaceholder": "ワークスペース名",
+    "disabled": "このプランではスペースを作成できません。",
+    "namePlaceholder": "スペース名",
     "members": "メンバー",
     "membersBody": "{{count}} 名のメンバー",
     "membersLoading": "メンバーを読み込んでいます…",
-    "membersLoadFailed": "ワークスペースのメンバーを読み込めませんでした。",
+    "membersLoadFailed": "スペースのメンバーを読み込めませんでした。",
     "inviteLink": "招待リンク",
     "rotateInvite": "リンクを再発行（旧リンクは無効化）",
     "inviteRotated": "新しい招待リンクを発行しました。旧リンクは無効です。",
     "inviteRotateFailed": "招待リンクを再発行できませんでした。",
     "kick": "メンバーを削除",
     "kickFailed": "メンバーを削除できませんでした。",
-    "deleteFailed": "ワークスペースを削除できませんでした。",
-    "leaveFailed": "ワークスペースから退出できませんでした。",
-    "delete": "ワークスペースを削除",
-    "leave": "ワークスペースを退出",
+    "deleteFailed": "スペースを削除できませんでした。",
+    "leaveFailed": "スペースから退出できませんでした。",
+    "delete": "スペースを削除",
+    "leave": "スペースを退出",
     "backToPersonal": "個人スペースへ戻る",
-    "join": "ワークスペースに参加",
-    "inviteBody": "参加すると、このワークスペースの共有会話・プロジェクト・ナレッジベースにアクセスできます。個人スペースは独立したままです。",
+    "join": "スペースに参加",
+    "inviteBody": "参加すると、このスペースの共有会話・プロジェクト・ナレッジベースにアクセスできます。個人スペースは独立したままです。",
     "invitePreview": "{{owner}} が作成 · {{count}} 名",
     "inviteMissingTitle": "この招待リンクは無効です",
     "inviteMissingBody": "オーナーがリンクを再発行した可能性があります。新しいリンクを依頼してください。",
@@ -951,7 +951,7 @@
     "switchSpace": "スペースを切り替え",
     "managePermissions": "権限を管理",
     "memberPermissions": "メンバー権限",
-    "memberPermissionsBody": "{{name}} がこのワークスペースで使用・作成・管理できる内容を設定します。",
+    "memberPermissionsBody": "{{name}} がこのスペースで使用・作成・管理できる内容を設定します。",
     "permissionsSaved": "メンバー権限を更新しました。",
     "permissionsSaveFailed": "メンバー権限を更新できませんでした。",
     "permissionsConflict": "メンバー権限がサーバー側で更新されました。",
@@ -960,45 +960,45 @@
     "permissions": {
       "groups": {
         "useResources": {
-          "label": "ワークスペースのリソースを使用",
+          "label": "スペースのリソースを使用",
           "description": "会話やプロジェクトで使用できるリソースの種類を選択します。"
         },
         "createResources": {
-          "label": "ワークスペースのリソースを作成",
+          "label": "スペースのリソースを作成",
           "description": "作成権限と使用権限は個別に設定できます。"
         },
         "workspaceContent": {
-          "label": "ワークスペースのコンテンツ",
+          "label": "スペースのコンテンツ",
           "description": "プロジェクト、会話、ナレッジベースの操作を管理します。"
         }
       },
       "can_use_prompts": {
         "label": "プロンプトを使用",
-        "description": "ワークスペースのリソースライブラリにあるプロンプトを適用します。"
+        "description": "スペースのリソースライブラリにあるプロンプトを適用します。"
       },
       "can_use_skills": {
         "label": "スキルを使用",
-        "description": "ワークスペースのリソースライブラリに共有されたスキルを実行します。"
+        "description": "スペースのリソースライブラリに共有されたスキルを実行します。"
       },
       "can_use_ai_ppt": {
         "label": "AI PPT を使用",
-        "description": "グループとワークスペースの両方が許可する場合に、AI プレゼンテーションを作成・編集できます。"
+        "description": "グループとスペースの両方が許可する場合に、AI プレゼンテーションを作成・編集できます。"
       },
       "can_use_mcp": {
         "label": "MCP サービスを使用",
-        "description": "このワークスペースで利用可能な MCP サービスのツールを呼び出します。"
+        "description": "このスペースで利用可能な MCP サービスのツールを呼び出します。"
       },
       "can_create_prompts": {
         "label": "プロンプトを作成",
-        "description": "このワークスペースに新しいプロンプトを作成します。"
+        "description": "このスペースに新しいプロンプトを作成します。"
       },
       "can_create_skills": {
         "label": "スキルを作成",
-        "description": "このワークスペースに新しいスキルを作成します。"
+        "description": "このスペースに新しいスキルを作成します。"
       },
       "can_create_mcp": {
         "label": "MCP サービスを作成",
-        "description": "このワークスペースに新しい MCP サービスを登録します。"
+        "description": "このスペースに新しい MCP サービスを登録します。"
       },
       "can_create_projects": {
         "label": "プロジェクトを作成",
@@ -1006,7 +1006,7 @@
       },
       "can_create_skills_prompts": {
         "label": "スキルとプロンプトを作成",
-        "description": "ワークスペースのリソースライブラリで、自分のスキルとプロンプトを作成・管理します。"
+        "description": "スペースのリソースライブラリで、自分のスキルとプロンプトを作成・管理します。"
       },
       "can_private_conversations": {
         "label": "非公開の会話",
@@ -1014,11 +1014,11 @@
       },
       "can_create_kb": {
         "label": "ナレッジベースを作成",
-        "description": "新しいワークスペースナレッジベースを作成します。"
+        "description": "新しいスペースナレッジベースを作成します。"
       },
       "can_add_kb_files": {
         "label": "ナレッジベースにファイルを追加",
-        "description": "ワークスペースナレッジベースへファイルや貼り付け内容を追加します。"
+        "description": "スペースナレッジベースへファイルや貼り付け内容を追加します。"
       },
       "can_delete_kb_content": {
         "label": "ナレッジベースの内容を削除",
@@ -1026,11 +1026,11 @@
       },
       "can_edit_messages": {
         "label": "メッセージの編集",
-        "description": "グループとワークスペースが許可している場合、自分のメッセージを直接保存し、AI の回答を編集できます。無効でも自分のメッセージの編集と再送信は可能です。"
+        "description": "グループとスペースが許可している場合、自分のメッセージを直接保存し、AI の回答を編集できます。無効でも自分のメッセージの編集と再送信は可能です。"
       },
       "can_delete_conversations": {
         "label": "会話を削除",
-        "description": "自分で作成した会話を含め、このワークスペースのメッセージと会話を削除します。"
+        "description": "自分で作成した会話を含め、このスペースのメッセージと会話を削除します。"
       }
     },
     "roleAdmin": "管理者",
@@ -1041,18 +1041,18 @@
     "readOnlyAccess": "読み取り専用",
     "inviteOwnerOnly": "現在のリンクを表示できるのはオーナーのみです。リセットして新しいリンクを生成してください。",
     "readOnlyTitle": "読み取り専用アクセス",
-    "readOnlyBody": "あなたはこのワークスペースのゲストです。共有された会話は読めますが、メッセージは送信できません。",
-    "manageTabs": "ワークスペース管理",
+    "readOnlyBody": "あなたはこのスペースのゲストです。共有された会話は読めますが、メッセージは送信できません。",
+    "manageTabs": "スペース管理",
     "tabProfile": "基本情報",
     "tabMembers": "メンバー",
     "tabInvites": "招待",
     "tabPolicy": "機能",
     "tabAnnouncement": "お知らせ",
-    "announcementTitle": "ワークスペースのお知らせ",
-    "announcementLead": "このワークスペースのメンバーだけに表示されます。",
+    "announcementTitle": "スペースのお知らせ",
+    "announcementLead": "このスペースのメンバーだけに表示されます。",
     "announcement": {
       "enabledLabel": "お知らせを表示",
-      "enabledHint": "このお知らせをワークスペースのメンバーに表示します。",
+      "enabledHint": "このお知らせをスペースのメンバーに表示します。",
       "requireReadLabel": "閲覧を必須にする",
       "requireReadHint": "メンバーはすぐには閉じられません。",
       "rememberLabel": "非表示の選択を記憶",
@@ -1072,7 +1072,7 @@
       "barTitle": "上部お知らせバー",
       "barLead": "チャット上部に短い通知を表示します。",
       "barEnabledLabel": "上部バーを有効にする",
-      "barEnabledHint": "メンバーにはこのワークスペースの上部に表示されます。",
+      "barEnabledHint": "メンバーにはこのスペースの上部に表示されます。",
       "barHtmlLabel": "バーの内容（HTML / リンク）",
       "barHtmlHint": "短く、一行に収めてください。",
       "barHtmlPlaceholder": "メンバーへの短いお知らせ",
@@ -1080,8 +1080,8 @@
       "saved": "お知らせを保存しました"
     },
     "transfer": "所有権を移転",
-    "transferBody": "受け取り側がワークスペースのオーナー兼管理者になります。あなたは管理者のまま、オーナー専用操作は失われます。",
-    "transferConfirmHint": "確認のためワークスペース名「{{name}}」を入力してください。",
+    "transferBody": "受け取り側がスペースのオーナー兼管理者になります。あなたは管理者のまま、オーナー専用操作は失われます。",
+    "transferConfirmHint": "確認のためスペース名「{{name}}」を入力してください。",
     "transferConfirm": "移転",
     "transferDone": "所有権を移転しました。",
     "transferFailed": "所有権を移転できませんでした。",
@@ -1109,24 +1109,24 @@
     "inviteRevoke": "招待を失効",
     "inviteRevoked": "招待を失効しました。",
     "inviteRevokeFailed": "招待を失効できませんでした。",
-    "policyLoadFailed": "ワークスペースポリシーを読み込めませんでした。",
-    "policySaved": "ワークスペース機能を更新しました。",
-    "policySaveFailed": "ワークスペースポリシーを更新できませんでした。",
-    "policyConflict": "ワークスペース機能がサーバー側で更新されました。",
+    "policyLoadFailed": "スペースポリシーを読み込めませんでした。",
+    "policySaved": "スペース機能を更新しました。",
+    "policySaveFailed": "スペースポリシーを更新できませんでした。",
+    "policyConflict": "スペース機能がサーバー側で更新されました。",
     "policyConflictHint": "未保存の変更は保持されています。新しい設定を上書きしないよう、保存前に再読み込みしてください。",
     "reloadPolicy": "機能を再読み込み",
     "policy": {
       "groups": {
         "core": {
           "label": "コア機能",
-          "description": "ワークスペース全体の設定は管理者を含むすべてのメンバーに適用されます。"
+          "description": "スペース全体の設定は管理者を含むすべてのメンバーに適用されます。"
         },
         "resources": {
           "label": "リソースライブラリ",
           "description": "種類を無効にすると対応するタブが非表示になり、会話での利用も禁止されます。"
         },
         "content": {
-          "label": "ワークスペースのコンテンツ",
+          "label": "スペースのコンテンツ",
           "description": "共有ナレッジとファイル操作を管理します。"
         }
       },
@@ -1140,11 +1140,11 @@
       },
       "AllowAiPPT": {
         "label": "AI PPT",
-        "description": "このワークスペースで AI プレゼンテーションを許可します。グループとメンバーの制限も適用されます。"
+        "description": "このスペースで AI プレゼンテーションを許可します。グループとメンバーの制限も適用されます。"
       },
       "AllowPrivateChat": {
         "label": "プライベートチャット",
-        "description": "履歴に保存しない一時的なチャットを許可します。システムのユーザーグループでも許可が必要です。ワークスペース管理者にも適用されます。"
+        "description": "履歴に保存しない一時的なチャットを許可します。システムのユーザーグループでも許可が必要です。スペース管理者にも適用されます。"
       },
       "AllowMCP": {
         "label": "MCP サービス",
@@ -1152,15 +1152,15 @@
       },
       "AllowSkills": {
         "label": "スキル",
-        "description": "このワークスペースのスキルリソースを表示・利用します。"
+        "description": "このスペースのスキルリソースを表示・利用します。"
       },
       "AllowPrompts": {
         "label": "プロンプト",
-        "description": "このワークスペースのプロンプトリソースを表示・利用します。"
+        "description": "このスペースのプロンプトリソースを表示・利用します。"
       },
       "AllowKnowledgeBases": {
         "label": "ナレッジベース",
-        "description": "ワークスペースのナレッジベースとプロジェクトを作成・利用。"
+        "description": "スペースのナレッジベースとプロジェクトを作成・利用。"
       },
       "AllowMessageEditing": {
         "label": "メッセージの編集",
@@ -1168,19 +1168,19 @@
       },
       "AllowFileUpload": {
         "label": "ファイルアップロード",
-        "description": "ワークスペース会話にファイルを添付。"
+        "description": "スペース会話にファイルを添付。"
       },
       "modelAllowlist": "許可するモデル",
       "allModels": "すべてのモデル",
       "allModelsHint": "プラットフォームが提供するすべてのモデルを利用できます。",
       "noModels": "利用できるモデルがありません。",
       "creditLimit": "メンバーの月間クレジット上限",
-      "creditLimitHint": "0 は無制限。上限に達したメンバーはこのワークスペースで新しいターンを開始できません。"
+      "creditLimitHint": "0 は無制限。上限に達したメンバーはこのスペースで新しいターンを開始できません。"
     },
     "tabAudit": "監査",
     "tabStatistics": "統計",
-    "statisticsTitle": "ワークスペースの利用状況",
-    "statisticsLead": "このワークスペースの会話とツールの利用状況です。",
+    "statisticsTitle": "スペースの利用状況",
+    "statisticsLead": "このスペースの会話とツールの利用状況です。",
     "statsRange": "期間",
     "statsRange1": "今日",
     "statsRange7": "過去 7 日間",
@@ -1203,14 +1203,14 @@
     "statsInput": "入力トークン",
     "statsOutput": "出力トークン",
     "statsNoData": "この期間の利用データはありません。",
-    "statsLoadFailed": "ワークスペース統計を読み込めませんでした。",
+    "statsLoadFailed": "スペース統計を読み込めませんでした。",
     "audit": {
       "loadFailed": "監査ログを読み込めませんでした。",
       "empty": "監査記録はまだありません。",
       "target": "{{type}}",
       "actions": {
-        "workspace.created": "ワークスペース作成",
-        "workspace.deleted": "ワークスペース削除",
+        "workspace.created": "スペース作成",
+        "workspace.deleted": "スペース削除",
         "workspace.transferred": "所有権移転",
         "member.joined": "メンバー参加",
         "member.left": "メンバー退室",
@@ -1223,7 +1223,7 @@
         "resource.visibility_changed": "リソース公開範囲変更",
         "policy.updated": "機能ポリシー変更",
         "announcement.updated": "お知らせを更新",
-        "workspace.profile_updated": "ワークスペース情報を更新"
+        "workspace.profile_updated": "スペース情報を更新"
       }
     },
     "domainLocked": "管理者により個人スペースがロックされています"

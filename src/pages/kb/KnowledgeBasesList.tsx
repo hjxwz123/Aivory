@@ -185,7 +185,7 @@ export default function KnowledgeBasesList() {
         !canUseKnowledgeBases
           ? canUseWorkspaceKnowledgeBases
             ? t('kb:groupPermissionRequired')
-            : t('kb:workspaceDisabledBody', { defaultValue: 'The workspace administrator has disabled knowledge bases.' })
+            : t('kb:workspaceDisabledBody', { defaultValue: 'The space administrator has disabled knowledge bases.' })
           : t('kb:workspaceCreatePermissionRequired'),
       )
       return
@@ -244,11 +244,11 @@ export default function KnowledgeBasesList() {
             ) : !canUseKnowledgeBases ? (
               <EmptyState
                 icon={<Database size={20} aria-hidden />}
-                title={t('kb:workspaceDisabledTitle', { defaultValue: 'Knowledge bases are unavailable in this workspace.' })}
+                title={t('kb:workspaceDisabledTitle', { defaultValue: 'Knowledge bases are unavailable in this space.' })}
                 description={
                   canUseWorkspaceKnowledgeBases
                     ? t('kb:groupPermissionRequired', { defaultValue: 'Your user group does not have knowledge-base access.' })
-                    : t('kb:workspaceDisabledBody', { defaultValue: 'The workspace administrator has disabled knowledge bases.' })
+                    : t('kb:workspaceDisabledBody', { defaultValue: 'The space administrator has disabled knowledge bases.' })
                 }
               />
             ) : loading ? (
@@ -259,7 +259,7 @@ export default function KnowledgeBasesList() {
                   loadError === 'knowledge_base_group_permission_required'
                     ? t('kb:groupPermissionRequired', { defaultValue: 'Your user group does not have knowledge-base access.' })
                     : loadError === 'workspace_knowledge_base_disabled'
-                      ? t('kb:workspaceDisabledBody', { defaultValue: 'The workspace administrator has disabled knowledge bases.' })
+                      ? t('kb:workspaceDisabledBody', { defaultValue: 'The space administrator has disabled knowledge bases.' })
                     : knowledgeBaseErrorText(t, loadError, loadError)
                 }
                 retry={canUseKnowledgeBases ? () => void load() : undefined}

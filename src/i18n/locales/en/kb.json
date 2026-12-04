@@ -78,9 +78,9 @@
     "chunkCount_one": "{{count}} chunk",
     "chunkCount_other": "{{count}} chunks",
     "makePrivate": "Make private",
-    "makeShared": "Share with workspace",
-    "visibilityPrivate": "Knowledge base is now private to you and workspace admins.",
-    "visibilityShared": "Knowledge base is now shared with the workspace.",
+    "makeShared": "Share with space",
+    "visibilityPrivate": "Knowledge base is now private to you and space admins.",
+    "visibilityShared": "Knowledge base is now shared with the space.",
     "visibilityFailed": "Could not update the visibility.",
     "summary": {
       "documents": "Documents",
@@ -100,7 +100,7 @@
   "groupPermissionRequired": "Your user group does not have knowledge-base access.",
   "accessRevokedTitle": "Knowledge-base access removed",
   "accessRevokedBody": "This knowledge base was deleted or is no longer shared with you.",
-  "workspaceCreatePermissionRequired": "You do not have permission to create knowledge bases in this workspace.",
+  "workspaceCreatePermissionRequired": "You do not have permission to create knowledge bases in this space.",
   "fileUploadPermissionRequired": "Your user group does not have permission to upload files.",
   "sharingPermissionRequired": "Your user group does not have permission to share knowledge bases.",
   "permissionChanged": "Your access changed. The knowledge base has been refreshed.",
@@ -108,7 +108,7 @@
   "access": {
     "read": "Read only",
     "write": "Can upload",
-    "workspace": "Workspace",
+    "workspace": "Space",
     "owner": "Owner",
     "ownerName": "Owner: {{name}}",
     "sharedBy": "Shared by {{name}}"
@@ -132,14 +132,14 @@
   "workspaceMembers": {
     "action": "Member permissions",
     "title": "Knowledge-base member permissions",
-    "description": "These settings apply only to this library, within the limits of the system user group, workspace switches and member permissions.",
+    "description": "These settings apply only to this library, within the limits of the system user group, space switches and member permissions.",
     "member": "Member",
     "addFiles": "Add files",
     "deleteContent": "Delete content",
-    "manager": "Workspace owner or admin",
-    "disabledByWorkspace": "Restricted by group, workspace or member permissions",
-    "loadFailed": "Could not load workspace members.",
-    "empty": "No workspace members."
+    "manager": "Space owner or admin",
+    "disabledByWorkspace": "Restricted by group, space or member permissions",
+    "loadFailed": "Could not load space members.",
+    "empty": "No space members."
   },
   "deleted": "Knowledge base deleted",
   "deleteAction": "Delete knowledge base",
@@ -152,6 +152,6 @@
     "count_one": "{{count}} knowledge base",
     "count_other": "{{count}} knowledge bases"
   },
-  "workspaceDisabledTitle": "Knowledge bases are unavailable in this workspace.",
-  "workspaceDisabledBody": "The workspace administrator has disabled knowledge bases."
+  "workspaceDisabledTitle": "Knowledge bases are unavailable in this space.",
+  "workspaceDisabledBody": "The space administrator has disabled knowledge bases."
 }

@@ -559,7 +559,7 @@ export default function AdminUsage() {
               <DetailItem label={t('usage.table.model')} value={selectedRecord ? modelLabel(selectedRecord.model_id) : ''} />
               <DetailItem label={t('usage.table.channel', { defaultValue: 'Channel' })} value={selectedRecord?.channel_name || selectedRecord?.channel_id || '—'} />
               <DetailItem label={t('usage.table.purpose')} value={selectedRecord ? purposeLabel(selectedRecord.purpose) : ''} />
-              <DetailItem label={t('usage.detail.workspace', { defaultValue: 'Workspace' })} value={selectedRecord?.workspace_name || selectedRecord?.workspace_id || '—'} />
+              <DetailItem label={t('usage.detail.workspace', { defaultValue: 'Space' })} value={selectedRecord?.workspace_name || selectedRecord?.workspace_id || '—'} />
               <DetailItem label={t('usage.table.in')} value={selectedRecord ? selectedRecord.input_tokens.toLocaleString() : ''} />
               <DetailItem label={t('usage.table.out')} value={selectedRecord ? selectedRecord.output_tokens.toLocaleString() : ''} />
               <DetailItem label={t('usage.table.cacheReadTokens')} value={selectedRecord ? (selectedRecord.cache_read_tokens ?? 0).toLocaleString() : ''} />

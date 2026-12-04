@@ -79,7 +79,7 @@
     "desktopVersion": "Application pour ordinateur",
     "checkUpdates": "Rechercher des mises à jour",
     "title": "À propos",
-    "tagline": "Un espace de travail IA auto-hébergé et open source pour les particuliers et les équipes",
+    "tagline": "Un espace IA auto-hébergé et open source pour les particuliers et les équipes",
     "description": "Aivory réunit le chat multi-modèles, l'analyse de fichiers, la recherche web, l'exécution de code, la génération d'images et la recherche documentaire dans un même flux de travail continu.",
     "descriptionDetail": "Changez de modèle sans perdre le contexte, organisez le travail en projets et espaces partagés, et gérez les fournisseurs, les autorisations, l'usage, le stockage et la sécurité sur votre propre infrastructure.",
     "version": "Version",
@@ -281,8 +281,8 @@
         "passkey_insecure_origin": "Les clés d'accès nécessitent une connexion HTTPS (ou localhost). Ouvrez ce site en connexion sécurisée."
       }
     },
-    "workspaceTitle": "Espace de travail",
-    "workspaceBody": "L'espace de travail auquel vous appartenez. En le quittant, vous perdez l'accès à ses conversations et fichiers."
+    "workspaceTitle": "Espace",
+    "workspaceBody": "L'espace auquel vous appartenez. En le quittant, vous perdez l'accès à ses conversations et fichiers."
   },
   "appearance": {
     "homeScene": {
@@ -484,10 +484,10 @@
     "signOut": "Se déconnecter"
   },
   "work": {
-    "subtitle": "Consultez les informations de votre espace de travail actuel.",
+    "subtitle": "Consultez les informations de votre espace actuel.",
     "icon": "Icône",
     "description": "Présentation",
-    "descriptionPlaceholder": "Présentez cet espace de travail…",
+    "descriptionPlaceholder": "Présentez cet espace…",
     "noDescription": "Aucune présentation renseignée.",
     "saved": "Informations enregistrées",
     "saveFailed": "Impossible d’enregistrer les informations. Réessayez.",

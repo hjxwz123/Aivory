@@ -44,7 +44,7 @@
   "switchCta": "Changer",
   "upgradeCta": "Passer à un forfait supérieur",
   "upgradeTitle": "Passer à {{name}}",
-  "upgradeBody": "Les changements de groupe sont gérés par un administrateur. Contactez l'administrateur de votre espace de travail pour rejoindre ce groupe.",
+  "upgradeBody": "Les changements de groupe sont gérés par un administrateur. Contactez l'administrateur de votre espace pour rejoindre ce groupe.",
   "priceFree": "Gratuit",
   "loadFailed": "Impossible de charger les groupes",
   "loadPackagesFailed": "Impossible de charger les forfaits de crédits permanents",

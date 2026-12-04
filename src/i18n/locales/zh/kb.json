@@ -76,9 +76,9 @@
     "loadFailedTitle": "无法加载此知识库",
     "chunkCount": "{{count}} 个切片",
     "makePrivate": "设为私有",
-    "makeShared": "共享到工作空间",
+    "makeShared": "共享到空间",
     "visibilityPrivate": "知识库已设为私有，仅你和管理员可见。",
-    "visibilityShared": "知识库已共享给工作空间全体成员。",
+    "visibilityShared": "知识库已共享给空间全体成员。",
     "visibilityFailed": "更新可见范围失败。",
     "summary": {
       "documents": "文档",
@@ -97,7 +97,7 @@
   "groupPermissionRequired": "所在用户组无知识库权限。",
   "accessRevokedTitle": "知识库访问权限已移除",
   "accessRevokedBody": "此知识库已被删除，或已不再向你分享。",
-  "workspaceCreatePermissionRequired": "你没有在此工作空间创建知识库的权限。",
+  "workspaceCreatePermissionRequired": "你没有在此空间创建知识库的权限。",
   "fileUploadPermissionRequired": "所在用户组没有上传文件的权限。",
   "sharingPermissionRequired": "所在用户组没有分享知识库的权限。",
   "permissionChanged": "你的访问权限已变化，知识库已刷新。",
@@ -105,7 +105,7 @@
   "access": {
     "read": "只读",
     "write": "可上传",
-    "workspace": "工作空间",
+    "workspace": "空间",
     "owner": "创建者",
     "ownerName": "创建者：{{name}}",
     "sharedBy": "由 {{name}} 分享"
@@ -129,14 +129,14 @@
   "workspaceMembers": {
     "action": "成员权限",
     "title": "知识库成员权限",
-    "description": "这些设置仅适用于当前知识库，不能超出系统用户组、工作空间功能开关与成员总权限。",
+    "description": "这些设置仅适用于当前知识库，不能超出系统用户组、空间功能开关与成员总权限。",
     "member": "成员",
     "addFiles": "添加文件",
     "deleteContent": "删除内容",
-    "manager": "工作空间所有者或管理员",
-    "disabledByWorkspace": "系统用户组、工作空间或成员权限已限制",
-    "loadFailed": "无法加载工作空间成员。",
-    "empty": "工作空间暂无成员。"
+    "manager": "空间所有者或管理员",
+    "disabledByWorkspace": "系统用户组、空间或成员权限已限制",
+    "loadFailed": "无法加载空间成员。",
+    "empty": "空间暂无成员。"
   },
   "deleted": "知识库已删除",
   "deleteAction": "删除知识库",
@@ -148,6 +148,6 @@
     "noMatchesBody": "换个名称或关键词试试。",
     "count": "共 {{count}} 个知识库"
   },
-  "workspaceDisabledTitle": "此工作空间未开放知识库",
-  "workspaceDisabledBody": "工作空间管理员已关闭知识库功能。"
+  "workspaceDisabledTitle": "此空间未开放知识库",
+  "workspaceDisabledBody": "空间管理员已关闭知识库功能。"
 }

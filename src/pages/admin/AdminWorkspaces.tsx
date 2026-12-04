@@ -81,7 +81,7 @@ export default function AdminWorkspaces() {
       const { workspaces } = await workspacesApi.adminList()
       setRows(workspaces)
     } catch {
-      setLoadError(t('workspaces.loadFailed', { defaultValue: 'Could not load workspaces.' }))
+      setLoadError(t('workspaces.loadFailed', { defaultValue: 'Could not load spaces.' }))
     } finally {
       setLoading(false)
     }
@@ -99,9 +99,9 @@ export default function AdminWorkspaces() {
       await workspacesApi.adminRemove(id)
       setRows((r) => r.filter((w) => w.id !== id))
       setSelected(null)
-      toast.success(t('workspaces.deleted', { defaultValue: 'Workspace deleted.' }))
+      toast.success(t('workspaces.deleted', { defaultValue: 'Space deleted.' }))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('workspaces.deleteFailed', { defaultValue: 'Could not delete the workspace.' }))
+      toast.error(error instanceof Error ? error.message : t('workspaces.deleteFailed', { defaultValue: 'Could not delete the space.' }))
     } finally {
       deletingRef.current = false
       setDeleting(false)
@@ -115,7 +115,7 @@ export default function AdminWorkspaces() {
   return (
     <section>
       <AdminPageHeader
-        title={t('workspaces.title', { defaultValue: 'Workspaces' })}
+        title={t('workspaces.title', { defaultValue: 'Spaces' })}
         description={t('workspaces.subtitle', { defaultValue: 'Every collaborative space, its owner and member count.' })}
         actions={<WorkspaceAdminControls onSaved={() => void load()} />}
       />
@@ -187,7 +187,7 @@ function WorkspaceDetail({
     workspacesApi
       .adminDetail(id)
       .then(setData)
-      .catch(() => toast.error(t('workspaces.loadFailed', { defaultValue: 'Could not load workspaces.' })))
+      .catch(() => toast.error(t('workspaces.loadFailed', { defaultValue: 'Could not load spaces.' })))
   }, [id, t])
 
   if (!data) {
@@ -229,7 +229,7 @@ function WorkspaceDetail({
         className="inline-flex items-center gap-1 text-[13px] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] rounded-[6px]"
       >
         <ChevronLeft size={14} aria-hidden />
-        {t('workspaces.back', { defaultValue: 'All workspaces' })}
+        {t('workspaces.back', { defaultValue: 'All spaces' })}
       </button>
       <AdminPageHeader
         className="mt-3"
@@ -253,7 +253,7 @@ function WorkspaceDetail({
         actions={(
           <Button size="sm" variant="destructive" onClick={() => onDelete(id)} className="max-sm:min-h-[var(--tap-min)]">
             <Trash2 size={13} aria-hidden />
-            {t('workspaces.delete', { defaultValue: 'Delete workspace' })}
+            {t('workspaces.delete', { defaultValue: 'Delete space' })}
           </Button>
         )}
       />
@@ -344,7 +344,7 @@ function WorkspaceDetail({
       <Dialog open={confirm === id} onOpenChange={(v) => onConfirmChange(v ? id : null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>{t('workspaces.deleteTitle', { defaultValue: 'Delete this workspace?' })}</DialogTitle>
+            <DialogTitle>{t('workspaces.deleteTitle', { defaultValue: 'Delete this space?' })}</DialogTitle>
             <DialogDescription>
               {t('workspaces.deleteBody', {
                 defaultValue: 'Every conversation, project and knowledge base inside is removed and all members lose access. This cannot be undone.',
@@ -356,7 +356,7 @@ function WorkspaceDetail({
               {t('actions.cancel', { ns: 'common' })}
             </Button>
             <Button variant="destructive" loading={deleting} onClick={() => void doDelete(id)}>
-              {t('workspaces.delete', { defaultValue: 'Delete workspace' })}
+              {t('workspaces.delete', { defaultValue: 'Delete space' })}
             </Button>
           </DialogFooter>
         </DialogContent>
