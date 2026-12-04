@@ -60,12 +60,18 @@
   gap: 2px;
   overflow-x: auto;
   scrollbar-width: thin;
+}
+.desktopActions > * { flex-shrink: 0; }
+
+.revealOnHover {
   opacity: 0;
   pointer-events: none;
   transition: opacity 140ms ease-out;
 }
-.desktopActions > * { flex-shrink: 0; }
-.desktopActions[data-visible='true'], .footer:focus-within .desktopActions { opacity: 1; pointer-events: auto; }
+.revealOnHover[data-visible='true'],
+.footer:focus-within .desktopActions.revealOnHover,
+.message:hover .userFooter.revealOnHover,
+.userFooter.revealOnHover:has(:focus-visible) { opacity: 1; pointer-events: auto; }
 
 .mobileActions { display: flex; flex: 1; min-inline-size: 0; align-items: center; }
 .mobileAction {
@@ -107,9 +113,9 @@
 }
 
 @media (hover: none) {
-  .desktopActions { opacity: 1; pointer-events: auto; }
+  .revealOnHover { opacity: 1; pointer-events: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .branchButton, .desktopActions, .mobileAction { transition: none; }
+  .branchButton, .revealOnHover, .mobileAction { transition: none; }
 }

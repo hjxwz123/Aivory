@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { Markdown } from '@/components/chat/markdown'
 import type { Citation } from '@/types/chat'
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-i18next')>(),
   useTranslation: () => ({
     t: (_key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? _key,
   }),

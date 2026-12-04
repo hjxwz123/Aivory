@@ -40,7 +40,7 @@ try {
   async function branchText() {
     return page.$eval('[data-message-branch]', (node) => node.textContent)
   }
-  async function inline() {
+  async function inline({ branchAtEnd = false } = {}) {
     const measurements = await page.$eval('[data-message-footer]', (node) => {
       const rect = (selector) => {
         const r = node.querySelector(selector).getBoundingClientRect()
@@ -54,7 +54,8 @@ try {
       }
     })
     assert.equal(measurements.overflow, false, JSON.stringify(measurements))
-    assert.ok(measurements.actions.left >= measurements.branch.right - 1)
+    if (branchAtEnd) assert.ok(measurements.branch.left >= measurements.actions.right - 1)
+    else assert.ok(measurements.actions.left >= measurements.branch.right - 1)
     assert.ok(Math.abs(measurements.branch.top + measurements.branch.height / 2 - measurements.copy.top - measurements.copy.height / 2) <= 1, 'Branch and actions must share one row')
     return measurements
   }
@@ -125,9 +126,36 @@ try {
       assert.ok(await page.$('[data-message-actions]'))
       checks++
 
-      await configure({ branchCount: 4, role: 'user', text: '请比较这几个安排。' })
-      await inline()
+      await configure({ branchCount: 4, role: 'user', text: '你是谁' })
+      const userMeasures = await inline({ branchAtEnd: width === 1280 })
       assert.equal(await page.$('[data-message-actions] button[aria-label="重新生成"]'), null)
+      if (width === 1280) {
+        const bubble = '[data-user-message-bubble]'
+        const footer = '[data-message-footer]'
+        const userBranch = '[data-message-branch]'
+        const waitForVisibility = (opacity) => page.waitForFunction((selector, expected) => {
+          const node = document.querySelector(selector)
+          const footerOpacity = Number(getComputedStyle(node).opacity)
+          return ['[data-message-branch]', '[data-message-actions]'].every((child) =>
+            footerOpacity * Number(getComputedStyle(node.querySelector(child)).opacity) === expected)
+        }, {}, footer, opacity)
+        const bubbleRight = await page.$eval(bubble, (node) => node.getBoundingClientRect().right)
+        assert.ok(Math.abs(bubbleRight - userMeasures.branch.right) <= 1, 'The switcher should align with the right edge of the user bubble')
+        await page.mouse.click(1270, 830)
+        await waitForVisibility(0)
+        await page.hover(bubble)
+        await waitForVisibility(1)
+        const { branch } = await inline({ branchAtEnd: true })
+        assert.equal(branch.left, userMeasures.branch.left)
+        assert.equal(branch.right, userMeasures.branch.right)
+        await page.click(`${userBranch} button[aria-label="上一个分支"]`)
+        assert.equal(await branchText(), '3/4')
+        await page.mouse.move(1270, 830)
+        await waitForVisibility(0)
+        await page.keyboard.press('Tab')
+        assert.ok(await page.$eval(footer, (node) => node.contains(document.activeElement)))
+        await waitForVisibility(1)
+      }
       checks++
 
       await configure({ role: 'assistant', branchCount: 128, text: '较多分支的回答。' })
