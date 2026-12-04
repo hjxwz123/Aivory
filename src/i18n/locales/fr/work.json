@@ -532,6 +532,20 @@
     "addMcp": "Ajouter votre service MCP",
     "addSkill": "Ajouter votre compétence"
   },
+  "voice": {
+    "start": "Saisie vocale",
+    "stop": "Arrêter l'enregistrement",
+    "connecting": "Connexion…",
+    "transcribing": "Transcription…",
+    "unavailable": "La saisie vocale n'est pas configurée",
+    "unsupported": "La saisie vocale n'est pas prise en charge dans ce navigateur.",
+    "permission": "L'accès au microphone a été refusé.",
+    "failed": "Impossible de transcrire l'enregistrement.",
+    "insufficientCredits": "Crédits insuffisants pour la reconnaissance vocale par modèle. Vous pouvez passer à la reconnaissance du navigateur dans Paramètres → Modèles.",
+    "creditsExhausted": "Vos crédits sont épuisés : la saisie vocale s'est arrêtée.",
+    "no-microphone": "Aucun microphone détecté.",
+    "network": "La reconnaissance vocale du navigateur nécessite une connexion réseau. Vérifiez votre connexion et réessayez."
+  },
   "account": {
     "group": "Compte Aivory",
     "default": "Par défaut",
@@ -556,6 +570,7 @@
     "now": "Maintenant",
     "otherTimes": "Autres heures",
     "perMillion": "Par million de tokens",
+    "spent": "Utilisés",
     "credits": "{{credits}} crédits",
     "liveUsage": "{{credits}} crédits · {{tokens}} tokens jusqu’ici",
     "liveTokens": "{{tokens}} tokens jusqu’ici"

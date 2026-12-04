@@ -523,6 +523,20 @@
     "addMcp": "添加我的 MCP 服务",
     "addSkill": "添加我的技能"
   },
+  "voice": {
+    "start": "语音输入",
+    "stop": "停止录音",
+    "connecting": "连接中…",
+    "transcribing": "转写中…",
+    "unavailable": "语音输入尚未配置",
+    "unsupported": "当前浏览器不支持语音输入。",
+    "permission": "麦克风权限被拒绝。",
+    "failed": "无法转写本次录音。",
+    "insufficientCredits": "积分不足，无法使用大模型语音识别。可在「设置 → 模型」中改用浏览器识别。",
+    "creditsExhausted": "积分已用完，语音输入已停止。",
+    "no-microphone": "未检测到麦克风。",
+    "network": "浏览器语音识别需要联网，请检查网络后重试。"
+  },
   "account": {
     "group": "Aivory 账号",
     "default": "默认",
@@ -547,6 +561,7 @@
     "now": "当前",
     "otherTimes": "其他时段",
     "perMillion": "每百万 token",
+    "spent": "共消耗",
     "credits": "{{credits}} 积分",
     "liveUsage": "已消耗 {{credits}} 积分 · {{tokens}} tokens",
     "liveTokens": "已用 {{tokens}} tokens"

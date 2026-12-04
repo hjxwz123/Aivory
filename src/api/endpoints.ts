@@ -600,11 +600,11 @@ export const audioApi = {
   /** Transcribe a recorded audio blob via the admin-configured voice model.
    *  `durationMs` is the recording length; the server measures WAV uploads
    *  itself and only uses it for formats it cannot measure (§ voice billing). */
-  transcribe: (file: Blob, filename = 'audio.webm', durationMs?: number) => {
+  transcribe: (file: Blob, filename = 'audio.webm', durationMs?: number, signal?: AbortSignal) => {
     const fd = new FormData()
     fd.append('file', file, filename)
     if (durationMs && durationMs > 0) fd.append('duration_ms', String(Math.round(durationMs)))
-    return api<{ text: string }>('/audio/transcriptions', { method: 'POST', body: fd })
+    return api<{ text: string }>('/audio/transcriptions', { method: 'POST', body: fd, signal })
   },
 }
 

@@ -525,7 +525,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
           <div className="mx-auto w-full max-w-[var(--layout-message-max-w)] px-[var(--layout-gutter-mobile)] pb-8 pt-4 sm:px-8">
             {view.readOnly ? <WorkNotice tone="warning" className="mb-6">{t('session.readOnly')}</WorkNotice> : null}
             {view.notice ? <WorkNotice className="mb-6">{view.notice}</WorkNotice> : null}
-            <WorkTranscript view={view} stream={stream}
+            <WorkTranscript view={view} stream={stream} models={models}
               onSwitchBranch={(userId) => run(() => useWork.getState().switchBranch(sessionId, userId))}
               onEdit={(userId, text) => perform(() => useWork.getState().editPrompt(sessionId, userId, text))}
               onRetry={() => run(() => useWork.getState().retry(sessionId))}

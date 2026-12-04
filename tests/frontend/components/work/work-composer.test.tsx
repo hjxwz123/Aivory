@@ -3,9 +3,31 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type { VoiceStreamHandlers } from '@/lib/audio-stream'
+import type { BrowserSpeechHandlers } from '@/lib/browser-speech'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => values?.count !== undefined ? `${key}:${values.count}` : key }) }))
+const voice = vi.hoisted(() => ({
+  user: null as { id: string; role: string; settings?: Record<string, unknown>; permissions?: { allow_voice_transcription: boolean } } | null,
+  capabilities: vi.fn(), transcribe: vi.fn(), encodeWav: vi.fn(), startStream: vi.fn(), startBrowser: vi.fn(), browserSupported: false,
+}))
+
+vi.mock('react-i18next', async (load) => ({
+  ...await load<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => values?.count !== undefined ? `${key}:${values.count}` : key }),
+}))
 vi.mock('@/hooks/use-toast', () => ({ toast: { error: vi.fn() } }))
+vi.mock('@/store/auth', () => ({ useAuth: (select: (state: { user: typeof voice.user }) => unknown) => select({ user: voice.user }) }))
+vi.mock('@/api/endpoints', async (load) => ({
+  ...await load<typeof import('@/api/endpoints')>(),
+  audioApi: { capabilities: voice.capabilities, transcribe: voice.transcribe },
+}))
+vi.mock('@/lib/audio', () => ({ encodeWavFromBlob: voice.encodeWav }))
+vi.mock('@/lib/audio-stream', () => ({ startVoiceStream: voice.startStream }))
+vi.mock('@/lib/browser-speech', async (load) => ({
+  ...await load<typeof import('@/lib/browser-speech')>(),
+  browserSpeechSupported: () => voice.browserSupported,
+  startBrowserSpeech: voice.startBrowser,
+}))
 
 const { WorkComposer, QueuedMessages, ContextMeter } = await import('@/components/work/work-composer')
 
@@ -13,6 +35,8 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  voice.user = null
+  voice.browserSupported = false
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -21,6 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  vi.unstubAllGlobals()
 })
 
 const render = (element: React.ReactElement) => act(async () => root.render(createElement(TooltipProvider, null, element)))
@@ -74,6 +99,82 @@ describe('work composer', () => {
     expect(textarea().value).toBe('queued one\n\ndraft')
     await render(createElement(WorkComposer, { ...props, prefill: { text: 'replace', key: 2 } }))
     expect(textarea().value).toBe('replace')
+  })
+})
+
+describe('work composer dictation', () => {
+  it('records a clip with the server voice model and appends the transcription to a draft', async () => {
+    voice.user = { id: 'clip-user', role: 'user' }
+    voice.capabilities.mockResolvedValue({ provider: 'gpt', enabled: true })
+    const release = vi.fn()
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop: release }] }))
+    vi.stubGlobal('navigator', Object.create(navigator, { mediaDevices: { value: { getUserMedia } } }))
+    vi.stubGlobal('MediaRecorder', class {
+      mimeType = 'audio/webm'
+      state = 'inactive'
+      ondataavailable?: (event: { data: Blob }) => void
+      onstop?: () => void
+      start() { this.state = 'recording' }
+      stop() {
+        this.state = 'inactive'
+        this.ondataavailable?.({ data: new Blob(['audio']) })
+        this.onstop?.()
+      }
+    })
+    const wav = new Blob(['wave'], { type: 'audio/wav' })
+    voice.encodeWav.mockResolvedValue(wav)
+    voice.transcribe.mockResolvedValue({ text: 'run the tests' })
+    const onSubmit = vi.fn(async () => true)
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit }))
+    await type('please')
+    await act(async () => action('voice')!.click())
+    expect(getUserMedia).toHaveBeenCalledWith({ audio: true })
+    expect(action('voice')?.getAttribute('aria-label')).toBe('voice.stop')
+    expect(action('send')?.disabled).toBe(true)
+    await act(async () => action('voice')!.click())
+    expect(release).toHaveBeenCalledOnce()
+    expect(voice.transcribe).toHaveBeenCalledWith(wav, 'audio.wav', expect.any(Number), expect.any(AbortSignal))
+    expect(textarea().value).toBe('please run the tests')
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('previews live speech and cancels it when switching to a different task', async () => {
+    voice.user = { id: 'stream-user', role: 'user' }
+    voice.capabilities.mockResolvedValue({ provider: 'volcano', enabled: true })
+    let handlers!: VoiceStreamHandlers
+    const cancel = vi.fn()
+    voice.startStream.mockImplementationOnce(async (callbacks: VoiceStreamHandlers) => {
+      handlers = callbacks
+      handlers.onReady?.()
+      return { cancel, stop: vi.fn() }
+    })
+    const props = { placeholder: 'p', onSubmit: vi.fn(async () => true) }
+    await render(createElement(WorkComposer, { ...props, draftKey: 'voice-task-a' }))
+    await type('existing draft')
+    await act(async () => action('voice')!.click())
+    await act(async () => handlers.onPartial?.('live speech'))
+    expect(container.querySelector('[data-work-voice-preview]')?.textContent).toBe('live speech')
+    expect(textarea().value).toBe('existing draft')
+    await render(createElement(WorkComposer, { ...props, draftKey: 'voice-task-b' }))
+    expect(cancel).toHaveBeenCalledOnce()
+    await act(async () => handlers.onFinal?.('late speech'))
+    expect(textarea().value).toBe('')
+    expect(container.querySelector('[data-work-voice-preview]')).toBeNull()
+  })
+
+  it('uses the browser recognition preference even when the server model is available', async () => {
+    voice.user = { id: 'browser-user', role: 'user', settings: { speech_recognition: 'browser' } }
+    voice.browserSupported = true
+    voice.capabilities.mockResolvedValue({ provider: 'gpt', enabled: true })
+    voice.startBrowser.mockImplementationOnce((_language, handlers: BrowserSpeechHandlers) => {
+      handlers.onStart?.()
+      return { cancel: vi.fn(), stop: () => { handlers.onFinal?.('识别成功'); handlers.onEnd?.() } }
+    })
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit: vi.fn(async () => true) }))
+    await type('语音')
+    await act(async () => action('voice')!.click())
+    await act(async () => action('voice')!.click())
+    expect(textarea().value).toBe('语音识别成功')
   })
 })
 

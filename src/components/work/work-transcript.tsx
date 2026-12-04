@@ -1,21 +1,22 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  AlertTriangle, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Copy, FileSearch, FileText, Folder, GitBranch,
+  AlertTriangle, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Coins, Copy, FileSearch, FileText, Folder, GitBranch,
   Globe, Image as ImageIcon, Loader2, Pencil, RefreshCw, Search, Terminal, Wrench, type IconComponent,
 } from '@/components/icons'
 import { ImageLightbox } from '@/components/chat/image-lightbox'
 import { Markdown } from '@/components/chat/markdown'
+import { ModelIcon } from '@/components/chat/model-icon'
 import { Button } from '@/components/ui/button'
 import actionStyles from '@/components/chat/message-actions.module.css'
 import { useCopy } from '@/hooks/use-clipboard'
 import { continuousRadius } from '@/lib/continuous-corners'
-import type { WorkBlock, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
+import type { WorkBlock, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkModel, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
 import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
 import { argPath, connectorToolName, fileName, formatDuration, isEditTool, patchStats } from './work-format'
-import { buildTurns, splitTurn, turnUsage, type TurnUsage, type WorkStep, type WorkTurn } from './work-model'
-import { formatWorkCredits } from '@/lib/work-account-state'
+import { buildTurns, modelKey, splitTurn, turnUsage, type TurnUsage, type WorkStep, type WorkTurn } from './work-model'
+import { formatWorkCredits, isAccountModel, useWorkAccount } from '@/lib/work-account-state'
 import { WorkPathLabel } from './work-ui'
 import { DiffStat, GitDiffView } from './workspace/git-diff-view'
 
@@ -55,6 +56,7 @@ function lineCount(text: string) {
 interface WorkTranscriptProps {
   view: WorkSessionView
   stream: WorkStream
+  models?: readonly WorkModel[]
   onSwitchBranch?: (userId: string) => void
   onEdit?: (userId: string, text: string) => Promise<boolean>
   onRetry?: () => void
@@ -64,16 +66,26 @@ interface WorkTranscriptProps {
   onLoadImage?: (messageId: string, index: number) => Promise<WorkImage>
 }
 
-export function WorkTranscript({ view, stream, onSwitchBranch, onEdit, onRetry, onOpenChanges, onLoadImage }: WorkTranscriptProps) {
+export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, onRetry, onOpenChanges, onLoadImage }: WorkTranscriptProps) {
   const turns = useMemo(() => buildTurns(view.messages), [view.messages])
   const tools = useMemo(() => Object.fromEntries(stream.tools.map((tool) => [tool.toolCallId, tool])), [stream.tools])
+  const { byId: account } = useWorkAccount()
+  const modelNames = useMemo(() => {
+    const available = view.model ? [view.model, ...(models ?? [])] : models
+    return new Map(available?.map((model) => [modelKey(model), model.name]))
+  }, [models, view.model])
   return (
     <div className="flex flex-col gap-10">
       {turns.map((turn, index) => {
         const last = index === turns.length - 1
         const current = last && view.running
         const retry = view.retry?.userId === turn.user?.id ? view.retry ?? undefined : undefined
-        return <TurnView key={turn.key} turn={turn} live={current ? stream.message : null} running={current} latest={last} tools={tools}
+        const model = turn.assistants.at(-1)?.model ?? ''
+        const id = shortModel(model)
+        const catalogModel = isAccountModel(model) ? account.get(id) : undefined
+        const name = catalogModel?.label || modelNames.get(model) || id
+        return <TurnView key={turn.key} turn={turn} live={current ? stream.message : null} running={current} tools={tools}
+          modelName={name} modelIcon={catalogModel?.icon}
           retry={retry} branch={turn.user ? view.branches?.[turn.user.id] : undefined} disabled={view.running || view.readOnly}
           onSwitchBranch={onSwitchBranch} onEdit={onEdit} onRetry={onRetry} onOpenChanges={onOpenChanges}
           imageScope={view.sessionId} onLoadImage={onLoadImage} />
@@ -86,7 +98,8 @@ interface TurnProps {
   turn: WorkTurn
   live: WorkMessage | null
   running: boolean
-  latest: boolean
+  modelName: string
+  modelIcon?: string
   tools: Record<string, WorkStreamTool>
   retry?: WorkInterruptedTurn
   branch?: WorkMessageBranches
@@ -99,7 +112,7 @@ interface TurnProps {
   onLoadImage?: WorkTranscriptProps['onLoadImage']
 }
 
-const TurnView = memo(function TurnView({ turn, live, running, latest, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry, onOpenChanges, imageScope, onLoadImage }: TurnProps) {
+const TurnView = memo(function TurnView({ turn, live, running, modelName, modelIcon, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry, onOpenChanges, imageScope, onLoadImage }: TurnProps) {
   const { t } = useTranslation('work')
   const { steps, answer } = splitTurn(turn, live)
   const last = turn.assistants.at(-1)
@@ -129,6 +142,9 @@ const TurnView = memo(function TurnView({ turn, live, running, latest, tools, re
       ) : null}
 
       {answerText ? <Markdown content={answerText} live={answer === live} className="prose-full" /> : null}
+      {!running && (answerText || tokens > 0 || usage.account) ? (
+        <TurnFooter text={answerText} usage={usage} modelName={modelName} modelIcon={modelIcon} timestamp={last?.timestamp} />
+      ) : null}
 
       {!running && <ChangeSummary steps={steps} results={turn.results} onOpenChanges={onOpenChanges} />}
 
@@ -152,16 +168,6 @@ const TurnView = memo(function TurnView({ turn, live, running, latest, tools, re
 
       {running && tokens > 0 ? <LiveUsage usage={usage} /> : null}
 
-      {!running && (answerText || tokens > 0) ? (
-        <TurnFooter text={answerText} latest={latest}
-          meta={[
-            shortModel(last?.model),
-            tokens > 0 ? t('session.tokens', { count: tokens, formatted: tokens.toLocaleString() }) : '',
-            usage.account && usage.credits > 0 ? t('account.credits', { credits: formatWorkCredits(usage.credits) }) : '',
-            elapsed ? t('session.log.elapsed', { duration: formatDuration(elapsed) }) : '',
-          ].filter(Boolean).join(' · ')} />
-      ) : null}
-
       {turn.notices.some((notice) => notice.kind === 'compaction') ? (
         <p className="self-center rounded-full bg-[var(--color-bg-muted)] px-3 py-1 text-[12px] text-[var(--color-fg-subtle)]">{t('session.compacted')}</p>
       ) : null}
@@ -169,19 +175,42 @@ const TurnView = memo(function TurnView({ turn, live, running, latest, tools, re
   )
 })
 
-function TurnFooter({ text, meta, latest }: { text: string; meta: string; latest: boolean }) {
-  const { t } = useTranslation('work')
+function TurnFooter({ text, usage, modelName, modelIcon, timestamp }: {
+  text: string
+  usage: TurnUsage
+  modelName: string
+  modelIcon?: string
+  timestamp?: string
+}) {
+  const { t, i18n } = useTranslation('work')
   const { copied, copy } = useCopy()
+  const time = Date.parse(timestamp ?? '')
+  const locale = i18n?.resolvedLanguage ?? i18n?.language
+  const tokens = usage.tokens > 0 ? t('session.tokens', { count: usage.tokens, formatted: usage.tokens.toLocaleString(locale) }) : ''
+  const credits = formatWorkCredits(usage.credits)
   return (
-    <div className={cn('-mt-1 flex min-h-7 items-center gap-1 transition-opacity duration-150',
-      latest ? 'opacity-100' : 'opacity-0 focus-within:opacity-100 group-hover/turn:opacity-100 max-lg:opacity-100')}>
+    <div data-work-reply-footer className="-mt-1 flex min-h-7 flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[var(--color-fg-subtle)]">
       {text && (
         <button type="button" onClick={() => void copy(text)} aria-label={copied ? t('session.copied') : t('session.copy')} title={copied ? t('session.copied') : t('session.copy')}
           className={actionStyles.branchButton}>
           {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
         </button>
       )}
-      {meta && <span className="truncate px-1 text-[12px] tabular-nums text-[var(--color-fg-subtle)]">{meta}</span>}
+      {usage.account ? (
+        <span className="inline-flex shrink-0 items-center gap-1 tabular-nums" title={tokens || undefined}>
+          <span aria-hidden>{t('account.spent')}</span>
+          <Coins size={13} aria-hidden />
+          <span aria-hidden>{credits}</span>
+          <span className="sr-only">{t('account.credits', { credits })}</span>
+        </span>
+      ) : tokens ? <span className="shrink-0 tabular-nums">{tokens}</span> : null}
+      {modelName && <span className="inline-flex min-w-0 items-center gap-1.5" title={modelName}>
+        <ModelIcon icon={modelIcon} size={15} />
+        <span className="min-w-0 truncate">{modelName}</span>
+      </span>}
+      {Number.isFinite(time) && <time dateTime={new Date(time).toISOString()} className="shrink-0 whitespace-nowrap tabular-nums">
+        {new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(time)}
+      </time>}
     </div>
   )
 }

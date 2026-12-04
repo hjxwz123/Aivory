@@ -523,6 +523,20 @@
     "addMcp": "新增我的 MCP 服務",
     "addSkill": "新增我的技能"
   },
+  "voice": {
+    "start": "語音輸入",
+    "stop": "停止錄音",
+    "connecting": "連線中…",
+    "transcribing": "轉寫中…",
+    "unavailable": "語音輸入尚未設定",
+    "unsupported": "當前瀏覽器不支援語音輸入。",
+    "permission": "麥克風許可權被拒絕。",
+    "failed": "無法轉寫本次錄音。",
+    "insufficientCredits": "積分不足，無法使用大模型語音辨識。可在「設定 → 模型」中改用瀏覽器辨識。",
+    "creditsExhausted": "積分已用完，語音輸入已停止。",
+    "no-microphone": "未偵測到麥克風。",
+    "network": "瀏覽器語音辨識需要連線，請檢查網路後重試。"
+  },
   "account": {
     "group": "Aivory 帳號",
     "default": "預設",
@@ -547,6 +561,7 @@
     "now": "目前",
     "otherTimes": "其他時段",
     "perMillion": "每百萬 token",
+    "spent": "共消耗",
     "credits": "{{credits}} 點數",
     "liveUsage": "已消耗 {{credits}} 點數 · {{tokens}} tokens",
     "liveTokens": "已用 {{tokens}} tokens"
