@@ -2407,6 +2407,8 @@
     "lead": "設定計費換算、平台級使用限制與永久積分套餐。",
     "policyTitle": "計費策略",
     "policyLead": "這些設定適用於所有會員與所有扣積分模型。",
+    "adminCharging": "管理員積分扣除",
+    "adminChargingHint": "開啟後，管理員與一般使用者一樣依現有計費規則扣除積分。關閉後，管理員的使用免扣積分。",
     "limitsTitle": "平台限制",
     "limitsLead": "按使用者限制；數值設為 0 表示不限制。",
     "zeroUnlimited": "0 = 不限制。",

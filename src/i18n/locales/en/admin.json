@@ -2407,6 +2407,8 @@
     "lead": "Configure billing conversion, platform-wide usage limits and permanent-credit packages.",
     "policyTitle": "Billing policy",
     "policyLead": "These settings apply to every member and every credit-charged model.",
+    "adminCharging": "Charge administrators credits",
+    "adminChargingHint": "When enabled, administrators follow the same billing rules as other users. When disabled, administrators are exempt from usage charges.",
     "limitsTitle": "Platform limits",
     "limitsLead": "Per-user limits. Set a numeric limit to 0 to leave that limit unrestricted.",
     "zeroUnlimited": "0 = unlimited.",

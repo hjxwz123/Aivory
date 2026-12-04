@@ -11,6 +11,21 @@ import (
 
 const DefaultCreditPeriodSeconds int64 = 7 * 24 * 60 * 60
 const CreditMicrosPerUnit int64 = 1_000_000
+const AdminCreditChargingKey = "admin_credit_charging_enabled"
+
+// CreditBillingApplies reports whether a user follows the normal billing
+// policy. An absent setting keeps the historical administrator exemption.
+func CreditBillingApplies(db *sql.DB, role string) bool {
+	if role != "admin" {
+		return true
+	}
+	raw, err := GetSetting(db, AdminCreditChargingKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false
+	}
+	// A failed config read must not silently grant an exemption.
+	return err != nil || strings.TrimSpace(string(raw)) != "false"
+}
 
 const (
 	CreditLedgerTimedDebit     = "timed_debit"

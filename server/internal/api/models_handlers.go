@@ -303,6 +303,7 @@ func modelsResponse(d Deps, r *http.Request, models []store.Model) map[string]an
 	// mean paid usage; an explicit row grants the configured free allowance.
 	caller := authUser(r)
 	isAdmin := caller != nil && caller.Role == "admin"
+	billable := !isAdmin || store.CreditBillingApplies(d.DB, caller.Role)
 	groupID := store.DefaultGroupID
 	userID := ""
 	if caller != nil {
@@ -436,7 +437,7 @@ func modelsResponse(d Deps, r *http.Request, models []store.Model) map[string]an
 		if tags == nil {
 			tags = json.RawMessage("[]")
 		}
-		usesCredits := !isAdmin && modelUsesCredits(r.Context(), d, userID, m, grants)
+		usesCredits := billable && modelUsesCredits(r.Context(), d, userID, m, grants)
 		creditsPerImage := 0.0
 		if usesCredits {
 			creditsPerImage = imageCreditCost(m, creditsPerUSD)

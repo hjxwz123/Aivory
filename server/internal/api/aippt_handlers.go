@@ -419,7 +419,7 @@ func meAiPPTOutlineHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	// Edits can be charged (default free); the hold is taken before the upstream
 	// call and settled by the deck id afterwards.
 	attemptID := store.GenID("ppte")
-	editBilling := rewriting && cfg.editBillingEnabled(d)
+	editBilling := rewriting && cfg.editBillingEnabled(d) && store.CreditBillingApplies(d.DB, u.Role)
 	if editBilling {
 		if _, err := store.ReserveCredits(r.Context(), d.DB, u.ID, cfg.EditCredits,
 			docmeeAttemptSourceType, attemptID, docmeeReservationTTL); err != nil {
@@ -583,7 +583,7 @@ func meAiPPTGenerateHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 
 	// Open the credit hold first: a short balance must fail before the vendor
 	// renders anything.
-	billing := cfg.billingEnabled(d) && deck.Credits <= 0
+	billing := cfg.billingEnabled(d) && deck.Credits <= 0 && store.CreditBillingApplies(d.DB, u.Role)
 	attemptID := store.GenID("ppt")
 	if billing {
 		if _, err := store.ReserveCredits(r.Context(), d.DB, u.ID, cfg.CreditsPerPPT,
@@ -736,7 +736,7 @@ func meAiPPTDeckTemplateHandler(d Deps, w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusTooManyRequests, errors.New("too many AI PPT requests — try again shortly"))
 		return
 	}
-	editBilling := cfg.editBillingEnabled(d)
+	editBilling := cfg.editBillingEnabled(d) && store.CreditBillingApplies(d.DB, u.Role)
 	attemptID := store.GenID("ppte")
 	if editBilling {
 		if _, err := store.ReserveCredits(r.Context(), d.DB, u.ID, cfg.EditCredits,

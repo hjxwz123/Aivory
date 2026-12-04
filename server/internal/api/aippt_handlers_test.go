@@ -586,6 +586,17 @@ func TestAiPPTGenerateFailsClosedWithoutCredits(t *testing.T) {
 	}
 }
 
+func TestAiPPTAdministratorBillingToggle(t *testing.T) {
+	for _, charge := range []bool{false, true} {
+		f := aipptTestDeps(t, 25, map[string]any{store.AdminCreditChargingKey: charge})
+		f.user.Role = "admin"
+		deck := aipptRender(t, f, createDeck(t, f, f.user))
+		if (deck.Credits > 0) != charge {
+			t.Fatalf("charge=%v credits=%v", charge, deck.Credits)
+		}
+	}
+}
+
 func TestAiPPTDecksAreScopedToTheirOwner(t *testing.T) {
 	f := aipptTestDeps(t, 25, nil)
 	deckID := createDeck(t, f, f.user)

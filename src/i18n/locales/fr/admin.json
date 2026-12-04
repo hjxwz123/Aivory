@@ -2407,6 +2407,8 @@
     "lead": "Configurez la conversion, les limites globales et les packs de crédits permanents.",
     "policyTitle": "Politique de facturation",
     "policyLead": "Ces paramètres s’appliquent à tous les membres et modèles facturés en crédits.",
+    "adminCharging": "Débiter les crédits des administrateurs",
+    "adminChargingHint": "Si cette option est activée, les mêmes règles de facturation s’appliquent aux administrateurs et aux autres utilisateurs. Sinon, les administrateurs sont exemptés des frais d’utilisation.",
     "limitsTitle": "Limites de la plateforme",
     "limitsLead": "Limites par utilisateur. La valeur 0 signifie illimité.",
     "zeroUnlimited": "0 = illimité.",

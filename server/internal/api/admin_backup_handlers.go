@@ -2319,6 +2319,12 @@ func normalizeSettingsArchiveRows(r io.Reader) (io.Reader, error) {
 				row["value"], _ = json.Marshal(string(normalized))
 			}
 		}
+		if present && key == store.AdminCreditChargingKey {
+			value, valuePresent, err := backupStringField(row, "value")
+			if normalized := strings.TrimSpace(value); err != nil || !valuePresent || (normalized != "true" && normalized != "false") {
+				return nil, fmt.Errorf("invalid settings.%s", key)
+			}
+		}
 		if present && key == "credits_per_usd" {
 			value, valuePresent, err := backupStringField(row, "value")
 			if err != nil || !valuePresent {
