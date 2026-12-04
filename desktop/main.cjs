@@ -153,6 +153,7 @@ function registerDesktopBridge() {
       },
       openPath: (dir) => shell.openPath(dir),
       serverBaseUrl: () => baseUrl || '',
+      fetchWorkKey: (url, options) => net.fetch(url.href, options),
       send: (event, data) => {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:agent-event', { event, data })
       },
@@ -288,6 +289,7 @@ function createWindow() {
 
 function configureServer(address) {
   browserAuth?.cancel()
+  if (baseUrl && baseUrl !== address) void agentBridge?.clearAccount().catch(() => {})
   clearTimeout(updateStartupTimer)
   clearInterval(updateTimer)
   for (const window of BrowserWindow.getAllWindows()) {

@@ -379,9 +379,8 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("GET", "/api/work/models", requireAuth(d, listWorkModelsHandler))
 	mux.handle("POST", "/api/work/key", requireAuth(d, issueWorkKeyHandler))
 	mux.handle("GET", "/api/me/work-usage", requireAuth(d, myWorkUsageHandler))
-	// The relay authenticates with the work key (Authorization or x-api-key),
-	// not the browser session, so it skips requireAuth and request signatures.
-	mux.handle("GET", "/api/work/v1/models", wrap(d, workRelayModelsHandler))
+	// The relay requires its own session-bound credential and a one-time
+	// signature from the associated desktop key.
 	mux.handle("POST", "/api/work/v1/chat/completions", wrap(d, workRelayHandler(workEndpointChat)))
 	mux.handle("POST", "/api/work/v1/responses", wrap(d, workRelayHandler(workEndpointResponses)))
 	mux.handle("POST", "/api/work/v1/messages", wrap(d, workRelayHandler(workEndpointMessages)))

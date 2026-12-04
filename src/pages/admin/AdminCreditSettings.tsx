@@ -48,6 +48,7 @@ type CreditPackageDraft = Partial<ApiCreditPackage> & {
 const OWNED_KEYS = [
   'settlement_currency',
   'credits_per_usd',
+  'admin_credit_charging_enabled',
   'daily_message_limit',
   'daily_image_limit',
   'daily_token_limit',
@@ -176,6 +177,7 @@ export default function AdminCreditSettings() {
     const values: Record<OwnedKey, unknown> = {
       settlement_currency: normalizeSettlementCurrency(currencyInput),
       credits_per_usd: nonNegativeNumber(readNumber('credits_per_usd')),
+      admin_credit_charging_enabled: readBool('admin_credit_charging_enabled'),
       daily_message_limit: nonNegativeNumber(readNumber('daily_message_limit', 200), true),
       daily_image_limit: nonNegativeNumber(readNumber('daily_image_limit', 30), true),
       daily_token_limit: nonNegativeNumber(readNumber('daily_token_limit'), true),
@@ -369,6 +371,10 @@ export default function AdminCreditSettings() {
               className="mt-6"
               bodyClassName="divide-y-0"
             >
+              <SettingsRow label={t('admin:creditSettings.adminCharging')} description={t('admin:creditSettings.adminChargingHint')} htmlFor="admin-credit-charging">
+                <Switch id="admin-credit-charging" checked={readBool('admin_credit_charging_enabled')}
+                  onCheckedChange={(enabled) => setSetting('admin_credit_charging_enabled', enabled)} />
+              </SettingsRow>
               <SettingsBlock>
                 <div className="grid gap-5 lg:grid-cols-2">
                   <Field

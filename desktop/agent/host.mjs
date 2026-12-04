@@ -28,6 +28,7 @@ import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
 import { partialOutput, projectEntries, projectMessage, projectSessionInfo, sessionTitle, toolSummary, truncate } from './projection.mjs'
 import { AIVORY_IDENTITY, loadWorkSdk } from './sdk-identity.mjs'
+import { createWorkRelayFetch } from './work-relay.mjs'
 
 export const STREAM_INTERVAL_MS = 60
 export const MAX_OPEN_SESSIONS = 6
@@ -127,6 +128,7 @@ export class AgentHost {
     this.known = new Map()
     this.custom = new Set()
     this.account = false
+    this.accountFetch = null
     this.liveCounter = 0
     this.lastActivity = now()
     this.idleTimer = null
@@ -139,6 +141,15 @@ export class AgentHost {
       credentials: this.credentials,
       modelsPath: path.join(this.agentDir, 'models.json'),
     })
+    const streamSimple = this.modelRuntime.streamSimple.bind(this.modelRuntime)
+    this.modelRuntime.streamSimple = (model, context, options) => {
+      if (model.provider !== ACCOUNT_PROVIDER) return streamSimple(model, context, options)
+      const accountFetch = this.accountFetch
+      return streamSimple(model, context, { ...options, fetch: (input, init) => {
+        if (!accountFetch || this.accountFetch !== accountFetch) throw new Error('Aivory work authorization changed')
+        return accountFetch(input, init)
+      } })
+    }
     if (this.onIdleExit) {
       this.idleTimer = setInterval(() => this.checkIdle(), 60_000)
       this.idleTimer.unref?.()
@@ -218,6 +229,7 @@ export class AgentHost {
       case 'providers.unregisterAccount':
         if (this.account) this.modelRuntime.unregisterProvider(ACCOUNT_PROVIDER)
         this.account = false
+        this.accountFetch = null
         return { ok: true }
       case 'providers.unregisterCustom': {
         const id = text(params.id, 'id', { max: 64 })
@@ -420,6 +432,7 @@ export class AgentHost {
       throw new HostError('invalid_input', 'Server must be an http(s) address')
     }
     const apiKey = text(params.apiKey, 'apiKey', { max: 4096 })
+    const relayFetch = createWorkRelayFetch(server, apiKey, text(params.signingKey, 'signingKey', { max: 512 }))
     const price = (value) => (Number.isFinite(value) && value >= 0 ? value : 0)
     const models = (Array.isArray(params.models) ? params.models : []).slice(0, MAX_ACCOUNT_MODELS).flatMap((model) => {
       const api = ACCOUNT_APIS.has(model?.api) ? model.api : null
@@ -448,15 +461,17 @@ export class AgentHost {
     })
     if (this.account) this.modelRuntime.unregisterProvider(ACCOUNT_PROVIDER)
     this.account = false
+    this.accountFetch = null
     if (models.length === 0) return { ok: true, models: 0 }
     this.modelRuntime.registerProvider(ACCOUNT_PROVIDER, {
       name: 'Aivory',
       baseUrl: `${server}/api/work/v1`,
       api: 'openai-completions',
-      apiKey,
+      apiKey: 'aivory-work-relay',
       models,
     })
     this.account = true
+    this.accountFetch = relayFetch
     return { ok: true, models: models.length }
   }
 

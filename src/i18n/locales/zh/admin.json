@@ -2407,6 +2407,8 @@
     "lead": "配置计费换算、平台级使用限制和永久积分套餐。",
     "policyTitle": "计费策略",
     "policyLead": "这些设置适用于所有会员和所有扣积分模型。",
+    "adminCharging": "管理员积分扣除",
+    "adminChargingHint": "开启后，管理员与普通用户一样按现有计费规则扣除积分。关闭后，管理员的使用免扣积分。",
     "limitsTitle": "平台限制",
     "limitsLead": "按用户限制；数值设为 0 表示不限制。",
     "zeroUnlimited": "0 = 不限制。",

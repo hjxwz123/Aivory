@@ -6,7 +6,14 @@ const mocks = vi.hoisted(() => ({
   user: { id: 'u1' } as { id: string } | null,
   listeners: [] as ((state: { user: { id: string } | null }) => void)[],
 }))
-vi.mock('@/api/client', () => ({ api: mocks.api }))
+vi.mock('@/api/client', () => ({
+  api: mocks.api,
+  authenticatedRequestHeaders: async (_path: string, _method: string, body: string) => ({ 'x-req-token': body }),
+  captureAccountRequestGuard: () => {
+    const current = mocks.user
+    return () => current === mocks.user
+  },
+}))
 vi.mock('@/store/auth', () => ({
   useAuth: {
     getState: () => ({ user: mocks.user }),
@@ -35,7 +42,8 @@ function installAgent() {
   const agent = {
     call: vi.fn(async (method: string, params: Record<string, unknown>) => {
       calls.push({ method, params })
-      return { ok: true, result: { ok: true } }
+      if (method === 'account.binding') return { ok: true, result: { publicKey: 'native-public-key' } }
+      return { ok: true, result: { ok: true, expiresAt: Math.floor(Date.now() / 1000) + 900 } }
     }),
     subscribe: vi.fn(() => () => {}),
   }
@@ -52,15 +60,13 @@ afterEach(() => {
 })
 
 describe('work account models', () => {
-  it('syncs the catalog and a relay key into the agent, reusing the key and pricing free models at zero', async () => {
+  it('authorizes a native credential without handling it in the renderer and prices free models at zero', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const calls = installAgent()
-    let keys = 0
     mocks.api.mockImplementation(async (path: string) => {
       if (path === '/work/models') {
         return { models: [catalogModel(), catalogModel({ id: 'free-mini', label: 'Mini', api: 'anthropic-messages', free: true, reasoning: false, thinking_levels: [] })], time_zone: 'Asia/Shanghai', credits_enabled: true }
       }
-      if (path === '/work/key') return { key: `key-${++keys}`, expires_at: Math.floor(Date.now() / 1000) + 7 * 86400 }
       throw new Error(`unexpected ${path}`)
     })
     const changed = vi.fn()
@@ -71,10 +77,10 @@ describe('work account models', () => {
     expect(calls).toHaveLength(0)
 
     await activateWorkAccount()
-    expect(calls).toHaveLength(1)
-    const [{ method, params }] = calls
+    expect(calls.map((call) => call.method)).toEqual(['account.binding', 'account.sync'])
+    const { method, params } = calls[1]
     expect(method).toBe('account.sync')
-    expect(params.key).toBe('key-1')
+    expect(params.headers).toEqual({ 'x-req-token': '{"public_key":"native-public-key"}' })
     expect(params.models).toEqual([
       { id: 'glm-4.6', name: 'GLM 4.6', api: 'openai-completions', reasoning: true, thinkingLevels: ['off', 'high'], vision: false, contextWindow: 200000, maxTokens: 32000, cost: { input: 30, output: 110, cacheRead: 5, cacheWrite: 0 } },
       { id: 'free-mini', name: 'Mini', api: 'anthropic-messages', reasoning: false, thinkingLevels: [], vision: false, contextWindow: 200000, maxTokens: 32000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
@@ -82,11 +88,10 @@ describe('work account models', () => {
     expect(changed).toHaveBeenCalledTimes(1)
     expect(workAccountSnapshot().byId.get('glm-4.6')?.current_period).toBe('00:30-08:30')
 
-    // A resync (for example at the next price change) keeps the still-valid key.
-    await syncWorkAccount()
-    expect(calls).toHaveLength(2)
-    expect(calls[1].params.key).toBe('key-1')
-    expect(keys).toBe(1)
+    // Renew a minute before expiration without calling the issuer from the renderer.
+    await vi.advanceTimersByTimeAsync(14 * 60 * 1000)
+    expect(calls.map((call) => call.method)).toEqual(['account.binding', 'account.sync', 'account.binding', 'account.sync'])
+    expect(mocks.api.mock.calls.map(([route]) => route)).toEqual(['/work/models', '/work/models'])
 
     // Signing out clears the account's models from the agent.
     mocks.user = null

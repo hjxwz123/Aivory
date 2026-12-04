@@ -271,6 +271,12 @@ func TestAudioTranscriptionIsFreeWithoutPriceOrForAdmins(t *testing.T) {
 		if rec := f.transcribe(t, "voice.wav", testWAV(30, 0, 0), ""); rec.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 		}
+		if err := store.SetSetting(f.deps.DB, store.AdminCreditChargingKey, true); err != nil {
+			t.Fatal(err)
+		}
+		if rec := f.transcribe(t, "voice.wav", testWAV(30, 0, 0), ""); rec.Code != http.StatusPaymentRequired {
+			t.Fatalf("billed administrator without credits: %d %s", rec.Code, rec.Body.String())
+		}
 	})
 }
 

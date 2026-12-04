@@ -354,20 +354,25 @@ func meDocmeeConfigHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	billable := store.CreditBillingApplies(d.DB, u.Role)
+	credits, editCredits := cfg.CreditsPerPPT, cfg.EditCredits
+	if !billable {
+		credits, editCredits = 0, 0
+	}
 	writeJSON(w, 200, map[string]any{
 		"enabled":         cfg.configured() && allowed,
 		"allowed":         allowed,
 		"configured":      strings.TrimSpace(cfg.APIKey) != "",
-		"credits_enabled": cfg.billingEnabled(d),
+		"credits_enabled": billable && cfg.billingEnabled(d),
 		// Prices are set in USD; credits_per_ppt / edit_credits are what one
 		// deck / edit debits at the current credits_per_usd rate.
 		"price_per_ppt_usd": cfg.PricePerPPTUSD,
-		"credits_per_ppt":   cfg.CreditsPerPPT,
+		"credits_per_ppt":   credits,
 		"credits_available": balance.Available,
 		// API-mode fields (self-built UI, § AI PPT).
 		"edit_price_usd":       cfg.EditPriceUSD,
-		"edit_credits":         cfg.EditCredits,
-		"edit_credits_enabled": cfg.editBillingEnabled(d),
+		"edit_credits":         editCredits,
+		"edit_credits_enabled": billable && cfg.editBillingEnabled(d),
 		"default_template_id":  cfg.DefaultTemplateID,
 		"max_upload_mb":        cfg.MaxUploadMB,
 		// Editor surface: the browser loads this SDK to open Docmee's editor for a

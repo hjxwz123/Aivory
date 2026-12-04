@@ -1,6 +1,6 @@
 const path = require('node:path')
 const fsp = require('node:fs/promises')
-const { randomUUID } = require('node:crypto')
+const { generateKeyPairSync, randomUUID } = require('node:crypto')
 const { getShellEnv } = require('./shell-env.cjs')
 const { CUSTOM_APIS, DEFAULT_URLS, savedModelOptions } = require('./work-providers.cjs')
 
@@ -25,6 +25,7 @@ const MAX_ACCOUNT_MODELS = 100
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const MAX_WORKSPACES = 30
 const REQUEST_TIMEOUT_MS = 120_000
+const WORK_KEY_HEADERS = ['authorization', 'x-device-id', 'x-client-id', 'x-req-ts', 'x-req-nonce', 'x-req-content-sha256', 'x-req-token']
 
 class BridgeError extends Error {
   constructor(code, message) {
@@ -50,7 +51,7 @@ function cleanId(value, field = 'id') {
 }
 
 class AgentBridge {
-  constructor({ fork, hostPath, agentDir, legacySafeStorage, pickDirectory, openPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '' }) {
+  constructor({ fork, hostPath, agentDir, legacySafeStorage, pickDirectory, openPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
     this.fork = fork
     this.hostPath = hostPath
     this.agentDir = agentDir
@@ -70,8 +71,10 @@ class AgentBridge {
     this.credentialWrites = Promise.resolve()
     this.workspaces = null
     this.serverBaseUrl = serverBaseUrl
-    // The signed-in account's relay key and models live in memory only: the
-    // renderer syncs them after sign-in and they are replayed if the host restarts.
+    this.fetchWorkKey = fetchWorkKey
+    this.workBinding = null
+    this.accountRevision = 0
+    // Relay credentials stay in native memory and are replayed to a new host.
     this.account = null
   }
 
@@ -90,6 +93,7 @@ class AgentBridge {
       case 'providers.deleteKey': return this.deleteKey(cleanId(params.providerId, 'providerId'))
       case 'providers.saveCustom': return this.saveCustom(params)
       case 'providers.deleteCustom': return this.deleteCustom(cleanId(params.id))
+      case 'account.binding': return { publicKey: this.accountBinding().publicKey }
       case 'account.sync': return this.syncAccount(params)
       case 'account.clear': return this.clearAccount()
       case 'sessions.create': {
@@ -204,17 +208,28 @@ class AgentBridge {
   /** The synced account, if it still belongs to the server the app is connected to. */
   currentAccount() {
     if (!this.account) return null
-    return this.account.server === this.serverBaseUrl() ? this.account : null
+    return this.account.server === this.serverBaseUrl() && this.account.expiresAt * 1000 > Date.now() ? this.account : null
   }
 
-  /**
-   * Stores the account's relay key and model catalog and registers them in a
-   * running host. The relay address is always the server the app is connected
-   * to; the renderer cannot point it elsewhere.
-   */
-  async syncAccount(params) {
+  accountBinding() {
     const server = this.serverBaseUrl()
     if (!server) throw new BridgeError('unavailable', 'Connect to an Aivory server first')
+    if (this.workBinding?.server !== server) {
+      const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+      this.workBinding = { server, publicKey: publicKey.export({ format: 'jwk' }).x, privateKey }
+    }
+    return this.workBinding
+  }
+
+  // The renderer authorizes this exact issuance payload with the signed-in
+  // session. Only the main process receives the bound credential.
+  async syncAccount(params) {
+    const binding = this.accountBinding()
+    const { server, publicKey, privateKey } = binding
+    const proof = plainObject(params.headers)
+    const headers = { 'content-type': 'application/json' }
+    for (const name of WORK_KEY_HEADERS) headers[name] = cleanKey(proof[name])
+    const revision = ++this.accountRevision
     const number = (value) => (Number.isFinite(value) && value >= 0 ? value : 0)
     const models = (Array.isArray(params.models) ? params.models : []).slice(0, MAX_ACCOUNT_MODELS).flatMap((model) => {
       if (!model || typeof model.id !== 'string' || !model.id.trim() || !ACCOUNT_APIS.has(model.api)) return []
@@ -231,14 +246,32 @@ class AgentBridge {
         cost: { input: number(cost.input), output: number(cost.output), cacheRead: number(cost.cacheRead), cacheWrite: number(cost.cacheWrite) },
       }]
     })
-    const account = { server, apiKey: cleanKey(params.key), models }
+    if (!models.length) return this.clearAccount()
+    const response = await this.fetchWorkKey(new URL('/api/work/key', server), {
+      method: 'POST', headers, body: JSON.stringify({ public_key: publicKey }),
+      credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15_000),
+    })
+    if (!response.ok) throw new BridgeError('account_auth', 'Aivory could not authorize work mode')
+    const data = await response.json()
+    if (!Number.isSafeInteger(data.expires_at) || data.expires_at * 1000 <= Date.now()) {
+      throw new BridgeError('account_auth', 'Aivory returned an expired work credential')
+    }
+    if (revision !== this.accountRevision || this.workBinding !== binding || this.serverBaseUrl() !== server) {
+      throw new BridgeError('account_auth', 'The Aivory account changed')
+    }
+    const account = {
+      server, apiKey: cleanKey(data.key), expiresAt: data.expires_at,
+      signingKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), models,
+    }
     this.account = account
     if (this.child) await this.hostCall('providers.registerAccount', account)
-    return { ok: true, models: models.length }
+    return { ok: true, models: models.length, expiresAt: account.expiresAt }
   }
 
   async clearAccount() {
+    this.accountRevision += 1
     this.account = null
+    this.workBinding = null
     if (this.child) await this.hostCall('providers.unregisterAccount', {})
     return { ok: true }
   }

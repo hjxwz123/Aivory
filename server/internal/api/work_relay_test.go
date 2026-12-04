@@ -2,12 +2,16 @@ package api
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -119,34 +123,78 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mx := newMux()
+	mx.handle(http.MethodPost, "/api/work/key", requireAuth(d, issueWorkKeyHandler))
+	mx.handle(http.MethodPost, "/api/work/v1/chat/completions", wrap(d, workRelayHandler(workEndpointChat)))
+	mx.handle(http.MethodPost, "/api/work/v1/messages", wrap(d, workRelayHandler(workEndpointMessages)))
+	mx.handle(http.MethodPost, "/api/work/v1/responses", wrap(d, workRelayHandler(workEndpointResponses)))
+	send := func(req *http.Request) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		mx.ServeHTTP(recorder, req)
+		return recorder
+	}
 	workKey := func(userID string) (string, string) {
 		user, err := store.FindUserByID(ctx, db, userID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		access := issueBoundTestAccessTokenWithSession(t, db, d.Auth, user, "session-"+userID)
-		key, _, err := d.Auth.IssueWorkKey(user.ID, user.TokenVer, "session-"+userID, time.Hour)
+		signingKey, err := d.Auth.RequestSigningKey("session-" + userID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return key, access
+		body, _ := json.Marshal(map[string]string{"public_key": base64.RawURLEncoding.EncodeToString(pub)})
+		unsigned := httptest.NewRequest(http.MethodPost, "/api/work/key", strings.NewReader(string(body)))
+		unsigned.Header.Set("Authorization", "Bearer "+access)
+		if rec := send(unsigned); rec.Code != http.StatusForbidden {
+			t.Fatalf("bearer-only credential issuance: %d", rec.Code)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/work/key", strings.NewReader(string(body)))
+		attachRequestProof(req, access, signingKey, time.Now().Unix(), "work-issuance-12345678", http.MethodPost, "/work/key", requestProofTestDevice, requestProofDigest(body))
+		result := send(req)
+		var issued struct {
+			Key       string `json:"key"`
+			ExpiresAt int64  `json:"expires_at"`
+		}
+		if result.Code != http.StatusOK || json.Unmarshal(result.Body.Bytes(), &issued) != nil || issued.Key == "" ||
+			issued.ExpiresAt <= time.Now().Unix() || issued.ExpiresAt > time.Now().Add(workKeyTTL).Unix() {
+			t.Fatalf("issue work credential: %d %s", result.Code, result.Body.String())
+		}
+		if _, err := d.Auth.ParseAccess(issued.Key); err == nil {
+			t.Fatal("work credential accepted as access token")
+		}
+		return issued.Key, access
 	}
 	memberKey, memberAccess := workKey("u1")
 	brokeKey, _ := workKey("u2")
+	adminKey, _ := workKey("a1")
 
-	mx := newMux()
-	mx.handle(http.MethodPost, "/api/work/v1/chat/completions", wrap(d, workRelayHandler(workEndpointChat)))
-	mx.handle(http.MethodPost, "/api/work/v1/messages", wrap(d, workRelayHandler(workEndpointMessages)))
-	mx.handle(http.MethodPost, "/api/work/v1/responses", wrap(d, workRelayHandler(workEndpointResponses)))
+	signRelay := func(req *http.Request, body string, key ed25519.PrivateKey, at time.Time) {
+		random := make([]byte, 18)
+		if _, err := rand.Read(random); err != nil {
+			t.Fatal(err)
+		}
+		nonce := base64.RawURLEncoding.EncodeToString(random)
+		ts := strconv.FormatInt(at.Unix(), 10)
+		req.Header.Set("X-Aivory-Work-Time", ts)
+		req.Header.Set("X-Aivory-Work-Nonce", nonce)
+		digest := workBodyDigest([]byte(body))
+		req.Header.Set("X-Aivory-Work-Body-Sha256", digest)
+		message := workProofMessage(ts, nonce, req.Method, req.URL.RequestURI(), workRelayKey(req), digest)
+		req.Header.Set("X-Aivory-Work-Proof", base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, []byte(message))))
+	}
 	relay := func(path, body string, header map[string]string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		for name, value := range header {
 			req.Header.Set(name, value)
 		}
-		recorder := httptest.NewRecorder()
-		mx.ServeHTTP(recorder, req)
-		return recorder
+		signRelay(req, body, priv, time.Now())
+		return send(req)
 	}
 	usageRows := func() []store.WorkUsage {
 		rows, _, err := store.ListWorkUsage(ctx, db, store.WorkUsageFilter{Limit: 50})
@@ -245,6 +293,63 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 	recorder = relay("/api/work/v1/messages", `{"model":"aivory-claude","max_tokens":64,"messages":[]}`, map[string]string{"x-api-key": brokeKey})
 	if recorder.Code != http.StatusPaymentRequired || !strings.Contains(recorder.Body.String(), `"insufficient_credits"`) || len(upstream.calls("/good/messages")) != before {
 		t.Fatalf("broke: %d %s", recorder.Code, recorder.Body.String())
+	}
+
+	const relayPath = "/api/work/v1/messages"
+	const relayBody = `{"model":"aivory-claude","max_tokens":64,"messages":[]}`
+	request := func(path, body, token string) *http.Request {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("x-api-key", token)
+		return req
+	}
+	_, unrelated, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"copied key", "wrong private key", "old proof", "different body", "different target", "different credential"} {
+		req := request(relayPath, relayBody, memberKey)
+		switch name {
+		case "copied key":
+			req.Header.Set("User-Agent", "Aivory-Work")
+			req.Header.Set("X-Device-Id", requestProofTestDevice)
+		case "wrong private key":
+			signRelay(req, relayBody, unrelated, time.Now())
+		case "old proof":
+			signRelay(req, relayBody, priv, time.Now().Add(-2*workProofWindow))
+		case "different body":
+			signRelay(req, relayBody+" ", priv, time.Now())
+		case "different target":
+			signed := request(relayPath+"?beta=true", relayBody, memberKey)
+			signRelay(signed, relayBody, priv, time.Now())
+			req.Header = signed.Header
+		case "different credential":
+			signRelay(req, relayBody, priv, time.Now())
+			req.Header.Set("x-api-key", adminKey)
+		}
+		if rec := send(req); rec.Code != http.StatusUnauthorized || len(upstream.calls("/good/messages")) != before {
+			t.Fatalf("%s reached relay: %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+
+	admin := request(relayPath, relayBody, adminKey)
+	signRelay(admin, relayBody, priv, time.Now())
+	replay := request(relayPath, relayBody, adminKey)
+	replay.Header = admin.Header.Clone()
+	if rec := send(admin); rec.Code != http.StatusOK || usageRows()[0].Credits != 0 {
+		t.Fatalf("admin exemption: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := send(replay); rec.Code != http.StatusUnauthorized || len(upstream.calls("/good/messages")) != before+1 {
+		t.Fatalf("replayed request: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := store.SetSetting(db, store.AdminCreditChargingKey, true); err != nil {
+		t.Fatal(err)
+	}
+	if rec := relay(relayPath, relayBody, map[string]string{"x-api-key": adminKey}); rec.Code != http.StatusPaymentRequired {
+		t.Fatalf("admin without credits was not billed: %d", rec.Code)
+	}
+	mustExec(t, db, `UPDATE users SET credits_permanent=1, credits_permanent_micros=1000000 WHERE id='a1'`)
+	if rec := relay(relayPath, relayBody, map[string]string{"x-api-key": adminKey}); rec.Code != http.StatusOK || usageRows()[0].Credits <= 0 {
+		t.Fatalf("admin with credits: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// Signing out of the session invalidates its work key.

@@ -61,7 +61,7 @@ func audioPricePerSecond(d Deps) float64 {
 }
 
 func audioBillingFor(d Deps, user *store.User) *audioBilling {
-	if user == nil || user.Role == "admin" {
+	if user == nil || !store.CreditBillingApplies(d.DB, user.Role) {
 		return nil
 	}
 	price := audioPricePerSecond(d)

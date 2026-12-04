@@ -50,12 +50,11 @@ func effectiveImageDocumentFlatTokenAllowance() int {
 // (§ free-allowance overshoot): the gate here runs before the prompt exists,
 // so on its own a $2 request would ride on $1 of remaining allowance.
 func (o *Orchestrator) checkModelQuota(ctx context.Context, userID string, model *store.Model) (string, bool, bool, float64) {
-	// Admins are exempt from all usage quotas (§ admin).
 	u, err := store.FindUserByID(ctx, o.db, userID)
 	if err != nil {
 		return o.quotaMessage(), false, false, -1
 	}
-	if u.Role == "admin" {
+	if !store.CreditBillingApplies(o.db, u.Role) {
 		return "", true, false, -1
 	}
 	q, err := store.GetModelQuota(ctx, o.db, model.ID, u.GroupID)
@@ -105,14 +104,14 @@ func (o *Orchestrator) checkModelQuota(ctx context.Context, userID string, model
 // follows the SAME free-allotment → credits → block flow as chat: within the
 // group's free image allotment is free; past it, charge credits (timed then
 // permanent) when the user can cover it; otherwise block. Counts images for a
-// count-limit, summed cost for a cost-limit. Admins are exempt.
+// count-limit, summed cost for a cost-limit.
 func (o *Orchestrator) checkImageQuota(ctx context.Context, userID string, model *store.Model, n int) (string, bool, bool) {
 	n = ClampImageGenerationCount(n)
 	u, err := store.FindUserByID(ctx, o.db, userID)
 	if err != nil {
 		return o.quotaMessage(), false, false
 	}
-	if u.Role == "admin" {
+	if !store.CreditBillingApplies(o.db, u.Role) {
 		return "", true, false
 	}
 	q, err := store.GetModelQuota(ctx, o.db, model.ID, u.GroupID)
@@ -201,7 +200,7 @@ func (o *Orchestrator) reserveUsageBilling(ctx context.Context, userID string, m
 	if err != nil {
 		return nil, "", err
 	}
-	if user.Role == "admin" {
+	if !store.CreditBillingApplies(o.db, user.Role) {
 		return &billingAdmission{UserID: userID}, "", nil
 	}
 	admission := &billingAdmission{UserID: userID, SourceType: sourceType, SourceID: sourceID}

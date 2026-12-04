@@ -11,7 +11,7 @@ import { useAuth } from '@/store/auth'
 import { useReplyNotificationPreferences } from '@/store/reply-notification-preferences'
 import { listenForWorkNotificationClicks, notifyApprovals, notifyQuestions, notifyTaskFinished } from '@/lib/work-notifications'
 
-const show = vi.fn(async () => true)
+const show = vi.fn(async (_payload: { kind: string; eventId: string }) => true)
 const approval = (id: string) => ({ id, toolName: 'bash', details: 'rm -rf build', truncated: false })
 
 beforeEach(() => {

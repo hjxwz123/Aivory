@@ -1335,7 +1335,8 @@ func Seed(db *sql.DB, cfg config.Config) error {
 		"login_captcha_required":    `false`,
 		// Global credit conversion rate (§ credits): 1 USD of model cost = N
 		// credits. Shared by every group; 0 disables credits platform-wide.
-		"credits_per_usd": `0`,
+		"credits_per_usd":      `0`,
+		AdminCreditChargingKey: `false`,
 		// User-facing prices use one administrator-selected settlement currency.
 		"settlement_currency": `"USD"`,
 		"card_purchase_url":   `""`,
