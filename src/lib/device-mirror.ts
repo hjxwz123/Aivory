@@ -12,6 +12,7 @@ import type {
   WorkMessageBranches,
   WorkPermission,
   WorkQueue,
+  WorkQuestion,
   WorkSessionRow,
   WorkSessionView,
   WorkStream,
@@ -50,6 +51,8 @@ export interface MirrorLive {
   running: boolean
   stream: WorkStream
   approvals: Pick<WorkApproval, 'id' | 'toolName'>[]
+  /** Questions the agent is waiting on (first question of each), answered on the computer. */
+  questions?: string[]
   queue: WorkQueue
 }
 
@@ -120,6 +123,7 @@ export function mirrorLive(input: {
   running: boolean
   stream?: WorkStream | null
   approvals?: WorkApproval[]
+  questions?: WorkQuestion[]
   queue?: WorkQueue
 }, maxBytes = LIVE_MAX_BYTES): MirrorLive {
   const tools = streamTools(input.stream?.tools).slice(-20).map((tool) => ({ ...tool, output: tail(tool.output ?? '', 2_000) }))
@@ -127,6 +131,7 @@ export function mirrorLive(input: {
     running: input.running,
     stream: { message: input.stream?.message ? mirrorMessage(input.stream.message) : null, tools },
     approvals: (input.approvals ?? []).slice(0, 20).map(({ id, toolName }) => ({ id, toolName })),
+    questions: (input.questions ?? []).slice(0, 5).map(({ questions }) => clip(questions[0]?.question ?? '', 300) ?? ''),
     queue: {
       steering: (input.queue?.steering ?? []).slice(0, 10).map((text) => tail(text, 400)),
       followUp: (input.queue?.followUp ?? []).slice(0, 10).map((text) => tail(text, 400)),

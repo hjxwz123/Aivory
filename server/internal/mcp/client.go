@@ -56,6 +56,12 @@ type clientState struct {
 	sessionID string
 }
 
+// QueryHeader carries URL query credentials for services that only accept a
+// key in the URL (a personal link or ?key=…). It is stored with the write-only
+// headers, so it is masked and redacted like one, and is applied to the
+// endpoint only when requests are made, never sent as a header.
+const QueryHeader = "X-Aivory-Url-Query"
+
 // NewClient validates and copies the endpoint configuration.
 func NewClient(cfg Config) (*Client, error) {
 	endpoint, err := validateEndpoint(cfg.URL)
@@ -65,6 +71,13 @@ func NewClient(cfg Config) (*Client, error) {
 
 	headers := make(http.Header, len(cfg.Headers))
 	for name, value := range cfg.Headers {
+		if strings.EqualFold(name, QueryHeader) {
+			if _, err := url.ParseQuery(value); err != nil || value == "" || strings.ContainsAny(value, "#\r\n ") {
+				return nil, errors.New("invalid MCP URL query credential")
+			}
+			endpoint += "?" + value
+			continue
+		}
 		if !validHeaderName(name) {
 			return nil, fmt.Errorf("invalid MCP header name %q", name)
 		}

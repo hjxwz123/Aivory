@@ -368,6 +368,12 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("DELETE", "/api/me/mcps/:id", requireAuth(d, deleteMyMCPServerHandler))
 	mux.handle("POST", "/api/me/mcps/:id/test", requireAuth(d, testMyMCPServerHandler))
 	mux.handle("POST", "/api/me/mcps/:id/sync", requireAuth(d, syncMyMCPServerHandler))
+	mux.handle("GET", "/api/me/connectors", requireAuth(d, listMyConnectorsHandler))
+	mux.handle("POST", "/api/me/connectors/:id/connect", requireAuth(d, connectMyConnectorHandler))
+	mux.handle("DELETE", "/api/me/connectors/:id", requireAuth(d, disconnectMyConnectorHandler))
+	mux.handle("GET", "/api/work/tools", requireAuth(d, listWorkToolsHandler))
+	mux.handle("POST", "/api/work/tools/call", requireAuth(d, callWorkToolHandler))
+	mux.handle("GET", "/api/work/skills/:id/files", requireAuth(d, workSkillFilesHandler))
 	mux.handle("GET", "/api/model-tags", requireAuth(d, listModelTagsPublic))
 	// §4.20 Image styles — enabled catalog for the composer style picker (hidden
 	// prompt stripped). Image generation itself reuses the chat message endpoint.
@@ -556,6 +562,10 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("DELETE", "/api/admin/mcp/:id", requireAdmin(d, deleteMCPServerAdmin))
 	mux.handle("POST", "/api/admin/mcp/:id/test", requireAdmin(d, testMCPServerAdmin))
 	mux.handle("POST", "/api/admin/mcp/:id/sync", requireAdmin(d, syncMCPServerAdmin))
+	mux.handle("GET", "/api/admin/connectors", requireAdmin(d, listConnectorsAdmin))
+	mux.handle("POST", "/api/admin/connectors", requireAdmin(d, createConnectorAdmin))
+	mux.handle("PATCH", "/api/admin/connectors/:id", requireAdmin(d, updateConnectorAdmin))
+	mux.handle("DELETE", "/api/admin/connectors/:id", requireAdmin(d, deleteConnectorAdmin))
 	// Must precede the /:id PATCH — both are 4-segment PATCH routes and the mux
 	// picks the first match, so /reorder would otherwise hit updateModelAdmin.
 	mux.handle("PATCH", "/api/admin/models/reorder", requireAdmin(d, reorderModelsAdmin))

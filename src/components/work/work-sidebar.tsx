@@ -18,6 +18,7 @@ import { useWork } from '@/store/work'
 import { ModeSwitch } from './mode-switch'
 import { workErrorMessage } from './work-errors'
 import { compactTime } from './work-format'
+import { clockDuration, useNow } from './work-time'
 
 const COLLAPSED_KEY = 'aivory.work.sidebar.collapsed'
 
@@ -219,7 +220,8 @@ function SessionRow({ session, active, onSelect, onRename, onDelete, onNewHere, 
           {title}
         </span>
         {session.running ? (
-          <span role="status" aria-label={t('sidebar.running')} className="inline-flex size-4 shrink-0 items-center justify-center text-[var(--color-accent)] group-hover/work:opacity-0 group-focus-within/work:opacity-0 max-lg:opacity-100">
+          <span role="status" aria-label={t('sidebar.running')} className="inline-flex h-4 shrink-0 items-center justify-center gap-1 text-[var(--color-accent)] group-hover/work:opacity-0 group-focus-within/work:opacity-0 max-lg:opacity-100">
+            <RunElapsed sessionId={session.id} />
             <Loader2 size={12} aria-hidden className="animate-spin motion-reduce:animate-none" />
           </span>
         ) : unread ? (
@@ -341,3 +343,11 @@ function DeleteDialog({ session, onClose, onDeleted }: { session: WorkSessionRow
 }
 
 export default WorkSidebar
+
+/** The live time of a task's current run, once its view has loaded. */
+function RunElapsed({ sessionId }: { sessionId: string }) {
+  const startedAt = useWork((s) => s.views[sessionId]?.runStartedAt)
+  const now = useNow(typeof startedAt === 'number')
+  if (typeof startedAt !== 'number') return null
+  return <span className="text-[11px] tabular-nums" data-work-elapsed>{clockDuration(now - startedAt)}</span>
+}

@@ -80,7 +80,7 @@ export function WorkApprovalRequest({ request, onRespond }: {
       await onRespond(request.id, kind === 'deny' ? { allow: false, reason: note } : { allow: true, scope: kind === 'session' ? 'session' : 'once' })
     } finally { setBusy(null) }
   }
-  const tool = t(`session.toolNames.${request.toolName}`, { defaultValue: request.toolName })
+  const tool = request.label ?? t(`session.toolNames.${request.toolName}`, { defaultValue: request.toolName })
   const scope = request.scope ?? 'exact'
   return (
     <section aria-label={t('permissions.request')} data-work-approval

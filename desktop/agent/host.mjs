@@ -19,8 +19,10 @@ import providerOptions from '../work-providers.cjs'
 import { MemoryCredentialStore } from './credential-store.mjs'
 import { ProviderLoginController } from './provider-login.mjs'
 import { TerminalRegistry } from './terminals.mjs'
-import { DEFAULT_PERMISSION, isPermission, ToolPermissions } from './tool-permissions.mjs'
-import { interruptedTurn, isUser, latestDescendant, OUTCOME_ENTRY, REQUEST_ENTRY, requestForUser, SELECTION_ENTRY, userBranches } from './session-tree.mjs'
+import { DEFAULT_PERMISSION, isPermission, ToolPermissions, WORK_TOOLS } from './tool-permissions.mjs'
+import { interruptedTurn, isUser, latestDescendant, OUTCOME_ENTRY, REQUEST_ENTRY, requestForUser, SELECTION_ENTRY, userBranches, workTime } from './session-tree.mjs'
+import { ASK_USER_TOOL, askUserTool, UserQuestions } from './ask-user.mjs'
+import { WorkTools } from './work-tools.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
@@ -112,6 +114,7 @@ export class AgentHost {
     this.credentials = new MemoryCredentialStore(credentialChanged)
     this.login = new ProviderLoginController((view) => this.emit('auth.update', view))
     this.terminals = new TerminalRegistry(emit)
+    this.workTools = new WorkTools({ dir: path.join(agentDir, 'aivory-tools'), emit: (event, data) => this.emit(event, data) })
     this.now = now
     this.onIdleExit = onIdleExit
     this.idleExitMs = idleExitMs
@@ -125,6 +128,7 @@ export class AgentHost {
 
   async init() {
     await mkdir(this.sessionDir, { recursive: true })
+    await this.workTools.load()
     this.modelRuntime = await this.sdk.ModelRuntime.create({
       credentials: this.credentials,
       modelsPath: path.join(this.agentDir, 'models.json'),
@@ -299,6 +303,30 @@ export class AgentHost {
         this.applyToolPermissions(rt)
         this.emitState(rt)
         return this.state(rt)
+      }
+      case 'tools.sync': {
+        if (!params || typeof params !== 'object' || !Array.isArray(params.servers) || !Array.isArray(params.skills)) throw new HostError('invalid_input', 'Expected a tool catalog')
+        const result = await this.workTools.sync(params)
+        for (const rt of this.runtimes.values()) this.refreshTools(rt)
+        return { ...result, ...this.workTools.summary }
+      }
+      case 'tools.putSkillFiles': {
+        if (typeof params.id !== 'string' || !Array.isArray(params.files)) throw new HostError('invalid_input', 'Expected skill files')
+        return { ok: await this.workTools.putSkillFiles(params) }
+      }
+      case 'tools.respond': {
+        if (typeof params.requestId !== 'string') throw new HostError('invalid_input', 'Expected a request id')
+        return { ok: this.workTools.respond(params) }
+      }
+      case 'tools.summary':
+        return this.workTools.summary
+      case 'session.answer': {
+        const rt = this.require(params.sessionId)
+        if (params.answers !== null && !Array.isArray(params.answers)) throw new HostError('invalid_input', 'Expected answers')
+        const result = rt.questions.answer(params.id, params.answers)
+        if (result === 'expired') throw new HostError('question_expired', 'This question is no longer open')
+        if (result === 'invalid') throw new HostError('invalid_input', 'The answers do not match the question')
+        return { ok: true }
       }
       case 'session.respondPermission': {
         const rt = this.require(params.sessionId)
@@ -493,7 +521,8 @@ export class AgentHost {
       return {
         sessionId, path: file, cwd: known.cwd, name: sessionTitle(manager.getSessionName(), messages),
         model: null, thinkingLevel: null, thinkingLevels: ['off'], running: false, contextUsage: null,
-        scratch: this.isScratch(known.cwd), permission: DEFAULT_PERMISSION, approvals: [],
+        scratch: this.isScratch(known.cwd), permission: DEFAULT_PERMISSION, approvals: [], questions: [],
+        workMs: workTime(manager.getEntries()), runStartedAt: null,
         messages, stream: emptyStream(), readOnly: true, notice: 'cwd_missing',
       }
     }
@@ -517,7 +546,8 @@ export class AgentHost {
     return {
       sessionId, path: '', cwd: known.cwd, name: sessionTitle(manager.getSessionName(), messages),
       model: null, thinkingLevel: null, thinkingLevels: ['off'], running: false, contextUsage: null,
-      scratch: this.isScratch(known.cwd), permission: DEFAULT_PERMISSION, approvals: [],
+      scratch: this.isScratch(known.cwd), permission: DEFAULT_PERMISSION, approvals: [], questions: [],
+      workMs: workTime(manager.getEntries()), runStartedAt: null,
       messages, branches: userBranches(manager, branch), retry: interruptedTurn(branch),
       stream: emptyStream(), readOnly: missing, notice: missing ? 'cwd_missing' : null,
     }
@@ -528,10 +558,21 @@ export class AgentHost {
     const scratch = this.isScratch(cwd)
     let rt
     const permissions = new ToolPermissions(manager, () => { if (rt) this.emitState(rt) }, permission)
+    const questions = new UserQuestions(() => { if (rt) this.emitState(rt) })
+    const definitions = this.workTools.definitions()
+    permissions.setExtraTools(this.workTools.labels())
+    permissions.readRoots = [this.workTools.skillsDir]
+    const extension = { api: null }
     const resourceLoader = new this.sdk.DefaultResourceLoader({
       cwd, agentDir: this.agentDir, noExtensions: true,
       ...(scratch ? { noContextFiles: true, noSkills: true, noPromptTemplates: true } : {}),
-      extensionFactories: [(pi) => { pi.on('tool_call', (event) => permissions.check(event)) }],
+      // Skills shared with chat mode load in every task, folderless ones included.
+      additionalSkillPaths: [this.workTools.skillsDir],
+      extensionFactories: [(pi) => {
+        pi.on('tool_call', (event) => permissions.check(event))
+        extension.api = pi
+        for (const definition of definitions) pi.registerTool(definition)
+      }],
     })
     await resourceLoader.reload()
     const { session, modelFallbackMessage } = await this.sdk.createAgentSession({
@@ -542,14 +583,32 @@ export class AgentHost {
       ...(thinkingLevel ? { thinkingLevel } : {}),
       sessionManager: manager,
       resourceLoader,
-      tools: permissions.tools,
+      // Everything a mode can use stays registered; applyToolPermissions picks
+      // the active set, so changing modes or connectors needs no new session.
+      tools: [...WORK_TOOLS, ASK_USER_TOOL, 'mcp__*'],
+      customTools: [askUserTool(() => questions)],
     })
-    rt = { session, cwd, scratch, permissions, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(), notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null }
+    rt = { session, cwd, scratch, permissions, questions, extension, workMs: workTime(manager.getEntries()), runStartedAt: null, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(), notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null }
     this.applyToolPermissions(rt)
     rt.unsubscribe = session.subscribe((event) => this.onEvent(rt, event))
     this.runtimes.set(session.sessionId, rt)
     this.evict()
     return rt
+  }
+
+  /**
+   * Applies a new MCP catalog to an open task. A running task picks it up once
+   * its turn ends, so the tool list never changes under a model call.
+   */
+  refreshTools(rt) {
+    if (rt.prompting || !rt.session.isIdle) {
+      rt.toolsStale = true
+      return
+    }
+    rt.toolsStale = false
+    for (const definition of this.workTools.definitions()) safe(() => rt.extension.api?.registerTool(definition), null)
+    rt.permissions.setExtraTools(this.workTools.labels())
+    this.applyToolPermissions(rt)
   }
 
   applyToolPermissions(rt) {
@@ -560,6 +619,7 @@ export class AgentHost {
   closeRuntime(rt) {
     rt.titleRequest?.abort()
     rt.permissions.stop()
+    rt.questions?.stop()
     clearTimeout(rt.streamTimer)
     safe(() => rt.unsubscribe?.(), null)
     safe(() => rt.session.dispose(), null)
@@ -662,6 +722,7 @@ export class AgentHost {
     }
     const abort = rt.session.abort()
     rt.permissions.stop()
+    rt.questions?.stop()
     await abort
     await run?.done
   }
@@ -708,6 +769,7 @@ export class AgentHost {
     const run = { id: manager.appendCustomEntry(REQUEST_ENTRY, request), stopped: false, tools: {}, error: null }
     rt.pendingRun = run
     rt.stream = emptyStream()
+    rt.runStartedAt = Date.parse(manager.getEntry(run.id)?.timestamp) || Date.now()
     rt.permissions.beginTurn()
     rt.prompting = true
     run.done = Promise.resolve().then(() => rt.session.prompt(message, {
@@ -725,6 +787,9 @@ export class AgentHost {
       } finally {
         rt.pendingRun = null
         rt.prompting = false
+        rt.runStartedAt = null
+        rt.workMs = workTime(rt.session.sessionManager.getEntries())
+        if (rt.toolsStale) safe(() => this.refreshTools(rt), null)
         rt.stream = emptyStream()
         this.emit('session.view', this.view(rt))
         this.emit('session.finished', { sessionId: rt.session.sessionId, runId: run.id, status: run.status ?? (run.stopped ? 'aborted' : run.error ? 'error' : 'done') })
@@ -854,8 +919,11 @@ export class AgentHost {
       running: running ?? (Boolean(rt.prompting) || session.isStreaming || Boolean(rt.compacting)),
       permission: rt.permissions.mode,
       approvals: rt.permissions.requests,
+      questions: rt.questions?.requests ?? [],
       contextUsage: safe(() => session.getContextUsage(), null),
       queue: queueOf(session),
+      workMs: rt.workMs,
+      runStartedAt: rt.runStartedAt,
     }
   }
 

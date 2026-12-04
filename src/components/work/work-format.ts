@@ -93,3 +93,9 @@ export const COMPOSER_CHIP = 'inline-flex h-8 min-w-0 max-w-[13rem] shrink items
 export function mentionText(path: string): string {
   return /\s/.test(path) ? `@"${path}"` : `@${path}`
 }
+
+/** A connector tool's readable name: `mcp__fetch-doc_1a2b3c4d` → `fetch-doc`. */
+export function connectorToolName(name: string): string | null {
+  const match = /^mcp__(.+)_[0-9a-f]{8}$/.exec(name)
+  return match ? match[1] : null
+}

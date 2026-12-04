@@ -56,4 +56,12 @@ describe('device mirror', () => {
     expect(viewMeta(view([user('u', 'x'), user('pending-user', 'y')], { scratch: true }), 5).workspace).toBe('')
     expect(viewMeta(view([user('u', 'x'), user('pending-user', 'y')]), 5).message_count).toBe(1)
   })
+
+  it('mirrors the questions the agent waits on, trimmed, without their options', () => {
+    const live = mirrorLive({ running: true, questions: [{ id: 'q1', questions: [{ question: 'x'.repeat(400), header: '', multiSelect: false, options: [{ label: 'Secret option', description: '' }] }] }] })
+    expect(live.questions).toHaveLength(1)
+    expect(live.questions![0].startsWith('x'.repeat(300))).toBe(true)
+    expect(live.questions![0].length).toBeLessThan(400)
+    expect(JSON.stringify(live)).not.toContain('Secret option')
+  })
 })

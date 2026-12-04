@@ -4,6 +4,7 @@ import {
   agentCall,
   subscribeAgent,
   type WorkApprovalDecision,
+  type WorkQuestionAnswer,
   type WorkCustomProvider,
   type WorkEvent,
   type WorkImage,
@@ -19,7 +20,7 @@ import {
   type WorkThinkingLevel,
   type WorkWorkspace,
 } from '@/lib/desktop-agent'
-import { notifyApprovals, notifyTaskFinished } from '@/lib/work-notifications'
+import { notifyApprovals, notifyQuestions, notifyTaskFinished } from '@/lib/work-notifications'
 
 /**
  * Work mode state (desktop only). The agent host owns sessions; this store
@@ -69,6 +70,8 @@ interface WorkState {
   setThinkingLevel: (sessionId: string, level: WorkThinkingLevel) => Promise<void>
   setPermission: (sessionId: string, permission: WorkPermission) => Promise<void>
   respondPermission: (sessionId: string, id: string, decision: WorkApprovalDecision) => Promise<void>
+  /** Answers a question the agent asked; null dismisses it. */
+  answerQuestion: (sessionId: string, id: string, answers: WorkQuestionAnswer[] | null) => Promise<void>
   rename: (sessionId: string, name: string) => Promise<void>
   remove: (sessionId: string) => Promise<void>
   dismissError: (sessionId: string) => void
@@ -116,8 +119,11 @@ function mergeState(view: WorkSessionView, state: WorkSessionState): WorkSession
     running: state.running,
     permission: state.permission ?? view.permission,
     approvals: state.approvals ?? view.approvals,
+    questions: state.questions ?? view.questions,
     contextUsage: state.contextUsage,
     queue: state.queue ?? view.queue,
+    workMs: state.workMs ?? view.workMs,
+    runStartedAt: state.runStartedAt !== undefined ? state.runStartedAt : view.runStartedAt,
     name: state.name || view.name,
   }
 }
@@ -138,6 +144,7 @@ export const useWork = create<WorkState>((set, get) => {
     switch (event.event) {
       case 'session.view':
         notifyApprovals(event.data.sessionId, event.data.approvals)
+        notifyQuestions(event.data.sessionId, event.data.questions)
         set((s) => {
           const { sessionId, running } = event.data
           const notice = s.notices[sessionId]
@@ -151,6 +158,7 @@ export const useWork = create<WorkState>((set, get) => {
         break
       case 'session.state':
         notifyApprovals(event.data.sessionId, event.data.approvals)
+        notifyQuestions(event.data.sessionId, event.data.questions)
         set((s) => {
           const view = s.views[event.data.sessionId]
           return view ? { views: { ...s.views, [event.data.sessionId]: mergeState(view, event.data) } } : {}
@@ -201,7 +209,7 @@ export const useWork = create<WorkState>((set, get) => {
         // Open sessions are gone from the host; they reopen on the next action.
         set((s) => ({
           hostStopped: true,
-          views: Object.fromEntries(Object.entries(s.views).map(([id, view]) => [id, { ...view, running: false, approvals: [] }])),
+          views: Object.fromEntries(Object.entries(s.views).map(([id, view]) => [id, { ...view, running: false, approvals: [], questions: [], runStartedAt: null }])),
           streams: {},
           notices: {},
         }))
@@ -392,6 +400,9 @@ export const useWork = create<WorkState>((set, get) => {
       await withSession(sessionId, () => agentCall('session.setPermission', { sessionId, permission }))
     },
 
+    answerQuestion: async (sessionId, id, answers) => {
+      await agentCall('session.answer', { sessionId, id, answers })
+    },
     respondPermission: async (sessionId, id, { allow, scope, reason }) => {
       await agentCall('session.respondPermission', {
         sessionId, id, allow,

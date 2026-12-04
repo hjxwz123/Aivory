@@ -101,6 +101,7 @@ const UserFiles = lazy(() => import('@/pages/files/UserFiles'))
 const SkillsPrompts = lazy(() => import('@/pages/library/SkillsPrompts'))
 const AdminTools = lazy(() => import('@/pages/admin/AdminTools'))
 const AdminMCP = lazy(() => import('@/pages/admin/AdminMCP'))
+const AdminConnectors = lazy(() => import('@/pages/admin/AdminConnectors'))
 const AdminAudio = lazy(() => import('@/pages/admin/AdminAudio'))
 const AdminOAuth = lazy(() => import('@/pages/admin/AdminOAuth'))
 const AdminRedeemCodes = lazy(() => import('@/pages/admin/AdminRedeemCodes'))
@@ -236,6 +237,8 @@ function AppContent() {
   useEffect(() => {
     if (!__AIVORY_DESKTOP_AGENT__ || !window.aivoryDesktop?.agent) return
     void import('@/lib/device-sync').then((sync) => sync.startDeviceSync()).catch(() => {})
+    // Relays the agent's connector calls through the server (credentials stay there).
+    void import('@/lib/work-tools').then((tools) => tools.startWorkTools()).catch(() => {})
   }, [])
   useEffect(() => {
     // The web's work page shows device sessions, which update over the same stream.
@@ -361,6 +364,7 @@ function AppContent() {
               <Route path="feedback" element={<AdminFeedback />} />
               <Route path="tools" element={<AdminTools />} />
               <Route path="mcp" element={<AdminMCP />} />
+              <Route path="connectors" element={<AdminConnectors />} />
               <Route path="audio" element={<AdminAudio />} />
               <Route path="ai-ppt" element={<AdminAiPPT />} />
               <Route path="oauth" element={<AdminOAuth />} />

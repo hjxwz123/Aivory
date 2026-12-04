@@ -13,6 +13,10 @@ import { ContextMeter, FolderChip, ModelPicker, QueuedMessages, ThinkingPicker, 
 import { workErrorMessage } from '@/components/work/work-errors'
 import { modelKey } from '@/components/work/work-model'
 import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
+import { WorkQuestionCard } from '@/components/work/work-question'
+import { WorkTimer } from '@/components/work/work-timer'
+import { WorkToolsMenu } from '@/components/work/work-tools-menu'
+import { activateWorkTools } from '@/lib/work-tools'
 import { WorkTranscript } from '@/components/work/work-transcript'
 import { WorkIconButton, WorkNotice } from '@/components/work/work-ui'
 import type { WorkspaceTab } from '@/components/work/workspace/workspace-panel'
@@ -46,6 +50,8 @@ export default function WorkRoute() {
     if (!available) return
     rememberMode('work')
     useWork.getState().init()
+    // Connectors, MCP services and skills shared with chat mode.
+    void activateWorkTools()
   }, [available])
 
   useEffect(() => {
@@ -221,6 +227,7 @@ function WorkHome() {
             leading={<>
               <FolderChip current={current} workspaces={workspaces} onSelect={selectCwd} onPick={() => void pick()} />
               <WorkPermissionPicker value={permission} onChange={setPermission} />
+              <WorkToolsMenu />
             </>}
             trailing={<>
               <ThinkingPicker levels={thinkingLevels} value={selectedThinking ?? null} onChange={setThinking} />
@@ -430,6 +437,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' })
   }
   const approvals = view.approvals ?? []
+  const questions = view.questions ?? []
   const toggles: ReadonlyArray<{ tab: WorkspaceTab; icon: IconComponent; badge?: number }> = [
     ...(view.scratch ? [] : [{ tab: 'changes' as const, icon: GitBranch, badge: git?.count }]),
     { tab: 'files', icon: Files },
@@ -465,6 +473,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               </Tooltip>
             )}
           </div>
+          <WorkTimer workMs={view.workMs} runStartedAt={view.runStartedAt} className="max-sm:hidden" />
           {!view.readOnly && (
             <div role="group" aria-label={t('workspace.title')} className="flex shrink-0 items-center gap-0.5">
               {toggles.map(({ tab, icon: Icon, badge }) => {
@@ -534,6 +543,17 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
                 onWithdraw={() => run(async () => restoreQueue(await useWork.getState().clearQueue(sessionId)))} />
             </div>
           )}
+          {questions.length > 0 && !view.readOnly && (
+            <div className="mb-2.5 flex max-h-[55vh] flex-col gap-2 overflow-y-auto">
+              {questions.map((request) => (
+                <WorkQuestionCard key={request.id} request={request} onAnswer={async (id, answers) => {
+                  try {
+                    await useWork.getState().answerQuestion(sessionId, id, answers)
+                  } catch (failure) { toast.error(workErrorMessage(t, failure)) }
+                }} />
+              ))}
+            </div>
+          )}
           {approvals.length > 0 && (
             <div className="mb-2.5 flex max-h-[40vh] flex-col gap-2 overflow-y-auto">
               {approvals.map((request) => (
@@ -556,8 +576,11 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
             prefill={restore}
             onStop={() => run(async () => restoreQueue(await useWork.getState().abort(sessionId)))}
             leading={view.readOnly ? null : (
-              <WorkPermissionPicker value={view.permission ?? 'ask'} disabled={view.running}
-                onChange={(permission) => run(() => useWork.getState().setPermission(sessionId, permission))} />
+              <>
+                <WorkPermissionPicker value={view.permission ?? 'ask'} disabled={view.running}
+                  onChange={(permission) => run(() => useWork.getState().setPermission(sessionId, permission))} />
+                <WorkToolsMenu />
+              </>
             )}
             trailing={view.readOnly ? null : (
               <>

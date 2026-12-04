@@ -10,7 +10,8 @@
     "shortcuts": "快捷键",
     "about": "关于",
     "work": "工作",
-    "devices": "设备"
+    "devices": "设备",
+    "connectors": "连接器"
   },
   "notifications": {
     "title": "通知",
@@ -516,6 +517,45 @@
       "permissionBody": "用于从网页端在空文件夹中新建的任务。选择「每次询问」时，写入文件和运行命令需要在这台电脑上确认。",
       "ask": "每次询问",
       "full": "完全访问"
+    }
+  },
+  "connectors": {
+    "title": "连接器",
+    "intro": "把常用的办公和开发服务连接到 Aivory。连接后，对话和桌面端工作模式中的 Agent 都能使用它们的工具。凭证保存在服务器上，只用于你本人的请求。",
+    "search": "搜索连接器",
+    "loadFailed": "无法加载连接器，请稍后重试。",
+    "noMatch": "没有匹配的连接器。",
+    "connected": "已连接",
+    "more": "更多连接器",
+    "official": "官方",
+    "needsAttention": "连接异常",
+    "connectedTools": "已连接 · {{count}} 个工具",
+    "notConnected": "未连接",
+    "manage": "管理",
+    "connect": "连接",
+    "connectedWithError": "已保存，但暂时无法读取工具列表，请检查凭证。",
+    "connectedToast": "已连接 {{name}}",
+    "connectFailed": "连接失败",
+    "disconnected": "已断开连接",
+    "disconnectFailed": "断开失败",
+    "usableIn": "可在对话和工作模式中使用。",
+    "getCredential": "获取授权凭证",
+    "optional": "（可选）",
+    "hide": "隐藏",
+    "show": "显示",
+    "privacy": "凭证加密保存在服务器上，不会显示给任何人，也不会发送到桌面端。",
+    "disconnect": "断开连接",
+    "docs": "查看文档",
+    "reconnect": "重新连接",
+    "updateCredential": "更新凭证",
+    "categories": {
+      "label": "分类",
+      "all": "全部",
+      "docs": "文档",
+      "office": "办公协作",
+      "dev": "开发",
+      "life": "生活服务",
+      "custom": "自定义"
     }
   }
 }

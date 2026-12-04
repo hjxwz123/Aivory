@@ -11,6 +11,7 @@ const { calls, listeners, responses, notifications } = vi.hoisted(() => ({
 vi.mock('@/lib/work-notifications', () => ({
   notifyTaskFinished: (...args: unknown[]) => notifications.finished.push(args),
   notifyApprovals: (...args: unknown[]) => notifications.approvals.push(args),
+  notifyQuestions: () => {},
 }))
 
 vi.mock('@/lib/desktop-agent', async (importOriginal) => {
@@ -215,5 +216,23 @@ describe('work store', () => {
     emit({ event: 'session.finished', data: { sessionId: 's1', runId: 'run-1', status: 'done' } })
     expect(notifications.approvals).toEqual([['s1', [approval]], ['s1', []]])
     expect(notifications.finished).toEqual([['s1', 'run-1', 'done']])
+  })
+
+  it('keeps questions and work time from live state, answers through the host, and clears the run on host exit', async () => {
+    emit({ event: 'session.view', data: view({ workMs: 5_000, runStartedAt: null }) })
+    const question = { id: 'q1', questions: [{ question: 'Which?', header: '', multiSelect: false, options: [{ label: 'A', description: '' }] }] }
+    emit({ event: 'session.state', data: { sessionId: 's1', name: null, model: null, thinkingLevel: null, thinkingLevels: [], running: true, contextUsage: null, questions: [question], runStartedAt: 1_000 } })
+    expect(useWork.getState().views.s1.questions).toEqual([question])
+    expect(useWork.getState().views.s1.workMs).toBe(5_000)
+    expect(useWork.getState().views.s1.runStartedAt).toBe(1_000)
+    await useWork.getState().answerQuestion('s1', 'q1', [{ selected: ['A'] }])
+    expect(calls.at(-1)).toEqual({ method: 'session.answer', params: { sessionId: 's1', id: 'q1', answers: [{ selected: ['A'] }] } })
+    emit({ event: 'session.state', data: { sessionId: 's1', name: null, model: null, thinkingLevel: null, thinkingLevels: [], running: false, contextUsage: null, questions: [], runStartedAt: null, workMs: 9_000 } })
+    expect(useWork.getState().views.s1.runStartedAt).toBeNull()
+    expect(useWork.getState().views.s1.workMs).toBe(9_000)
+    emit({ event: 'session.state', data: { sessionId: 's1', name: null, model: null, thinkingLevel: null, thinkingLevels: [], running: true, contextUsage: null, questions: [question], runStartedAt: 2_000 } })
+    emit({ event: 'host.exit', data: { code: 0 } })
+    expect(useWork.getState().views.s1.questions).toEqual([])
+    expect(useWork.getState().views.s1.runStartedAt).toBeNull()
   })
 })

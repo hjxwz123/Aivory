@@ -1,5 +1,5 @@
 import i18n from '@/i18n'
-import type { WorkApproval } from '@/lib/desktop-agent'
+import type { WorkApproval, WorkQuestion } from '@/lib/desktop-agent'
 import { useAuth } from '@/store/auth'
 import { useReplyNotificationPreferences } from '@/store/reply-notification-preferences'
 
@@ -8,7 +8,7 @@ import { useReplyNotificationPreferences } from '@/store/reply-notification-pref
  * approval while the app is in the background. They follow the reply
  * notification setting and, like reply notifications, carry no task content.
  */
-type WorkNotificationKind = 'done' | 'failed' | 'approval'
+type WorkNotificationKind = 'done' | 'failed' | 'approval' | 'question'
 
 interface WorkNotificationPayload {
   sessionId: string
@@ -55,6 +55,16 @@ export function notifyApprovals(sessionId: string, approvals: WorkApproval[] | u
     seenApprovals.add(id)
     if (seenApprovals.size > 256) seenApprovals.delete(seenApprovals.values().next().value!)
     notify(sessionId, 'approval', id)
+  }
+}
+
+/** Notifies once per question the agent asks. */
+export function notifyQuestions(sessionId: string, questions: WorkQuestion[] | undefined) {
+  for (const { id } of questions ?? []) {
+    if (seenApprovals.has(id)) continue
+    seenApprovals.add(id)
+    if (seenApprovals.size > 256) seenApprovals.delete(seenApprovals.values().next().value!)
+    notify(sessionId, 'question', id)
   }
 }
 

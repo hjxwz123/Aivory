@@ -72,3 +72,39 @@ export function interruptedTurn(branch) {
   if (!['aborted', 'error'].includes(assistant?.stopReason)) return null
   return { userId, status: assistant.stopReason }
 }
+
+const MAX_RUN_MS = 12 * 60 * 60 * 1000
+
+/**
+ * Time the agent spent on the task: each request until the last message (or
+ * outcome) it produced, over every branch in the file. `openLast` leaves out
+ * the run still in progress, which the caller times live.
+ */
+export function workTime(entries, { openLast = false } = {}) {
+  let end = entries.length
+  if (openLast) {
+    const last = entries.findLastIndex((entry) => entry.type === 'custom' && entry.customType === REQUEST_ENTRY)
+    if (last >= 0) end = last
+  }
+  let total = 0
+  let start = null
+  let finished = null
+  const close = () => {
+    if (start !== null && finished !== null && finished > start) total += Math.min(finished - start, MAX_RUN_MS)
+    start = null
+    finished = null
+  }
+  for (let index = 0; index < end; index++) {
+    const entry = entries[index]
+    if (entry.type === 'custom' && entry.customType === REQUEST_ENTRY) {
+      close()
+      const at = Date.parse(entry.timestamp)
+      start = Number.isFinite(at) ? at : null
+    } else if (start !== null && (entry.type === 'message' || (entry.type === 'custom' && entry.customType === OUTCOME_ENTRY))) {
+      const at = Date.parse(entry.timestamp)
+      if (Number.isFinite(at)) finished = at
+    }
+  }
+  close()
+  return total
+}

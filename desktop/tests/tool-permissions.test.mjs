@@ -89,3 +89,44 @@ test('allowing for the task covers the same command or in-folder edits, and a de
   gate.setMode('read-only')
   assert.equal((await gate.check({ toolName: 'bash', input: { command: 'npm test' } })).block, true)
 })
+
+test('connector tools ask by name, skills folders read freely, and read-only mode leaves connectors out', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'aivory-tool-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const cwd = path.join(dir, 'work')
+  const skills = path.join(dir, 'skills')
+  await mkdir(cwd)
+  await mkdir(path.join(skills, 'weekly'), { recursive: true })
+  await writeFile(path.join(skills, 'weekly', 'SKILL.md'), 'skill')
+  await writeFile(path.join(dir, 'secret.txt'), 'no')
+  const entries = []
+  const manager = { getCwd: () => cwd, getEntries: () => entries, appendCustomEntry: (customType, data) => entries.push({ type: 'custom', customType, data }) }
+  const gate = new ToolPermissions(manager, () => {})
+  const waitRequest = async () => { while (!gate.requests.length) await new Promise((resolve) => setTimeout(resolve, 5)) }
+  gate.readRoots = [skills]
+  gate.setExtraTools([['mcp__fetch-doc_1234abcd', '腾讯文档 · fetch-doc']])
+  assert.ok(gate.tools.includes('mcp__fetch-doc_1234abcd'))
+  assert.equal(await gate.check({ toolName: 'read', input: { path: path.join(skills, 'weekly', 'SKILL.md') } }), undefined)
+  // A relative path is resolved against the workspace, never the skills folder.
+  const relative = gate.check({ toolName: 'read', input: { path: 'weekly/SKILL.md' } })
+  await waitRequest()
+  assert.equal(gate.requests.length, 1)
+  gate.respond(gate.requests[0].id, false)
+  assert.equal((await relative).block, true)
+  const outside = gate.check({ toolName: 'read', input: { path: path.join(skills, '..', 'secret.txt') } })
+  await waitRequest()
+  gate.respond(gate.requests[0].id, false)
+  assert.equal((await outside).block, true)
+
+  const first = gate.check({ toolName: 'mcp__fetch-doc_1234abcd', input: { id: 'a' } })
+  await waitRequest()
+  const [request] = gate.requests
+  assert.equal(request.scope, 'tool')
+  assert.equal(request.label, '腾讯文档 · fetch-doc')
+  gate.respond(request.id, true, { scope: 'session' })
+  assert.equal(await first, undefined)
+  assert.equal(await gate.check({ toolName: 'mcp__fetch-doc_1234abcd', input: { id: 'b' } }), undefined)
+
+  gate.setMode('read-only')
+  assert.equal(gate.tools.includes('mcp__fetch-doc_1234abcd'), false)
+})

@@ -1332,3 +1332,20 @@ func (r *Registry) SaveArtifact(ctx context.Context, tc *llm.ToolContext, name, 
 	_, err := saveArtifact(ctx, tc, r.cfg.ArtifactDir, name, mime, store.ArtifactSourceHostedImageGeneration, data)
 	return err
 }
+
+// MCPRemoteName returns the remote tool name behind a flattened MCP function,
+// for display only. Execution still goes through Run and its checks.
+func (r *Registry) MCPRemoteName(name string) (string, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	binding, ok := r.mcpBindings[name]
+	return binding.RemoteName, ok
+}
+
+// SetUserMCPHTTPClient replaces the transport used for personal MCP services.
+// Production keeps the dial-time restricted client; tests inject a TLS client.
+func (r *Registry) SetUserMCPHTTPClient(client *http.Client) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.userMCPHTTPClient = client
+}

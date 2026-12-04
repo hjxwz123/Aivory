@@ -15,8 +15,29 @@ export interface WorkApproval {
   toolName: string
   details: string
   truncated: boolean
-  /** What "allow for this task" covers: this command, all edits in the folder, or this exact call. */
-  scope?: 'command' | 'edits' | 'exact'
+  /** What "allow for this task" covers: this command, all edits in the folder, this connector tool, or this exact call. */
+  scope?: 'command' | 'edits' | 'tool' | 'exact'
+  /** For a connector tool: the service and tool, such as "腾讯文档 · fetch-doc". */
+  label?: string
+}
+
+/** A question the agent asked with its ask_user tool; the run waits for the answer. */
+export interface WorkQuestionItem {
+  question: string
+  header: string
+  multiSelect: boolean
+  options: { label: string; description: string }[]
+}
+
+export interface WorkQuestion {
+  id: string
+  questions: WorkQuestionItem[]
+}
+
+/** One answer per question: chosen option labels and/or free text. */
+export interface WorkQuestionAnswer {
+  selected: string[]
+  text?: string
 }
 
 /** How the user answered an approval request. */
@@ -106,7 +127,12 @@ export interface WorkSessionState {
   running: boolean
   permission?: WorkPermission
   approvals?: WorkApproval[]
+  questions?: WorkQuestion[]
   contextUsage: WorkContextUsage | null
+  /** Time the agent has spent on this task, not counting the run in progress. */
+  workMs?: number
+  /** When the run in progress started (epoch ms), or null when idle. */
+  runStartedAt?: number | null
   /** Messages sent while the agent works, waiting for the next model call. */
   queue?: WorkQueue
 }

@@ -57,7 +57,7 @@ class ReplyNotifications {
     if (!this.Notification.isSupported() || window.isDestroyed() ||
       (window.isVisible() && window.isFocused() && !window.isMinimized())) return false
     if (!payload || typeof payload.sessionId !== 'string' || !/^[A-Za-z0-9_.-]{1,160}$/.test(payload.sessionId) ||
-      !['done', 'failed', 'approval'].includes(payload.kind) || typeof payload.eventId !== 'string' || !validId(payload.eventId) ||
+      !['done', 'failed', 'approval', 'question'].includes(payload.kind) || typeof payload.eventId !== 'string' || !validId(payload.eventId) ||
       typeof payload.title !== 'string' || !payload.title.trim() || payload.title.length > 120 ||
       typeof payload.body !== 'string' || payload.body.length > 300) return false
     const { sessionId, kind, eventId, title, body } = payload

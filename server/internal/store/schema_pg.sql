@@ -587,6 +587,35 @@ CREATE TABLE IF NOT EXISTS user_mcp_servers (
 CREATE INDEX IF NOT EXISTS idx_user_mcp_servers_user ON user_mcp_servers(user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_user_mcp_servers_workspace ON user_mcp_servers(workspace_id, updated_at DESC);
 
+-- Connector templates (built-in vendor MCP endpoints plus administrator-added
+-- ones). Members connect one with their own credentials, which creates a
+-- personal user_mcp_servers row linked through user_connectors.
+CREATE TABLE IF NOT EXISTS mcp_connectors (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  icon        TEXT NOT NULL DEFAULT '',
+  color       TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  category    TEXT NOT NULL DEFAULT '',
+  url         TEXT NOT NULL DEFAULT '',
+  url_prefix  TEXT NOT NULL DEFAULT '',
+  fields      TEXT NOT NULL DEFAULT '[]',
+  setup_url   TEXT NOT NULL DEFAULT '',
+  docs_url    TEXT NOT NULL DEFAULT '',
+  builtin     INTEGER NOT NULL DEFAULT 0,
+  enabled     INTEGER NOT NULL DEFAULT 1,
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  BIGINT NOT NULL DEFAULT (extract(epoch from now())::bigint),
+  updated_at  BIGINT NOT NULL DEFAULT (extract(epoch from now())::bigint)
+);
+CREATE TABLE IF NOT EXISTS user_connectors (
+  user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  connector_id TEXT NOT NULL REFERENCES mcp_connectors(id) ON DELETE CASCADE,
+  server_id    TEXT NOT NULL REFERENCES user_mcp_servers(id) ON DELETE CASCADE,
+  created_at   BIGINT NOT NULL DEFAULT (extract(epoch from now())::bigint),
+  PRIMARY KEY (user_id, connector_id)
+);
+
 CREATE TABLE IF NOT EXISTS model_skills (
   model_id TEXT NOT NULL REFERENCES models(id) ON DELETE CASCADE,
   skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,

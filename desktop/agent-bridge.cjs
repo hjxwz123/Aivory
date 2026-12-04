@@ -17,7 +17,8 @@ const FORWARDED = new Set([
   'sessions.list', 'sessions.open', 'sessions.snapshot', 'sessions.close', 'sessions.delete', 'sessions.rename',
   'session.get', 'session.prompt', 'session.abort', 'session.setModel', 'session.setThinkingLevel',
   'session.setPermission', 'session.respondPermission', 'session.branch', 'session.editPrompt', 'session.retry',
-  'session.steer', 'session.clearQueue', 'session.compact', 'session.image',
+  'session.steer', 'session.clearQueue', 'session.compact', 'session.image', 'session.answer',
+  'tools.sync', 'tools.putSkillFiles', 'tools.respond', 'tools.summary',
 ])
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const MAX_WORKSPACES = 30

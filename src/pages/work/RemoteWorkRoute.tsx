@@ -368,6 +368,7 @@ function RemoteSessionPage({ deviceId, sessionId }: { deviceId: string; sessionI
   const title = mirror?.name || detail.session.title || t('session.untitled')
   const readOnly = Boolean(mirror?.readOnly)
   const approvals = live?.approvals ?? []
+  const questions = live?.questions ?? []
   const queued = [...(live?.queue.steering ?? []), ...(live?.queue.followUp ?? [])]
   const folder = detail.session.scratch ? t('home.noWorkspace') : detail.session.workspace
 
@@ -448,6 +449,12 @@ function RemoteSessionPage({ deviceId, sessionId }: { deviceId: string; sessionI
             </button>
           )}
           {!online && <WorkNotice tone="warning" className="mb-2.5">{t('remote.session.offline', { name: deviceName })}</WorkNotice>}
+          {online && questions.length > 0 && (
+            <WorkNotice tone="warning" className="mb-2.5">
+              {t('remote.session.question', { name: deviceName })}
+              {questions[0] ? <span className="mt-1 block font-medium text-[var(--color-fg)]">{questions[0]}</span> : null}
+            </WorkNotice>
+          )}
           {online && approvals.length > 0 && (
             <WorkNotice tone="warning" className="mb-2.5">{t('remote.session.approvals', { count: approvals.length, name: deviceName })}</WorkNotice>
           )}
