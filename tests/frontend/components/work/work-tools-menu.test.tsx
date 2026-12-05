@@ -112,8 +112,8 @@ describe('WorkAddMenu', () => {
     const plus = host.querySelector<HTMLButtonElement>('[data-work-add-menu]')!
     act(() => { plus.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); plus.click() })
     const tools = document.querySelector<HTMLButtonElement>('[data-work-add="tools"]')!
-    // Two servers, two skills and Artifacts are on; one server and image generation are off.
-    expect(tools.textContent).toContain('5')
+    // Two servers, two skills and Artifacts are enabled. Desktop also includes memory, subagents and todos.
+    expect(tools.textContent).toContain(__AIVORY_DESKTOP_AGENT__ ? '8' : '5')
     act(() => tools.click())
     expect(document.querySelector('[data-work-tools-menu]')).not.toBeNull()
     act(() => { document.querySelector<HTMLButtonElement>('[data-work-tools-back]')!.click() })
