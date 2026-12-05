@@ -164,7 +164,14 @@ async function runSync() {
     return
   }
   try {
-    catalog = await api<WorkToolCatalog>('/work/tools')
+    // An unexpected reply (an older or proxied server) must not take down the
+    // composer, which counts these lists on every render.
+    const value = await api<Partial<WorkToolCatalog> | null>('/work/tools')
+    catalog = {
+      servers: Array.isArray(value?.servers) ? value.servers : [],
+      skills: Array.isArray(value?.skills) ? value.skills : [],
+      features: value?.features && typeof value.features === 'object' ? value.features : {},
+    }
   } catch {
     return
   }

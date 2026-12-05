@@ -639,7 +639,9 @@
     "spent": "Utilisés",
     "credits": "{{credits}} crédits",
     "liveUsage": "{{credits}} crédits · {{tokens}} tokens jusqu’ici",
-    "liveTokens": "{{tokens}} tokens jusqu’ici"
+    "liveTokens": "{{tokens}} tokens jusqu’ici",
+    "failed": "Impossible de charger les modèles du compte. Aivory réessaiera bientôt.",
+    "retry": "Réessayer"
   },
   "add": {
     "title": "Ajouter",

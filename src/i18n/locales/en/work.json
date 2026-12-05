@@ -639,7 +639,9 @@
     "spent": "Spent",
     "credits": "{{credits}} credits",
     "liveUsage": "{{credits}} credits · {{tokens}} tokens so far",
-    "liveTokens": "{{tokens}} tokens so far"
+    "liveTokens": "{{tokens}} tokens so far",
+    "failed": "Account models could not be loaded. Aivory will try again shortly.",
+    "retry": "Retry"
   },
   "add": {
     "title": "Add",

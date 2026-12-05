@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Brain, Clock, Image as ImageIcon, Sparkles } from '@/components/icons'
 import { ModelIcon } from '@/components/chat/model-icon'
+import { Button } from '@/components/ui/button'
 import type { ApiWorkCatalogModel, WorkPrice } from '@/api/work-models'
 import { formatContextWindow, formatWorkCredits, useWorkAccount } from '@/lib/work-account-state'
 import { cn } from '@/lib/utils'
@@ -125,14 +126,24 @@ function AccountModelCard({ model }: { model: ApiWorkCatalogModel }) {
 /** Settings → models: the account's models with context windows and credit prices. */
 export function AccountModels() {
   const { t } = useTranslation('work')
-  const { catalog, loaded } = useWorkAccount()
+  const { catalog, loaded, failed } = useWorkAccount()
+  const [retrying, setRetrying] = useState(false)
+  const retry = () => {
+    setRetrying(true)
+    void import('@/lib/work-account').then((account) => account.syncWorkAccount()).catch(() => {}).finally(() => setRetrying(false))
+  }
   const models = catalog?.models ?? []
   // Refresh prices whenever the panel opens.
   useEffect(() => { void import('@/lib/work-account').then((account) => account.activateWorkAccount()).catch(() => {}) }, [])
   const periods = models.some((model) => model.periods.length > 0 && !model.free)
   return (
     <div data-work-account-models>
-      {!loaded ? (
+      {!loaded && failed ? (
+        <div role="status" data-work-account-failed className="flex items-center gap-3 rounded-[14px] bg-[var(--color-bg-muted)] px-3 py-2.5 text-[13px] text-[var(--color-fg-muted)]">
+          <span className="min-w-0 flex-1">{t('account.failed')}</span>
+          <Button size="xs" variant="ghost" loading={retrying} onClick={retry}>{t('account.retry')}</Button>
+        </div>
+      ) : !loaded ? (
         <p className="py-3 text-sm text-[var(--color-fg-subtle)]">{t('account.loading')}</p>
       ) : models.length === 0 ? (
         <div className="flex items-center gap-3 rounded-[14px] bg-[var(--color-bg-muted)] px-3 py-3 text-[13px] text-[var(--color-fg-muted)]">

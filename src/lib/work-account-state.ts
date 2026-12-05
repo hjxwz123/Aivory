@@ -16,6 +16,8 @@ export interface WorkAccountSnapshot {
   /** By model id. */
   byId: ReadonlyMap<string, ApiWorkCatalogModel>
   loaded: boolean
+  /** The last attempt failed before any catalog loaded (a retry is scheduled). */
+  failed?: boolean
 }
 
 export const EMPTY_WORK_ACCOUNT: WorkAccountSnapshot = { catalog: null, byId: new Map(), loaded: false }

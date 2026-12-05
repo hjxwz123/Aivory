@@ -111,6 +111,21 @@ describe('work account models', () => {
     expect(mocks.api).toHaveBeenCalledTimes(1)
   })
 
+  it('reports a failed first load instead of loading forever, and clears it once a retry succeeds', async () => {
+    installAgent()
+    mocks.api.mockRejectedValueOnce(new Error('offline'))
+    await activateWorkAccount()
+    expect(workAccountSnapshot()).toMatchObject({ loaded: false, failed: true })
+    // An unexpected reply (an older server) also counts as a failure.
+    mocks.api.mockResolvedValueOnce({ total: 0, items: [] })
+    await syncWorkAccount()
+    expect(workAccountSnapshot()).toMatchObject({ loaded: false, failed: true })
+    mocks.api.mockResolvedValueOnce({ models: [], time_zone: 'UTC', credits_enabled: true })
+    await syncWorkAccount()
+    expect(workAccountSnapshot().loaded).toBe(true)
+    expect(workAccountSnapshot().failed).toBeUndefined()
+  })
+
   it('syncs the Gemini format and native model name while preserving the public alias', async () => {
     const calls = installAgent()
     const model = catalogModel({ id: 'studio-pro', label: 'Gemini Pro', api: 'google-generative-ai',

@@ -170,6 +170,7 @@ describe('desktop workspace panels', () => {
       return { entries: [], truncated: false }
     })
     const onTabChange = vi.fn()
+    container.getBoundingClientRect = () => ({ width: 1400 }) as DOMRect
     function Harness() {
       const [tab, setTab] = useState<'changes' | 'files' | 'terminal'>('changes')
       return <WorkspacePanel sessionId="s" open running={false} tab={tab} changeCount={1}
@@ -203,5 +204,33 @@ describe('desktop workspace panels', () => {
     })
     expect(mocks.call).toHaveBeenCalledWith('s', 'files.list', { path: '' })
     expect(mocks.call).not.toHaveBeenCalledWith('s', 'git.status')
+  })
+
+  it('keeps the conversation wide enough: narrower rows clamp the panel or open it as a sheet', async () => {
+    mocks.call.mockImplementation(async (_session: string, method: string) => {
+      if (method === 'git.status') return initialStatus
+      if (method === 'git.control') return initialControl
+      return { entries: [], truncated: false }
+    })
+    localStorage.setItem('aivory.work.panelWidth', '900')
+    // A 1024px window with the sidebar collapsed: the panel docks but shrinks
+    // to leave the conversation 520px, without forgetting the chosen width.
+    container.getBoundingClientRect = () => ({ width: 1024 }) as DOMRect
+    const panel = <TooltipProvider><WorkspacePanel sessionId="s" open running={false} tab="changes" changeCount={0} onTabChange={() => {}} onClose={() => {}} /></TooltipProvider>
+    await act(async () => root.render(panel))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
+    const separator = container.querySelector('[role="separator"]')
+    expect(Number(separator?.getAttribute('aria-valuenow'))).toBe(504)
+    expect(Number(separator?.getAttribute('aria-valuemax'))).toBe(504)
+    expect(localStorage.getItem('aivory.work.panelWidth')).toBe('900')
+    await act(async () => root.unmount())
+
+    // With the sidebar open (744px left), the panel slides over as a sheet.
+    root = createRoot(container)
+    container.getBoundingClientRect = () => ({ width: 744 }) as DOMRect
+    await act(async () => root.render(panel))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
+    expect(container.querySelector('[data-work-panel]')).toBeNull()
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('workspace.tabs.changes')
   })
 })
