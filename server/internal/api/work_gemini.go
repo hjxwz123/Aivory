@@ -83,9 +83,14 @@ type workGeminiUsage struct {
 
 func (m *workMeter) geminiEvent(data []byte) {
 	var chunk struct {
+		Error          json.RawMessage `json:"error"`
+		PromptFeedback struct {
+			BlockReason string `json:"blockReason"`
+		} `json:"promptFeedback"`
 		Usage      *workGeminiUsage `json:"usageMetadata"`
 		Candidates []struct {
-			Content struct {
+			FinishReason string `json:"finishReason"`
+			Content      struct {
 				Parts []struct {
 					Text         string          `json:"text"`
 					FunctionCall json.RawMessage `json:"functionCall"`
@@ -95,6 +100,10 @@ func (m *workMeter) geminiEvent(data []byte) {
 	}
 	if json.Unmarshal(data, &chunk) != nil {
 		return
+	}
+	m.frameError(chunk.Error, false, "")
+	if chunk.PromptFeedback.BlockReason != "" {
+		m.finished = true
 	}
 	if usage := chunk.Usage; usage != nil {
 		// SSE frames contain cumulative snapshots and can omit earlier fields.
@@ -125,6 +134,9 @@ func (m *workMeter) geminiEvent(data []byte) {
 		}
 	}
 	for _, candidate := range chunk.Candidates {
+		if candidate.FinishReason != "" {
+			m.finished = true
+		}
 		for _, part := range candidate.Content.Parts {
 			m.contentBytes += len(part.Text) + len(part.FunctionCall)
 		}

@@ -29,6 +29,8 @@ type workUpstream struct {
 	bodies                map[string][]map[string]any
 	auth                  map[string][]string
 	queries               []string
+	chatClientClosed      chan struct{}
+	chatDone              chan error
 	responsesClientClosed chan struct{}
 	responsesDone         chan error
 	flakyDown             bool
@@ -44,6 +46,7 @@ func startWorkUpstream(t *testing.T) *workUpstream {
 	t.Helper()
 	upstream := &workUpstream{
 		bodies: map[string][]map[string]any{}, auth: map[string][]string{},
+		chatClientClosed: make(chan struct{}), chatDone: make(chan error, 1),
 		responsesClientClosed: make(chan struct{}), responsesDone: make(chan error, 1),
 	}
 	upstream.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,6 +72,17 @@ func startWorkUpstream(t *testing.T) *workUpstream {
 		case "/good/chat/completions":
 			w.Header().Set("Content-Type", "text/event-stream")
 			flusher := w.(http.Flusher)
+			if body["user"] == "stop-at-finish" {
+				_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"hello"},"finish_reason":"stop"}]}`+"\n\n")
+				flusher.Flush()
+				select {
+				case <-r.Context().Done():
+					upstream.chatDone <- r.Context().Err()
+				case <-time.After(time.Second):
+					upstream.chatDone <- context.DeadlineExceeded
+				}
+				return
+			}
 			for _, line := range []string{
 				`{"choices":[{"delta":{"content":"Hel"}}]}`,
 				`{"choices":[{"delta":{"content":"lo"}}]}`,
@@ -78,13 +92,34 @@ func startWorkUpstream(t *testing.T) *workUpstream {
 				_, _ = io.WriteString(w, "data: "+line+"\n\n")
 				flusher.Flush()
 			}
+			if body["user"] == "close-at-done" {
+				select {
+				case <-upstream.chatClientClosed:
+					_, _ = io.WriteString(w, ": tail\n\n")
+					upstream.chatDone <- r.Context().Err()
+				case <-r.Context().Done():
+					upstream.chatDone <- r.Context().Err()
+				case <-time.After(time.Second):
+					upstream.chatDone <- context.DeadlineExceeded
+				}
+			}
 		case "/good/messages":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":100,"output_tokens":20,"cache_read_input_tokens":40,"cache_creation_input_tokens":10}}`)
 		case "/good/responses":
 			if body["stream"] == true {
 				w.Header().Set("Content-Type", "text/event-stream")
+				if body["input"] == "short body" {
+					w.Header().Set("Content-Length", "1024")
+				}
 				_, _ = io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hello\"}\n\n")
+				switch body["input"] {
+				case "failed frame":
+					_, _ = io.WriteString(w, `data: {"type":"response.failed","response":{"error":{"message":"provider stopped"},"usage":{"input_tokens":11,"output_tokens":3}}}`+"\n\n")
+					return
+				case "missing final frame", "short body":
+					return
+				}
 				if body["input"] == "stop during generation" {
 					w.(http.Flusher).Flush()
 					select {
@@ -132,7 +167,7 @@ func startWorkUpstream(t *testing.T) *workUpstream {
 				w.Header().Set("Content-Type", "text/event-stream")
 				for _, frame := range []string{
 					`{"candidates":[{"content":{"role":"model","parts":[{"thought":true,"text":"Thinking"}]}}],"usageMetadata":{"promptTokenCount":1000,"cachedContentTokenCount":200,"thoughtsTokenCount":30}}`,
-					`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"read","args":{"path":"README.md"}},"thoughtSignature":"opaque"}]}}],"usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":70,"toolUsePromptTokenCount":40}}`,
+					`{"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"functionCall":{"name":"read","args":{"path":"README.md"}},"thoughtSignature":"opaque"}]}}],"usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":70,"toolUsePromptTokenCount":40}}`,
 				} {
 					_, _ = io.WriteString(w, "data: "+frame+"\n\n")
 					w.(http.Flusher).Flush()
@@ -369,10 +404,10 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 		t.Fatalf("anthropic usage = %+v", row)
 	}
 
-	// Upstream 4xx answers pass through unchanged and are logged without charge.
+	// Some upstreams send an error document with HTTP 200. Keep the wire response and log the failure.
 	recorder = relay("/api/work/v1/responses", `{"model":"aivory-resp","input":"hi"}`, map[string]string{"Authorization": "Bearer " + memberKey})
-	if recorder.Code != http.StatusOK && recorder.Code != http.StatusBadRequest {
-		t.Fatalf("responses: %d", recorder.Code)
+	if usage := usageRows()[0]; recorder.Code != http.StatusOK || usage.Status != "error" || usage.Error != "bad tool schema" || usage.Credits != 0 {
+		t.Fatalf("responses: %d, usage %+v", recorder.Code, usage)
 	}
 	if forwardedResp := upstream.calls("/good/responses")[0]; forwardedResp["model"] != "aivory-resp" {
 		t.Fatalf("responses fell back to the client model id: %#v", forwardedResp)
@@ -493,7 +528,7 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 			geminiUsage[usage.Stream] = usage
 		}
 	}
-	if usage := geminiUsage[true]; usage.InputTokens != 840 || usage.CacheReadTokens != 200 || usage.OutputTokens != 100 ||
+	if usage := geminiUsage[true]; usage.Status != "ok" || usage.InputTokens != 840 || usage.CacheReadTokens != 200 || usage.OutputTokens != 100 ||
 		math.Abs(usage.Credits-0.0258) > 1e-9 || usage.Estimated || usage.ChannelID != good.ID {
 		t.Fatalf("Gemini stream usage: %+v", usage)
 	}
@@ -542,6 +577,56 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 		}
 		if !matched {
 			t.Fatalf("Responses %s: missing relay status %s", tc.input, tc.status)
+		}
+	}
+
+	for _, tc := range []struct {
+		input, detail string
+		estimated     bool
+	}{
+		{"failed frame", "provider stopped", false},
+		{"missing final frame", "before its final event", true},
+		{"short body", "upstream read:", true},
+	} {
+		body := `{"model":"aivory-resp","stream":true,"input":` + strconv.Quote(tc.input) + `}`
+		rec := relay("/api/work/v1/responses", body, map[string]string{"Authorization": "Bearer " + memberKey})
+		row := usageRows()[0]
+		if rec.Code != http.StatusOK || row.Status != "error" || !strings.Contains(row.Error, tc.detail) || row.Estimated != tc.estimated || row.Credits <= 0 {
+			t.Fatalf("%s: response %d, usage %+v", tc.input, rec.Code, row)
+		}
+		if !tc.estimated && (row.InputTokens != 11 || row.OutputTokens != 3) {
+			t.Fatalf("failed frame lost reported usage: %+v", row)
+		}
+	}
+
+	for _, tc := range []struct{ user, needle, status string }{
+		{"close-at-done", "[DONE]", "ok"},
+		{"stop-at-finish", "finish_reason", "aborted"},
+	} {
+		body := `{"model":"aivory-chat","stream":true,"messages":[{"role":"user","content":"hi"}],"user":` + strconv.Quote(tc.user) + `}`
+		clientCtx, closeClient := context.WithTimeout(ctx, 5*time.Second)
+		req := httptest.NewRequest(http.MethodPost, "/api/work/v1/chat/completions", strings.NewReader(body)).WithContext(clientCtx)
+		req.Header.Set("Authorization", "Bearer "+memberKey)
+		signRelay(req, body, priv, time.Now())
+		writer := &workDisconnectingWriter{ResponseRecorder: httptest.NewRecorder(), needle: tc.needle, cancel: sync.OnceFunc(func() {
+			closeClient()
+			if tc.status == "ok" {
+				close(upstream.chatClientClosed)
+			}
+		})}
+		mx.ServeHTTP(writer, req)
+		closeClient()
+		select {
+		case err := <-upstream.chatDone:
+			if (tc.status == "ok" && err != nil) || (tc.status == "aborted" && !errors.Is(err, context.Canceled)) {
+				t.Fatalf("%s: upstream ended with %v", tc.user, err)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("%s: upstream did not finish", tc.user)
+		}
+		row := usageRows()[0]
+		if row.API != store.WorkAPIChat || row.Status != tc.status || (tc.status == "ok" && (row.Estimated || row.InputTokens != 800 || row.CacheReadTokens != 200 || row.OutputTokens != 500)) {
+			t.Fatalf("%s: usage %+v", tc.user, row)
 		}
 	}
 
@@ -656,6 +741,25 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 	}
 }
 
+func TestWorkRelayRedirectPolicy(t *testing.T) {
+	origin := httptest.NewRequest(http.MethodPost, "https://channel.example/v1/messages", nil)
+	for _, tc := range []struct {
+		endpoint, target string
+		allowed          bool
+	}{
+		{workEndpointMessages, "https://channel.example/next", true},
+		{workEndpointMessages, "https://other.example/next", false},
+		{workEndpointMessages, "https://channel.example:8443/next", false},
+		{workEndpointChat, "http://channel.example/next", false},
+		{workEndpointGemini, "https://channel.example/next", false},
+	} {
+		err := workRelayClient(Deps{}, tc.endpoint).CheckRedirect(httptest.NewRequest(http.MethodPost, tc.target, nil), []*http.Request{origin})
+		if (err == nil) != tc.allowed || (!tc.allowed && !errors.Is(err, http.ErrUseLastResponse)) {
+			t.Errorf("%s redirect to %s: %v", tc.endpoint, tc.target, err)
+		}
+	}
+}
+
 func TestWorkRelayMetersStreamedMessagesAndResponses(t *testing.T) {
 	messages := newWorkMeter(workEndpointMessages, true)
 	for _, chunk := range []string{
@@ -673,12 +777,12 @@ func TestWorkRelayMetersStreamedMessagesAndResponses(t *testing.T) {
 	responses := newWorkMeter(workEndpointResponses, true)
 	responses.Write([]byte("event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"abc\"}\n\n"))
 	responses.Write([]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":900,\"output_tokens\":70,\"input_tokens_details\":{\"cached_tokens\":600}}}}\r\n"))
-	if responses.responsesComplete {
+	if responses.streamComplete {
 		t.Fatal("Responses marked complete before its terminal SSE frame ended")
 	}
 	responses.Write([]byte("\r\n"))
 	responses.Close()
-	if !responses.responsesComplete || !responses.seen || responses.tokens != (workTokens{Input: 300, Output: 70, CacheRead: 600}) {
+	if !responses.streamComplete || !responses.seen || responses.tokens != (workTokens{Input: 300, Output: 70, CacheRead: 600}) {
 		t.Fatalf("responses meter = %+v", responses.tokens)
 	}
 
@@ -694,6 +798,53 @@ func TestWorkRelayMetersStreamedMessagesAndResponses(t *testing.T) {
 	stopped.Close()
 	if stopped.seen || stopped.contentBytes != len("partial answer") {
 		t.Fatalf("stopped meter = %+v", stopped)
+	}
+}
+
+func TestWorkRelayProtocolSpecificDrain(t *testing.T) {
+	for _, endpoint := range []string{workEndpointChat, workEndpointResponses, workEndpointMessages, workEndpointGemini} {
+		meter := newWorkMeter(endpoint, true)
+		meter.Write([]byte("data: [DONE]\r\n"))
+		if meter.streamComplete {
+			t.Fatalf("%s accepted an incomplete frame", endpoint)
+		}
+		meter.Write([]byte("\r\n"))
+		if meter.streamComplete != (endpoint == workEndpointChat) {
+			t.Fatalf("%s handled the chat terminator incorrectly", endpoint)
+		}
+		meter = newWorkMeter(endpoint, true)
+		meter.Write([]byte(`data: {"type":"response.completed","response":{}}` + "\n\n"))
+		if meter.streamComplete != (endpoint == workEndpointResponses) {
+			t.Fatalf("%s handled the Responses terminator incorrectly", endpoint)
+		}
+	}
+	for _, frame := range []string{"data: [DONE]\ndata: extra\n\n", "data: extra\ndata: [DONE]\n\n"} {
+		meter := newWorkMeter(workEndpointChat, true)
+		meter.Write([]byte(frame))
+		if meter.streamComplete {
+			t.Fatalf("accepted a multiline frame: %q", frame)
+		}
+	}
+}
+
+func TestWorkRelayStreamTerminalEvents(t *testing.T) {
+	for _, tc := range []struct{ endpoint, partial, done, failure string }{
+		{workEndpointChat, `{"choices":[{"delta":{"content":"partial"}}]}`, `{"choices":[{"finish_reason":"stop"}]}`, `{"error":{"message":"upstream failure"}}`},
+		{workEndpointMessages, `{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`, `{"type":"message_stop"}`, `{"type":"error","error":{"message":"upstream failure"}}`},
+		{workEndpointGemini, `{"candidates":[{"content":{"parts":[{"text":"partial"}]}}]}`, `{"candidates":[{"finishReason":"STOP"}]}`, `{"error":{"message":"upstream failure"}}`},
+		{workEndpointResponses, `{"type":"response.output_text.delta","delta":"partial"}`, `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}`, `{"type":"error","message":"upstream failure"}`},
+	} {
+		for _, tail := range []string{"", tc.done, tc.failure} {
+			meter := newWorkMeter(tc.endpoint, true)
+			meter.Write([]byte("data: " + tc.partial + "\n\n"))
+			if tail != "" {
+				meter.Write([]byte("data: " + tail + "\n\n"))
+			}
+			meter.Close()
+			if meter.finished != (tail == tc.done) || (meter.failure == "upstream failure") != (tail == tc.failure) {
+				t.Errorf("%s tail %q: finished=%t failure=%q", tc.endpoint, tail, meter.finished, meter.failure)
+			}
+		}
 	}
 }
 
