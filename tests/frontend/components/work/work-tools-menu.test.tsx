@@ -175,6 +175,9 @@ describe('WorkAddMenu', () => {
     await click(add('skills'))
     await click('[aria-label="tools.useSkillNamed Weekly report"]')
     expect(input.value).toBe('/skill:weekly-report Summarize this document')
+    await act(async () => {
+      await vi.waitFor(() => expect(document.activeElement).toBe(input))
+    })
     await click('[data-work-add-menu]')
     await click(add('skills'))
     await click('[aria-label="tools.useSkillNamed Document review"]')

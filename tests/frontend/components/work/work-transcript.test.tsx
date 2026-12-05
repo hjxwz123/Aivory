@@ -130,8 +130,7 @@ describe('work transcript', () => {
     expect(changes[1].textContent).toContain('outputs.memoryProject')
     expect(changes[1].textContent).toContain('CLAUDE.md')
     expect(changes[1].querySelector('.line-through')?.textContent).toBe('Tests: npm test')
-    // Settings → Work memory exists in the desktop app only.
-    expect(container.querySelector('[data-work-memory-view]')).toBeNull()
+    expect(Boolean(container.querySelector('[data-work-memory-view]'))).toBe(__AIVORY_DESKTOP_AGENT__)
   })
 
   it('shows the completed process and elapsed time in a compact expandable row', async () => {
@@ -257,11 +256,13 @@ describe('work transcript', () => {
 })
 
 describe('work mode gating', () => {
-  it('is unavailable outside the desktop build even when a bridge object exists', () => {
-    ;(window as { aivoryDesktop?: unknown }).aivoryDesktop = { agent: { call: vi.fn(), subscribe: vi.fn() } }
-    expect(__AIVORY_DESKTOP_AGENT__).toBe(false)
-    expect(agentBridge()).toBeNull()
-    expect(workModeAvailable()).toBe(false)
+  it('makes the local bridge available only in the desktop build', () => {
+    const bridge = { call: vi.fn(), subscribe: vi.fn() }
+    ;(window as { aivoryDesktop?: unknown }).aivoryDesktop = { agent: bridge }
+    const desktop = process.env.VITE_AIVORY_DESKTOP === 'true'
+    expect(__AIVORY_DESKTOP_AGENT__).toBe(desktop)
+    expect(workModeAvailable()).toBe(desktop)
+    expect(agentBridge()).toBe(desktop ? bridge : null)
   })
 
   it('loads earlier user images on demand and opens the full image', async () => {

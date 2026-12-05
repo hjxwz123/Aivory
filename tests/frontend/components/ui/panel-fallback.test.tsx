@@ -10,20 +10,28 @@ vi.mock('react-i18next', () => ({
 }))
 
 describe('PanelFallback', () => {
-  it('uses one accessible spinner implementation for every loading scope', () => {
+  it('shows an accessible spinner for panel and fill scopes', () => {
     const panel = renderToStaticMarkup(createElement(PanelFallback))
     const fill = renderToStaticMarkup(createElement(PanelFallback, { scope: 'fill' }))
-    const screen = renderToStaticMarkup(createElement(PanelFallback, { scope: 'screen' }))
 
-    for (const html of [panel, fill, screen]) {
+    for (const html of [panel, fill]) {
       expect(html).toContain('role="status"')
       expect(html).toContain('aria-live="polite"')
+      expect(html).toContain('aria-busy="true"')
       expect(html).toContain('spin_900ms_linear_infinite')
       expect(html).toContain('Loading')
     }
     expect(panel).toContain('min-h-48')
     expect(fill).toContain('h-full')
-    expect(screen).toContain('fixed inset-0')
-    expect(screen).toContain('z-[var(--z-overlay)]')
+  })
+
+  it('announces loading on the full-screen startup view', () => {
+    const screen = renderToStaticMarkup(createElement(PanelFallback, { scope: 'screen' }))
+
+    expect(screen).toContain('data-startup-screen="react"')
+    expect(screen).toContain('role="status"')
+    expect(screen).toContain('aria-live="polite"')
+    expect(screen).toContain('aria-busy="true"')
+    expect(screen).toContain('aria-label="startup.loading"')
   })
 })

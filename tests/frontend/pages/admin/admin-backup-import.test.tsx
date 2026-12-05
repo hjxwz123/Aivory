@@ -39,6 +39,18 @@ function button(text: string): HTMLButtonElement {
   return found
 }
 
+async function openServerArchives() {
+  const select = container.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="admin:backup.import.serverChoose"]')
+  if (!select) throw new Error('missing server archive selector')
+  await act(async () => select.click())
+}
+
+function serverArchiveOption(name: string): HTMLElement {
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((item) => item.textContent?.startsWith(name))
+  if (!option) throw new Error(`missing server archive: ${name}`)
+  return option
+}
+
 async function mountAndPick(size = 1024) {
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(MemoryRouter, null, createElement(AdminBackup)))))
   const input = container.querySelector<HTMLInputElement>('input[type="file"][aria-label="admin:backup.import.choose"]')!
@@ -67,8 +79,8 @@ describe('backup upload progress', () => {
     await act(async () => root.render(createElement(TooltipProvider, null, createElement(MemoryRouter, null, createElement(AdminBackup)))))
     await act(async () => container.querySelector<HTMLInputElement>('input[type="radio"][value="server"]')!.click())
     expect(container.textContent).toContain('/app/data/backups')
-    const select = container.querySelector<HTMLSelectElement>('select')!
-    await act(async () => { select.value = archive.name; select.dispatchEvent(new Event('change', { bubbles: true })) })
+    await openServerArchives()
+    await act(async () => serverArchiveOption(archive.name).click())
     await confirmImport()
     expect(backupRestoreServerArchive).toHaveBeenCalledWith(archive, expect.any(Object))
     expect(backupImport).not.toHaveBeenCalled()
@@ -85,7 +97,8 @@ describe('backup upload progress', () => {
     expect(button('admin:backup.import.action').disabled).toBe(true)
     backupExportState.mockResolvedValue({ running: null, jobs: [], archives: [], server_archives: [{ name: 'copied.zip', size_bytes: 123, created_at: 456 }] })
     await act(async () => button('admin:backup.import.serverRefresh').click())
-    expect(container.querySelector('select')?.textContent).toContain('copied.zip')
+    await openServerArchives()
+    expect(serverArchiveOption('copied.zip').getAttribute('aria-selected')).toBe('false')
     expect(button('admin:backup.import.action').disabled).toBe(true)
     expect(backupRestoreServerArchive).not.toHaveBeenCalled()
   })
