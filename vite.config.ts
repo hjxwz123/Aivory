@@ -4,6 +4,7 @@ import path from 'node:path'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import postcss, { type Container } from 'postcss'
+import type {} from 'vitest/config'
 import { SUPPORTED_LANGUAGES } from './src/i18n/language'
 
 const require = createRequire(import.meta.url)
@@ -56,6 +57,9 @@ async function startupAssets() {
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  test: {
+    setupFiles: ['./tests/frontend/setup-dom.ts'],
+  },
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __RELEASE_VERSION__: JSON.stringify(releaseVersion),

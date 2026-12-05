@@ -1,5 +1,6 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import katex from 'katex'
 import { describe, expect, it, vi } from 'vitest'
 import { MathText } from '@/components/chat/math-text'
 
@@ -14,10 +15,17 @@ describe('MathText', () => {
     renderToStaticMarkup(createElement(MathText, { content }))
 
   it('falls back to literal text when KaTeX throws a non-parse error', () => {
-    const hostile = `\\(${'{'.repeat(4_500)}x${'}'.repeat(4_500)}\\)`
-    expect(() => renderMathText(hostile)).not.toThrow()
-    expect(renderMathText(hostile)).toContain('x')
-    expect(renderMathText(hostile)).not.toContain('data-math-copy="true"')
+    const render = vi.spyOn(katex, 'renderToString').mockImplementationOnce(() => {
+      throw new RangeError('KaTeX render failed')
+    })
+    try {
+      const source = '\\(x\\)'
+      const html = renderMathText(source)
+      expect(html).toContain(source)
+      expect(html).not.toContain('data-math-copy="true"')
+    } finally {
+      render.mockRestore()
+    }
   })
 
   it('keeps the original inline LaTeX on an accessible copy button', () => {
