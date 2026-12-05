@@ -33,4 +33,3 @@ export async function recordPackages(agentDir) {
   })
   assert.deepEqual(JSON.parse(stdout.trim().split('\n').at(-1)), { ok: true })
 }
-
