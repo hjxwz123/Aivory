@@ -1,8 +1,8 @@
-import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle, AppWindow, Bot, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Coins, Command, Copy, FileSearch, FileText, Folder, GitBranch,
-  Globe, Image as ImageIcon, Loader2, Pencil, Puzzle, RefreshCw, Search, Terminal, Wrench, type IconComponent,
+  Github, Globe, History, Image as ImageIcon, ListChecks, Loader2, Pencil, Puzzle, RefreshCw, Search, Terminal, Undo2, Waypoints, Wrench, type IconComponent,
 } from '@/components/icons'
 import { ImageLightbox } from '@/components/chat/image-lightbox'
 import { Markdown } from '@/components/chat/markdown'
@@ -12,7 +12,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import actionStyles from '@/components/chat/message-actions.module.css'
 import { useCopy } from '@/hooks/use-clipboard'
 import { continuousRadius } from '@/lib/continuous-corners'
-import type { WorkBlock, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkModel, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
+import type { WorkBlock, WorkFileChange, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkModel, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
 import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
 import { argPath, connectorToolName, fileName, formatDuration, isEditTool, patchStats, splitAttachedFiles, withAttachedFiles } from './work-format'
@@ -21,6 +21,7 @@ import { formatWorkCredits, isAccountModel, useWorkAccount } from '@/lib/work-ac
 import { WorkPathLabel } from './work-ui'
 import { DiffStat, GitDiffView } from './workspace/git-diff-view'
 import { TurnOutputs, type LoadWorkFile } from './work-outputs'
+import { WorkRestoreNotice, WorkRewindDialog } from './work-checkpoint'
 
 function textOf(message: WorkMessage | null | undefined, kind: WorkBlock['kind'] = 'text'): string {
   return message ? message.blocks.filter((block) => block.kind === kind).map((block) => block.text).join('\n\n') : ''
@@ -36,6 +37,7 @@ const TOOL_ICONS: Record<string, IconComponent> = {
   bash: Terminal, pwsh: Terminal, powershell: Terminal, read: FileText, write: Pencil, edit: Pencil,
   grep: Search, find: FileSearch, glob: FileSearch, ls: Folder, fetch: Globe, web_fetch: Globe, web_search: Globe,
   publish_artifact: AppWindow, generate_image: ImageIcon, memory: Brain, subagent: Bot,
+  todo: ListChecks, submit_plan: Waypoints, github_issue: Github,
 }
 const SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell'])
 const OUTPUT_TOOLS = new Set(['read', 'grep', 'find', 'glob', 'ls'])
@@ -71,9 +73,13 @@ interface WorkTranscriptProps {
   onLoadImage?: (messageId: string, index: number) => Promise<WorkImage>
   /** Reads an image the agent saved in the task's folder (generated images). */
   onLoadFile?: LoadWorkFile
+  /** File checkpoints: what rewinding to before a message would change, doing it, and undoing it. */
+  onPreviewRewind?: (userId: string) => Promise<{ files: WorkFileChange[]; total: number }>
+  onRewind?: (userId: string) => Promise<void>
+  onUndoRewind?: (entryId: string) => Promise<void>
 }
 
-export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, onRetry, onOpenChanges, onLoadImage, onLoadFile }: WorkTranscriptProps) {
+export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, onRetry, onOpenChanges, onLoadImage, onLoadFile, onPreviewRewind, onRewind, onUndoRewind }: WorkTranscriptProps) {
   const turns = useMemo(() => buildTurns(view.messages), [view.messages])
   const tools = useMemo(() => Object.fromEntries(stream.tools.map((tool) => [tool.toolCallId, tool])), [stream.tools])
   const { byId: account } = useWorkAccount()
@@ -81,8 +87,18 @@ export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, o
     const available = view.model ? [view.model, ...(models ?? [])] : models
     return new Map(available?.map((model) => [modelKey(model), model.name]))
   }, [models, view.model])
+  const [rewinding, setRewinding] = useState<string | null>(null)
+  const loadRewind = useCallback(() => {
+    if (!rewinding || !onPreviewRewind) return Promise.resolve({ files: [], total: 0 })
+    return onPreviewRewind(rewinding)
+  }, [rewinding, onPreviewRewind])
+  const canRewind = Boolean(onPreviewRewind && onRewind)
   return (
     <div className="flex flex-col gap-10">
+      {canRewind && (
+        <WorkRewindDialog open={rewinding !== null} onOpenChange={(open) => { if (!open) setRewinding(null) }} load={loadRewind}
+          onConfirm={async () => { if (rewinding && onRewind) await onRewind(rewinding) }} />
+      )}
       {turns.map((turn, index) => {
         const last = index === turns.length - 1
         const current = last && view.running
@@ -95,6 +111,7 @@ export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, o
           modelName={name} modelIcon={catalogModel?.icon}
           retry={retry} branch={turn.user ? view.branches?.[turn.user.id] : undefined} disabled={view.running || view.readOnly}
           onSwitchBranch={onSwitchBranch} onEdit={onEdit} onRetry={onRetry} onOpenChanges={onOpenChanges}
+          onRequestRewind={canRewind ? setRewinding : undefined} onUndoRewind={onUndoRewind}
           imageScope={view.sessionId} onLoadImage={onLoadImage} onLoadFile={onLoadFile} />
       })}
     </div>
@@ -115,12 +132,15 @@ interface TurnProps {
   onEdit?: WorkTranscriptProps['onEdit']
   onRetry?: WorkTranscriptProps['onRetry']
   onOpenChanges?: WorkTranscriptProps['onOpenChanges']
+  /** Opens the rewind dialog for a user message saved with a checkpoint. */
+  onRequestRewind?: (userId: string) => void
+  onUndoRewind?: WorkTranscriptProps['onUndoRewind']
   imageScope: string
   onLoadImage?: WorkTranscriptProps['onLoadImage']
   onLoadFile?: LoadWorkFile
 }
 
-const TurnView = memo(function TurnView({ turn, live, running, modelName, modelIcon, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry, onOpenChanges, imageScope, onLoadImage, onLoadFile }: TurnProps) {
+const TurnView = memo(function TurnView({ turn, live, running, modelName, modelIcon, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry, onOpenChanges, onRequestRewind, onUndoRewind, imageScope, onLoadImage, onLoadFile }: TurnProps) {
   const { t } = useTranslation('work')
   const { steps, answer } = splitTurn(turn, live)
   const last = turn.assistants.at(-1)
@@ -136,11 +156,13 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
     const end = times.length ? Math.max(...times) : NaN
     return start > 0 && end > start ? end - start : null
   }, [turn])
+  const userId = turn.user?.checkpoint ? turn.user.id : null
+  const rewind = userId && onRequestRewind ? () => onRequestRewind(userId) : undefined
 
   return (
     <section className="group/turn flex flex-col gap-3" data-work-turn>
       {turn.user ? <UserBubble message={turn.user} branch={branch} disabled={disabled} onSwitchBranch={onSwitchBranch} onEdit={onEdit}
-        imageScope={imageScope} onLoadImage={onLoadImage} /> : null}
+        onRewind={rewind} imageScope={imageScope} onLoadImage={onLoadImage} /> : null}
       {turn.command ? <CommandChip message={turn.command} /> : null}
 
       {steps.length > 0 ? (
@@ -160,7 +182,7 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
         <TurnFooter text={answerText} usage={usage} modelName={modelName} modelIcon={modelIcon} timestamp={last?.timestamp} elapsed={steps.length ? null : elapsed} />
       ) : null}
 
-      {!running && <ChangeSummary steps={steps} results={turn.results} onOpenChanges={onOpenChanges} />}
+      {!running && <ChangeSummary steps={steps} results={turn.results} onOpenChanges={onOpenChanges} onRewind={rewind} disabled={disabled} />}
 
       {error ? (
         <div role="alert" className="flex items-start gap-2 rounded-[12px] bg-[var(--color-danger-soft)] px-3 py-2 text-[13px] text-[var(--color-danger)]">
@@ -181,6 +203,10 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
       ) : null}
 
       {running && tokens > 0 ? <LiveUsage usage={usage} /> : null}
+
+      {turn.notices.filter((notice) => notice.kind === 'restore').map((notice) => (
+        <WorkRestoreNotice key={notice.id} message={notice} disabled={disabled} onUndo={onUndoRewind} />
+      ))}
 
       {turn.notices.some((notice) => notice.kind === 'compaction') ? (
         <p className="self-center rounded-full bg-[var(--color-bg-muted)] px-3 py-1 text-[12px] text-[var(--color-fg-subtle)]">{t('session.compacted')}</p>
@@ -552,10 +578,13 @@ function collectChanges(steps: WorkStep[], results: Record<string, WorkMessage>)
   return [...files.values()]
 }
 
-function ChangeSummary({ steps, results, onOpenChanges }: {
+function ChangeSummary({ steps, results, onOpenChanges, onRewind, disabled }: {
   steps: WorkStep[]
   results: Record<string, WorkMessage>
   onOpenChanges?: () => void
+  /** Puts the folder back as it was before this turn (with a confirmation). */
+  onRewind?: () => void
+  disabled?: boolean
 }) {
   const { t } = useTranslation('work')
   const changes = useMemo(() => collectChanges(steps, results), [steps, results])
@@ -569,7 +598,12 @@ function ChangeSummary({ steps, results, onOpenChanges }: {
         <GitBranch size={14} aria-hidden className="shrink-0 text-[var(--color-fg-muted)]" />
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--color-fg)]">{t('session.changes.title', { count: changes.length })}</span>
         <DiffStat added={added} removed={removed} />
-        {onOpenChanges && <Button size="xs" variant="ghost" className="ml-1" onClick={onOpenChanges}>{t('session.changes.view')}</Button>}
+        {onRewind && (
+          <Button size="xs" variant="ghost" className="ml-1 text-[var(--color-fg-muted)]" disabled={disabled} onClick={onRewind} data-work-changes-rewind>
+            <Undo2 size={12} aria-hidden />{t('rewind.undoTurn')}
+          </Button>
+        )}
+        {onOpenChanges && <Button size="xs" variant="ghost" className={onRewind ? undefined : 'ml-1'} onClick={onOpenChanges}>{t('session.changes.view')}</Button>}
       </div>
       <ul className="flex flex-col gap-px px-2 pb-2">
         {changes.map((file) => {
@@ -712,12 +746,13 @@ function UserImage({ block, index, messageId, scope, load }: {
   )
 }
 
-function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, imageScope, onLoadImage }: {
+function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, onRewind, imageScope, onLoadImage }: {
   message: WorkMessage
   branch?: WorkMessageBranches
   disabled: boolean
   onSwitchBranch?: WorkTranscriptProps['onSwitchBranch']
   onEdit?: WorkTranscriptProps['onEdit']
+  onRewind?: () => void
   imageScope: string
   onLoadImage?: WorkTranscriptProps['onLoadImage']
 }) {
@@ -797,6 +832,12 @@ function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, imageSc
           {canEdit && (
             <button type="button" className={actionStyles.branchButton} disabled={disabled} aria-label={t('chat:actions.edit')} title={t('chat:actions.edit')} onClick={() => setDraft(text)}>
               <Pencil size={13} aria-hidden />
+            </button>
+          )}
+          {onRewind && (
+            <button type="button" className={actionStyles.branchButton} disabled={disabled} aria-label={t('work:rewind.button')} title={t('work:rewind.button')}
+              onClick={onRewind} data-work-user-rewind>
+              <History size={13} aria-hidden />
             </button>
           )}
         </span>

@@ -12,10 +12,11 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { ModeSwitch } from '@/components/work/mode-switch'
 import { ContextMeter, FolderChip, ModelPicker, QueuedMessages, ThinkingPicker, WorkComposer } from '@/components/work/work-composer'
 import { workErrorMessage } from '@/components/work/work-errors'
-import { modelKey } from '@/components/work/work-model'
+import { modelKey, visibleTodo } from '@/components/work/work-model'
 import { WorkExtensionBar } from '@/components/work/work-extensions'
 import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/work-permission'
 import { WorkQuestionCard } from '@/components/work/work-question'
+import { WorkPlanReview, WorkTodoPanel } from '@/components/work/work-plan'
 import { WorkSessionShare } from '@/components/work/work-session-share'
 import { WorkTimer } from '@/components/work/work-timer'
 import { activateWorkTools } from '@/lib/work-tools'
@@ -29,7 +30,7 @@ import { useOpenSettings } from '@/hooks/use-open-settings'
 import { toast } from '@/hooks/use-toast'
 import {
   AgentError, rememberMode, subscribeAgent, workModeAvailable, workspaceName,
-  type WorkImage, type WorkModel, type WorkPermission, type WorkQueue, type WorkThinkingLevel,
+  type WorkImage, type WorkModel, type WorkPermission, type WorkQuestionAnswer, type WorkQueue, type WorkThinkingLevel,
 } from '@/lib/desktop-agent'
 import { listenForWorkNotificationClicks } from '@/lib/work-notifications'
 import { useAuth } from '@/store/auth'
@@ -389,6 +390,23 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     async (query: string) => (await workspaceCall<FileSearch>(sessionId, 'files.search', { query, mode: 'name' })).results.map((result) => result.path),
     [sessionId],
   )
+  const searchIssues = useCallback((query: string) => useWork.getState().searchIssues(sessionId, query), [sessionId])
+  const previewRewind = useCallback(async (userId: string) => {
+    try {
+      return await useWork.getState().previewRewind(sessionId, userId)
+    } catch (failure) { throw new Error(workErrorMessage(t, failure)) }
+  }, [sessionId, t])
+  const rewind = useCallback(async (userId: string) => {
+    try {
+      const count = await useWork.getState().rewind(sessionId, userId)
+      toast.success(t('rewind.done', { count }))
+    } catch (failure) { toast.error(workErrorMessage(t, failure)) }
+  }, [sessionId, t])
+  const undoRewind = useCallback(async (entryId: string) => {
+    try {
+      await useWork.getState().undoRewind(sessionId, entryId)
+    } catch (failure) { toast.error(workErrorMessage(t, failure)) }
+  }, [sessionId, t])
 
   useEffect(() => {
     const store = useWork.getState()
@@ -485,6 +503,8 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   }
   const approvals = view.approvals ?? []
   const questions = view.questions ?? []
+  const todo = view.readOnly ? null : visibleTodo(view.messages, view.running)
+  const checkpoints = !view.readOnly && !view.scratch
   const toggles: ReadonlyArray<{ tab: WorkspaceTab; icon: IconComponent; badge?: number }> = [
     ...(view.scratch ? [] : [{ tab: 'changes' as const, icon: GitBranch, badge: git?.count }]),
     { tab: 'files', icon: Files },
@@ -561,6 +581,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               onEdit={(userId, text) => perform(() => useWork.getState().editPrompt(sessionId, userId, text))}
               onRetry={() => run(() => useWork.getState().retry(sessionId))}
               onOpenChanges={view.readOnly || view.scratch ? undefined : () => showTab('changes', false)}
+              onPreviewRewind={checkpoints ? previewRewind : undefined} onRewind={checkpoints ? rewind : undefined} onUndoRewind={checkpoints ? undoRewind : undefined}
               onLoadImage={loadImage} onLoadFile={loadFile} />
             {notice ? (
               <p role="status" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[var(--color-bg-muted)] px-3 py-1 text-[12.5px] text-[var(--color-fg-muted)]">
@@ -599,15 +620,19 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               } catch (failure) { toast.error(workErrorMessage(t, failure)) }
             }} />
           )}
+          {todo && <WorkTodoPanel todo={todo} running={view.running} />}
           {questions.length > 0 && !view.readOnly && (
             <div className="mb-2.5 flex max-h-[55vh] flex-col gap-2 overflow-y-auto">
-              {questions.map((request) => (
-                <WorkQuestionCard key={request.id} request={request} onAnswer={async (id, answers) => {
+              {questions.map((request) => {
+                const answer = async (id: string, answers: WorkQuestionAnswer[] | null) => {
                   try {
                     await useWork.getState().answerQuestion(sessionId, id, answers)
                   } catch (failure) { toast.error(workErrorMessage(t, failure)) }
-                }} />
-              ))}
+                }
+                return request.source === 'plan'
+                  ? <WorkPlanReview key={request.id} request={request} onAnswer={answer} />
+                  : <WorkQuestionCard key={request.id} request={request} onAnswer={answer} />
+              })}
             </div>
           )}
           {approvals.length > 0 && (
@@ -624,6 +649,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
           <WorkComposer
             draftKey={sessionId}
             searchFiles={ready ? searchFiles : undefined}
+            searchIssues={ready && view.github && !view.readOnly ? searchIssues : undefined}
             commands={view.readOnly ? undefined : view.commands}
             placeholder={view.readOnly ? t('session.readOnly') : view.running ? t('session.placeholderRunning') : t('session.placeholder')}
             running={view.running}

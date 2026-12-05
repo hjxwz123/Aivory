@@ -270,6 +270,39 @@ describe('work composer drafts and mentions', () => {
     expect(container.querySelector('[data-work-mentions]')).toBeNull()
   })
 
+  it('lists open GitHub issues after # and inserts the chosen number', async () => {
+    const searchIssues = vi.fn(async (query: string) => ({
+      available: true, repo: 'owner/app',
+      issues: [{ number: 12, title: 'Crash when saving', labels: ['bug'] }, { number: 120, title: 'Save drafts', labels: [] }]
+        .filter((issue) => !query || String(issue.number).startsWith(query)),
+    }))
+    const onSubmit = vi.fn(async () => true)
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, searchIssues }))
+    await type('fix #')
+    await wait(160)
+    expect(searchIssues).toHaveBeenLastCalledWith('')
+    expect(container.querySelector('[data-work-issues]')?.textContent).toContain('issues.openIn')
+    expect([...container.querySelectorAll('[data-work-issue-option]')].map((node) => node.getAttribute('data-work-issue-option'))).toEqual(['12', '120'])
+    await type('fix #12')
+    await wait(160)
+    expect(searchIssues).toHaveBeenLastCalledWith('12')
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(textarea().value).toBe('fix #120 ')
+    expect(container.querySelector('[data-work-issues]')).toBeNull()
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    // Without the GitHub CLI the list says how to get it; "#" inside a word never opens it.
+    searchIssues.mockResolvedValueOnce({ available: false, reason: 'gh_missing', issues: [] } as never)
+    await type('see #')
+    await wait(160)
+    expect(container.querySelector('[data-work-issues-unavailable="gh_missing"]')?.textContent).toBe('issues.unavailable.gh_missing')
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(container.querySelector('[data-work-issues]')).toBeNull()
+    await type('C#')
+    expect(container.querySelector('[data-work-issues]')).toBeNull()
+  })
+
   it('offers extension commands and workflows after "/" at the start, and completes or sends them', async () => {
     const commands = [
       { name: 'implement', description: 'Scout, plan, build', kind: 'prompt' as const },

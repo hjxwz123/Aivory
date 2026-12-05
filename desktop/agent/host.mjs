@@ -29,6 +29,9 @@ import workMemory from './work-memory.cjs'
 import workExtensions from './work-extensions.cjs'
 import { createExtensionUI } from './extension-ui.mjs'
 import { SUBAGENT_TOOL, subagentToolDefinition } from './work-subagents.mjs'
+import { PLAN_TOOL, TODO_TOOL, planToolDefinition, todoToolDefinition } from './work-plan.mjs'
+import { CHECKPOINT_ENTRY, RESTORE_ENTRY, Checkpoints, checkpointForUser } from './work-checkpoints.mjs'
+import { GitHubIssues, ISSUE_TOOL, githubRepo, issueToolDefinition } from './github-issues.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
@@ -158,6 +161,8 @@ export class AgentHost {
     this.login = new ProviderLoginController((view) => this.emit('auth.update', view))
     this.terminals = new TerminalRegistry(emit)
     this.workTools = new WorkTools({ dir: path.join(agentDir, 'aivory-tools'), emit: (event, data) => this.emit(event, data) })
+    this.checkpoints = new Checkpoints({ dir: path.join(agentDir, 'checkpoints') })
+    this.issues = new GitHubIssues()
     this.now = now
     this.onIdleExit = onIdleExit
     this.idleExitMs = idleExitMs
@@ -365,6 +370,21 @@ export class AgentHost {
         return this.editPrompt(this.require(params.sessionId), text(params.userId, 'userId'), text(params.text, 'text', { min: 0, max: 100_000 }))
       case 'session.retry':
         return this.retry(this.require(params.sessionId))
+      case 'github.issues': {
+        const rt = this.require(params.sessionId)
+        if (!rt.github) return { available: false, reason: 'not_github', issues: [] }
+        try {
+          return { available: true, repo: rt.github, issues: await this.issues.search(rt.github, typeof params.query === 'string' ? params.query.slice(0, 100) : '') }
+        } catch (error) {
+          return { available: false, repo: rt.github, reason: typeof error?.code === 'string' ? error.code : 'gh_failed', issues: [] }
+        }
+      }
+      case 'session.checkpointPreview':
+        return this.previewRewind(this.require(params.sessionId), text(params.userId, 'userId'))
+      case 'session.restoreCheckpoint':
+        return this.rewind(this.require(params.sessionId), { userId: text(params.userId, 'userId') })
+      case 'session.undoRestore':
+        return this.rewind(this.require(params.sessionId), { undoOf: text(params.entryId, 'entryId') })
       case 'session.abort': {
         const rt = this.require(params.sessionId)
         const queue = this.clearQueue(rt)
@@ -718,6 +738,8 @@ export class AgentHost {
     const ContextLoader = this.contextLoader()
     const context = { files: await this.contextFiles(cwd, scratch) }
     const agents = await discoverAgents({ agentDir: this.agentDir, cwd: scratch ? null : cwd })
+    // A GitHub repository: "#" lists its issues and the agent can read them.
+    const github = scratch ? null : await githubRepo(cwd).catch(() => null)
     const definitions = [
       ...this.workTools.definitions(cwd),
       memoryToolDefinition({ home: this.homeDir, cwd, scratch }),
@@ -725,13 +747,29 @@ export class AgentHost {
         sdk: this.sdk, modelRuntime: this.modelRuntime, agentDir: this.agentDir, cwd, scratch, agents,
         parent: () => ({ model: rt.session.model, thinkingLevel: rt.session.thinkingLevel, contextFiles: rt.context.files, permissions, ContextLoader }),
       }),
+      todoToolDefinition(),
+      ...(github ? [issueToolDefinition({ repo: github })] : []),
+      // Approving a plan leaves plan mode in the same run: Pi reads the active
+      // tools and rebuilds the prompt before the next model call.
+      planToolDefinition({
+        questions,
+        approve: async (mode) => {
+          if (!rt || permissions.mode !== 'plan') return false
+          permissions.setMode(mode)
+          this.applyToolPermissions(rt)
+          this.emitState(rt)
+          return true
+        },
+      }),
     ]
     // Only extensions the user turned on and approved, with unchanged files.
     const plugins = await this.extensionPlan(cwd, scratch)
     permissions.setExtraTools(this.workTools.labels())
+    permissions.localReadOnly = github ? [ISSUE_TOOL] : []
     this.setFreeTools(permissions)
     permissions.readRoots = [this.workTools.skillsDir]
     permissions.protectedFiles = [path.resolve(trustFile(this.agentDir))]
+    permissions.planTools = [PLAN_TOOL]
     const extension = { api: null }
     const resourceLoader = new ContextLoader({
       cwd, agentDir: this.agentDir, noExtensions: true, noContextFiles: true,
@@ -760,11 +798,11 @@ export class AgentHost {
       resourceLoader,
       // Everything a mode can use stays registered; applyToolPermissions picks
       // the active set, so changing modes or connectors needs no new session.
-      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, SUBAGENT_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, 'mcp__*', ...loaded.tools.keys()],
+      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, SUBAGENT_TOOL, TODO_TOOL, PLAN_TOOL, ISSUE_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, 'mcp__*', ...loaded.tools.keys()],
       customTools: [askUserTool(() => questions)],
     })
     rt = {
-      session, cwd, scratch, permissions, questions, extension, extensionUI, context, contextKey: contextKey(context.files),
+      session, cwd, scratch, github, permissions, questions, extension, extensionUI, context, contextKey: contextKey(context.files),
       extensions: { enabled: plugins.enabled, loaded: loaded.list, pending: plugins.pending, errors: loaded.errors }, extensionTools: loaded.tools,
       workMs: workTime(manager.getEntries()), runStartedAt: null, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(),
       notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null,
@@ -801,9 +839,19 @@ export class AgentHost {
     return this.workTools.features?.subagent !== false
   }
 
-  /** Memory needs no approval outside read-only mode; subagents none in any mode (their calls are checked). */
+  /**
+   * Memory needs no approval outside read-only mode; subagents (whose calls are
+   * checked) and the todo list (which only changes what the task shows) none in
+   * any mode. Also applies the guardrails setting.
+   */
   setFreeTools(permissions) {
-    permissions.setFreeTools(this.memoryEnabled ? [MEMORY_TOOL] : [], this.subagentEnabled ? [SUBAGENT_TOOL] : [])
+    const features = this.workTools.features ?? {}
+    permissions.setFreeTools(this.memoryEnabled ? [MEMORY_TOOL] : [], [
+      ...(this.subagentEnabled ? [SUBAGENT_TOOL] : []),
+      ...(features.todo !== false ? [TODO_TOOL] : []),
+      ...(permissions.localReadOnly ?? []),
+    ])
+    permissions.guard = features.guard !== false
   }
 
   /**
@@ -1165,7 +1213,7 @@ export class AgentHost {
     rt.runStartedAt = Date.parse(manager.getEntry(run.id)?.timestamp) || Date.now()
     rt.permissions.beginTurn()
     rt.prompting = true
-    run.done = Promise.resolve().then(() => this.refreshContext(rt)).then(() => rt.session.prompt(message, {
+    run.done = Promise.resolve().then(() => this.refreshContext(rt)).then(() => this.saveCheckpoint(rt, run)).then(() => rt.session.prompt(message, {
       images,
       preflightResult: (status) => {
         if (status === 'started' && run.stopped) void rt.session.abort()
@@ -1192,6 +1240,59 @@ export class AgentHost {
     if (replaceView) this.emit('session.view', this.view(rt))
     else this.emitState(rt, true)
     return { accepted: true }
+  }
+
+  /**
+   * Saves the folder's files before a request, so the user can rewind them to
+   * this point. Skipped for folderless tasks, in read-only mode and when turned
+   * off; a folder that cannot be saved (no Git, too many files) runs without.
+   */
+  async saveCheckpoint(rt, run) {
+    if (rt.scratch || rt.permissions.mode === 'read-only' || this.workTools.features?.checkpoints === false) return
+    try {
+      const commit = await this.checkpoints.snapshot(rt.cwd)
+      if (!run.stopped) rt.session.sessionManager.appendCustomEntry(CHECKPOINT_ENTRY, { commit })
+      rt.checkpointError = null
+    } catch (error) {
+      rt.checkpointError = typeof error?.code === 'string' ? error.code : 'checkpoint_failed'
+    }
+  }
+
+  async checkpointCall(rt, fn) {
+    this.assertIdle(rt)
+    rt.navigating = true
+    try {
+      return await fn()
+    } catch (error) {
+      if (error instanceof HostError) throw error
+      throw new HostError(typeof error?.code === 'string' ? error.code : 'checkpoint_failed', truncate(String(error?.message ?? error), 400))
+    } finally {
+      rt.navigating = false
+    }
+  }
+
+  /** The files that would change if the folder went back to before `userId`. */
+  async previewRewind(rt, userId) {
+    const commit = checkpointForUser(rt.session.sessionManager, userId)
+    if (!commit) throw new HostError('checkpoint_missing', 'This message has no saved files')
+    return this.checkpointCall(rt, () => this.checkpoints.preview(rt.cwd, commit))
+  }
+
+  /** Puts the folder's files back as they were before `userId`, or undoes such a restore. */
+  async rewind(rt, { userId, undoOf }) {
+    const manager = rt.session.sessionManager
+    const source = undoOf ? manager.getEntry(undoOf) : null
+    const commit = undoOf
+      ? (source?.type === 'custom' && source.customType === RESTORE_ENTRY && typeof source.data?.undo === 'string' ? source.data.undo : null)
+      : checkpointForUser(manager, userId)
+    if (!commit) throw new HostError('checkpoint_missing', undoOf ? 'This restore can no longer be undone' : 'This message has no saved files')
+    const result = await this.checkpointCall(rt, () => this.checkpoints.restore(rt.cwd, commit))
+    manager.appendCustomEntry(RESTORE_ENTRY, {
+      ...(undoOf ? { undoOf } : { userId }), commit, undo: result.undo, total: result.total, files: result.files.slice(0, 50),
+    })
+    const view = this.view(rt)
+    this.emit('session.view', view)
+    return { total: result.total, view }
   }
 
   /**
@@ -1306,6 +1407,8 @@ export class AgentHost {
       queue: queueOf(session),
       workMs: rt.workMs,
       runStartedAt: rt.runStartedAt,
+      // Why the last request could not save the folder's files (no Git, too many files), if it could not.
+      checkpointError: rt.checkpointError ?? null,
     }
   }
 
@@ -1319,6 +1422,7 @@ export class AgentHost {
       name: sessionTitle(session.sessionName, messages),
       path: session.sessionFile ?? '',
       cwd: rt.cwd,
+      github: rt.github ? { repo: rt.github } : null,
       scratch: rt.scratch,
       messages,
       branches: userBranches(manager, branch),

@@ -1,4 +1,4 @@
-import type { WorkBlock, WorkCommand, WorkMessage, WorkModel } from '@/lib/desktop-agent'
+import type { WorkBlock, WorkCommand, WorkMessage, WorkModel, WorkTodo } from '@/lib/desktop-agent'
 import { ACCOUNT_PROVIDER } from '@/lib/work-account-state'
 
 // Pure helpers shared by the work-mode components (kept apart so the
@@ -16,6 +16,31 @@ export interface WorkTurn {
   assistants: WorkMessage[]
   results: Record<string, WorkMessage>
   notices: WorkMessage[]
+}
+
+/**
+ * The todo list to show above the composer: the latest todo (or approved plan)
+ * result on the branch. A list with work left stays; a finished one shows only
+ * while the turn that wrote it is still running.
+ */
+export function visibleTodo(messages: readonly WorkMessage[], running: boolean): WorkTodo | null {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]
+    if (message.role === 'user') {
+      // Older lists only show while unfinished.
+      for (let older = index - 1; older >= 0; older--) {
+        const todo = messages[older].role === 'tool' && !messages[older].isError ? messages[older].todo : undefined
+        if (todo) return todo.items.some((item) => item.status !== 'done') ? todo : null
+      }
+      return null
+    }
+    const todo = message.role === 'tool' && !message.isError ? message.todo : undefined
+    if (todo) {
+      if (!todo.items.length) return null
+      return running || todo.items.some((item) => item.status !== 'done') ? todo : null
+    }
+  }
+  return null
 }
 
 /** Group a transcript into turns: one user message and everything that answers it. */

@@ -6,7 +6,7 @@ const TRANSLATED = new Set([
   'message_not_found', 'retry_unavailable', 'approval_expired', 'agent_busy', 'login_busy', 'invalid_images', 'terminal_limit', 'terminal_runtime_unavailable',
   'terminal_not_found', 'state_changed', 'operation_in_progress', 'index_locked', 'too_many_changes',
   'branch_exists', 'invalid_branch', 'invalid_message', 'dirty_worktree', 'branch_in_use', 'busy', 'nothing_staged',
-  'compaction_failed', 'open_failed',
+  'compaction_failed', 'open_failed', 'checkpoint_missing', 'checkpoint_failed', 'git_unavailable', 'too_many_files',
 ])
 
 /** A readable message for a failed work-mode request. */

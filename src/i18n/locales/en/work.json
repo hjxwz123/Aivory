@@ -95,7 +95,10 @@
       "publish_artifact": "Publish Artifact",
       "generate_image": "Generate image",
       "memory": "Memory",
-      "subagent": "Subagent"
+      "subagent": "Subagent",
+      "todo": "To-do",
+      "submit_plan": "Plan",
+      "github_issue": "GitHub issue"
     },
     "model": "Model",
     "thinkingLevel": "Thinking",
@@ -237,7 +240,11 @@
     "message_not_found": "This message could not be found.",
     "retry_unavailable": "There is no interrupted request to retry.",
     "compaction_failed": "Couldn’t compact the context. Try again later.",
-    "open_failed": "Couldn’t open this folder."
+    "open_failed": "Couldn’t open this folder.",
+    "checkpoint_missing": "This message has no saved files",
+    "checkpoint_failed": "Couldn’t rewind the files",
+    "git_unavailable": "File checkpoints need Git",
+    "too_many_files": "The folder has too many files for checkpoints"
   },
   "workspace": {
     "title": "Workspace",
@@ -393,6 +400,10 @@
       "full": {
         "label": "Full access",
         "description": "Read, modify and run commands without asking."
+      },
+      "plan": {
+        "label": "Plan",
+        "description": "Reads and investigates first, then proposes a plan to approve before changing anything."
       }
     },
     "request": "Tool approval request",
@@ -412,7 +423,33 @@
     "cancel": "Cancel",
     "denyAndSend": "Deny and send",
     "fromAgent": "Subagent {{agent}}",
-    "requestAgent": "Run the folder’s subagent: {{tool}}"
+    "requestAgent": "Run the folder’s subagent: {{tool}}",
+    "safety": "Safety",
+    "guard": {
+      "label": "Confirm risky actions",
+      "description": "Deleting files, force pushes, publishing and editing secrets always ask first, even with full access."
+    },
+    "checkpoints": {
+      "label": "File checkpoints",
+      "description": "Saves the folder’s files before each message so you can rewind to before any of them."
+    },
+    "risks": {
+      "delete": "Deletes files",
+      "git": "Rewrites Git history or discards changes",
+      "admin": "Runs as administrator",
+      "remote-script": "Runs a script from the internet",
+      "system": "Changes the system or disks",
+      "permissions": "Changes file permissions",
+      "credentials": "Touches keys or credentials",
+      "publish": "Publishes or deploys",
+      "database": "Deletes database data",
+      "secrets": "Edits a secrets file",
+      "git-internals": "Edits .git internals",
+      "dependencies": "Edits a dependency folder",
+      "outside": "Edits a file outside the folder"
+    },
+    "riskGuard": "Risky, so it needs your OK",
+    "riskOnce": "Changes like this ask every time"
   },
   "notifications": {
     "done": {
@@ -559,7 +596,9 @@
     "builtinMemory": "Memory",
     "builtinMemoryBody": "Remembers your preferences and project know-how",
     "builtinSubagent": "Subagents",
-    "builtinSubagentBody": "Hands research, planning and review to subagents with their own context"
+    "builtinSubagentBody": "Hands research, planning and review to subagents with their own context",
+    "builtinTodo": "To-do list",
+    "builtinTodoBody": "Lists the steps of longer tasks and tracks progress"
   },
   "voice": {
     "start": "Voice input",
@@ -761,5 +800,81 @@
     "agentTools": "Tools: {{tools}}",
     "agentAllTools": "Tools: same as the task",
     "workflows": "Type / in the message box to run a workflow:"
+  },
+  "todo": {
+    "title": "To-do",
+    "progress": "{{done}}/{{total}}"
+  },
+  "plan": {
+    "title": "Plan",
+    "reviewTitle": "Plan ready",
+    "reviewBody": "Approve it and the agent leaves plan mode and starts on the steps.",
+    "dismiss": "Not now",
+    "steps_one": "{{count}} step",
+    "steps_other": "{{count}} steps",
+    "feedbackLabel": "What to change",
+    "feedbackPlaceholder": "Tell the agent what to change in the plan…",
+    "refine": "Change plan",
+    "runFull": "Run with full access",
+    "runAsk": "Run plan",
+    "cancel": "Cancel",
+    "sendFeedback": "Send changes",
+    "decision": {
+      "approved": {
+        "ask": "Approved · asks before changes",
+        "full": "Approved · full access"
+      },
+      "refine": "Changes requested",
+      "dismissed": "Not run",
+      "stopped": "Stopped"
+    }
+  },
+  "rewind": {
+    "title": "Rewind files",
+    "body": "Puts the folder’s files back as they were before this message. The conversation stays as it is, and you can undo this.",
+    "loading": "Comparing files…",
+    "nothing": "No files changed since this message.",
+    "count_one": "{{count}} file will change",
+    "count_other": "{{count}} files will change",
+    "note": "Files ignored by .gitignore, dependency folders and new files over 10 MB are left alone.",
+    "cancel": "Cancel",
+    "confirm": "Rewind files",
+    "button": "Rewind files to before this message",
+    "undoTurn": "Undo changes",
+    "notice": "Files rewound",
+    "restoredNotice_one": "Put {{count}} file back as it was before this message",
+    "restoredNotice_other": "Put {{count}} files back as they were before this message",
+    "undoneNotice_one": "Undid the rewind ({{count}} file)",
+    "undoneNotice_other": "Undid the rewind ({{count}} files)",
+    "wasUndone": "Undone",
+    "undo": "Undo",
+    "more_one": "{{count}} more file",
+    "more_other": "{{count}} more files",
+    "done_one": "Rewound {{count}} file",
+    "done_other": "Rewound {{count}} files",
+    "action": {
+      "added": "Delete",
+      "modified": "Restore",
+      "deleted": "Bring back"
+    },
+    "status": {
+      "added": "Deleted",
+      "modified": "Restored",
+      "deleted": "Brought back"
+    }
+  },
+  "issues": {
+    "label": "GitHub issues",
+    "openIn": "{{repo}} · open issues",
+    "loading": "Loading issues…",
+    "empty": "No matching issues",
+    "none": "No open issues",
+    "unavailable": {
+      "gh_missing": "Install the GitHub CLI (gh) to mention issues",
+      "gh_auth": "Run gh auth login in a terminal to sign in to the GitHub CLI",
+      "gh_failed": "Couldn’t load issues right now",
+      "not_found": "Repository not found",
+      "not_github": "This folder isn’t a GitHub repository"
+    }
   }
 }

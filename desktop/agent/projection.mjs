@@ -4,6 +4,9 @@
 // transcript always stays in the session file.
 
 export const COMMAND_ENTRY = 'aivory.command'
+const CHECKPOINT_ENTRY = 'aivory.checkpoint'
+const RESTORE_ENTRY = 'aivory.restore'
+const FILE_CHANGES = new Set(['added', 'modified', 'deleted'])
 
 export const LIMITS = Object.freeze({
   text: 60_000, // assistant/user text per block
@@ -38,6 +41,8 @@ export function toolSummary(args) {
   if (!args || typeof args !== 'object') return ''
   const question = Array.isArray(args.questions) ? args.questions[0]?.question : undefined
   if (typeof question === 'string' && question.trim()) return truncate(question.replace(/\s+/g, ' ').trim(), LIMITS.summary)
+  // github_issue: the issue number.
+  if (Number.isInteger(args.number) && Object.keys(args).length === 1) return `#${args.number}`
   // subagent: the agents it runs, side by side or one after another.
   const runs = Array.isArray(args.chain) ? args.chain : Array.isArray(args.tasks) ? args.tasks : null
   const agents = runs?.map((run) => run?.agent).filter((name) => typeof name === 'string' && name.trim())
@@ -126,6 +131,11 @@ function builtinDetails(message) {
     const subagent = subagentView(details.subagent)
     return subagent ? { subagent } : {}
   }
+  if (message.toolName === 'todo' || message.toolName === 'submit_plan') {
+    const todo = todoView(details.todo)
+    const plan = planView(details.plan)
+    return { ...(todo ? { todo } : {}), ...(plan ? { plan } : {}) }
+  }
   if (message.toolName === 'memory' && details.memory && typeof details.memory === 'object') {
     const memory = details.memory
     return {
@@ -199,13 +209,41 @@ export function projectEntry(entry) {
   if (entry.type === 'custom' && entry.customType === COMMAND_ENTRY && typeof entry.data?.text === 'string') {
     return { id: entry.id, role: 'notice', timestamp: isoTime(entry.timestamp), kind: 'command', blocks: [{ kind: 'text', text: truncate(entry.data.text, 4_000) }] }
   }
+  // Files put back as they were before a message (or that restore undone).
+  if (entry.type === 'custom' && entry.customType === RESTORE_ENTRY && entry.data && typeof entry.data === 'object') {
+    const data = entry.data
+    return {
+      id: entry.id, role: 'notice', timestamp: isoTime(entry.timestamp), kind: 'restore', blocks: [],
+      restore: {
+        total: Number(data.total) || 0,
+        files: (Array.isArray(data.files) ? data.files : []).slice(0, 50)
+          .filter((file) => typeof file?.path === 'string')
+          .map((file) => ({ path: truncate(file.path, 1_000), status: FILE_CHANGES.has(file.status) ? file.status : 'modified' })),
+        undo: typeof data.undoOf === 'string',
+        undone: false,
+      },
+    }
+  }
   return null
 }
 
+/**
+ * Entries → transcript. A user message saved with a file checkpoint is marked
+ * (it can be rewound to), and a restore that was undone later says so.
+ */
 export function projectEntries(entries) {
   const out = []
+  const undone = new Set((entries ?? []).filter((entry) => entry?.type === 'custom' && entry.customType === RESTORE_ENTRY && typeof entry.data?.undoOf === 'string').map((entry) => entry.data.undoOf))
+  let checkpoint = false
   for (const entry of entries ?? []) {
+    if (entry?.type === 'custom' && entry.customType === CHECKPOINT_ENTRY) {
+      checkpoint = typeof entry.data?.commit === 'string'
+      continue
+    }
     const view = projectEntry(entry)
+    if (view?.role === 'user' && checkpoint) view.checkpoint = true
+    if (view?.kind === 'restore' && undone.has(view.id)) view.restore.undone = true
+    if (entry?.type === 'compaction' || (entry?.type === 'message' && ['user', 'assistant', 'toolResult'].includes(entry.message?.role))) checkpoint = false
     if (view) out.push(view)
   }
   return out
@@ -244,6 +282,30 @@ export function projectSessionInfo(info, live) {
 /** Text of a tool's partial result, for the live output of a running tool. */
 const SUBAGENT_STATUS = new Set(['pending', 'running', 'done', 'error', 'aborted', 'skipped'])
 const SUBAGENT_SOURCES = new Set(['builtin', 'user', 'project'])
+
+const TODO_STATUSES = new Set(['pending', 'in_progress', 'done'])
+
+/** A todo list from a todo or submit_plan result: at most 30 short items. */
+export function todoView(value) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.items)) return null
+  return {
+    items: value.items.slice(0, 30)
+      .filter((item) => typeof item?.text === 'string' && item.text.trim())
+      .map((item) => ({ text: truncate(item.text, 200), status: TODO_STATUSES.has(item.status) ? item.status : 'pending' })),
+  }
+}
+
+/** A plan submitted in plan mode, and what the user decided. */
+export function planView(value) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.steps)) return null
+  return {
+    summary: truncate(String(value.summary ?? ''), 8_000),
+    steps: value.steps.slice(0, 20).filter((step) => typeof step === 'string').map((step) => truncate(step, 200)),
+    decision: ['approved', 'refine', 'dismissed', 'stopped'].includes(value.decision) ? value.decision : 'dismissed',
+    ...(value.mode === 'ask' || value.mode === 'full' ? { mode: value.mode } : {}),
+    feedback: truncate(String(value.feedback ?? ''), 4_000),
+  }
+}
 
 /** A subagent run (live or finished) → what the transcript card shows. */
 export function subagentView(value) {

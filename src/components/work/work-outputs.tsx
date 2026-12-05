@@ -6,14 +6,15 @@ import { Markdown } from '@/components/chat/markdown'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useCopy } from '@/hooks/use-clipboard'
 import { useOpenSettings } from '@/hooks/use-open-settings'
-import type { WorkArtifact, WorkBlock, WorkGeneratedImage, WorkImage, WorkMemoryChange, WorkMessage, WorkStreamTool, WorkSubagentRun, WorkSubagentTask } from '@/lib/desktop-agent'
+import type { WorkArtifact, WorkBlock, WorkGeneratedImage, WorkImage, WorkMemoryChange, WorkMessage, WorkPlan, WorkStreamTool, WorkSubagentRun, WorkSubagentTask } from '@/lib/desktop-agent'
 import { cn, formatBytes } from '@/lib/utils'
 import type { WorkStep } from './work-model'
+import { WorkPlanCard } from './work-plan'
 
 /** Loads an image the agent saved in the task's folder (workspace-relative path). */
 export type LoadWorkFile = (path: string) => Promise<WorkImage>
 
-/** The Artifacts, images and memory changes a turn produced, shown under the answer. */
+/** The plans, Artifacts, images and memory changes a turn produced, shown under the answer. */
 export function TurnOutputs({ steps, results, toolOf, onLoadFile }: {
   steps: WorkStep[]
   results: Record<string, WorkMessage>
@@ -25,6 +26,7 @@ export function TurnOutputs({ steps, results, toolOf, onLoadFile }: {
   const images: WorkGeneratedImage[] = []
   const memories: { id: string; memory: WorkMemoryChange }[] = []
   const subagents: { id: string; run: WorkSubagentRun; live: boolean }[] = []
+  const plans: { id: string; plan: WorkPlan }[] = []
   for (const step of steps) {
     if (step.type !== 'tool' || !step.block.toolCallId) continue
     const result = results[step.block.toolCallId]
@@ -36,10 +38,12 @@ export function TurnOutputs({ steps, results, toolOf, onLoadFile }: {
     if (result.artifact) artifacts.push({ id: step.block.toolCallId, artifact: result.artifact })
     if (result.images?.length) images.push(...result.images)
     if (result.memory) memories.push({ id: step.block.toolCallId, memory: result.memory })
+    if (result.plan) plans.push({ id: step.block.toolCallId, plan: result.plan })
   }
-  if (!artifacts.length && !images.length && !memories.length && !subagents.length) return null
+  if (!artifacts.length && !images.length && !memories.length && !subagents.length && !plans.length) return null
   return (
     <div className="flex flex-col gap-2.5" data-work-outputs>
+      {plans.map(({ id, plan }) => <WorkPlanCard key={id} plan={plan} />)}
       {subagents.map(({ id, run, live }) => <SubagentRunCard key={id} run={run} live={live} />)}
       {artifacts.map(({ id, artifact }) => <ArtifactCard key={id} artifact={artifact} />)}
       {images.length > 0 && <GeneratedImages images={images} onLoadFile={onLoadFile} />}

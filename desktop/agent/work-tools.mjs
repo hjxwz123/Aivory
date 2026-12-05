@@ -79,6 +79,10 @@ export function normalizeCatalog(input) {
     imageGeneration: input?.features?.imageGeneration === true,
     memory: input?.features?.memory !== false,
     subagent: input?.features?.subagent !== false,
+    todo: input?.features?.todo !== false,
+    // Safety features, on unless the user turned them off.
+    guard: input?.features?.guard !== false,
+    checkpoints: input?.features?.checkpoints !== false,
   }
   return { servers, skills, features }
 }
@@ -103,8 +107,10 @@ async function writeAtomic(file, data) {
   await rename(temporary, file)
 }
 
+const DEFAULT_FEATURES = Object.freeze({ memory: true, subagent: true, todo: true, guard: true, checkpoints: true })
+
 export class WorkTools {
-  #catalog = { servers: [], skills: [], features: { memory: true, subagent: true } }
+  #catalog = { servers: [], skills: [], features: DEFAULT_FEATURES }
   #pending = new Map()
 
   constructor({ dir, emit, timeoutMs = CALL_TIMEOUT_MS }) {
@@ -118,7 +124,7 @@ export class WorkTools {
     try {
       this.#catalog = normalizeCatalog(JSON.parse(await readFile(path.join(this.dir, 'catalog.json'), 'utf8')))
     } catch {
-      this.#catalog = { servers: [], skills: [], features: { memory: true, subagent: true } }
+      this.#catalog = { servers: [], skills: [], features: DEFAULT_FEATURES }
     }
   }
 
