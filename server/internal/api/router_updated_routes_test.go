@@ -41,6 +41,10 @@ func TestUpdatedRoutesAreRegisteredInFullRouter(t *testing.T) {
 		{"GET", "/api/admin/users/route-probe/conversations"},
 		{"GET", "/api/admin/users/route-probe/memories"},
 		{"GET", "/api/admin/users/route-probe/login-history"},
+		{"GET", "/api/work/tools"},
+		{"GET", "/api/work/skills/route-probe/files"},
+		{"POST", "/api/admin/skills/import-archive"},
+		{"POST", "/api/admin/skills/assets"},
 	} {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -49,6 +53,16 @@ func TestUpdatedRoutesAreRegisteredInFullRouter(t *testing.T) {
 				t.Fatalf("route did not reach authentication: status=%d body=%s", rec.Code, rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestRetiredWorkMCPRelayIsUnregistered(t *testing.T) {
+	db := openMigrated(t, filepath.Join(t.TempDir(), "retired-work-relay.db"))
+	defer db.Close()
+	rec := httptest.NewRecorder()
+	NewRouter(Deps{DB: db}).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/work/tools/call", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("retired route status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
 

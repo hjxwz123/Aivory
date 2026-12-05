@@ -393,7 +393,6 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("POST", "/api/work/v1/responses", wrap(d, workRelayHandler(workEndpointResponses)))
 	mux.handle("POST", "/api/work/v1/messages", wrap(d, workRelayHandler(workEndpointMessages)))
 	mux.handle("POST", "/api/work/v1beta/models/:operation", wrap(d, workRelayHandler(workEndpointGemini)))
-	mux.handle("POST", "/api/work/tools/call", requireAuth(d, callWorkToolHandler))
 	mux.handle("POST", "/api/work/images", requireAuth(d, workGenerateImageHandler))
 	mux.handle("GET", "/api/work/skills/:id/files", requireAuth(d, workSkillFilesHandler))
 	mux.handle("GET", "/api/model-tags", requireAuth(d, listModelTagsPublic))
