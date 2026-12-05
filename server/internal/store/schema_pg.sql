@@ -652,6 +652,8 @@ CREATE TABLE IF NOT EXISTS work_models (
   price_cache_read  DOUBLE PRECISION NOT NULL DEFAULT 0,
   price_cache_write DOUBLE PRECISION NOT NULL DEFAULT 0,
   price_periods     TEXT NOT NULL DEFAULT '[]',    -- [{label,start,end,input,output,cache_read,cache_write}] in the system time zone
+  channel_affinity  INTEGER NOT NULL DEFAULT 0,       -- keep a conversation on the channel that last answered it
+  channel_affinity_minutes INTEGER NOT NULL DEFAULT 60, -- ... until it has been idle this long
   enabled           INTEGER NOT NULL DEFAULT 1,
   sort_order        INTEGER NOT NULL DEFAULT 0,
   created_at        BIGINT NOT NULL DEFAULT (extract(epoch from now())::bigint),
@@ -670,6 +672,18 @@ CREATE TABLE IF NOT EXISTS work_model_channels (
   PRIMARY KEY (model_id, channel_id)
 );
 CREATE INDEX IF NOT EXISTS idx_work_model_channels_channel ON work_model_channels(channel_id);
+
+-- Channel affinity: the channel that last answered a work conversation, so the
+-- next request reuses its prompt cache. Transient (not backed up).
+CREATE TABLE IF NOT EXISTS work_channel_affinity (
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  model_id    TEXT NOT NULL REFERENCES work_models(id) ON DELETE CASCADE,
+  session_key TEXT NOT NULL,
+  channel_id  TEXT NOT NULL REFERENCES work_channels(id) ON DELETE CASCADE,
+  updated_at  BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, model_id, session_key)
+);
+CREATE INDEX IF NOT EXISTS idx_work_channel_affinity_updated ON work_channel_affinity(updated_at);
 
 CREATE TABLE IF NOT EXISTS work_usage_logs (
   id                 TEXT PRIMARY KEY,

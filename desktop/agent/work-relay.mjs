@@ -3,6 +3,10 @@ import { createHash, createPrivateKey, randomBytes, sign } from 'node:crypto'
 const PATHS = new Set(['/api/work/v1/chat/completions', '/api/work/v1/responses', '/api/work/v1/messages'])
 const GEMINI_PATH = /^\/api\/work\/v1beta\/models\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}):(streamGenerateContent|generateContent)$/
 const MAX_BODY_BYTES = 64 * 1024 * 1024
+// The conversation a request belongs to, so the relay can keep it on the
+// channel whose prompt cache is warm (channel affinity). Not secret: it only
+// steers the signed-in user's own requests.
+const SESSION = /^[A-Za-z0-9._:-]{1,128}$/
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 
 export function createWorkRelayFetch(server, token, signingKey) {
@@ -10,7 +14,7 @@ export function createWorkRelayFetch(server, token, signingKey) {
   const key = createPrivateKey(signingKey)
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('Invalid work relay signing key')
   const tokenDigest = sha256(token)
-  return async (input, options) => {
+  return async (input, options, { session } = {}) => {
     const request = new Request(input, options)
     const url = new URL(request.url)
     const gemini = GEMINI_PATH.exec(url.pathname)
@@ -29,6 +33,8 @@ export function createWorkRelayFetch(server, token, signingKey) {
     headers.delete('x-api-key')
     headers.delete('x-goog-api-key')
     headers.delete('cookie')
+    headers.delete('x-aivory-work-session')
+    if (typeof session === 'string' && SESSION.test(session)) headers.set('x-aivory-work-session', session)
     if (url.pathname.endsWith('/messages')) headers.set('x-api-key', token)
     else headers.set('authorization', `Bearer ${token}`)
     headers.set('x-aivory-work-time', timestamp)

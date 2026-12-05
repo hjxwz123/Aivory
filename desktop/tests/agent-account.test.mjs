@@ -72,7 +72,7 @@ test('account models go to the server relay with the work key and report credits
     const message = ['aivory/work-proof/v1', timestamp, nonce, req.method, req.url, digest(token ?? ''), digest(body)].join('\0')
     const signed = signature && req.headers['x-aivory-work-body-sha256'] === digest(body)
       && verify(null, Buffer.from(message), publicKey, Buffer.from(signature, 'base64url'))
-    requests.push({ url: req.url, auth: req.headers.authorization, key: req.headers['x-api-key'], googleKey: req.headers['x-goog-api-key'], body: parsed, nonce, signed })
+    requests.push({ url: req.url, auth: req.headers.authorization, key: req.headers['x-api-key'], googleKey: req.headers['x-goog-api-key'], session: req.headers['x-aivory-work-session'], body: parsed, nonce, signed })
     if (!signed) {
       res.writeHead(401, { 'content-type': 'application/json' })
       return res.end('{"error":{"message":"No valid work proof"}}')
@@ -151,6 +151,8 @@ test('account models go to the server relay with the work key and report credits
   assert.equal(chatRequest.auth, 'Bearer work-key-1')
   assert.equal(chatRequest.signed, true)
   assert.equal(chatRequest.body.model, 'aivory-chat')
+  // Each request names its task so the relay can keep it on one channel.
+  assert.equal(chatRequest.session, chat.sessionId)
 
   // Anthropic models use /api/work so the SDK's /v1/messages lands on the relay.
   const claude = await host.call('sessions.create', { provider: 'aivory', modelId: 'aivory-claude', thinkingLevel: 'off' })
@@ -162,6 +164,8 @@ test('account models go to the server relay with the work key and report credits
   const claudeRequest = requests.find(({ url }) => url.startsWith('/api/work/v1/messages'))
   assert.equal(claudeRequest.key, 'work-key-1')
   assert.equal(claudeRequest.signed, true)
+  assert.equal(claudeRequest.session, claude.sessionId)
+  assert.notEqual(claude.sessionId, chat.sessionId)
   assert.notEqual(chatRequest.nonce, claudeRequest.nonce)
   assert.equal(claudeRequest.body.model, 'aivory-claude')
 
@@ -180,6 +184,7 @@ test('account models go to the server relay with the work key and report credits
   assert.equal(proRequest.auth, 'Bearer work-key-1')
   assert.equal(proRequest.googleKey, undefined)
   assert.equal(proRequest.signed, true)
+  assert.equal(proRequest.session, pro.sessionId)
   assert.deepEqual(proRequest.body.generationConfig.thinkingConfig, { includeThoughts: true, thinkingLevel: 'MEDIUM' })
   assert.equal(proRequest.body.generationConfig.maxOutputTokens, 64000)
   assert.deepEqual(proRequest.body.contents.flatMap(({ parts }) => parts).find(({ inlineData }) => inlineData)?.inlineData, image)

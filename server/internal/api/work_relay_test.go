@@ -31,6 +31,13 @@ type workUpstream struct {
 	queries               []string
 	responsesClientClosed chan struct{}
 	responsesDone         chan error
+	flakyDown             bool
+}
+
+func (u *workUpstream) setFlakyDown(down bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.flakyDown = down
 }
 
 func startWorkUpstream(t *testing.T) *workUpstream {
@@ -47,8 +54,16 @@ func startWorkUpstream(t *testing.T) *workUpstream {
 		upstream.bodies[r.URL.Path] = append(upstream.bodies[r.URL.Path], body)
 		upstream.queries = append(upstream.queries, r.URL.RawQuery)
 		upstream.auth[r.URL.Path] = append(upstream.auth[r.URL.Path], r.Header.Get("Authorization")+"|"+r.Header.Get("x-api-key")+"|"+r.Header.Get("anthropic-version")+"|"+r.Header.Get("X-Team"))
+		flakyDown := upstream.flakyDown
 		upstream.mu.Unlock()
-		switch r.URL.Path {
+		path := r.URL.Path
+		if path == "/flaky/chat/completions" {
+			path = "/good/chat/completions"
+			if flakyDown {
+				path = "/bad/chat/completions"
+			}
+		}
+		switch path {
 		case "/bad/chat/completions":
 			http.Error(w, `{"error":{"message":"overloaded"}}`, http.StatusInternalServerError)
 		case "/good/chat/completions":
@@ -530,6 +545,105 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 		}
 	}
 
+	// Channel affinity: after a failover the conversation stays on the channel
+	// that answered, even once the preferred channel is back, until it has been
+	// idle for the model's affinity time. Other conversations route normally.
+	flaky, err := store.CreateWorkChannel(ctx, db, store.WorkChannel{Name: "Flaky", BaseURL: upstream.URL + "/flaky", APIKey: "sk-flaky", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stickyChannels := []store.WorkModelChannel{{ChannelID: flaky.ID, Priority: 1, Weight: 1}, {ChannelID: good.ID, Priority: 2, Weight: 1}}
+	sticky, err := store.CreateWorkModel(ctx, db, store.WorkModel{
+		Model: "aivory-sticky", Label: "Sticky", API: store.WorkAPIChat, ContextWindow: 128000, Enabled: true,
+		ChannelAffinity: true, ChannelAffinityMinutes: 30, Channels: stickyChannels,
+	})
+	if err != nil || !sticky.ChannelAffinity || sticky.ChannelAffinityMinutes != 30 {
+		t.Fatalf("sticky model: %+v %v", sticky, err)
+	}
+	if _, err := store.CreateWorkModel(ctx, db, store.WorkModel{
+		Model: "aivory-loose", Label: "Loose", API: store.WorkAPIChat, ContextWindow: 128000, Enabled: true, Channels: stickyChannels,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	served := func(model, session string) string {
+		t.Helper()
+		headers := map[string]string{"Authorization": "Bearer " + memberKey}
+		if session != "" {
+			headers["X-Aivory-Work-Session"] = session
+		}
+		flakyBefore, goodBefore := len(upstream.calls("/flaky/chat/completions")), len(upstream.calls("/good/chat/completions"))
+		rec := relay("/api/work/v1/chat/completions", `{"model":"`+model+`","stream":true,"messages":[{"role":"user","content":"hi"}]}`, headers)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: %d %s", model, session, rec.Code, rec.Body.String())
+		}
+		usage := usageRows()[0]
+		tried := len(upstream.calls("/flaky/chat/completions")) - flakyBefore
+		switch {
+		case usage.ChannelID == good.ID && len(upstream.calls("/good/chat/completions")) == goodBefore+1 && tried == 1:
+			return "flaky→good"
+		case usage.ChannelID == good.ID && len(upstream.calls("/good/chat/completions")) == goodBefore+1 && tried == 0:
+			return "good"
+		case usage.ChannelID == flaky.ID && tried == 1 && len(upstream.calls("/good/chat/completions")) == goodBefore:
+			return "flaky"
+		}
+		t.Fatalf("%s %s: unexpected route: usage %+v, flaky tried %d", model, session, usage, tried)
+		return ""
+	}
+	upstream.setFlakyDown(true)
+	if got := served("aivory-sticky", "task-1"); got != "flaky→good" {
+		t.Fatalf("failover = %s", got)
+	}
+	if got := served("aivory-loose", "task-1"); got != "flaky→good" {
+		t.Fatalf("loose failover = %s", got)
+	}
+	upstream.setFlakyDown(false)
+	if got := served("aivory-sticky", "task-1"); got != "good" {
+		t.Fatalf("affinity ignored after recovery: %s", got)
+	}
+	if got := served("aivory-loose", "task-1"); got != "flaky" {
+		t.Fatalf("model without affinity stuck: %s", got)
+	}
+	if got := served("aivory-sticky", "task-2"); got != "flaky" {
+		t.Fatalf("other conversation = %s", got)
+	}
+	if got := served("aivory-sticky", ""); got != "flaky" {
+		t.Fatalf("request without a conversation = %s", got)
+	}
+	if got := served("aivory-sticky", "bad key!"); got != "flaky" {
+		t.Fatalf("invalid conversation key = %s", got)
+	}
+	// Idle past the affinity time: priority and weight apply again, and the
+	// conversation is bound to the channel that answers next.
+	mustExec(t, db, `UPDATE work_channel_affinity SET updated_at=updated_at-31*60 WHERE session_key='task-1' AND model_id='`+sticky.ID+`'`)
+	if got := served("aivory-sticky", "task-1"); got != "flaky" {
+		t.Fatalf("expired affinity = %s", got)
+	}
+	// The bound channel failing moves the conversation, and it stays moved.
+	upstream.setFlakyDown(true)
+	if got := served("aivory-sticky", "task-1"); got != "flaky→good" {
+		t.Fatalf("bound channel failing = %s", got)
+	}
+	upstream.setFlakyDown(false)
+	if got := served("aivory-sticky", "task-1"); got != "good" {
+		t.Fatalf("rebound affinity = %s", got)
+	}
+	// A channel switched off is skipped even when a conversation is bound to it.
+	good.Enabled = false
+	if _, err := store.UpdateWorkChannel(ctx, db, *good); err != nil {
+		t.Fatal(err)
+	}
+	if got := served("aivory-sticky", "task-1"); got != "flaky" {
+		t.Fatalf("disabled bound channel = %s", got)
+	}
+	good.Enabled = true
+	if _, err := store.UpdateWorkChannel(ctx, db, *good); err != nil {
+		t.Fatal(err)
+	}
+	var bindings int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM work_channel_affinity WHERE user_id='u1'`).Scan(&bindings); err != nil || bindings != 2 {
+		t.Fatalf("affinity rows = %d %v", bindings, err)
+	}
+
 	// Signing out of the session invalidates its work key.
 	if _, err := db.Exec(`UPDATE refresh_tokens SET revoked=1 WHERE user_id='u1'`); err != nil {
 		t.Fatal(err)
@@ -689,7 +803,7 @@ func TestWorkModelAdminAndMemberCatalog(t *testing.T) {
 
 	model := `{"model":"glm-4.6","label":"GLM 4.6","api":"openai-completions","reasoning":true,"thinking_levels":["high","bogus","low"],
 		"context_window":200000,"max_output_tokens":32000,"price":{"input":0.6,"output":2.2,"cache_read":0.11},
-		"price_periods":[{"label":"夜间","start":"00:30","end":"08:30","input":0.3,"output":1.1}],
+		"price_periods":[{"label":"夜间","start":"00:30","end":"08:30","input":0.3,"output":1.1}],"channel_affinity":true,"channel_affinity_minutes":99999,
 		"channels":[{"channel_id":"` + channel.ID + `","upstream_model":"z-ai/glm-4.6","priority":1,"weight":100}]}`
 	if recorder := request(http.MethodPost, "/api/admin/work/models", strings.Replace(model, `"openai-completions"`, `"gemini"`, 1)); recorder.Code != http.StatusBadRequest {
 		t.Fatalf("bad api: %d", recorder.Code)
@@ -706,7 +820,8 @@ func TestWorkModelAdminAndMemberCatalog(t *testing.T) {
 	}
 	var created store.WorkModel
 	_ = json.Unmarshal(recorder.Body.Bytes(), &created)
-	if strings.Join(created.ThinkingLevels, ",") != "low,high" || len(created.Channels) != 1 || created.Channels[0].UpstreamModel != "z-ai/glm-4.6" {
+	if strings.Join(created.ThinkingLevels, ",") != "low,high" || len(created.Channels) != 1 || created.Channels[0].UpstreamModel != "z-ai/glm-4.6" ||
+		!created.ChannelAffinity || created.ChannelAffinityMinutes != store.WorkAffinityMaxMinutes {
 		t.Fatalf("created model = %+v", created)
 	}
 	if recorder := request(http.MethodDelete, "/api/admin/work/channels/"+channel.ID, ""); recorder.Code != http.StatusConflict {
@@ -727,7 +842,7 @@ func TestWorkModelAdminAndMemberCatalog(t *testing.T) {
 		len(item.Periods) != 1 || item.Periods[0].Price.Input != 30 || item.NextChangeAt == 0 || item.Free {
 		t.Fatalf("catalog item = %+v", item)
 	}
-	if strings.Contains(recorder.Body.String(), "z-ai/glm-4.6") || strings.Contains(recorder.Body.String(), channel.ID) {
+	if strings.Contains(recorder.Body.String(), "z-ai/glm-4.6") || strings.Contains(recorder.Body.String(), channel.ID) || strings.Contains(recorder.Body.String(), "affinity") {
 		t.Fatalf("catalog leaks routing: %s", recorder.Body.String())
 	}
 	const geminiKey = "gemini-server-only-fixture"

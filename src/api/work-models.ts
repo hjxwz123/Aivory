@@ -76,6 +76,12 @@ export interface ApiWorkModel {
   max_output_tokens: number
   price: WorkPrice
   price_periods: WorkPricePeriod[]
+  /**
+   * Keep a conversation on the channel that last answered it (its prompt cache
+   * is warm there) until it has been idle for `channel_affinity_minutes`.
+   */
+  channel_affinity: boolean
+  channel_affinity_minutes: number
   enabled: boolean
   sort_order: number
   channels: ApiWorkModelBinding[]

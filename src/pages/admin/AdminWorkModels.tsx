@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Brain, Clock, Cpu, Image as ImageIcon, KeyRound, Layers, Pencil, Plus, Trash2, X } from '@/components/icons'
+import { Brain, Clock, Cpu, Image as ImageIcon, KeyRound, Layers, Pencil, Pin, Plus, Trash2, X } from '@/components/icons'
 import { ApiError } from '@/api/client'
 import {
   WORK_MODEL_APIS, WORK_THINKING_LEVELS,
@@ -46,6 +46,10 @@ const ZERO_PRICE: WorkPrice = { input: 0, output: 0, cache_read: 0, cache_write:
 
 let uid = 0
 const nextUid = () => `row-${++uid}`
+// Channel affinity, in minutes of idle time (matches the server's 1–1440).
+const AFFINITY_DEFAULT = 60
+const AFFINITY_MAX = 1440
+const AFFINITY_PRESETS = [5, 30, 60, 360, 1440] as const
 
 type PeriodDraft = WorkPricePeriod & { uid: string }
 type BindingDraft = ApiWorkModelBinding & { uid: string }
@@ -66,6 +70,8 @@ function modelDraft(row: ApiWorkModel | null, channels: ApiWorkChannel[]): Model
     max_output_tokens: row?.max_output_tokens ?? 0,
     price: row?.price ?? ZERO_PRICE,
     price_periods: (row?.price_periods ?? []).map((period) => ({ ...period, uid: nextUid() })),
+    channel_affinity: row?.channel_affinity ?? false,
+    channel_affinity_minutes: row?.channel_affinity_minutes || AFFINITY_DEFAULT,
     enabled: row?.enabled ?? true,
     sort_order: row?.sort_order ?? 0,
     channels: row
@@ -108,7 +114,14 @@ const zeroPrice = (price: WorkPrice) => !price.input && !price.output && !price.
 const isFree = (row: ApiWorkModel) => zeroPrice(row.price) && row.price_periods.every(zeroPrice)
 const usd = (value: number) => (value ? `$${value.toLocaleString(undefined, { maximumFractionDigits: 4 })}` : '—')
 
-function errorText(t: (key: string, options?: Record<string, unknown>) => string, error: unknown): string {
+type Translate = (key: string, options?: Record<string, unknown>) => string
+
+/** "1 小时" / "90 分钟". */
+const affinityTime = (t: Translate, minutes: number) => minutes % 60 === 0
+  ? t('admin:workModels.affinity.hours', { count: minutes / 60 })
+  : t('admin:workModels.affinity.minutes', { count: minutes })
+
+function errorText(t: Translate, error: unknown): string {
   if (error instanceof ApiError) return t(`admin:workModels.errors.${error.message}`, { defaultValue: error.message })
   return t('admin:common.failed')
 }
@@ -309,8 +322,17 @@ export default function AdminWorkModels() {
                 { id: 'channels', header: t('admin:workModels.fields.channels'), width: 200, render: (row) => (
                   row.channels.length === 0
                     ? <span className="text-[12.5px] text-[var(--color-warning)]">{t('admin:workModels.noChannels')}</span>
-                    : <span className="block truncate text-[12.5px] text-[var(--color-fg-muted)]" title={row.channels.map((binding) => channelNames.get(binding.channel_id) ?? binding.channel_id).join(', ')}>
-                      {row.channels.map((binding) => channelNames.get(binding.channel_id) ?? binding.channel_id).join(' · ')}
+                    : <span className="flex min-w-0 items-center gap-1.5">
+                      {row.channel_affinity && row.channels.length > 1 && (
+                        <span data-work-affinity-badge title={t('admin:workModels.affinity.badge', { time: affinityTime(t, row.channel_affinity_minutes) })}
+                          className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
+                          <Pin size={11} aria-hidden />
+                          <span className="sr-only">{t('admin:workModels.affinity.badge', { time: affinityTime(t, row.channel_affinity_minutes) })}</span>
+                        </span>
+                      )}
+                      <span className="block min-w-0 truncate text-[12.5px] text-[var(--color-fg-muted)]" title={row.channels.map((binding) => channelNames.get(binding.channel_id) ?? binding.channel_id).join(', ')}>
+                        {row.channels.map((binding) => channelNames.get(binding.channel_id) ?? binding.channel_id).join(' · ')}
+                      </span>
                     </span>
                 ) },
                 { id: 'enabled', header: t('admin:workModels.fields.enabled'), width: 80, align: 'center', render: (row) => (
@@ -435,7 +457,8 @@ function ModelEditor({ editor, setEditor, channels, ratio, zone, saving, onSave 
   const levels = draft ? modelThinkingLevels(draft) : WORK_THINKING_LEVELS
   const valid = Boolean(draft && (gemini ? validGeminiId(draft.model.trim(), 128) : /^[A-Za-z0-9._\-:/@+]{1,128}$/.test(draft.model.trim())) && draft.label.trim() && draft.context_window >= 1000 &&
     draft.price_periods.every((period) => clock.test(period.start) && clock.test(period.end) && period.start !== period.end) &&
-    draft.channels.every((binding) => binding.channel_id && (!gemini || !binding.upstream_model.trim() || validGeminiId(binding.upstream_model.trim(), 200))))
+    draft.channels.every((binding) => binding.channel_id && (!gemini || !binding.upstream_model.trim() || validGeminiId(binding.upstream_model.trim(), 200))) &&
+    (!draft.channel_affinity || (Number.isInteger(draft.channel_affinity_minutes) && draft.channel_affinity_minutes >= 1 && draft.channel_affinity_minutes <= AFFINITY_MAX)))
   const credits = (value: number) => formatWorkCredits(value * ratio)
 
   return (
@@ -613,6 +636,7 @@ function ModelEditor({ editor, setEditor, channels, ratio, zone, saving, onSave 
                   })}
                 </div>
               )}
+              <ChannelAffinity draft={draft} update={update} />
             </EditorSection>
 
             <label className="flex items-center justify-between gap-3 rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2.5">
@@ -627,6 +651,49 @@ function ModelEditor({ editor, setEditor, channels, ratio, zone, saving, onSave 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/**
+ * Channel affinity: after a conversation moves to another channel it stays
+ * there (the new channel holds its prompt cache) until it has been idle for
+ * the chosen time; then priority and weight decide again.
+ */
+function ChannelAffinity({ draft, update }: { draft: ModelDraft; update: (patch: Partial<ModelDraft>) => void }) {
+  const { t } = useTranslation('admin')
+  const minutes = draft.channel_affinity_minutes
+  const valid = Number.isInteger(minutes) && minutes >= 1 && minutes <= AFFINITY_MAX
+  return (
+    <div data-work-affinity={draft.channel_affinity ? 'on' : 'off'} className="mt-2 rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2.5">
+      <label className="flex items-center justify-between gap-3">
+        <span className="min-w-0">
+          <span className="inline-flex items-center gap-2 text-sm text-[var(--color-fg)]"><Pin size={14} aria-hidden className="text-[var(--color-fg-subtle)]" />{t('admin:workModels.affinity.title')}</span>
+          <span className="mt-0.5 block text-[12px] leading-snug text-[var(--color-fg-subtle)]">{t('admin:workModels.affinity.hint')}</span>
+        </span>
+        <Switch checked={draft.channel_affinity} onCheckedChange={(channel_affinity) => update({ channel_affinity })} />
+      </label>
+      {draft.channel_affinity && (
+        <div className="mt-3 flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Input id="wm-affinity" type="number" min="1" max={String(AFFINITY_MAX)} step="1" dir="ltr" inputMode="numeric" wrapperClassName="w-[6.75rem]"
+              aria-label={t('admin:workModels.affinity.duration')} invalid={!valid} value={String(minutes)}
+              onChange={(event) => update({ channel_affinity_minutes: Math.round(numberValue(event.target.value)) })}
+              trailingSlot={<span className="pr-1 text-[12px] text-[var(--color-fg-subtle)]">{t('admin:workModels.affinity.unit')}</span>} />
+            {AFFINITY_PRESETS.map((preset) => (
+              <button key={preset} type="button" aria-pressed={minutes === preset} onClick={() => update({ channel_affinity_minutes: preset })}
+                className={cn('interactive h-7 rounded-full px-2.5 text-[12px] tabular-nums',
+                  minutes === preset ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'bg-[var(--color-surface)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]')}>
+                {affinityTime(t, preset)}
+              </button>
+            ))}
+          </div>
+          <p data-work-affinity-summary className={cn('text-[12px] leading-snug', valid ? 'text-[var(--color-fg-muted)]' : 'text-[var(--color-danger)]')}>
+            {valid ? t('admin:workModels.affinity.summary', { time: affinityTime(t, minutes) }) : t('admin:workModels.affinity.invalid', { max: AFFINITY_MAX })}
+          </p>
+          {draft.channels.length < 2 && <p className="text-[12px] leading-snug text-[var(--color-warning)]">{t('admin:workModels.affinity.needsTwo')}</p>}
+        </div>
+      )}
+    </div>
   )
 }
 

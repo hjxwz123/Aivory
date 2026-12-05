@@ -36,7 +36,7 @@ var backupTableOrder = []string{
 	"payment_channels", "payment_methods", "payment_orders", "payment_order_attempts", "payment_events",
 	"channels", "channel_models", "mcp_servers", "mcp_connectors", "skills", "prompts", "user_skills", "user_prompts", "user_mcp_servers", "user_connectors", "oauth_providers",
 	"models", "model_channel_bindings", "model_group_quotas", "model_tags", "image_styles",
-	"work_channels", "work_models", "work_model_channels",
+	"work_channels", "work_models", "work_model_channels", "work_channel_affinity",
 	"redeem_codes", "redeem_redemptions",
 	"model_skills", "knowledge_bases", "knowledge_base_shares", "workspace_kb_member_permissions", "projects", "conversations", "conversation_compaction_leases", "conversation_generation_leases", "messages", "message_feedback", "user_feedback",
 	"conversation_shares", "work_shares", "html_preview_shares", "files", "web_artifacts", "web_artifact_files", "documents", "chunks", "vector_points", "memories",
@@ -310,7 +310,8 @@ func RestoreTable(ctx context.Context, ex RowExecer, table string, r io.Reader) 
 }
 
 func transientBackupTable(table string) bool {
-	return table == "conversation_compaction_leases" || table == "conversation_generation_leases"
+	// Channel affinity only steers the next few requests to a warm prompt cache.
+	return table == "conversation_compaction_leases" || table == "conversation_generation_leases" || table == "work_channel_affinity"
 }
 
 // applyLegacyConversationVisibilityDefaults preserves the behavior of
