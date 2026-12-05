@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { WorkMarketItem, WorkMarketKind } from '@/lib/desktop-agent'
+import { listMarket } from '@/lib/work-market'
+
+const SEARCH_DELAY_MS = 350
+const FRESH_MS = 5 * 60_000
+
+interface Loaded {
+  items: WorkMarketItem[]
+  total: number
+  page: number
+  more: boolean
+  capped: boolean
+}
+
+export interface WorkMarketState extends Loaded {
+  status: 'loading' | 'ready' | 'failed'
+  /** The search the shown items answer (empty: the discovery list). */
+  search: string
+  loadingMore: boolean
+  moreFailed: boolean
+  loadMore: () => void
+  retry: () => void
+}
+
+/** Pages already shown this session, so returning to 发现 does not ask ModelScope again. */
+const cache = new Map<string, Loaded & { at: number }>()
+const EMPTY: Loaded = { items: [], total: 0, page: 0, more: false, capped: false }
+
+/** Forgets the pages shown so far (tests, and a fresh start after an install elsewhere). */
+export function clearWorkMarketCache() {
+  cache.clear()
+}
+
+function useDebounced(value: string, delay: number) {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    if (!value) {
+      setDebounced('')
+      return
+    }
+    const timer = setTimeout(() => setDebounced(value), delay)
+    return () => clearTimeout(timer)
+  }, [value, delay])
+  return debounced
+}
+
+/**
+ * ModelScope's skills or MCP servers in its own order, or the matches for a
+ * search from the first page; clearing the search returns to the list.
+ */
+export function useWorkMarket(kind: WorkMarketKind, query: string): WorkMarketState {
+  const { i18n } = useTranslation()
+  const language = i18n.resolvedLanguage ?? i18n.language
+  const search = useDebounced(query.trim().slice(0, 100), SEARCH_DELAY_MS)
+  const key = `${kind}\n${language}\n${search}`
+  const [state, setState] = useState<Loaded & { key: string; status: WorkMarketState['status']; loadingMore: boolean; moreFailed: boolean }>(
+    () => ({ ...EMPTY, key: '', status: 'loading', loadingMore: false, moreFailed: false }))
+  const request = useRef(0)
+
+  const load = useCallback(async (page: number, previous: Loaded) => {
+    const id = ++request.current
+    setState((current) => page === 1
+      ? { ...EMPTY, key, status: 'loading', loadingMore: false, moreFailed: false }
+      : { ...current, loadingMore: true, moreFailed: false })
+    try {
+      const result = await listMarket(kind, { search, page, language })
+      if (id !== request.current) return
+      const seen = new Set(previous.items.map((item) => item.id))
+      const loaded: Loaded = {
+        items: page === 1 ? result.items : [...previous.items, ...result.items.filter((item) => !seen.has(item.id))],
+        total: result.total, page, more: result.more, capped: result.capped,
+      }
+      cache.set(key, { ...loaded, at: Date.now() })
+      setState({ ...loaded, key, status: 'ready', loadingMore: false, moreFailed: false })
+    } catch {
+      if (id !== request.current) return
+      setState((current) => page === 1
+        ? { ...EMPTY, key, status: 'failed', loadingMore: false, moreFailed: false }
+        : { ...current, loadingMore: false, moreFailed: true })
+    }
+  }, [kind, search, language, key])
+
+  useEffect(() => {
+    const cached = cache.get(key)
+    if (cached && Date.now() - cached.at < FRESH_MS) {
+      request.current++
+      setState({ ...cached, key, status: 'ready', loadingMore: false, moreFailed: false })
+      return
+    }
+    void load(1, EMPTY)
+  }, [key, load])
+
+  const current = state.key === key ? state : { ...EMPTY, status: 'loading' as const, loadingMore: false, moreFailed: false }
+  return {
+    ...current, search,
+    loadMore: () => { if (current.status === 'ready' && current.more && !current.loadingMore) void load(current.page + 1, current) },
+    retry: () => { cache.delete(key); void load(1, EMPTY) },
+  }
+}

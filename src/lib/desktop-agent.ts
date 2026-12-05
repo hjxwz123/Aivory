@@ -175,20 +175,13 @@ export interface WorkMessage {
 
 export type WorkMcpExposure = 'codemode' | 'deferred' | 'direct' | 'hidden'
 
-/** A service shared from the Aivory account, run on this computer. Values are never sent back. */
-export interface WorkMcpShared {
+/** Where an installed skill or connector came from (ModelScope), kept beside it on this computer. */
+export interface WorkCatalogOrigin {
+  source: 'modelscope'
   id: string
-  name: string
   title: string
-  icon: string
-  description: string
-  connectorId: string
-  url: string
-  tools: number
-  shadowed?: boolean
-  fields: { kind: 'header' | 'query' | 'path'; name: string; set: boolean }[]
-  exposure: WorkMcpExposure
-  enabled: boolean
+  /** An https image, or empty. */
+  logo: string
 }
 
 /** A server from the member's own mcp.json. */
@@ -200,10 +193,10 @@ export interface WorkMcpLocal {
   description: string
   exposure: WorkMcpExposure
   enabled: boolean
+  catalog?: WorkCatalogOrigin
 }
 
 export interface WorkMcpView {
-  shared: WorkMcpShared[]
   local: WorkMcpLocal[]
   errors: string[]
   file: string
@@ -213,14 +206,60 @@ export interface WorkSkillEntry {
   name: string
   title: string
   description: string
-  source: 'local' | 'account'
-  accountId?: string
   enabled: boolean
+  catalog?: WorkCatalogOrigin
 }
 
 export interface WorkSkillView {
   installed: WorkSkillEntry[]
   external: { name: string; description: string; file: string; cwd: string | null }[]
+}
+
+export type WorkMarketKind = 'skill' | 'mcp'
+
+/** A skill or MCP server in ModelScope's public catalog. */
+export interface WorkMarketItem {
+  id: string
+  name: string
+  description: string
+  /** An https image, or empty. */
+  logo: string
+  author: string
+  category: string
+  /** Skills only. */
+  downloads: number
+  views: number
+  verified?: boolean
+  /** The item's page on ModelScope. */
+  url: string
+}
+
+export interface WorkMarketPage {
+  kind: WorkMarketKind
+  items: WorkMarketItem[]
+  total: number
+  page: number
+  more: boolean
+  /** MCP: ModelScope lists only the first 100 servers; search finds the rest. */
+  capped: boolean
+}
+
+/** A value an MCP server's published config leaves to the member (an environment variable or `${NAME}`). */
+export interface WorkMcpDraftField {
+  key: string
+  description: string
+  required: boolean
+  secret: boolean
+  value: string
+}
+
+/** What installing a ModelScope MCP server would write to mcp.json. */
+export interface WorkMcpDraft {
+  item: WorkMarketItem | null
+  name: string
+  /** Null when ModelScope has no config this computer can run (hosted only). */
+  config: Record<string, unknown> | null
+  fields: WorkMcpDraftField[]
 }
 
 /** One tool call a codemode script made. Its result stays inside the script. */

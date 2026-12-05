@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Blocks, Cloud, FileText, Globe, KeyRound, Loader2, Terminal } from '@/components/icons'
+import { FileText, Globe, Search, Terminal } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -9,75 +9,34 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/hooks/use-toast'
-import { resolveLucideIcon } from '@/lib/lucide-icons'
-import { agentCall, subscribeAgent, type WorkMcpExposure, type WorkMcpLocal, type WorkMcpShared, type WorkMcpView } from '@/lib/desktop-agent'
+import { agentCall, type WorkMcpExposure, type WorkMcpLocal, type WorkMcpView } from '@/lib/desktop-agent'
+import { marketItemUrl } from '@/lib/work-market'
 import { workLibraryErrorKey } from './work-errors'
 import { splitCommand } from './work-format'
-import { useWorkOfficial } from './use-work-official'
 import { WorkImportDialog, WorkRemoveResource } from './work-library-dialog'
-import { WorkOfficialSection } from './work-library-official'
-import { WorkLibraryLine, WorkLibrarySection, WorkResourceMenu, WorkResourceRow } from './work-library-ui'
+import { WorkResourceMenu } from './work-library-ui'
+import { WorkCard, WorkCardGrid, WorkCardSkeletons, WorkCatalogLogo, WorkMarketLink } from './work-market-ui'
 import { WorkEmptyState, WorkNotice } from './work-ui'
 
 const EXPOSURES: WorkMcpExposure[] = ['codemode', 'deferred', 'direct', 'hidden']
 
-type Connector = { source: 'account'; server: WorkMcpShared } | { source: 'local'; server: WorkMcpLocal }
-type ConnectorKey = { source: Connector['source']; id: string }
-
-function FieldRow({ field, busy, onSave }: {
-  field: WorkMcpShared['fields'][number]
-  busy: boolean
-  onSave: (key: string, value: string | null) => Promise<boolean>
-}) {
-  const { t } = useTranslation('work')
-  const [value, setValue] = useState('')
-  const id = useId()
-  const key = `${field.kind}:${field.name}`
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    if (value.trim() && await onSave(key, value.trim())) setValue('')
-  }
-  return (
-    <form onSubmit={(event) => void submit(event)} className="space-y-1.5" data-work-mcp-field={key}>
-      <div className="flex min-w-0 items-baseline gap-2">
-        <label htmlFor={id} className="min-w-0 truncate text-[13px] font-medium" title={field.name}>{field.name}</label>
-        <span className="shrink-0 text-xs text-[var(--color-fg-subtle)]">{t(`mcp.fieldKinds.${field.kind}`)}</span>
-        {field.set && <span className="ml-auto shrink-0 text-xs text-[var(--color-fg-muted)]">{t('library.credentialSaved')}</span>}
-      </div>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <Input id={id} type="password" autoComplete="off" spellCheck={false} value={value} onChange={(event) => setValue(event.target.value)}
-          placeholder={field.set ? t('library.replaceCredential') : t('mcp.fieldEmpty')} wrapperClassName="min-w-0 flex-1" className="text-[13px]" />
-        <Button type="submit" size="sm" variant="secondary" disabled={busy || !value.trim()}>{t('mcp.save')}</Button>
-        {field.set && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void onSave(key, null)}>{t('mcp.clear')}</Button>}
-      </div>
-    </form>
-  )
-}
-
-function ConnectorDialog({ connector, busy, onClose, onExposure, onValues, onJson }: {
-  connector: Connector
+function ConnectorDialog({ server, busy, onClose, onExposure, onJson }: {
+  server: WorkMcpLocal
   busy: boolean
   onClose: () => void
   onExposure: (exposure: WorkMcpExposure) => void
-  onValues: (values: Record<string, string | null>) => Promise<boolean>
   onJson: (name: string) => void
 }) {
   const { t } = useTranslation('work')
   const exposureId = useId()
-  const { server } = connector
-  const shared = connector.source === 'account' ? connector.server : null
-  const local = connector.source === 'local' ? connector.server : null
-  const address = server.url ?? local?.command ?? ''
-  const missingPath = shared?.fields.some((field) => field.kind === 'path' && !field.set)
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
       <DialogContent size="md" closeDisabled={busy}>
         <DialogHeader>
-          <DialogTitle className="[overflow-wrap:anywhere]">{shared?.title ?? server.name}</DialogTitle>
-          <DialogDescription className="[overflow-wrap:anywhere]">{address}</DialogDescription>
+          <DialogTitle className="[overflow-wrap:anywhere]">{server.catalog?.title ?? server.name}</DialogTitle>
+          <DialogDescription className="font-mono text-[12.5px] [overflow-wrap:anywhere]">{server.url ?? server.command ?? ''}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
-          {shared?.shadowed && <WorkNotice tone="warning">{t('library.shadowed')}</WorkNotice>}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor={exposureId} className="text-[13px] font-medium">{t('mcp.exposure')}</label>
             <Select value={server.exposure} disabled={busy} onValueChange={(value) => onExposure(value as WorkMcpExposure)}>
@@ -85,25 +44,11 @@ function ConnectorDialog({ connector, busy, onClose, onExposure, onValues, onJso
               <SelectContent>{EXPOSURES.map((value) => <SelectItem key={value} value={value}>{t(`mcp.exposures.${value}`)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          {shared && shared.fields.length > 0 && (
-            <section className="space-y-3">
-              <div>
-                <h3 className="text-sm font-semibold">{t('library.credentials')}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--color-fg-muted)]">{t(missingPath ? 'mcp.fieldsPath' : 'mcp.fieldsBody')}</p>
-              </div>
-              {shared.fields.map((field) => (
-                <FieldRow key={`${field.kind}:${field.name}`} field={field} busy={busy}
-                  onSave={(key, value) => onValues({ [key]: value })} />
-              ))}
-            </section>
-          )}
-          {shared && !missingPath && !shared.fields.some((field) => field.kind === 'header' && field.set) && (
-            <p className="text-xs leading-relaxed text-[var(--color-fg-muted)]">{t('mcp.signIn', { name: shared.name })}</p>
-          )}
+          <p className="text-xs leading-relaxed text-[var(--color-fg-muted)]">{t('library.configHint')}</p>
         </DialogBody>
         <DialogFooter>
-          {local && <Button variant="ghost" className="mr-auto" disabled={busy} leadingIcon={<FileText size={14} aria-hidden />}
-            onClick={() => onJson(local.name)}>{t('library.editJson')}</Button>}
+          <Button variant="ghost" className="mr-auto" disabled={busy} leadingIcon={<FileText size={14} aria-hidden />}
+            onClick={() => onJson(server.name)}>{t('library.editJson')}</Button>
           <Button variant="secondary" disabled={busy} onClick={onClose}>{t('library.close')}</Button>
         </DialogFooter>
       </DialogContent>
@@ -165,35 +110,22 @@ function AddConnectorDialog({ busy, onAdd, onClose }: {
   )
 }
 
-export function WorkMcpSettings({ view, onViewChange, query, dialog, onCloseDialog }: {
+/** 我的 connectors: the servers in this computer's mcp.json, whether installed from ModelScope or added by hand. */
+export function WorkMcpSettings({ view, failed, query, dialog, onReload, onViewChange, onCloseDialog, onDiscover }: {
   view: WorkMcpView | null
-  onViewChange: (view: WorkMcpView) => void
+  failed: boolean
   query: string
   dialog: 'import' | 'add' | null
+  onReload: () => void
+  onViewChange: (view: WorkMcpView) => void
   onCloseDialog: () => void
+  onDiscover: () => void
 }) {
   const { t } = useTranslation('work')
-  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [selected, setSelected] = useState<ConnectorKey | null>(null)
-  const [removing, setRemoving] = useState<{ name: string; id?: string; title: string } | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<WorkMcpLocal | null>(null)
   const [editing, setEditing] = useState<{ name: string; config: string } | null>(null)
-  const official = useWorkOfficial('mcp')
-
-  const load = useCallback(async () => {
-    try {
-      onViewChange(await agentCall<WorkMcpView>('mcp.list'))
-      setFailed(false)
-    } catch { setFailed(true) }
-  }, [onViewChange])
-
-  useEffect(() => {
-    const refresh = () => void load()
-    const unsubscribe = subscribeAgent((event) => { if (event.event === 'resources.changed' && event.data.mcp) refresh() })
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => { unsubscribe(); window.removeEventListener('focus', refresh) }
-  }, [load])
 
   const edit = async (name: string) => {
     setBusy(true)
@@ -209,7 +141,6 @@ export function WorkMcpSettings({ view, onViewChange, query, dialog, onCloseDial
     setBusy(true)
     try {
       onViewChange(await agentCall<WorkMcpView>(method, params))
-      setFailed(false)
       if (done) toast.success(done)
       return true
     } catch (error) {
@@ -220,104 +151,68 @@ export function WorkMcpSettings({ view, onViewChange, query, dialog, onCloseDial
   }
 
   const term = query.trim().toLowerCase()
-  const connectors: Connector[] = [
-    ...(view?.shared ?? []).map((server) => ({ source: 'account' as const, server })),
-    ...(view?.local ?? []).map((server) => ({ source: 'local' as const, server })),
-  ]
-  const rows = connectors.filter((connector) => {
-    const { server } = connector
-    const name = connector.source === 'account' ? connector.server.title : server.name
-    return [name, server.description, server.url, connector.source === 'local' ? connector.server.command : undefined]
-      .some((value) => value?.toLowerCase().includes(term))
-  })
-  const officialRows = official.items.filter((item) => [item.name, item.description].some((value) => value.toLowerCase().includes(term)))
-  const nothingMatches = Boolean(term) && Boolean(view) && !rows.length && !officialRows.length
-  const details = selected && connectors.find((connector) => connector.source === selected.source &&
-    (connector.source === 'account' ? connector.server.id : connector.server.name) === selected.id)
+  const rows = (view?.local ?? []).filter((server) =>
+    [server.catalog?.title, server.name, server.description, server.url, server.command].some((value) => value?.toLowerCase().includes(term)))
+  const details = selected ? view?.local.find((server) => server.name === selected) : undefined
 
   return (
     <>
-      {nothingMatches ? <WorkEmptyState icon={Blocks} title={t('library.noMatches')} /> : (
-        <div className="space-y-7 pt-2">
-          <WorkOfficialSection kind="mcp" official={official} rows={officialRows} searching={Boolean(term)}
-            addedIds={view?.shared.map(({ id }) => id) ?? []} onAdded={(next) => { onViewChange(next); setFailed(false) }} />
-          {!(term && view && !rows.length) && (
-            <WorkLibrarySection title={t('library.mine')} count={view ? rows.length : undefined} data-work-mine="mcp">
-              {failed && !view ? (
-                <WorkNotice tone="danger" action={<Button variant="ghost" size="xs" onClick={() => void load()}>{t('memory.retry')}</Button>}>
-                  {t('mcp.loadFailed')}
-                </WorkNotice>
-              ) : !view ? (
-                <div role="status" aria-label={t('tools.loading')} className="flex h-14 items-center justify-center text-[var(--color-fg-faint)]">
-                  <Loader2 size={16} aria-hidden className="animate-spin motion-reduce:animate-none" />
-                </div>
-              ) : (
-                <>
-                  {view.errors.length > 0 && (
-                    <details className="mb-2 rounded-[10px] bg-[var(--color-warning-soft)] px-3 py-2 text-[13px]" data-work-mcp-errors>
-                      <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
-                        {t('library.connectorErrors')}
-                      </summary>
-                      <ul className="mt-2 space-y-1 text-xs text-[var(--color-fg-muted)]">
-                        {view.errors.map((error) => <li key={error} className="[overflow-wrap:anywhere]">{error}</li>)}
-                      </ul>
-                    </details>
-                  )}
-                  {rows.length ? (
-                    <ul className="quiet-list" aria-label={t('library.mine')}>
-                      {rows.map((connector) => {
-                        const { server } = connector
-                        const shared = connector.source === 'account' ? connector.server : null
-                        const local = connector.source === 'local' ? connector.server : null
-                        const name = shared?.title ?? server.name
-                        const id = shared?.id ?? server.name
-                        const Icon = shared ? resolveLucideIcon(shared.icon) ?? Cloud : local?.transport === 'stdio' ? Terminal : Globe
-                        const missingPath = shared?.fields.some((field) => field.kind === 'path' && !field.set)
-                        const status = shared?.shadowed ? t('library.connectorConflict') : server.enabled && missingPath ? t('library.needsCredentials') : null
-                        const open = () => setSelected({ source: connector.source, id })
-                        return (
-                          <WorkResourceRow key={`${connector.source}:${id}`} icon={<Icon size={16} aria-hidden />} name={name}
-                            detail={status ? undefined : server.description || server.url || local?.command}
-                            status={status ? (
-                              <p className="mt-0.5 flex items-center gap-1 text-[12.5px] text-[var(--color-fg-muted)]">
-                                {missingPath && !shared?.shadowed && <KeyRound size={12} aria-hidden className="shrink-0 text-[var(--color-warning)]" />}
-                                <span className="truncate" title={status}>{status}</span>
-                              </p>
-                            ) : undefined}
-                            onOpen={open} data-work-mcp-shared={shared?.name} data-work-mcp-local={local?.name}>
-                            <Switch checked={server.enabled && !shared?.shadowed} disabled={busy || shared?.shadowed}
-                              aria-label={t('mcp.enable', { name })}
-                              onCheckedChange={(enabled) => void run('mcp.setServer', { name: server.name, ...(local ? { local: true } : {}), enabled })} />
-                            <WorkResourceMenu name={name} busy={busy} onConfigure={open}
-                              onRemove={() => setRemoving({ name: server.name, id: shared?.id, title: name })} />
-                          </WorkResourceRow>
-                        )
-                      })}
-                    </ul>
-                  ) : <WorkLibraryLine>{t('library.mineNoConnectors')}</WorkLibraryLine>}
-                </>
-              )}
-            </WorkLibrarySection>
+      {failed && !view ? (
+        <WorkNotice tone="danger" action={<Button variant="ghost" size="xs" onClick={onReload}>{t('memory.retry')}</Button>}>
+          {t('mcp.loadFailed')}
+        </WorkNotice>
+      ) : !view ? <WorkCardSkeletons count={3} /> : (
+        <div className="space-y-3" data-work-mine="mcp">
+          {view.errors.length > 0 && (
+            <details className="rounded-[12px] bg-[var(--color-warning-soft)] px-3 py-2 text-[13px]" data-work-mcp-errors>
+              <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+                {t('library.connectorErrors')}
+              </summary>
+              <ul className="mt-2 space-y-1 text-xs text-[var(--color-fg-muted)]">
+                {view.errors.map((error) => <li key={error} className="[overflow-wrap:anywhere]">{error}</li>)}
+              </ul>
+            </details>
+          )}
+          {rows.length ? (
+            <WorkCardGrid aria-label={t('library.mine')}>
+              {rows.map((server) => {
+                const title = server.catalog?.title ?? server.name
+                const address = server.url ?? server.command ?? ''
+                const local = server.transport === 'stdio'
+                return (
+                  <WorkCard key={server.name} data-work-mcp-local={server.name}
+                    logo={<WorkCatalogLogo src={server.catalog?.logo} name={title} seed={server.catalog?.id ?? server.name} icon={server.catalog ? undefined : local ? Terminal : Globe} />}
+                    title={title}
+                    meta={server.catalog ? `${t('library.modelScope')} · ${server.name}` : t(local ? 'library.localCommand' : 'library.remoteUrl')}
+                    corner={(
+                      <>
+                        {server.catalog && <WorkMarketLink href={marketItemUrl('mcp', server.catalog.id)} name={title} />}
+                        <WorkResourceMenu name={title} busy={busy} onConfigure={() => setSelected(server.name)} onRemove={() => setRemoving(server)} />
+                      </>
+                    )}
+                    description={server.description}
+                    footer={<span className="truncate font-mono text-[11.5px] text-[var(--color-fg-subtle)]" title={address}>{address}</span>}
+                    action={<Switch checked={server.enabled} disabled={busy} aria-label={t('mcp.enable', { name: title })}
+                      onCheckedChange={(enabled) => void run('mcp.setServer', { name: server.name, enabled })} />} />
+                )
+              })}
+            </WorkCardGrid>
+          ) : term ? <WorkEmptyState icon={Search} title={t('library.noMatches')} /> : (
+            <WorkEmptyState icon={Globe} title={t('library.mineEmptyConnectors')} description={t('library.mineEmptyConnectorsDetail')}
+              action={<Button size="sm" variant="secondary" onClick={onDiscover}>{t('library.goDiscover')}</Button>} />
           )}
         </div>
       )}
-      {dialog === 'import' && <WorkImportDialog kind="mcp" installedIds={view?.shared.map(({ id }) => id) ?? []}
-        onImport={(next) => { onViewChange(next); setFailed(false) }} onClose={onCloseDialog} />}
+      {dialog === 'import' && <WorkImportDialog kind="mcp" onImport={onViewChange} onClose={onCloseDialog} />}
       {dialog === 'add' && <AddConnectorDialog busy={busy} onClose={onCloseDialog}
         onAdd={(name, config) => run('mcp.add', { name, config }, t('mcp.added'))} />}
       {details && (
-        <ConnectorDialog connector={details} busy={busy} onClose={() => setSelected(null)}
-          onExposure={(exposure) => void run('mcp.setServer', {
-            name: details.server.name, ...(details.source === 'local' ? { local: true } : {}), exposure,
-          })}
-          onValues={(values) => details.source === 'account'
-            ? run('mcp.setValues', { id: details.server.id, values }, t('mcp.saved'))
-            : Promise.resolve(false)}
+        <ConnectorDialog server={details} busy={busy} onClose={() => setSelected(null)}
+          onExposure={(exposure) => void run('mcp.setServer', { name: details.name, exposure })}
           onJson={(name) => void edit(name)} />
       )}
-      {removing && <WorkRemoveResource name={removing.title} busy={busy} onClose={() => setRemoving(null)} onRemove={() => {
-        const action = removing.id ? run('mcp.removeAccount', { id: removing.id }, t('mcp.removed')) : run('mcp.remove', { name: removing.name }, t('mcp.removed'))
-        void action.then((ok) => { if (ok) setRemoving(null) })
+      {removing && <WorkRemoveResource name={removing.catalog?.title ?? removing.name} busy={busy} onClose={() => setRemoving(null)} onRemove={() => {
+        void run('mcp.remove', { name: removing.name }, t('mcp.removed')).then((ok) => { if (ok) setRemoving(null) })
       }} />}
       {editing && (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) setEditing(null) }}>

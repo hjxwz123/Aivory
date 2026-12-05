@@ -69,21 +69,32 @@ test('unsafe ZIPs and documents leave no partial install', async (t) => {
   assert.deepEqual(await readdir(library.dir), [])
 })
 
-test('pasted and account skills are local packages and preserve downloaded assets', async (t) => {
+test('ModelScope downloads keep their origin and switch, and get a loadable name', async (t) => {
   const { library } = await fixture(t)
   await library.install({ source: 'text', document })
-  const skill = { id: 'a1', name: '图表处理', description: '生成表格', instructions: 'See scripts/chart.py' }
-  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
-  await library.install({ source: 'account', skill, files: [
-    { path: 'scripts/chart.py', data: Buffer.from('print("chart")').toString('base64') },
-    { path: 'images/sample.png', data: png.toString('base64') },
-  ] })
-  const imported = library.view().find((entry) => entry.accountId === 'a1')
-  assert.equal(imported.source, 'account')
-  assert.equal(imported.title, skill.name)
-  assert.deepEqual(await readFile(path.join(library.dir, imported.name, 'images/sample.png')), png)
-  assert.equal(await readFile(path.join(library.dir, imported.name, 'scripts/chart.py'), 'utf8'), 'print("chart")')
-  await assert.rejects(library.install({ source: 'account', skill, files: [] }), { code: 'skill_exists' })
+  const catalog = { source: 'modelscope', id: '@Work-Fisher/Storyboard_Pipeline', title: '分镜流水线', logo: 'https://resources.modelscope.cn/s.png' }
+  const zip = new JSZip()
+  const folder = zip.folder('skills-storyboard-master-0123abcd')
+  folder.file('SKILL.md', '---\nname: >-\n  Storyboard Pipeline\ndescription: 把故事拆成分镜\n---\n\nRun scripts/board.py.\n')
+  folder.file('scripts/board.py', 'print("board")')
+  const archiveBytes = await zip.generateAsync({ type: 'nodebuffer', platform: 'UNIX', compression: 'DEFLATE' })
+  await library.install({ source: 'archive', archive: archiveBytes, catalog })
+  const installed = library.view().find((entry) => entry.catalog?.id === catalog.id)
+  assert.equal(installed.name, 'storyboard-pipeline')
+  assert.equal(installed.title, '分镜流水线')
+  assert.deepEqual(installed.catalog, catalog)
+  assert.equal(await readFile(path.join(library.dir, installed.name, 'scripts/board.py'), 'utf8'), 'print("board")')
+  assert.match(await readFile(path.join(library.dir, installed.name, 'SKILL.md'), 'utf8'), /^---\nname: storyboard-pipeline\ndescription: 把故事拆成分镜\n---/)
+
+  await library.setEnabled(installed.name, false)
+  const reread = new WorkSkills({ agentDir: path.dirname(library.dir), parseFrontmatter })
+  await reread.load()
+  assert.deepEqual(reread.view().find((entry) => entry.name === installed.name), { ...installed, enabled: false })
+  await assert.rejects(library.install({ source: 'archive', archive: archiveBytes, catalog }), { code: 'skill_exists' })
+  // Without a valid origin an archive is not accepted, and account skills are gone.
+  await assert.rejects(library.install({ source: 'archive', archive: archiveBytes, catalog: { ...catalog, source: 'aivory' } }), { code: 'invalid_skill' })
+  await assert.rejects(library.install({ source: 'account', skill: { id: 'a1', name: 'x', instructions: 'y' }, files: [] }), { code: 'invalid_skill' })
+  assert.equal(library.view().find((entry) => entry.name === 'weekly-report').catalog, undefined)
 })
 
 test('the work skill library discovers plain folders, tracks edits and forgets removed skills', async (t) => {

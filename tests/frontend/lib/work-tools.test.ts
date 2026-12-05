@@ -16,7 +16,7 @@ vi.mock('@/store/auth', () => ({
 }))
 
 describe('work tools', () => {
-  it('syncs only features, imports account resources on request and preserves the server tool relay', async () => {
+  it('takes only server features, never account connectors or skills, and keeps the server tool relay', async () => {
     const store: Record<string, string> = {}
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => store[key] ?? null,
@@ -27,7 +27,7 @@ describe('work tools', () => {
     const agent = {
       call: vi.fn(async (method: string, params: Record<string, unknown>) => {
         calls.push({ method, params })
-        return { ok: true, result: method === 'skills.import' ? [{ name: 'report' }] : {} }
+        return { ok: true, result: {} }
       }),
       subscribe: vi.fn((fn: (message: unknown) => void) => { listener = fn; return () => {} }),
     }
@@ -35,17 +35,13 @@ describe('work tools', () => {
     Object.assign(window, { aivoryDesktop: { agent } })
     mocks.api.mockImplementation(async (path: string, options?: { body?: unknown }) => {
       if (path === '/work/tools') {
+        // An older server still sending its connectors and skills: work mode ignores them.
         return {
-          servers: [
-            { id: 'umcp_1', kind: 'usermcp', name: '腾讯文档', icon: 'FileText', description: 'Docs', connector_id: 'builtin-tencent-docs', tools: [{ name: 'mcp_fetch-doc_a', title: 'fetch-doc', description: 'Fetch', input_schema: { type: 'object' } }],
-              connection: { url: 'https://docs.example/mcp', fields: [{ kind: 'header', name: 'Authorization' }] } },
-            { id: 'mcp_2', kind: 'mcp', name: 'Search', icon: '', description: '', tools: [{ name: 'mcp_search_b', title: 'search', description: '', input_schema: { type: 'object' } }] },
-          ],
-          skills: [{ id: 'sk1', source: 'admin', name: 'Report', description: 'Weekly', icon: '', instructions: 'Do it', files: 1, version: 3 }],
+          servers: [{ id: 'umcp_1', kind: 'usermcp', name: '腾讯文档', tools: [] }],
+          skills: [{ id: 'sk1', source: 'admin', name: 'Report', instructions: 'Do it', files: 1 }],
           features: { image_generation: true, image_inputs: true },
         }
       }
-      if (path === '/work/skills/sk1/files') return { files: [{ path: 'a.md', data: 'IyBB' }] }
       if (path === '/work/title') return { title: '季度计划' }
       if (path === '/work/images') {
         const body = options?.body as { action?: string; images?: unknown[] }
@@ -61,29 +57,9 @@ describe('work tools', () => {
 
     await tools.activateWorkTools()
     expect(calls).toEqual([{ method: 'tools.sync', params: { features: expect.objectContaining({ imageGeneration: true, imageInputs: true }) } }])
-    expect(mocks.api).not.toHaveBeenCalledWith('/work/skills/sk1/files')
-    expect(tools.workToolsSnapshot().catalog.servers).toHaveLength(2)
-
-    await tools.importWorkConnector('umcp_1')
-    expect(calls.at(-1)).toEqual({
-      method: 'mcp.importAccount',
-      params: { server: expect.objectContaining({
-        id: 'umcp_1', connectorId: 'builtin-tencent-docs', tools: ['fetch-doc'],
-        connection: { url: 'https://docs.example/mcp', fields: [{ kind: 'header', name: 'Authorization' }] },
-      }) },
-    })
-    await expect(tools.importWorkSkill('sk1')).resolves.toEqual({ partial: false, installed: [{ name: 'report' }] })
-    expect(mocks.api).toHaveBeenCalledWith('/work/skills/sk1/files')
-    expect(calls.at(-1)).toEqual({
-      method: 'skills.import', params: {
-        source: 'account', skill: expect.objectContaining({ id: 'sk1', instructions: 'Do it' }),
-        files: [{ path: 'a.md', data: 'IyBB' }],
-      },
-    })
-
-    mocks.user = { id: 'u2' }
-    await expect(tools.importWorkSkill('sk1')).rejects.toMatchObject({ code: 'account_changed' })
-    mocks.user = { id: 'u1' }
+    expect(tools.workToolsSnapshot().catalog).toEqual({ features: { image_generation: true, image_inputs: true } })
+    expect(Object.keys(tools).filter((name) => /^importWork/.test(name))).toEqual([])
+    expect(mocks.api.mock.calls.map(([path]) => path)).toEqual(['/work/tools'])
     tools.setWorkToolEnabled(tools.builtinKey('image_generation'), false)
     await tools.syncWorkTools()
     expect(calls.filter(({ method }) => method === 'tools.sync').at(-1)?.params)

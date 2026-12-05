@@ -3,7 +3,6 @@ package api
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
@@ -321,34 +320,13 @@ func TestImportSkillArchiveEndToEnd(t *testing.T) {
 		t.Fatalf("listed=%+v err=%v", rows, err)
 	}
 
-	// Work mode downloads scripts and images with the original bytes and paths.
-	mustExec(t, d.DB, `INSERT INTO users(id,email,password_hash,role,status) VALUES('member','member@example.test','h','user','active')`)
-	req = libraryRequestWithPath(t, http.MethodGet, "/api/work/skills/"+saved.ID+"/files", "", "member", saved.ID)
-	type download struct {
-		Files     []workSkillFile `json:"files"`
-		Truncated bool            `json:"truncated"`
-	}
-	files := func() download {
-		rec := httptest.NewRecorder()
-		workSkillFilesHandler(d, rec, req)
-		return decodeMCPAdminResponse[download](t, rec, http.StatusOK)
-	}
-	got := files()
-	if got.Truncated || len(got.Files) != len(contents) {
-		t.Fatalf("work skill download=%+v", got)
-	}
-	for _, file := range got.Files {
-		want, ok := contents[file.Path]
-		if !ok || file.Data != base64.StdEncoding.EncodeToString([]byte(want)) {
-			t.Fatalf("work skill asset=%+v", file)
+	// Scripts and images keep their original bytes and paths.
+	for _, row := range rows {
+		want, ok := contents[filepath.ToSlash(row.Filename)]
+		data, err := os.ReadFile(row.StoragePath)
+		if !ok || err != nil || string(data) != want {
+			t.Fatalf("stored asset=%+v ok=%v err=%v", row, ok, err)
 		}
-		delete(contents, file.Path)
-	}
-	if err := os.Remove(rows[0].StoragePath); err != nil {
-		t.Fatal(err)
-	}
-	if got := files(); !got.Truncated || len(got.Files) != 1 {
-		t.Fatalf("missing asset not reported: %+v", got)
 	}
 }
 

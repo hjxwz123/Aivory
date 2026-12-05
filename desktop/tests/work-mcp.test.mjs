@@ -3,30 +3,9 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { fillConnection, normalizeConnection, normalizeServerConfig, sharedServerName, toolPrefix, WorkMcp } from '../agent/work-mcp.mjs'
+import { normalizeServerConfig, toolPrefix, WorkMcp } from '../agent/work-mcp.mjs'
 
-const shared = (connection, extra = {}) => ({
-  id: 'mcp_1', name: 'Team Docs', icon: 'Book', description: 'Search the handbook', connectorId: '',
-  tools: ['search', 'get-page'],
-  connection, ...extra,
-})
-
-test('shared services get stable Pi-safe names, and credentials fill in only where the member set them', () => {
-  assert.match(sharedServerName('mcp_1', 'Team Docs'), /^team-docs-[0-9a-f]{4}$/)
-  assert.equal(sharedServerName('mcp_1', 'Team Docs'), sharedServerName('mcp_1', 'Team Docs'))
-  assert.match(sharedServerName('mcp_2', '腾讯文档'), /^mcp-[0-9a-f]{4}$/)
-  assert.equal(toolPrefix('team-docs-1a2b'), 'mcp__team_docs_1a2b__')
-
-  const connection = normalizeConnection({ url: 'https://x.example/{{path1}}/mcp', fields: [
-    { kind: 'path', name: 'path1' }, { kind: 'query', name: 'api_key' }, { kind: 'query', name: 'region' }, { kind: 'header', name: 'Authorization' },
-  ] })
-  assert.deepEqual(fillConnection(connection, {}).missing, [{ kind: 'path', name: 'path1' }])
-  assert.deepEqual(fillConnection(connection, { 'path:path1': 'sk/1 2', 'query:api_key': 'k&1', 'header:Authorization': 'Bearer t' }), {
-    url: 'https://x.example/sk%2F1%202/mcp?api_key=k%261', headers: { Authorization: 'Bearer t' }, missing: [],
-  })
-  assert.equal(normalizeConnection({ url: 'https://u:p@x.example/mcp', fields: [] }), null)
-  assert.equal(normalizeConnection({ url: 'file:///etc/passwd', fields: [] }), null)
-})
+const catalog = { source: 'modelscope', id: '@amap/amap-maps', title: '高德地图', logo: 'https://resources.modelscope.cn/amap.png' }
 
 test('mcp.json entries are checked: one command or one http(s) URL, valid options', () => {
   assert.deepEqual(normalizeServerConfig({ command: 'npx', args: ['-y', 'server'], env: { A: 'b' }, exposure: 'codemode-deferred', timeout: 30 }).config,
@@ -37,9 +16,15 @@ test('mcp.json entries are checked: one command or one http(s) URL, valid option
     { url: 'https://x', headers: { 'bad header': 'v' } }, { command: 'a', exposure: 'sometimes' }, { type: 'sse', url: 'https://x' }]) {
     assert.ok(normalizeServerConfig(bad).error, JSON.stringify(bad))
   }
+  // Where a server came from is kept when it is a ModelScope id and an https logo.
+  assert.deepEqual(normalizeServerConfig({ command: 'npx', catalog }).config, { command: 'npx', catalog })
+  assert.deepEqual(normalizeServerConfig({ command: 'npx', catalog: { ...catalog, logo: 'http://x/a.png' } }).config.catalog, { ...catalog, logo: '' })
+  for (const bad of [{ ...catalog, source: 'aivory' }, { ...catalog, id: '../x' }, { ...catalog, id: 'no-owner' }]) {
+    assert.equal(normalizeServerConfig({ command: 'npx', catalog: bad }).config.catalog, undefined, JSON.stringify(bad))
+  }
 })
 
-test('shared and local servers become Pi MCP config; group-withheld tools stay hidden; values never reach the view', async (t) => {
+test('mcp.json servers become Pi MCP config, and the catalog note stays out of it', async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'aivory-mcp-unit-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   let codemode = true
@@ -48,64 +33,48 @@ test('shared and local servers become Pi MCP config; group-withheld tools stay h
     'bad name!': { command: 'x' },
     broken: { url: 'ftp://x' },
   } }))
+  // A file the account import used to write is no longer read.
+  writeFileSync(path.join(dir, 'mcp-aivory.json'), JSON.stringify({ version: 2, servers: { mcp_1: { imported: { id: 'mcp_1', name: 'Team Docs' } } } }))
   const mcp = new WorkMcp({ agentDir: dir, codemode: () => codemode })
   await mcp.load()
-  assert.equal(mcp.view().shared.length, 0)
-  await mcp.importAccount(shared({ url: 'https://docs.example/mcp', fields: [{ kind: 'header', name: 'Authorization' }] }))
-  const name = sharedServerName('mcp_1', 'Team Docs')
+  await mcp.addLocal('amap-maps', { command: 'npx', args: ['-y', '@amap/amap-maps-mcp-server'], env: { AMAP_MAPS_API_KEY: 'k1' }, description: '地图', catalog })
 
   let config = mcp.loadConfig()
-  assert.deepEqual(config.servers.map((entry) => entry.name), ['files', name])
+  assert.deepEqual(config.servers.map((entry) => entry.name), ['files', 'amap-maps'])
   assert.equal(config.autoEnableCodemode, true)
   assert.equal(config.errors.length, 2)
-  const docs = config.servers[1].config
-  assert.deepEqual(docs, {
-    url: 'https://docs.example/mcp', description: 'Search the handbook', exposure: 'codemode',
-    toolExposure: { search: 'codemode', 'get-page': 'codemode', '*': 'hidden' },
+  assert.deepEqual(config.servers[1].config, {
+    command: 'npx', args: ['-y', '@amap/amap-maps-mcp-server'], env: { AMAP_MAPS_API_KEY: 'k1' }, description: '地图', exposure: 'codemode',
   })
-  assert.equal(config.servers[0].config.exposure, 'codemode')
-
-  await assert.rejects(mcp.setValues('mcp_1', { 'header:Cookie': 'x' }), /Unknown field/)
-  await assert.rejects(mcp.setValues('mcp_1', { 'header:Authorization': 'a\nb' }), /single-line/)
-  await assert.rejects(mcp.setValues('nope', {}), /Unknown MCP service/)
-  await mcp.setValues('mcp_1', { 'header:Authorization': 'Bearer mine' })
-  assert.deepEqual(mcp.loadConfig().servers[1].config.headers, { Authorization: 'Bearer mine' })
-  const file = path.join(dir, 'mcp-aivory.json')
-  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600)
   const view = mcp.view()
-  assert.ok(!JSON.stringify(view).includes('Bearer mine'))
-  assert.deepEqual(view.shared[0].fields, [{ kind: 'header', name: 'Authorization', set: true }])
-  assert.deepEqual(view.local.map(({ name: server, transport }) => [server, transport]), [['files', 'stdio']])
+  assert.equal(view.shared, undefined)
+  assert.deepEqual(view.local.map(({ name, transport, catalog: origin }) => [name, transport, origin?.id]), [['files', 'stdio', undefined], ['amap-maps', 'stdio', '@amap/amap-maps']])
+  assert.deepEqual([...mcp.serverTitles()].find(([prefix]) => prefix === toolPrefix('amap-maps')), [toolPrefix('amap-maps'), '高德地图'])
+  assert.deepEqual([...mcp.serverTitles()].find(([prefix]) => prefix === toolPrefix('files')), [toolPrefix('files'), 'files'])
 
   // Codemode off: tools meant for scripts are declared directly.
   codemode = false
   config = mcp.loadConfig()
-  assert.equal(config.servers[1].config.exposure, 'direct')
-  assert.equal(config.servers[1].config.toolExposure.search, 'direct')
+  assert.equal(config.servers[0].config.exposure, 'direct')
   assert.equal(config.autoEnableCodemode, false)
   codemode = true
 
-  await mcp.setServer(name, { exposure: 'deferred', enabled: false })
+  await mcp.setServer('amap-maps', { exposure: 'deferred', enabled: false })
   assert.equal(mcp.loadConfig().servers[1].config.exposure, 'deferred')
   assert.equal(mcp.loadConfig().servers[1].config.enabled, false)
-  await assert.rejects(mcp.setServer(name, { exposure: 'loud' }), /Unknown exposure/)
-
-  // A key in the address that is not set yet: listed, but nothing to connect to.
-  await mcp.importAccount(shared({ url: 'https://zap.example/{{path1}}/mcp', fields: [{ kind: 'path', name: 'path1' }] }, { id: 'mcp_2' }))
+  await assert.rejects(mcp.setServer('amap-maps', { exposure: 'loud' }), /Unknown exposure/)
+  await assert.rejects(mcp.setServer('nope', { enabled: true }), /Unknown MCP server/)
   const restarted = new WorkMcp({ agentDir: dir })
   await restarted.load()
-  assert.equal(restarted.view().shared[0].enabled, false)
-  assert.equal(restarted.view().shared[0].fields[0].set, true)
-  await mcp.removeAccount('mcp_1')
-  assert.ok(!readFileSync(file, 'utf8').includes('Bearer mine'))
-  const zap = mcp.loadConfig().servers.find((entry) => entry.source === file)
-  assert.equal(zap.config.enabled, false)
-  assert.ok(!zap.config.url.includes('{{'))
+  assert.deepEqual(restarted.view().local[1].catalog, catalog)
+  assert.equal(restarted.view().local[1].enabled, false)
+  if (process.platform !== 'win32') assert.equal(statSync(path.join(dir, 'mcp.json')).mode & 0o777, 0o600)
 
   // Local servers: added, patched by /mcp, removed.
   await mcp.addLocal('docs', { url: 'https://local.example/mcp' })
   await assert.rejects(mcp.addLocal('bad name', { command: 'x' }), /letters, digits/)
   await assert.rejects(mcp.addLocal('x', { command: 'a', url: 'https://b' }), /both command and url/)
+  await assert.rejects(mcp.addLocal('amap_maps', { command: 'other' }), { code: 'mcp_exists' })
   await mcp.updateConfig({ name: 'docs' }, { enabled: false })
   let saved = JSON.parse(readFileSync(path.join(dir, 'mcp.json'), 'utf8'))
   assert.equal(saved.$schema, 'https://pi.dev/schemas/mcp.schema.json')
@@ -116,9 +85,6 @@ test('shared and local servers become Pi MCP config; group-withheld tools stay h
   await mcp.removeLocal('docs')
   await assert.rejects(mcp.removeLocal('docs'), /Unknown MCP server/)
   assert.equal(JSON.parse(readFileSync(path.join(dir, 'mcp.json'), 'utf8')).mcpServers.docs, undefined)
-
-  await assert.rejects(mcp.addLocal(sharedServerName('mcp_2', 'Team Docs'), { command: 'local-docs' }), { code: 'mcp_exists' })
-  assert.deepEqual([...mcp.serverTitles()].find(([prefix]) => prefix === toolPrefix('files')), [toolPrefix('files'), 'files'])
 })
 
 test('local JSON imports are atomic and use the same persistent settings as manually added MCP servers', async (t) => {
