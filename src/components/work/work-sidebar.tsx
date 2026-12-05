@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
 import './work.css'
-import { ChevronRight, ExternalLink, Folder, FolderOpen, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from '@/components/icons'
+import { ChevronRight, Copy, ExternalLink, Folder, FolderOpen, Loader2, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, X } from '@/components/icons'
 import { SidebarNavItem } from '@/components/sidebar/sidebar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -17,6 +17,7 @@ import { useWork } from '@/store/work'
 import { ModeSwitch } from './mode-switch'
 import { workErrorMessage } from './work-errors'
 import { compactTime } from './work-format'
+import { HandoffDialog } from './work-handoff-dialog'
 import { workSidebarItems } from './work-sidebar-items'
 import { clockDuration, useNow } from './work-time'
 
@@ -44,6 +45,7 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   const [failed, setFailed] = useState(false)
   const [renaming, setRenaming] = useState<WorkSessionRow | null>(null)
   const [deleting, setDeleting] = useState<WorkSessionRow | null>(null)
+  const [handingOff, setHandingOff] = useState<WorkSessionRow | null>(null)
   const [query, setQuery] = useState('')
   const [closedGroups, setClosedGroups] = useState<string[]>(readCollapsed)
   const activeId = location.pathname.startsWith('/work/') ? decodeURIComponent(location.pathname.slice('/work/'.length)) : null
@@ -73,6 +75,16 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
     navigate('/work', { state: { cwd } })
     onClose?.()
   }
+  const copyTask = async (session: WorkSessionRow) => {
+    try {
+      const { sessionId } = await useWork.getState().forkSession(session.id, { name: t('sidebar.copyName', { name: session.title || t('session.untitled') }).slice(0, 120) })
+      navigate(`/work/${encodeURIComponent(sessionId)}`)
+      onClose?.()
+      toast.success(t('sidebar.copied'))
+    } catch (error) {
+      toast.error(workErrorMessage(t, error))
+    }
+  }
   const renderSession = (session: WorkSessionRow, cwd = '') => (
     <SessionRow
       key={`session:${session.id}`}
@@ -82,6 +94,8 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
       onSelect={onClose}
       onRename={() => setRenaming(session)}
       onDelete={() => setDeleting(session)}
+      onCopy={() => void copyTask(session)}
+      onHandoff={() => setHandingOff(session)}
       onNewHere={cwd ? () => newTaskIn(cwd) : undefined}
       onReveal={cwd ? () => {
         useWork.getState().revealWorkspace(cwd).catch((error) => toast.error(workErrorMessage(t, error)))
@@ -168,6 +182,7 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
       ) : <div className="flex-1" />}
 
       <RenameDialog session={renaming} onClose={() => setRenaming(null)} />
+      <HandoffDialog task={handingOff} onClose={() => setHandingOff(null)} />
       <DeleteDialog
         session={deleting}
         onClose={() => setDeleting(null)}
@@ -177,13 +192,15 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   )
 }
 
-function SessionRow({ session, inFolder, active, onSelect, onRename, onDelete, onNewHere, onReveal }: {
+function SessionRow({ session, inFolder, active, onSelect, onRename, onDelete, onCopy, onHandoff, onNewHere, onReveal }: {
   session: WorkSessionRow
   inFolder: boolean
   active: boolean
   onSelect?: () => void
   onRename: () => void
   onDelete: () => void
+  onCopy: () => void
+  onHandoff: () => void
   onNewHere?: () => void
   onReveal?: () => void
 }) {
@@ -246,6 +263,14 @@ function SessionRow({ session, inFolder, active, onSelect, onRename, onDelete, o
             <DropdownMenuItem onSelect={onRename}>
               <Pencil size={14} aria-hidden />
               {t('sidebar.rename')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onCopy} data-work-session-copy>
+              <Copy size={14} aria-hidden />
+              {t('sidebar.copy')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onHandoff} data-work-session-handoff>
+              <Send size={14} aria-hidden />
+              {t('sidebar.handoff')}
             </DropdownMenuItem>
             {onNewHere && (
               <DropdownMenuItem onSelect={onNewHere}>

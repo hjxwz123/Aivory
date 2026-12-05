@@ -13,11 +13,14 @@ import {
   type WorkModel,
   type WorkNotice,
   type WorkPermission,
+  type WorkPreset,
+  type WorkPresetList,
   type WorkProvider,
   type WorkQueue,
   type WorkSessionRow,
   type WorkSessionState,
   type WorkSessionView,
+  type WorkStartedSession,
   type WorkStream,
   type WorkThinkingLevel,
   type WorkWorkspace,
@@ -47,6 +50,18 @@ interface WorkState {
   unread: Record<string, true>
   /** The task on screen; finishing it does not mark it unread. */
   viewing: string | null
+  presets: WorkPreset[]
+  presetsLoaded: boolean
+  loadPresets: () => Promise<void>
+  /** Adds or replaces a preset (renaming `previous`). */
+  savePreset: (name: string, preset: Omit<WorkPreset, 'name'>, previous?: string) => Promise<void>
+  removePreset: (name: string) => Promise<void>
+  /** Switches a task to a preset (null: none); `modelMissing` when its model is not available. */
+  setPreset: (sessionId: string, name: string | null) => Promise<{ modelMissing: boolean }>
+  /** A new task with this one's conversation, or what came before `userId` (then its text is the draft). */
+  forkSession: (sessionId: string, options?: { userId?: string; name?: string }) => Promise<{ sessionId: string; draft: string }>
+  /** A new task that starts from a summary the model writes for `goal` (the draft). */
+  handoff: (sessionId: string, goal: string) => Promise<{ sessionId: string; draft: string }>
   setViewing: (sessionId: string | null) => void
   init: () => void
   loadSessions: () => Promise<void>
@@ -57,7 +72,7 @@ interface WorkState {
   forgetWorkspace: (path: string) => Promise<void>
   revealWorkspace: (path: string) => Promise<void>
   openSession: (sessionId: string) => Promise<WorkSessionView>
-  startSession: (input: { cwd?: string; permission: WorkPermission; text: string; images?: WorkImage[]; files?: string[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel }) => Promise<string>
+  startSession: (input: { cwd?: string; permission: WorkPermission; text: string; images?: WorkImage[]; files?: string[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel; preset?: string }) => Promise<string>
   /** `files`: paths the user attached from the computer, readable by the agent. */
   prompt: (sessionId: string, text: string, images?: WorkImage[], files?: string[]) => Promise<void>
   /** Sends a message while the agent works; it joins the queue for the next model call. */
@@ -132,6 +147,7 @@ function mergeState(view: WorkSessionView, state: WorkSessionState): WorkSession
     thinkingLevels: state.thinkingLevels,
     running: state.running,
     permission: state.permission ?? view.permission,
+    preset: state.preset !== undefined ? state.preset : view.preset,
     approvals: state.approvals ?? view.approvals,
     questions: state.questions ?? view.questions,
     contextUsage: state.contextUsage,
@@ -153,6 +169,15 @@ export const useWork = create<WorkState>((set, get) => {
       await get().openSession(sessionId)
       return run()
     }
+  }
+
+  /** Keeps a task the host just opened (a fork or a handoff); returns its id and composer draft. */
+  function opened({ draft, ...view }: WorkStartedSession) {
+    set((s) => ({
+      views: { ...s.views, [view.sessionId]: view },
+      streams: { ...s.streams, [view.sessionId]: view.stream ?? EMPTY_STREAM },
+    }))
+    return { sessionId: view.sessionId, draft }
   }
 
   function handle(event: WorkEvent) {
@@ -246,6 +271,41 @@ export const useWork = create<WorkState>((set, get) => {
     },
     sessions: [],
     sessionsLoaded: false,
+    presets: [],
+    presetsLoaded: false,
+
+    loadPresets: async () => {
+      const { presets } = await agentCall<WorkPresetList>('presets.list')
+      set({ presets, presetsLoaded: true })
+    },
+
+    savePreset: async (name, preset, previous) => {
+      const { presets } = await agentCall<WorkPresetList>('presets.save', { name, preset, ...(previous ? { previous } : {}) })
+      set({ presets, presetsLoaded: true })
+    },
+
+    removePreset: async (name) => {
+      const { presets } = await agentCall<WorkPresetList>('presets.remove', { name })
+      set({ presets, presetsLoaded: true })
+    },
+
+    setPreset: async (sessionId, name) => {
+      const state = await withSession(sessionId, () => agentCall<WorkSessionState & { modelMissing?: boolean }>('session.setPreset', { sessionId, name }))
+      return { modelMissing: Boolean(state?.modelMissing) }
+    },
+
+    forkSession: async (sessionId, options = {}) => {
+      const view = await withSession(sessionId, () => agentCall<WorkStartedSession>('sessions.fork', {
+        sessionId, ...(options.userId ? { userId: options.userId } : {}), ...(options.name ? { name: options.name } : {}),
+      }))
+      return opened(view)
+    },
+
+    handoff: async (sessionId, goal) => {
+      const view = await withSession(sessionId, () => agentCall<WorkStartedSession>('sessions.handoff', { sessionId, goal }))
+      return opened(view)
+    },
+
     workspaces: [],
     models: [],
     modelsLoaded: false,
@@ -322,12 +382,13 @@ export const useWork = create<WorkState>((set, get) => {
       return view
     },
 
-    startSession: async ({ cwd, permission, text, images, files, provider, modelId, thinkingLevel }) => {
+    startSession: async ({ cwd, permission, text, images, files, provider, modelId, thinkingLevel, preset }) => {
       const view = await agentCall<WorkSessionView>('sessions.create', {
         ...(cwd ? { cwd } : {}),
         permission,
         ...(provider && modelId ? { provider, modelId } : {}),
         ...(thinkingLevel ? { thinkingLevel } : {}),
+        ...(preset ? { preset } : {}),
       })
       set((s) => ({
         hostStopped: false,

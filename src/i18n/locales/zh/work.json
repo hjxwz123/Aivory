@@ -63,7 +63,11 @@
     "noMatch": "没有匹配的任务",
     "newTaskHere": "在此文件夹新建任务",
     "newTaskIn": "在「{{name}}」中新建任务",
-    "unread": "已完成，未查看"
+    "unread": "已完成，未查看",
+    "copy": "复制任务",
+    "copyName": "{{name}}（副本）",
+    "copied": "已复制任务",
+    "handoff": "交接…"
   },
   "session": {
     "untitled": "未命名任务",
@@ -162,7 +166,9 @@
     "commandRan": "运行的命令",
     "extensionMessage": "扩展消息",
     "scriptCalls": "调用了 {{count}} 个工具",
-    "scriptCallsIncomplete": "部分调用未记录"
+    "scriptCallsIncomplete": "部分调用未记录",
+    "forkHere": "从这里分叉",
+    "forkName": "{{name}}（分叉）"
   },
   "settings": {
     "title": "工作模型与密钥",
@@ -245,7 +251,11 @@
     "checkpoint_missing": "这条消息没有保存文件检查点",
     "checkpoint_failed": "无法回退文件",
     "git_unavailable": "文件检查点需要安装 Git",
-    "too_many_files": "文件夹里的文件太多，无法保存检查点"
+    "too_many_files": "文件夹里的文件太多，无法保存检查点",
+    "nothing_to_copy": "这个任务还没有可复制的对话",
+    "nothing_to_hand_off": "这个任务还没有可交接的对话",
+    "preset_not_found": "这个预设已不存在",
+    "handoff_failed": "交接内容生成失败"
   },
   "workspace": {
     "title": "工作区",
@@ -986,5 +996,41 @@
     "failed": "{{source}} 失败：{{error}}",
     "startFailed": "无法开始，请稍后重试",
     "loadFailed": "无法读取已安装的包。"
+  },
+  "presets": {
+    "title": "预设",
+    "body": "把模型、思考强度、工具权限和固定说明存成一个名字，新建或切换任务时一次套用。说明会作为任务的系统提示词，之后修改预设只影响新套用的任务。",
+    "picker": "预设",
+    "none": "无预设",
+    "manage": "管理预设…",
+    "new": "新建预设",
+    "edit": "编辑预设",
+    "editNamed": "编辑 {{name}}",
+    "removeNamed": "删除 {{name}}",
+    "name": "名称",
+    "namePlaceholder": "例如：代码审查",
+    "model": "模型",
+    "keep": "不更改",
+    "unavailableModel": "{{model}}（本机不可用）",
+    "instructions": "说明",
+    "instructionsPlaceholder": "例如：只审查，不修改文件。按严重程度列出问题，并给出文件和行号。",
+    "instructionsHint": "加在系统提示词里，对任务中的每次请求生效。",
+    "saved": "预设已保存",
+    "removed": "预设已删除",
+    "keepsAll": "沿用任务当前的设置",
+    "hint": "在输入框旁的「预设」里选用。也可以直接编辑代理目录里的 presets.json（与 Pi 的格式相同）。",
+    "empty": "还没有预设。",
+    "modelMissing": "预设里的模型在这台电脑上不可用，已保留当前模型。"
+  },
+  "handoff": {
+    "title": "交接到新任务",
+    "body": "模型会根据「{{name}}」的对话，为你的下一步目标写一份独立的说明，作为新任务的草稿。你可以先修改再发送。",
+    "goal": "下一步目标",
+    "placeholder": "例如：按刚才的方案给团队版也实现一遍",
+    "hint": "新任务使用同一个文件夹、模型和权限。⌘/Ctrl + Enter 开始。",
+    "writing": "正在整理交接内容，通常需要十几秒…",
+    "start": "开始交接",
+    "ready": "交接草稿已放进新任务，检查后发送即可",
+    "menuHint": "对话太长时，用一份为下一步写的摘要开始新任务，比压缩保留得更准。"
   }
 }

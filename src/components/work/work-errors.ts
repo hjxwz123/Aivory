@@ -7,6 +7,7 @@ const TRANSLATED = new Set([
   'terminal_not_found', 'state_changed', 'operation_in_progress', 'index_locked', 'too_many_changes',
   'branch_exists', 'invalid_branch', 'invalid_message', 'dirty_worktree', 'branch_in_use', 'busy', 'nothing_staged',
   'compaction_failed', 'open_failed', 'checkpoint_missing', 'checkpoint_failed', 'git_unavailable', 'too_many_files',
+  'nothing_to_copy', 'nothing_to_hand_off', 'preset_not_found',
 ])
 
 /** A readable message for a failed work-mode request. */
@@ -15,6 +16,8 @@ export function workErrorMessage(t: (key: string) => string, error: unknown): st
     if (TRANSLATED.has(error.code)) return t(`errors.${error.code}`)
     // Validation messages from the host name the offending field.
     if (error.code === 'invalid_input' && error.message) return `${t('errors.invalid_input')}: ${error.message}`
+    // The model's own error, after what failed.
+    if (error.code === 'handoff_failed') return error.message ? `${t('errors.handoff_failed')}: ${error.message}` : t('errors.handoff_failed')
   }
   return error instanceof Error && error.message ? error.message : t('errors.generic')
 }

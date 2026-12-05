@@ -141,3 +141,16 @@ export function splitCommand(line: string): string[] {
   for (const match of line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) parts.push(match[1] ?? match[2] ?? match[3])
   return parts
 }
+
+/** One line about a preset: its model and tool permission, where it sets them. */
+export function presetSummary(
+  t: (key: string) => string,
+  preset: { provider?: string; model?: string; permission?: string; thinkingLevel?: string },
+  modelName: (provider: string, id: string) => string | undefined = () => undefined,
+): string {
+  return [
+    preset.provider && preset.model ? modelName(preset.provider, preset.model) ?? preset.model : null,
+    preset.thinkingLevel ? t(`session.thinkingLevels.${preset.thinkingLevel}`) : null,
+    preset.permission ? t(`permissions.modes.${preset.permission}.label`) : null,
+  ].filter(Boolean).join(' · ')
+}

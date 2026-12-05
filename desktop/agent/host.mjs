@@ -13,6 +13,7 @@
 // Sessions, settings and Pi's own files live under AIVORY_AGENT_DIR, separate
 // from any Pi CLI installation in ~/.pi.
 
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai'
@@ -35,6 +36,8 @@ import { GitHubIssues, ISSUE_TOOL, githubRepo, issueToolDefinition } from './git
 import { CODEMODE_TOOL, TOOL_SEARCH_TOOL, codemodeFactories, declaredTools } from './work-codemode.mjs'
 import { WorkMcp } from './work-mcp.mjs'
 import { WorkPackages } from './work-packages.mjs'
+import { PRESET_ENTRY, presetName, taskPreset, WorkPresets } from './work-presets.mjs'
+import { handoffRequest, responseText } from './work-handoff.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
@@ -53,6 +56,8 @@ export const ACCOUNT_PROVIDER = 'aivory'
 const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])
 const GEMINI_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const MAX_ACCOUNT_MODELS = 100
+/** Writing a handoff stays under the bridge's two-minute request limit. */
+const HANDOFF_TIMEOUT_MS = 100_000
 const { MEMORY_TOOL, globalMemoryContext, globalMemoryFile, memoryToolDefinition, readMemory } = workMemory
 const { discoverAgents, discoverExtensions, extensionView, readTrust, trustFile, trustStatus } = workExtensions
 // Workflow prompts for subagents (/implement, /scout-and-plan, /implement-and-review).
@@ -169,6 +174,7 @@ export class AgentHost {
     this.workTools = new WorkTools({ dir: path.join(agentDir, 'aivory-tools'), emit: (event, data) => this.emit(event, data) })
     this.mcp = new WorkMcp({ agentDir, catalog: () => this.workTools.servers, codemode: () => this.codemodeEnabled })
     this.packages = new WorkPackages({ agentDir })
+    this.presets = new WorkPresets({ agentDir })
     this.checkpoints = new Checkpoints({ dir: path.join(agentDir, 'checkpoints') })
     this.issues = new GitHubIssues()
     this.now = now
@@ -319,6 +325,21 @@ export class AgentHost {
         return this.deleteSession(text(params.sessionId, 'sessionId'))
       case 'sessions.rename':
         return this.renameSession(text(params.sessionId, 'sessionId'), text(params.name, 'name', { max: 120 }))
+      case 'sessions.fork':
+        return this.forkSession(text(params.sessionId, 'sessionId'), {
+          userId: params.userId == null ? null : text(params.userId, 'userId'),
+          name: params.name == null ? null : text(params.name, 'name', { max: 120 }),
+        })
+      case 'sessions.handoff':
+        return this.handoff(text(params.sessionId, 'sessionId'), text(params.goal, 'goal', { max: 4_000 }))
+      case 'presets.list':
+        return this.presets.list()
+      case 'presets.save':
+        return this.presetCall(() => this.presets.save(params.name, params.preset, params.previous))
+      case 'presets.remove':
+        return this.presetCall(() => this.presets.remove(text(params.name, 'name', { max: 40 })))
+      case 'session.setPreset':
+        return this.setPreset(this.require(params.sessionId), params.name == null ? null : text(params.name, 'name', { max: 40 }))
       case 'session.get':
         return this.view(this.require(params.sessionId))
       case 'session.prompt': {
@@ -674,9 +695,17 @@ export class AgentHost {
   }
 
   async createSession(params) {
-    const model = this.resolveModel(params)
-    const thinkingLevel = THINKING_LEVELS.includes(params.thinkingLevel) ? params.thinkingLevel : undefined
-    const permission = params.permission ?? DEFAULT_PERMISSION
+    // A preset fills in what the request leaves out; its instructions apply to the whole task.
+    let preset = null
+    if (params.preset != null) {
+      const name = await this.presetCall(async () => presetName(params.preset))
+      const found = await this.presets.get(name)
+      if (!found) throw new HostError('preset_not_found', 'The preset no longer exists')
+      preset = { name, ...found }
+    }
+    const model = this.resolveModel(params) ?? (preset?.provider ? this.modelRuntime.getModel(preset.provider, preset.model) ?? undefined : undefined)
+    const thinkingLevel = THINKING_LEVELS.includes(params.thinkingLevel) ? params.thinkingLevel : preset?.thinkingLevel
+    const permission = params.permission ?? preset?.permission ?? DEFAULT_PERMISSION
     if (!isPermission(permission)) throw new HostError('invalid_input', 'Unknown tool permission')
 
     const scratch = params.cwd == null
@@ -691,6 +720,7 @@ export class AgentHost {
 
     try {
       const manager = this.sdk.SessionManager.create(cwd, this.sessionDir)
+      if (preset) manager.appendCustomEntry(PRESET_ENTRY, { name: preset.name, instructions: preset.instructions ?? '' })
       const rt = await this.attach(manager, { model, thinkingLevel, permission })
       return this.view(rt)
     } catch (error) {
@@ -831,6 +861,11 @@ export class AgentHost {
       // Calls made from codemode scripts pass through the same check.
       extensionFactories: [...codemodeFactories(this.sdk), ...this.mcpFactories(), (pi) => {
         pi.on('tool_call', (event) => permissions.check(event))
+        // The task's preset instructions, as their own prompt section (cached like the rest).
+        pi.on('before_agent_start', (event) => {
+          const sections = event.systemPromptOptions?.sections
+          if (sections) sections.preset_instructions = taskPreset(manager)?.instructions ?? ''
+        })
         extension.api = pi
         for (const definition of definitions) pi.registerTool(definition)
       }],
@@ -1249,6 +1284,119 @@ export class AgentHost {
     return { ok: true }
   }
 
+  /** The task's runtime, opening the task when it is closed. */
+  async ensureOpen(sessionId) {
+    if (!this.runtimes.has(sessionId)) await this.openSession(sessionId)
+    const rt = this.runtimes.get(sessionId)
+    if (!rt) throw new HostError('cwd_missing', 'The task folder no longer exists')
+    rt.lastUsed = this.now()
+    return rt
+  }
+
+  /**
+   * A new task in the same folder with this one's conversation: all of it
+   * (every branch), or, given one of the user's messages, what came before it,
+   * with that message returned as the new task's draft. The model, thinking
+   * level, tool permission and preset carry over. The source task is not touched.
+   */
+  async forkSession(sessionId, { userId, name }) {
+    const rt = await this.ensureOpen(sessionId)
+    this.assertIdle(rt)
+    const source = rt.session.sessionManager
+    const file = rt.session.sessionFile
+    let manager
+    let draft = ''
+    if (userId === null) {
+      if (!file || !(await stat(file).catch(() => null))) throw new HostError('nothing_to_copy', 'The task has no conversation to copy yet')
+      manager = this.sdk.SessionManager.forkFrom(file, rt.cwd, this.sessionDir)
+    } else {
+      const entry = source.getEntry(userId)
+      if (!isUser(entry)) throw new HostError('message_not_found', 'The message no longer exists')
+      draft = requestForUser(source, entry)?.text ?? ''
+      if (entry.parentId && file && (await stat(file).catch(() => null))) {
+        manager = this.sdk.SessionManager.open(file, this.sessionDir)
+        manager.createBranchedSession(entry.parentId)
+      } else {
+        manager = this.sdk.SessionManager.create(rt.cwd, this.sessionDir)
+        manager.newSession({ parentSession: file })
+      }
+    }
+    return this.startFrom(rt, manager, { name, draft })
+  }
+
+  /**
+   * Hands the task off: the model writes a self-contained prompt for `goal`
+   * from the conversation, which becomes the draft of a new task in the same
+   * folder, with the same model, thinking level, tool permission and preset.
+   */
+  async handoff(sessionId, goal) {
+    const rt = await this.ensureOpen(sessionId)
+    const model = rt.session.model
+    if (!model) throw new HostError('model_not_found', 'Choose a model for this task first')
+    const request = handoffRequest(this.sdk, rt.session.sessionManager.getBranch(), goal)
+    if (!request) throw new HostError('nothing_to_hand_off', 'The task has no conversation to hand off yet')
+    let response
+    try {
+      response = await this.modelRuntime.complete(model, request, { signal: AbortSignal.timeout(HANDOFF_TIMEOUT_MS), cacheRetention: 'none', sessionId: randomUUID() })
+    } catch (error) {
+      throw new HostError('handoff_failed', truncate(String(error?.message ?? error), 400))
+    }
+    const draft = responseText(response)
+    if (response?.stopReason === 'error' || response?.stopReason === 'aborted' || !draft) {
+      throw new HostError('handoff_failed', truncate(String(response?.errorMessage || 'The model did not write a handoff'), 400))
+    }
+    const manager = this.sdk.SessionManager.create(rt.cwd, this.sessionDir)
+    manager.newSession({ parentSession: rt.session.sessionFile })
+    return this.startFrom(rt, manager, { name: null, draft })
+  }
+
+  /** Opens `manager` as a new task that continues `rt`'s settings. */
+  async startFrom(rt, manager, { name, draft }) {
+    const preset = taskPreset(rt.session.sessionManager)
+    if (preset && taskPreset(manager)?.name !== preset.name) manager.appendCustomEntry(PRESET_ENTRY, preset)
+    if (name) manager.appendSessionInfo(name)
+    const next = await this.attach(manager, { model: rt.session.model ?? undefined, thinkingLevel: rt.session.thinkingLevel, permission: rt.permissions.mode })
+    this.emit('sessions.changed', {})
+    return { ...this.view(next), draft }
+  }
+
+  /**
+   * Switches the task to a preset (null: none): its model when available, its
+   * thinking level when the model supports it, its tool permission, and its
+   * instructions from the next request on.
+   */
+  async setPreset(rt, name) {
+    this.assertIdle(rt)
+    let modelMissing = false
+    if (name === null) {
+      rt.session.sessionManager.appendCustomEntry(PRESET_ENTRY, { name: '' })
+    } else {
+      const preset = await this.presets.get(name)
+      if (!preset) throw new HostError('preset_not_found', 'The preset no longer exists')
+      if (preset.provider) {
+        const model = this.modelRuntime.getModel(preset.provider, preset.model)
+        if (!model) modelMissing = true
+        else if (rt.session.model?.provider !== model.provider || rt.session.model?.id !== model.id) await rt.session.setModel(model)
+      }
+      if (preset.thinkingLevel && safe(() => rt.session.getAvailableThinkingLevels(), []).includes(preset.thinkingLevel)) rt.session.setThinkingLevel(preset.thinkingLevel)
+      if (preset.permission) {
+        rt.permissions.setMode(preset.permission)
+        this.applyToolPermissions(rt)
+      }
+      rt.session.sessionManager.appendCustomEntry(PRESET_ENTRY, { name, instructions: preset.instructions ?? '' })
+    }
+    this.emitState(rt)
+    return { ...this.state(rt), modelMissing }
+  }
+
+  async presetCall(change) {
+    try {
+      return await change()
+    } catch (error) {
+      throw new HostError(error?.code ?? 'invalid_input', truncate(String(error?.message ?? error), 400))
+    }
+  }
+
   async renameSession(sessionId, name) {
     const rt = this.runtimes.get(sessionId)
     if (rt) {
@@ -1553,6 +1701,7 @@ export class AgentHost {
       thinkingLevels: safe(() => session.getAvailableThinkingLevels(), ['off']),
       running: running ?? (Boolean(rt.prompting) || session.isStreaming || Boolean(rt.compacting)),
       permission: rt.permissions.mode,
+      preset: safe(() => taskPreset(session.sessionManager)?.name ?? null, null),
       approvals: rt.permissions.requests,
       questions: rt.questions?.requests ?? [],
       extensions: { ...(rt.extensions ?? NO_EXTENSIONS), ...(rt.extensionUI?.state ?? NO_EXTENSION_UI) },
