@@ -3609,7 +3609,19 @@
       "work_price_period_invalid": "時段需要不同的開始與結束時間",
       "work_price_period_overlap": "時段之間不能重疊"
     },
-    "free": "免費"
+    "free": "免費",
+    "affinity": {
+      "title": "通道親和",
+      "hint": "對話切換到新通道後繼續使用它，避免為切回原通道再寫一次快取。",
+      "duration": "親和時長（分鐘）",
+      "unit": "分鐘",
+      "minutes": "{{count}} 分鐘",
+      "hours": "{{count}} 小時",
+      "summary": "每個對話固定使用上次回應它的通道，切換後不會切回，除非這個通道出錯或被停用；閒置超過 {{time}} 後，重新依優先順序和權重分配。",
+      "badge": "通道親和 · {{time}}",
+      "invalid": "請輸入 1–{{max}} 分鐘",
+      "needsTwo": "綁定兩個以上通道後才會生效。"
+    }
   },
   "workUsage": {
     "title": "工作模式用量",

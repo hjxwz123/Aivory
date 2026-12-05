@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -100,24 +101,29 @@ type WorkModelChannel struct {
 
 // WorkModel is what members pick in work mode. Model is the id clients send.
 type WorkModel struct {
-	ID              string             `json:"id"`
-	Model           string             `json:"model"`
-	Label           string             `json:"label"`
-	Description     string             `json:"description"`
-	Icon            string             `json:"icon"`
-	API             string             `json:"api"`
-	Reasoning       bool               `json:"reasoning"`
-	ThinkingLevels  []string           `json:"thinking_levels"`
-	Vision          bool               `json:"vision"`
-	ContextWindow   int                `json:"context_window"`
-	MaxOutputTokens int                `json:"max_output_tokens"`
-	Price           WorkPrice          `json:"price"`
-	PricePeriods    []WorkPricePeriod  `json:"price_periods"`
-	Enabled         bool               `json:"enabled"`
-	SortOrder       int                `json:"sort_order"`
-	Channels        []WorkModelChannel `json:"channels"`
-	CreatedAt       int64              `json:"created_at"`
-	UpdatedAt       int64              `json:"updated_at"`
+	ID              string            `json:"id"`
+	Model           string            `json:"model"`
+	Label           string            `json:"label"`
+	Description     string            `json:"description"`
+	Icon            string            `json:"icon"`
+	API             string            `json:"api"`
+	Reasoning       bool              `json:"reasoning"`
+	ThinkingLevels  []string          `json:"thinking_levels"`
+	Vision          bool              `json:"vision"`
+	ContextWindow   int               `json:"context_window"`
+	MaxOutputTokens int               `json:"max_output_tokens"`
+	Price           WorkPrice         `json:"price"`
+	PricePeriods    []WorkPricePeriod `json:"price_periods"`
+	// ChannelAffinity keeps a conversation on the channel that last answered it
+	// (so its prompt cache stays warm) until it has been idle for
+	// ChannelAffinityMinutes; then routing follows priority and weight again.
+	ChannelAffinity        bool               `json:"channel_affinity"`
+	ChannelAffinityMinutes int                `json:"channel_affinity_minutes"`
+	Enabled                bool               `json:"enabled"`
+	SortOrder              int                `json:"sort_order"`
+	Channels               []WorkModelChannel `json:"channels"`
+	CreatedAt              int64              `json:"created_at"`
+	UpdatedAt              int64              `json:"updated_at"`
 }
 
 // ParseClock reads "HH:MM" (00:00–24:00) as minutes after midnight.
@@ -350,18 +356,19 @@ func DeleteWorkChannel(ctx context.Context, db *sql.DB, id string) error {
 // ---- Models ---------------------------------------------------------------------
 
 const workModelColumns = `id, model, label, description, icon, api, reasoning, thinking_levels, vision, context_window, max_output_tokens,
-	price_input, price_output, price_cache_read, price_cache_write, price_periods, enabled, sort_order, created_at, updated_at`
+	price_input, price_output, price_cache_read, price_cache_write, price_periods, channel_affinity, channel_affinity_minutes, enabled, sort_order, created_at, updated_at`
 
 func scanWorkModel(row scanner) (*WorkModel, error) {
 	var model WorkModel
 	var levels, periods string
-	var reasoning, vision, enabled int
+	var reasoning, vision, affinity, enabled int
 	if err := row.Scan(&model.ID, &model.Model, &model.Label, &model.Description, &model.Icon, &model.API, &reasoning, &levels, &vision,
 		&model.ContextWindow, &model.MaxOutputTokens, &model.Price.Input, &model.Price.Output, &model.Price.CacheRead, &model.Price.CacheWrite,
-		&periods, &enabled, &model.SortOrder, &model.CreatedAt, &model.UpdatedAt); err != nil {
+		&periods, &affinity, &model.ChannelAffinityMinutes, &enabled, &model.SortOrder, &model.CreatedAt, &model.UpdatedAt); err != nil {
 		return nil, err
 	}
-	model.Reasoning, model.Vision, model.Enabled = reasoning == 1, vision == 1, enabled == 1
+	model.Reasoning, model.Vision, model.ChannelAffinity, model.Enabled = reasoning == 1, vision == 1, affinity == 1, enabled == 1
+	model.ChannelAffinityMinutes = WorkAffinityMinutes(model.ChannelAffinityMinutes)
 	model.ThinkingLevels, model.PricePeriods, model.Channels = []string{}, []WorkPricePeriod{}, []WorkModelChannel{}
 	_ = json.Unmarshal([]byte(levels), &model.ThinkingLevels)
 	_ = json.Unmarshal([]byte(periods), &model.PricePeriods)
@@ -510,15 +517,15 @@ func saveWorkModel(ctx context.Context, db *sql.DB, model WorkModel, create bool
 	now := time.Now().Unix()
 	args := []any{model.Model, model.Label, model.Description, model.Icon, model.API, boolInt(model.Reasoning), encodeJSONList(model.ThinkingLevels),
 		boolInt(model.Vision), model.ContextWindow, model.MaxOutputTokens, model.Price.Input, model.Price.Output, model.Price.CacheRead, model.Price.CacheWrite,
-		encodeJSONList(model.PricePeriods), boolInt(model.Enabled), model.SortOrder}
+		encodeJSONList(model.PricePeriods), boolInt(model.ChannelAffinity), WorkAffinityMinutes(model.ChannelAffinityMinutes), boolInt(model.Enabled), model.SortOrder}
 	if create {
 		model.ID = genID("wm")
-		_, err = tx.ExecContext(ctx, `INSERT INTO work_models(`+workModelColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		_, err = tx.ExecContext(ctx, `INSERT INTO work_models(`+workModelColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			append(append([]any{model.ID}, args...), now, now)...)
 	} else {
 		var result sql.Result
 		result, err = tx.ExecContext(ctx, `UPDATE work_models SET model=?, label=?, description=?, icon=?, api=?, reasoning=?, thinking_levels=?, vision=?,
-			context_window=?, max_output_tokens=?, price_input=?, price_output=?, price_cache_read=?, price_cache_write=?, price_periods=?, enabled=?, sort_order=?,
+			context_window=?, max_output_tokens=?, price_input=?, price_output=?, price_cache_read=?, price_cache_write=?, price_periods=?, channel_affinity=?, channel_affinity_minutes=?, enabled=?, sort_order=?,
 			updated_at=? WHERE id=?`, append(args, now, model.ID)...)
 		if err == nil {
 			if n, _ := result.RowsAffected(); n == 0 {
@@ -640,6 +647,94 @@ func weightedOrder(routes []WorkRoute, random *rand.Rand) []WorkRoute {
 		pool = append(pool[:index], pool[index+1:]...)
 	}
 	return out
+}
+
+// ---- Channel affinity -----------------------------------------------------------
+
+// Affinity durations, in minutes since the conversation's last request.
+const (
+	WorkAffinityDefaultMinutes = 60
+	WorkAffinityMaxMinutes     = 1440
+)
+
+// WorkAffinityMinutes clamps a stored or submitted duration (0 means the default).
+func WorkAffinityMinutes(minutes int) int {
+	if minutes <= 0 {
+		return WorkAffinityDefaultMinutes
+	}
+	return min(minutes, WorkAffinityMaxMinutes)
+}
+
+// ValidWorkSessionKey reports whether a client's conversation key may be stored:
+// 1–128 characters of letters, digits and ._:-
+func ValidWorkSessionKey(key string) bool {
+	if key == "" || len(key) > 128 {
+		return false
+	}
+	for _, c := range key {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == ':' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// WorkAffinityChannel is the channel a conversation is bound to, or "" when it
+// has none or has been idle for longer than ttl.
+func WorkAffinityChannel(ctx context.Context, db *sql.DB, userID, modelID, session string, ttl time.Duration, now time.Time) string {
+	var channelID string
+	var updated int64
+	if err := db.QueryRowContext(ctx, `SELECT channel_id, updated_at FROM work_channel_affinity WHERE user_id=? AND model_id=? AND session_key=?`,
+		userID, modelID, session).Scan(&channelID, &updated); err != nil {
+		return ""
+	}
+	if now.Unix()-updated > int64(ttl/time.Second) {
+		return ""
+	}
+	return channelID
+}
+
+// TouchWorkAffinity binds a conversation to the channel that just answered it
+// and restarts its idle time. A repeat on the same channel is written at most
+// every ttl/10 (up to a minute) to spare the database.
+func TouchWorkAffinity(ctx context.Context, db *sql.DB, userID, modelID, session, channelID string, ttl time.Duration, now time.Time) {
+	slack := min(ttl/10, time.Minute)
+	_, _ = db.ExecContext(ctx, `INSERT INTO work_channel_affinity(user_id, model_id, session_key, channel_id, updated_at) VALUES(?,?,?,?,?)
+		ON CONFLICT(user_id, model_id, session_key) DO UPDATE SET channel_id=excluded.channel_id, updated_at=excluded.updated_at
+		WHERE work_channel_affinity.channel_id<>excluded.channel_id OR work_channel_affinity.updated_at<?`,
+		userID, modelID, session, channelID, now.Unix(), now.Add(-slack).Unix())
+	pruneWorkAffinity(ctx, db, now)
+}
+
+var workAffinityPrunedAt atomic.Int64
+
+// pruneWorkAffinity drops bindings idle past the longest allowed duration, at
+// most once an hour per process.
+func pruneWorkAffinity(ctx context.Context, db *sql.DB, now time.Time) {
+	last := workAffinityPrunedAt.Load()
+	if now.Unix()-last < 3600 || !workAffinityPrunedAt.CompareAndSwap(last, now.Unix()) {
+		return
+	}
+	_, _ = db.ExecContext(ctx, `DELETE FROM work_channel_affinity WHERE updated_at<?`, now.Add(-WorkAffinityMaxMinutes*time.Minute-time.Hour).Unix())
+}
+
+// PreferWorkRoute moves the route on channelID to the front and keeps the rest
+// in order, so a failure there still falls over by priority and weight. A
+// channel that is no longer offered (disabled, unbound, or tripped while others
+// are healthy) leaves the order unchanged.
+func PreferWorkRoute(routes []WorkRoute, channelID string) []WorkRoute {
+	for i, route := range routes {
+		if route.Channel.ID == channelID {
+			if i == 0 {
+				return routes
+			}
+			out := make([]WorkRoute, 0, len(routes))
+			out = append(out, route)
+			out = append(out, routes[:i]...)
+			return append(out, routes[i+1:]...)
+		}
+	}
+	return routes
 }
 
 // RecordWorkRouteResult maintains the binding's circuit breaker: failures count

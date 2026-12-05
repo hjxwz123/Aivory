@@ -498,6 +498,17 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			writeWorkRelayError(w, endpoint, http.StatusServiceUnavailable, "overloaded_error", "No channel is available for this model right now.")
 			return
 		}
+		// Channel affinity: a conversation goes back to the channel that answered
+		// it last, whose prompt cache is warm, instead of moving to a channel that
+		// would have to write a new one. Failures there still fall over.
+		session := r.Header.Get("X-Aivory-Work-Session")
+		affinity := model.ChannelAffinity && store.ValidWorkSessionKey(session)
+		affinityTTL := time.Duration(model.ChannelAffinityMinutes) * time.Minute
+		if affinity {
+			if bound := store.WorkAffinityChannel(r.Context(), d.DB, user.ID, model.ID, session, affinityTTL, started); bound != "" {
+				routes = store.PreferWorkRoute(routes, bound)
+			}
+		}
 
 		client := workRelayClient(d)
 		if endpoint == workEndpointGemini {
@@ -574,6 +585,9 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			aborted := r.Context().Err() != nil && !endedNormally
 			if resp.StatusCode < 400 {
 				store.RecordWorkRouteResult(context.WithoutCancel(r.Context()), d.DB, model.ID, route.Channel, true)
+				if affinity {
+					store.TouchWorkAffinity(context.WithoutCancel(r.Context()), d.DB, user.ID, model.ID, session, route.Channel.ID, affinityTTL, time.Now())
+				}
 			}
 
 			tokens, measured := meter.tokens, meter.seen

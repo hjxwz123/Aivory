@@ -3609,7 +3609,19 @@
       "work_price_period_invalid": "时段需要不同的开始和结束时间",
       "work_price_period_overlap": "时段之间不能重叠"
     },
-    "free": "免费"
+    "free": "免费",
+    "affinity": {
+      "title": "渠道亲和",
+      "hint": "对话切换到新渠道后继续使用它，避免为切回原渠道再写一次缓存。",
+      "duration": "亲和时长（分钟）",
+      "unit": "分钟",
+      "minutes": "{{count}} 分钟",
+      "hours": "{{count}} 小时",
+      "summary": "每个对话固定使用上次响应它的渠道，切换后不会切回，除非这个渠道出错或被停用；空闲超过 {{time}} 后，重新按优先级和权重分配。",
+      "badge": "渠道亲和 · {{time}}",
+      "invalid": "请输入 1–{{max}} 分钟",
+      "needsTwo": "绑定两个及以上渠道后才会生效。"
+    }
   },
   "workUsage": {
     "title": "工作模式用量",

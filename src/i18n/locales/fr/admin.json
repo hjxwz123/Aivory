@@ -3614,7 +3614,20 @@
       "work_price_period_invalid": "Un créneau doit avoir des heures de début et de fin différentes",
       "work_price_period_overlap": "Les créneaux ne doivent pas se chevaucher"
     },
-    "free": "Gratuit"
+    "free": "Gratuit",
+    "affinity": {
+      "title": "Affinité de canal",
+      "hint": "Après un changement de canal, la conversation reste sur le nouveau au lieu de réécrire un cache de prompt en revenant.",
+      "duration": "Durée d’affinité (minutes)",
+      "unit": "min",
+      "minutes": "{{count}} min",
+      "hours_one": "{{count}} heure",
+      "hours_other": "{{count}} heures",
+      "summary": "Chaque conversation reste sur le canal qui lui a répondu en dernier et n’y revient pas après une bascule, sauf si ce canal échoue ou est désactivé. Après {{time}} sans requête, la priorité et le poids s’appliquent à nouveau.",
+      "badge": "Affinité de canal · {{time}}",
+      "invalid": "Saisissez entre 1 et {{max}} minutes",
+      "needsTwo": "S’applique dès que deux canaux ou plus sont liés."
+    }
   },
   "workUsage": {
     "title": "Usage du mode travail",

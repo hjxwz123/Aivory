@@ -378,6 +378,8 @@ func Migrate(db *sql.DB) error {
 	// flags were persisted. Their first verified assertion safely backfills it.
 	addPasskeyAuthenticatorFlags := `ALTER TABLE passkeys ADD COLUMN authenticator_flags INTEGER`
 	addPasskeyUserHandle := `ALTER TABLE passkeys ADD COLUMN user_handle BLOB`
+	addWorkModelAffinity := `ALTER TABLE work_models ADD COLUMN channel_affinity INTEGER NOT NULL DEFAULT 0`
+	addWorkModelAffinityMinutes := `ALTER TABLE work_models ADD COLUMN channel_affinity_minutes INTEGER NOT NULL DEFAULT 60`
 	if usePostgres {
 		schema = schemaPGSQL
 		addImageRef = `ALTER TABLE chunks ADD COLUMN IF NOT EXISTS image_ref TEXT`
@@ -540,6 +542,8 @@ func Migrate(db *sql.DB) error {
 		addDomainUserWorkspaceMembershipCreated = `ALTER TABLE domain_users ADD COLUMN IF NOT EXISTS workspace_membership_created INTEGER NOT NULL DEFAULT 0`
 		addPasskeyAuthenticatorFlags = `ALTER TABLE passkeys ADD COLUMN IF NOT EXISTS authenticator_flags INTEGER`
 		addPasskeyUserHandle = `ALTER TABLE passkeys ADD COLUMN IF NOT EXISTS user_handle BYTEA`
+		addWorkModelAffinity = `ALTER TABLE work_models ADD COLUMN IF NOT EXISTS channel_affinity INTEGER NOT NULL DEFAULT 0`
+		addWorkModelAffinityMinutes = `ALTER TABLE work_models ADD COLUMN IF NOT EXISTS channel_affinity_minutes INTEGER NOT NULL DEFAULT 60`
 	}
 	if err := dedupeSkillNames(db); err != nil {
 		return fmt.Errorf("dedupe skill names: %w", err)
@@ -607,6 +611,7 @@ func Migrate(db *sql.DB) error {
 		addOAuthIssuerURL, addOAuthJWKSURL, addOAuthAgentID, addOAuthSubjectNamespace,
 		addRegistrationDomainEmailVerification, addRegistrationDomainInitialGroup, addRegistrationDomainSubscriptionPurchase, addDomainUserPersonalDataPromptDismissed, addDomainUserWorkspaceMembershipCreated,
 		addPasskeyAuthenticatorFlags, addPasskeyUserHandle,
+		addWorkModelAffinity, addWorkModelAffinityMinutes,
 	} {
 		_, _ = db.Exec(ddl)
 	}

@@ -190,7 +190,7 @@ export class AgentHost {
       const accountFetch = this.accountFetch
       const relayOptions = { ...options, fetch: (input, init) => {
         if (!accountFetch || this.accountFetch !== accountFetch) throw new Error('Aivory work authorization changed')
-        return accountFetch(input, init)
+        return accountFetch(input, init, { session: options?.sessionId })
       } }
       const geminiModel = model.api === 'google-generative-ai' && this.accountGeminiModels.get(model.id)
       return geminiModel ? streamGeminiAlias(streamSimple, model, geminiModel, context, relayOptions) : streamSimple(model, context, relayOptions)

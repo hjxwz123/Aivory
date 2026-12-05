@@ -211,6 +211,8 @@ type workModelPayload struct {
 	MaxOutputTokens int                      `json:"max_output_tokens"`
 	Price           store.WorkPrice          `json:"price"`
 	PricePeriods    []store.WorkPricePeriod  `json:"price_periods"`
+	ChannelAffinity bool                     `json:"channel_affinity"`
+	AffinityMinutes int                      `json:"channel_affinity_minutes"`
 	Enabled         *bool                    `json:"enabled"`
 	SortOrder       int                      `json:"sort_order"`
 	Channels        []store.WorkModelChannel `json:"channels"`
@@ -291,6 +293,7 @@ func (p workModelPayload) model(r *http.Request, d Deps, current *store.WorkMode
 		}
 	}
 	model.PricePeriods = p.PricePeriods
+	model.ChannelAffinity, model.ChannelAffinityMinutes = p.ChannelAffinity, store.WorkAffinityMinutes(p.AffinityMinutes)
 	if p.Enabled != nil {
 		model.Enabled = *p.Enabled
 	}

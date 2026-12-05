@@ -3614,7 +3614,20 @@
       "work_price_period_invalid": "A period needs different start and end times",
       "work_price_period_overlap": "Periods must not overlap"
     },
-    "free": "Free"
+    "free": "Free",
+    "affinity": {
+      "title": "Channel affinity",
+      "hint": "After a conversation moves to another channel, it stays there instead of writing a new prompt cache on the way back.",
+      "duration": "Affinity time (minutes)",
+      "unit": "min",
+      "minutes": "{{count}} min",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "summary": "Each conversation stays on the channel that last answered it and does not switch back after a failover, unless that channel fails or is turned off. After {{time}} without requests, priority and weight decide again.",
+      "badge": "Channel affinity · {{time}}",
+      "invalid": "Enter 1–{{max}} minutes",
+      "needsTwo": "Takes effect once two or more channels are bound."
+    }
   },
   "workUsage": {
     "title": "Work mode usage",
