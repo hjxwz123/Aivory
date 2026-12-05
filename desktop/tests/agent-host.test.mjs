@@ -12,20 +12,34 @@ import { sharedServerName, toolPrefix } from '../agent/work-mcp.mjs'
 
 const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
 
+function isTitleRequest(body) {
+  const prompt = body.systemInstruction ?? body.messages?.find(({ role }) => role === 'system' || role === 'developer')?.content
+  return JSON.stringify(prompt ?? '').includes('Write a short task title')
+}
+
 // A minimal OpenAI-compatible endpoint: the first request asks for the `read`
 // tool, the follow-up (which carries the tool result) answers in two chunks.
 function mockProvider({
-  toolName = 'read', args = { path: 'note.txt' }, replyDelay = 120,
+  toolName = 'read', args = { path: 'note.txt' }, replyDelay = 120, title = 'Task overview',
 } = {}) {
   const requests = []
+  const titleRequests = []
   const server = http.createServer((req, res) => {
     let body = ''
     req.on('data', (chunk) => { body += chunk })
-    req.on('end', () => {
+    req.on('end', async () => {
       const parsed = JSON.parse(body || '{}')
-      requests.push({ url: req.url, auth: req.headers.authorization, userAgent: req.headers['user-agent'], parsed })
-      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      const request = { url: req.url, auth: req.headers.authorization, userAgent: req.headers['user-agent'], parsed }
       const send = (chunk) => res.write(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', ...chunk })}\n\n`)
+      if (isTitleRequest(parsed)) {
+        titleRequests.push(request)
+        const result = await title
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        send({ choices: [{ index: 0, delta: { role: 'assistant', content: result }, finish_reason: 'stop' }] })
+        return res.end('data: [DONE]\n\n')
+      }
+      requests.push(request)
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
       if (!(parsed.messages ?? []).some((message) => message.role === 'tool')) {
         send({ choices: [{ index: 0, delta: { role: 'assistant', content: 'Reading.' } }] })
         send({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: toolName, arguments: JSON.stringify(args) } }] } }] })
@@ -46,7 +60,7 @@ function mockProvider({
       }
     })
   })
-  return { server, requests }
+  return { server, requests, titleRequests }
 }
 
 function startHost(agentDir, env = {}) {
@@ -103,12 +117,17 @@ test('native Gemini streams a thought and an answer with the selected reasoning 
   const server = http.createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
-    requests.push({ url: req.url, key: req.headers['x-goog-api-key'], body: JSON.parse(body) })
+    const parsed = JSON.parse(body)
+    requests.push({ url: req.url, key: req.headers['x-goog-api-key'], body: parsed })
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     const send = (parts, finishReason) => res.write(`data: ${JSON.stringify({
       candidates: [{ index: 0, content: { role: 'model', parts }, finishReason }],
       usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 3, totalTokenCount: 13 },
     })}\n\n`)
+    if (isTitleRequest(parsed)) {
+      send([{ text: 'Gemini title' }], 'STOP')
+      return res.end()
+    }
     send([{ text: 'Gemini thought', thought: true }])
     send([{ text: 'Gemini answer' }], 'STOP')
     res.end()
@@ -140,23 +159,140 @@ test('native Gemini streams a thought and an answer with the selected reasoning 
   assert.match(request.url, /\/v1beta\/models\/gemini-3\.1-pro-preview:streamGenerateContent\?alt=sse/)
   assert.equal(request.key, 'test-google-key')
   assert.deepEqual(request.body.generationConfig.thinkingConfig, { includeThoughts: true, thinkingLevel: 'MEDIUM' })
+  await host.waitFor(({ event, data }) => event === 'session.state' && data.name === 'Gemini title')
+  const titleRequest = requests.find(({ body }) => isTitleRequest(body))
+  assert.equal(titleRequest.url, request.url)
+  assert.equal(titleRequest.key, request.key)
+  assert.equal(titleRequest.body.generationConfig?.maxOutputTokens, undefined)
+})
+
+test('a Responses title keeps the turn model and its default output limit, and open sessions follow changed endpoints', { timeout: 15_000 }, async (t) => {
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-responses-title-'))
+  const requests = []
+  const started = Promise.withResolvers()
+  const rotating = Promise.withResolvers()
+  const disconnected = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const server = http.createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const parsed = JSON.parse(body)
+    requests.push({ url: req.url, auth: req.headers.authorization, body: parsed })
+    if (requests.length === 1) {
+      started.resolve()
+      await release.promise
+    }
+    if (req.url === '/new/responses' && JSON.stringify(parsed.input).includes('Hold for rotation')) {
+      res.once('close', disconnected.resolve)
+      rotating.resolve()
+      return
+    }
+    const title = !parsed.tools?.length
+    const text = title ? 'Responses title' : 'Responses answer'
+    const id = title ? 'resp_title' : 'resp_answer'
+    const item = { type: 'message', id: 'msg_1', role: 'assistant', status: 'completed', content: [
+      { type: 'output_text', text, annotations: [] },
+    ] }
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
+    send('response.created', { response: { id, status: 'in_progress', output: [] } })
+    send('response.output_item.added', { output_index: 0, item: { ...item, status: 'in_progress', content: [] } })
+    send('response.output_text.delta', { output_index: 0, content_index: 0, delta: text })
+    send('response.output_item.done', { output_index: 0, item })
+    send('response.completed', { response: { id, status: 'completed', output: [item] } })
+    res.end()
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const host = startHost(agentDir)
+  t.after(() => {
+    host.child.kill()
+    server.closeAllConnections()
+    server.close()
+    rmSync(agentDir, { recursive: true, force: true })
+  })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'turn-provider', api: 'openai-responses', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'responses-key', models: [{ id: 'work-responses' }],
+  })
+  await host.call('providers.registerCustom', {
+    id: 'second-provider', api: 'openai-responses', baseUrl: `http://127.0.0.1:${server.address().port}/other`,
+    apiKey: 'other-key', models: [{ id: 'other-model' }],
+  })
+  const { sessionId } = await host.call('sessions.create', { provider: 'turn-provider', modelId: 'work-responses' })
+  await host.call('session.prompt', { sessionId, text: 'Summarize these findings' })
+  await started.promise
+  await host.call('session.setModel', { sessionId, provider: 'second-provider', modelId: 'other-model' })
+  release.resolve()
+  await host.waitFor(({ event, data }) => event === 'session.state' && data.name === 'Responses title')
+  assert.deepEqual(requests.map(({ url, auth, body }) => [url, auth, body.model]), [
+    ['/v1/responses', 'Bearer responses-key', 'work-responses'],
+    ['/v1/responses', 'Bearer responses-key', 'work-responses'],
+  ])
+  assert.ok(!Object.hasOwn(requests[1].body, 'max_output_tokens'))
+
+  await host.call('providers.registerCustom', {
+    id: 'second-provider', api: 'openai-responses', baseUrl: `http://127.0.0.1:${server.address().port}/new`,
+    apiKey: 'new-key', models: [{ id: 'other-model' }],
+  })
+  await host.call('session.prompt', { sessionId, text: 'Follow up' })
+  await host.waitFor(({ event, data }) => event === 'session.view' && !data.running && data.messages.filter((m) => m.role === 'assistant').length === 2)
+  assert.deepEqual(requests.slice(2).map(({ url, auth, body }) => [url, auth, body.model]), [
+    ['/new/responses', 'Bearer new-key', 'other-model'],
+  ])
+  await host.call('session.prompt', { sessionId, text: 'Hold for rotation' })
+  await rotating.promise
+  await host.call('providers.registerCustom', {
+    id: 'second-provider', api: 'openai-responses', baseUrl: `http://127.0.0.1:${server.address().port}/without-key`,
+    models: [{ id: 'other-model' }],
+  })
+  await disconnected.promise
+  await host.waitFor(({ event, data }) => event === 'session.finished' && data.sessionId === sessionId && ['aborted', 'error'].includes(data.status))
+  const failureCount = host.events.filter(({ event }) => event === 'session.finished').length
+  await host.call('session.prompt', { sessionId, text: 'Check the cleared credential' })
+  await host.waitFor(({ event, data }) => event === 'session.finished' && data.sessionId === sessionId && data.status === 'error'
+    && host.events.filter((item) => item.event === 'session.finished').length > failureCount)
+  assert.equal(requests.length, 4)
+  await host.call('providers.unregisterCustom', { id: 'second-provider' })
+  assert.equal((await host.call('session.get', { sessionId })).model, null)
 })
 
 test('a recovered upstream stream clears its retry notice', { timeout: 20_000 }, async (t) => {
   const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-auto-retry-'))
   let requests = 0
+  const titleRequests = []
+  const firstTitle = Promise.withResolvers()
+  const retriedTitle = Promise.withResolvers()
   const server = http.createServer(async (req, res) => {
-    for await (const _chunk of req) { /* Drain the request. */ }
-    requests += 1
-    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const parsed = JSON.parse(body)
     const send = (delta, finish_reason) => res.write(`data: ${JSON.stringify({
       id: 'retry-test', object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
     })}\n\n`)
+    if (isTitleRequest(parsed)) {
+      titleRequests.push(parsed)
+      if (titleRequests.length === 1) {
+        res.writeHead(400, { 'content-type': 'application/json' })
+        res.end('{"error":{"message":"Endpoint unavailable"}}', firstTitle.resolve)
+      } else {
+        retriedTitle.resolve(() => {
+          res.writeHead(200, { 'content-type': 'text/event-stream' })
+          send({ role: 'assistant', content: 'Late title' }, 'stop')
+          res.end('data: [DONE]\n\n')
+        })
+      }
+      return
+    }
+    requests += 1
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
     if (requests === 1) {
       send({ role: 'assistant', content: 'Partial' }, null)
       setTimeout(() => res.destroy(), 120)
       return
     }
+    // Finish the follow-up after the first title failure has been processed.
+    if (requests > 2) await new Promise((resolve) => setTimeout(resolve, 100))
     send({ role: 'assistant', content: 'Recovered' }, 'stop')
     res.end('data: [DONE]\n\n')
   })
@@ -181,13 +317,13 @@ test('a recovered upstream stream clears its retry notice', { timeout: 20_000 },
   assert.equal(data.retry, null)
   assert.equal(data.messages.at(-1).blocks[0].text, 'Recovered')
 
-  const titleCall = await host.waitFor(({ event, data }) => event === 'tool.call' && data.name === 'aivory:generate_title')
-  await host.call('tools.respond', { requestId: titleCall.data.requestId, ok: false, error: 'Endpoint unavailable' })
+  await firstTitle.promise
   await host.call('session.prompt', { sessionId, text: 'A follow-up message' })
-  const retriedTitle = await host.waitFor(({ event, data }) => event === 'tool.call' && data.name === 'aivory:generate_title' && data.requestId !== titleCall.data.requestId)
-  assert.deepEqual(retriedTitle.data.arguments, { text: 'Retry this request' })
+  const respond = await retriedTitle.promise
+  assert.deepEqual(titleRequests.map(({ messages }) => messages.find(({ role }) => role === 'user').content),
+    ['Retry this request', 'Retry this request'])
   await host.call('sessions.rename', { sessionId, name: 'Manual title' })
-  await host.call('tools.respond', { requestId: retriedTitle.data.requestId, ok: true, result: { title: 'Late title' } })
+  respond()
   assert.equal((await host.call('session.get', { sessionId })).name, 'Manual title')
 })
 
@@ -240,7 +376,7 @@ test('Pi compacts older context and retains the transcript and recent turns', { 
 })
 
 test('the host runs a Pi session end to end: tool call, streaming, transcript and session files', { timeout: 60_000 }, async () => {
-  const { server, requests } = mockProvider()
+  const { server, requests, titleRequests } = mockProvider({ title: 'Inspect note.txt' })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   cleanup.push(() => server.close())
   const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-agent-'))
@@ -256,10 +392,15 @@ test('the host runs a Pi session end to end: tool call, streaming, transcript an
 
   await host.call('providers.registerCustom', {
     id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
-    apiKey: 'test-key', models: [{ id: 'mock-1' }],
+    apiKey: 'test-key', models: [{ id: 'mock-1' }, { id: 'mock-2' }],
+  })
+  // Validating an edit must leave the current model list, key and protocol live.
+  await host.call('providers.validateCustom', {
+    id: 'mock', api: 'openai-responses', baseUrl: `http://127.0.0.1:${server.address().port}/candidate`,
+    apiKey: 'candidate-key', models: [{ id: 'proposed-model' }],
   })
   const models = await host.call('models.list', {})
-  assert.deepEqual(models.map((model) => `${model.provider}/${model.id}`), ['mock/mock-1'])
+  assert.deepEqual(models.map((model) => `${model.provider}/${model.id}`), ['mock/mock-1', 'mock/mock-2'])
   const providers = await host.call('providers.list', {})
   assert.equal(providers.find((provider) => provider.id === 'mock')?.custom, true)
 
@@ -268,9 +409,9 @@ test('the host runs a Pi session end to end: tool call, streaming, transcript an
     id: providers.find((provider) => !provider.custom).id, api: 'openai-completions', baseUrl: 'https://example.test/v1', models: [{ id: 'x' }],
   }), { code: 'provider_exists' })
 
-  const view = await host.call('sessions.create', { cwd: workspace, provider: 'mock', modelId: 'mock-1' })
+  const view = await host.call('sessions.create', { cwd: workspace, provider: 'mock', modelId: 'mock-2' })
   assert.equal(view.cwd, workspace)
-  assert.equal(view.model.id, 'mock-1')
+  assert.equal(view.model.id, 'mock-2')
   assert.deepEqual(view.messages, [])
 
   assert.deepEqual(await host.call('session.prompt', { sessionId: view.sessionId, text: 'What is in note.txt?' }), { accepted: true })
@@ -299,10 +440,14 @@ test('the host runs a Pi session end to end: tool call, streaming, transcript an
   const systemPrompt = JSON.stringify(requests[0].parsed.messages.filter(({ role }) => role === 'system'))
   assert.match(systemPrompt, /Aivory Work Mode/)
   assert.doesNotMatch(systemPrompt, /running inside pi|Pi documentation/)
-  const titleCall = await host.waitFor(({ event, data }) => event === 'tool.call' && data.name === 'aivory:generate_title')
-  assert.deepEqual(titleCall.data.arguments, { text: 'What is in note.txt?' })
-  await host.call('tools.respond', { requestId: titleCall.data.requestId, ok: true, result: { title: 'Inspect note.txt' } })
   await host.waitFor(({ event, data }) => event === 'session.state' && data.name === 'Inspect note.txt')
+  assert.equal(titleRequests.length, 1)
+  const [title] = titleRequests
+  assert.equal(title.auth, 'Bearer test-key')
+  assert.equal(title.parsed.model, 'mock-2')
+  assert.equal(title.parsed.messages.find(({ role }) => role === 'user').content, 'What is in note.txt?')
+  assert.ok(!Object.hasOwn(title.parsed, 'max_tokens') && !Object.hasOwn(title.parsed, 'max_completion_tokens'))
+  assert.ok(!host.events.some(({ event, data }) => event === 'tool.call' && data.name === 'aivory:generate_title'))
   assert.equal(requests.length, 2)
 
   const listed = await host.call('sessions.list', {})
@@ -328,9 +473,9 @@ test('the host runs a Pi session end to end: tool call, streaming, transcript an
   await assert.rejects(host.call('session.get', { sessionId: view.sessionId }), { code: 'session_not_open' })
   const reopened = await host.call('sessions.open', { sessionId: view.sessionId })
   assert.equal(reopened.messages.length, 4)
-  assert.equal(reopened.model.id, 'mock-1')
+  assert.equal(reopened.model.id, 'mock-2')
   // An open session answers from its runtime.
-  assert.equal((await host.call('sessions.snapshot', { sessionId: view.sessionId })).model.id, 'mock-1')
+  assert.equal((await host.call('sessions.snapshot', { sessionId: view.sessionId })).model.id, 'mock-2')
 
   await host.call('sessions.delete', { sessionId: view.sessionId })
   assert.deepEqual(await host.call('sessions.list', {}), [])

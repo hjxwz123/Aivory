@@ -139,7 +139,7 @@ test('extension approvals are written by the bridge only, for the files the user
     assert.equal((await ctx.bridge.request('extensions.trust', { path: file, hash: lint.hash })).status, 'trusted')
     const stored = JSON.parse(readFileSync(path.join(ctx.agentDir, 'extensions-trust.json'), 'utf8'))
     assert.equal(stored.enabled, true)
-    assert.equal(stored.trusted[file].hash, lint.hash)
+    assert.equal(stored.trusted[realpathSync(file)].hash, lint.hash)
     writeFileSync(file, 'export default () => { /* new */ }\n')
     assert.equal((await ctx.bridge.request('extensions.list', {})).folders[0].extensions[0].status, 'changed')
     await ctx.bridge.request('extensions.revoke', { path: file })
@@ -200,7 +200,7 @@ test('legacy encrypted secrets migrate once, while unavailable legacy entries st
 })
 
 test('custom providers are validated by the host before they are stored, and keep their key on edit', async () => {
-  const ctx = setup({ responses: { 'providers.registerCustom': (params) => { if (params.id === 'openai') throw Object.assign(new Error('taken'), { code: 'provider_exists' }); return { ok: true } } } })
+  const ctx = setup({ responses: { 'providers.validateCustom': (params) => { if (params.id === 'openai') throw Object.assign(new Error('taken'), { code: 'provider_exists' }); return { ok: true } } } })
   try {
     await assert.rejects(ctx.bridge.request('providers.saveCustom', { id: 'openai', api: 'openai-completions', baseUrl: 'https://x.test/v1', models: [{ id: 'm' }] }), { code: 'provider_exists' })
     assert.deepEqual(await ctx.bridge.request('providers.customList', {}), [])
@@ -214,6 +214,42 @@ test('custom providers are validated by the host before they are stored, and kee
     assert.deepEqual(await ctx.bridge.request('providers.customList', {}), [])
     assert.equal(ctx.children[0].received.at(-1).method, 'providers.unregisterCustom')
   } finally { ctx.cleanup() }
+})
+
+test('custom provider edits apply only after persistence and serialize with edits and deletes', async (t) => {
+  const applied = []
+  const ctx = setup({ responses: {
+    'providers.registerCustom': (params) => {
+      if (params.name === 'sdk-rejected') throw new Error('registration failed')
+      applied.push(params)
+    },
+    'providers.unregisterCustom': () => { applied.push(null) },
+  } })
+  t.after(ctx.cleanup)
+  const { bridge } = ctx
+  const original = { id: 'local', api: 'openai-completions', baseUrl: 'https://old.test', models: [{ id: 'm' }], apiKey: 'old' }
+  const edit = { ...original, api: 'openai-responses', baseUrl: 'https://new.test', apiKey: '' }
+  const saved = () => JSON.parse(readFileSync(bridge.credentialsPath(), 'utf8')).custom
+  await bridge.request('providers.saveCustom', original)
+  const fs = bridge.fs
+  bridge.fs = { ...fs, rename: async () => { throw Object.assign(new Error('full'), { code: 'ENOSPC' }) } }
+  await assert.rejects(bridge.request('providers.saveCustom', edit), { code: 'ENOSPC' })
+  await assert.rejects(bridge.request('providers.deleteCustom', { id: 'local' }), { code: 'ENOSPC' })
+  assert.deepEqual(applied.map((p) => p.baseUrl), ['https://old.test'])
+  assert.equal(saved()[0].api, original.api)
+  assert.equal((await bridge.request('providers.customList'))[0].baseUrl, original.baseUrl)
+  bridge.fs = fs
+  await assert.rejects(bridge.request('providers.saveCustom', { ...edit, name: 'sdk-rejected' }), /registration failed/)
+  assert.equal(saved()[0].baseUrl, original.baseUrl)
+  await Promise.all([
+    bridge.request('providers.saveCustom', { ...edit, apiKey: 'rotated' }),
+    bridge.request('providers.saveCustom', { ...edit, name: 'last' }),
+  ])
+  assert.deepEqual([applied.at(-1).name, saved()[0].key], ['last', 'rotated'])
+  await Promise.all([bridge.request('providers.saveCustom', original), bridge.request('providers.deleteCustom', { id: 'local' })])
+  assert.deepEqual(saved(), [])
+  assert.equal(applied.at(-1), null)
+  await assert.rejects(bridge.request('providers.validateCustom', original), { code: 'unknown_method' })
 })
 
 test('new sessions accept no folder or a workspace picked in the native dialog', async () => {
