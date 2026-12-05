@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Files, GitBranch, Loader2, RefreshCw, Terminal, X } from '@/components/icons'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -23,18 +23,45 @@ const WORKSPACE_TABS: ReadonlyArray<{ value: WorkspaceTab; icon: typeof Files }>
 const WIDTH_KEY = 'aivory.work.panelWidth'
 const DEFAULT_WIDTH = 460
 const MIN_WIDTH = 340
+const MAX_WIDTH = 960
+/** The conversation (and its composer controls) keeps at least this much room beside a docked panel. */
+const MIN_CHAT = 520
 
-function maxWidth() {
-  return typeof window === 'undefined' ? 900 : Math.max(MIN_WIDTH, Math.min(960, Math.round(window.innerWidth * 0.55)))
+/** The widest the panel may be in a row of `row` pixels. */
+function maxWidthFor(row: number) {
+  return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, row - MIN_CHAT))
 }
-function clampWidth(width: number) {
-  return Math.round(Math.min(maxWidth(), Math.max(MIN_WIDTH, width)))
+function clampWidth(width: number, max: number) {
+  return Math.round(Math.min(max, Math.max(MIN_WIDTH, width)))
 }
 function storedWidth() {
   try {
     const value = Number(localStorage.getItem(WIDTH_KEY))
-    return Number.isFinite(value) && value > 0 ? clampWidth(value) : DEFAULT_WIDTH
+    return Number.isFinite(value) && value > 0 ? clampWidth(value, MAX_WIDTH) : DEFAULT_WIDTH
   } catch { return DEFAULT_WIDTH }
+}
+
+/**
+ * The width of the row the panel shares with the conversation (the window
+ * minus the sidebar), or null before the first measurement.
+ */
+function useRowWidth() {
+  const probe = useRef<HTMLSpanElement>(null)
+  const [width, setWidth] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const row = probe.current?.parentElement
+    if (!row) return
+    const measure = () => setWidth(Math.round(row.getBoundingClientRect().width))
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [])
+  return [probe, width] as const
 }
 
 interface WorkspacePanelProps {
@@ -56,6 +83,10 @@ export default function WorkspacePanel(props: WorkspacePanelProps) {
   const isDesktop = useMediaQuery(mediaQuery.desktop)
   const { t } = useTranslation('work')
   const [present, setPresent] = useState(props.open)
+  const [probe, row] = useRowWidth()
+  // Docked only when the conversation keeps its minimum width beside the
+  // narrowest panel (a 1024px window with the sidebar open does not).
+  const docked = isDesktop && row !== null && row >= MIN_WIDTH + MIN_CHAT
 
   useEffect(() => {
     if (props.open) { setPresent(true); return }
@@ -64,38 +95,43 @@ export default function WorkspacePanel(props: WorkspacePanelProps) {
     return () => window.clearTimeout(timer)
   }, [props.open, present])
 
-  if (!isDesktop) {
+  const marker = <span ref={probe} hidden aria-hidden data-work-panel-probe />
+  if (row === null) return marker
+  if (!docked) {
     return (
-      <Sheet open={props.open} onOpenChange={(next) => { if (!next) props.onClose() }}>
-        <SheetContent side="right" size="lg" label={t('workspace.title')} scrollMode="content"
-          className="flex w-[min(30rem,96vw)] flex-col !border-l-0 bg-[var(--color-surface-sunken)]">
-          <PanelBody {...props} />
-        </SheetContent>
-      </Sheet>
+      <>
+        {marker}
+        <Sheet open={props.open} onOpenChange={(next) => { if (!next) props.onClose() }}>
+          <SheetContent side="right" size="lg" label={t('workspace.title')} scrollMode="content"
+            className="flex w-[min(30rem,96vw)] flex-col !border-l-0 bg-[var(--color-surface-sunken)]">
+            <PanelBody {...props} />
+          </SheetContent>
+        </Sheet>
+      </>
     )
   }
-  if (!present) return null
-  return <DesktopFrame {...props}><PanelBody {...props} /></DesktopFrame>
+  return (
+    <>
+      {marker}
+      {present && <DesktopFrame {...props} max={maxWidthFor(row)}><PanelBody {...props} /></DesktopFrame>}
+    </>
+  )
 }
 
-function DesktopFrame({ open, children }: WorkspacePanelProps & { children: ReactNode }) {
+function DesktopFrame({ open, max, children }: WorkspacePanelProps & { max: number; children: ReactNode }) {
   const { t } = useTranslation('work')
   const frame = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(storedWidth)
+  // The user's chosen width; a narrower window shows less without forgetting it.
+  const [preferred, setPreferred] = useState(storedWidth)
+  const width = clampWidth(preferred, max)
 
   useEffect(() => {
     frame.current?.style.setProperty('--work-panel-width', `${width}px`)
   }, [width])
 
-  useEffect(() => {
-    const onResize = () => setWidth((value) => clampWidth(value))
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
   const commit = (next: number) => {
-    const value = clampWidth(next)
-    setWidth(value)
+    const value = clampWidth(next, max)
+    setPreferred(value)
     try { localStorage.setItem(WIDTH_KEY, String(value)) } catch { /* Preferences are optional. */ }
   }
 
@@ -113,7 +149,7 @@ function DesktopFrame({ open, children }: WorkspacePanelProps & { children: Reac
     document.body.style.cursor = 'col-resize'
     try { handle.setPointerCapture(event.pointerId) } catch { /* Older engines. */ }
     const move = (moveEvent: PointerEvent) => {
-      current = clampWidth(start + startX - moveEvent.clientX)
+      current = clampWidth(start + startX - moveEvent.clientX, max)
       node.style.setProperty('--work-panel-width', `${current}px`)
     }
     const end = () => {
@@ -135,7 +171,7 @@ function DesktopFrame({ open, children }: WorkspacePanelProps & { children: Reac
     const step = event.shiftKey ? 64 : 16
     if (event.key === 'ArrowLeft') commit(width + step)
     else if (event.key === 'ArrowRight') commit(width - step)
-    else if (event.key === 'Home') commit(maxWidth())
+    else if (event.key === 'Home') commit(max)
     else if (event.key === 'End') commit(MIN_WIDTH)
     else if (event.key === 'Enter') commit(DEFAULT_WIDTH)
     else return
@@ -151,7 +187,7 @@ function DesktopFrame({ open, children }: WorkspacePanelProps & { children: Reac
         aria-label={t('workspace.resize')}
         aria-valuenow={width}
         aria-valuemin={MIN_WIDTH}
-        aria-valuemax={maxWidth()}
+        aria-valuemax={max}
         tabIndex={0}
         onPointerDown={startDrag}
         onKeyDown={onKeyDown}

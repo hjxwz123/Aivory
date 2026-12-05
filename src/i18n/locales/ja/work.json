@@ -631,7 +631,9 @@
     "spent": "消費",
     "credits": "{{credits}} クレジット",
     "liveUsage": "ここまで {{credits}} クレジット · {{tokens}} トークン",
-    "liveTokens": "ここまで {{tokens}} トークン"
+    "liveTokens": "ここまで {{tokens}} トークン",
+    "failed": "アカウントのモデルを読み込めませんでした。しばらくすると自動で再試行します。",
+    "retry": "再試行"
   },
   "add": {
     "title": "追加",

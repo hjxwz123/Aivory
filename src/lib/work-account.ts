@@ -6,7 +6,7 @@
 import { authenticatedRequestHeaders, captureAccountRequestGuard } from '@/api/client'
 import { listWorkCatalog, type ApiWorkCatalog, type ApiWorkCatalogModel } from '@/api/work-models'
 import { useAuth } from '@/store/auth'
-import { EMPTY_WORK_ACCOUNT, resetWorkAccountStateForTests, setWorkAccountSnapshot } from './work-account-state'
+import { EMPTY_WORK_ACCOUNT, resetWorkAccountStateForTests, setWorkAccountSnapshot, workAccountSnapshot } from './work-account-state'
 
 export {
   ACCOUNT_PROVIDER, formatContextWindow, formatWorkCredits, isAccountModel, subscribeWorkAccount, useWorkAccount, workAccountSnapshot,
@@ -80,6 +80,7 @@ async function runSync() {
   const stillCurrent = captureAccountRequestGuard()
   const catalog = await listWorkCatalog()
   if (!stillCurrent()) return
+  if (!Array.isArray(catalog?.models)) throw new Error('Unexpected work model catalog')
   let expiresAt: number | undefined
   if (catalog.models.length) {
     const binding = await agent.call('account.binding', {})
@@ -107,6 +108,10 @@ export function syncWorkAccount(): Promise<void> {
     return syncing
   }
   syncing = runSync().catch(() => {
+    // Without this, a server that is down (or too old for work models) would
+    // leave the models panel "loading" for good. A loaded catalog is kept.
+    const current = workAccountSnapshot()
+    if (!current.loaded && !current.failed) setWorkAccountSnapshot({ ...current, failed: true })
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => void syncWorkAccount(), RETRY_MS)
   }).finally(() => {

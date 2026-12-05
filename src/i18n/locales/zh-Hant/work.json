@@ -631,7 +631,9 @@
     "spent": "共消耗",
     "credits": "{{credits}} 點數",
     "liveUsage": "已消耗 {{credits}} 點數 · {{tokens}} tokens",
-    "liveTokens": "已用 {{tokens}} tokens"
+    "liveTokens": "已用 {{tokens}} tokens",
+    "failed": "暫時讀取不到帳號模型，稍後會自動重試。",
+    "retry": "重試"
   },
   "add": {
     "title": "新增",
