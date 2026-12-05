@@ -85,6 +85,16 @@ export function argPath(args: string, summary?: string): string {
   return summary ?? ''
 }
 
+/** generate_image called with action=edit changes an existing image rather than drawing a new one. */
+export function isImageEdit(name: string, args: string): boolean {
+  if (name !== 'generate_image') return false
+  try {
+    return (JSON.parse(args) as { action?: unknown } | null)?.action === 'edit'
+  } catch {
+    return false
+  }
+}
+
 /** Rounded chips in the composer's left zone (folder, permission). */
 export const COMPOSER_CHIP = 'inline-flex h-8 min-w-0 max-w-[13rem] shrink items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium interactive ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:pointer-events-none disabled:opacity-60'

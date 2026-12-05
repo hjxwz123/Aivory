@@ -94,6 +94,7 @@
       "ask_user": "向你提問",
       "publish_artifact": "發布 Artifact",
       "generate_image": "生成圖片",
+      "edit_image": "編輯圖片",
       "memory": "記憶",
       "subagent": "子代理",
       "todo": "待辦",

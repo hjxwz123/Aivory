@@ -82,11 +82,14 @@ describe('work transcript', () => {
       { id: 'a1', role: 'assistant', timestamp: '', blocks: [
         { kind: 'toolCall', text: '{"path":"site"}', toolCallId: 'p1', toolName: 'publish_artifact', summary: 'site' },
         { kind: 'toolCall', text: '{"prompt":"fox"}', toolCallId: 'g1', toolName: 'generate_image', summary: 'fox' },
+        { kind: 'toolCall', text: '{"prompt":"make it blue","action":"edit","images":["generated-images/fox.png"]}', toolCallId: 'g2', toolName: 'generate_image', summary: 'make it blue' },
       ] },
       { id: 'r1', role: 'tool', timestamp: '', toolCallId: 'p1', toolName: 'publish_artifact', blocks: [{ kind: 'text', text: 'Published' }],
         artifact: { url: 'https://aivory.test/api/public/web-artifacts/wa_1/', title: 'Launch page', entry: 'index.html', files: 3, size: 2048, folder: 'Artifacts/Launch page (abc123)' } },
       { id: 'r2', role: 'tool', timestamp: '', toolCallId: 'g1', toolName: 'generate_image', blocks: [{ kind: 'text', text: 'Saved' }],
         images: [{ path: 'generated-images/fox.png', mimeType: 'image/png', size: 10 }] },
+      { id: 'r3', role: 'tool', timestamp: '', toolCallId: 'g2', toolName: 'generate_image', blocks: [{ kind: 'text', text: 'Edited' }],
+        images: [{ path: 'generated-images/fox-2.png', mimeType: 'image/png', size: 10 }] },
       { id: 'a2', role: 'assistant', timestamp: '', blocks: [{ kind: 'text', text: 'Done.' }] },
     ] }
     await act(async () => root.render(createElement(WorkTranscript, { view, stream: view.stream, onLoadFile: loadFile })))
@@ -98,6 +101,9 @@ describe('work transcript', () => {
     expect(card.querySelector<HTMLAnchorElement>('[data-work-artifact-open]')?.href).toBe('https://aivory.test/api/public/web-artifacts/wa_1/')
     expect(loadFile).toHaveBeenCalledWith('generated-images/fox.png')
     expect(container.querySelector('[data-work-generated-image] img')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=')
+    // An edit is labelled as one, not as a new generation.
+    expect([...container.querySelectorAll('[data-work-tool="generate_image"] button > span.font-medium')].map((node) => node.textContent))
+      .toEqual(['session.toolNames.generate_image', 'session.toolNames.edit_image'])
   })
 
   it('shows what the agent saved to, changed in or removed from memory', async () => {

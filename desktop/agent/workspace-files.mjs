@@ -171,6 +171,28 @@ export async function readDocument(cwd, file) {
 }
 
 /**
+ * The bytes of a workspace file used as an image-model input (generate_image),
+ * refusing anything over `limit` before reading it. The caller checks the type.
+ */
+export async function readImageInput(cwd, file, limit) {
+  return fileOperation(async () => {
+    const target = await workspacePath(cwd, file)
+    if (!(await stat(target)).isFile()) throw new FileError('not_file', 'This is not a regular file')
+    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0))
+    try {
+      const info = await handle.stat()
+      if (!info.isFile()) throw new FileError('not_file', 'This is not a regular file')
+      if (info.size > limit) throw new FileError('too_large', 'The file is too large', 413)
+      const bytes = await readAll(handle, info.size, limit)
+      if (bytes.length > info.size) throw new FileError('changing', 'The file is changing; read it again', 409)
+      return bytes
+    } finally {
+      await handle.close()
+    }
+  })
+}
+
+/**
  * The absolute location of a workspace file or folder, for the main process to
  * open or reveal. Never forwarded to the renderer as a request of its own.
  */

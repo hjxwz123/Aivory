@@ -40,11 +40,16 @@ describe('work tools', () => {
             { id: 'mcp_2', kind: 'mcp', name: 'Search', icon: '', description: '', tools: [{ name: 'mcp_search_b', title: 'search', description: '', input_schema: { type: 'object' } }] },
           ],
           skills: [{ id: 'sk1', source: 'admin', name: 'Report', description: 'Weekly', icon: '', instructions: 'Do it', files: 1, version: 3 }],
+          features: { image_generation: true, image_inputs: true },
         }
       }
       if (path === '/work/skills/sk1/files') return { files: [{ path: 'a.md', data: 'IyBB' }] }
       if (path === '/work/tools/call') return (options?.body as { name: string }).name === 'mcp_fetch-doc_a' ? { ok: true, output: 'Quarterly plan' } : { ok: false, error: 'token expired' }
       if (path === '/work/title') return { title: '季度计划' }
+      if (path === '/work/images') {
+        const body = options?.body as { action?: string; images?: unknown[] }
+        return { ok: true, credits: 0.2, action: body.action, inputs: body.images?.length ?? 0, images: [{ id: 'f1', name: 'image-1.png', mime_type: 'image/png', size_bytes: 3, data: 'b3V0' }] }
+      }
       throw new Error(`unexpected ${path}`)
     })
     const tools = await import('@/lib/work-tools')
@@ -54,7 +59,10 @@ describe('work tools', () => {
     expect(calls).toEqual([])
 
     await tools.activateWorkTools()
-    const synced = calls.find(({ method }) => method === 'tools.sync')!.params as { servers: { id: string; connectorId: string; tools: { inputSchema: unknown }[] }[] }
+    const synced = calls.find(({ method }) => method === 'tools.sync')!.params as {
+      servers: { id: string; connectorId: string; tools: { inputSchema: unknown }[] }[]; features: Record<string, unknown>
+    }
+    expect(synced.features).toMatchObject({ imageGeneration: true, imageInputs: true })
     expect(synced.servers.map(({ id }) => id)).toEqual(['umcp_1', 'mcp_2'])
     expect(synced.servers[0].connectorId).toBe('builtin-tencent-docs')
     expect(synced.servers[0].tools[0].inputSchema).toEqual({ type: 'object' })
@@ -85,5 +93,17 @@ describe('work tools', () => {
     expect(mocks.api).toHaveBeenCalledWith('/work/title', expect.objectContaining({
       method: 'POST', body: { text: 'Summarize the plan', locale: 'zh' },
     }))
+
+    // Input images go to the server in its snake_case shape; its echo comes back for the desktop's check.
+    listener!({ event: 'tool.call', data: { requestId: 'img', name: 'aivory:generate_image', arguments: {
+      prompt: 'make it blue', action: 'edit', images: [{ data: 'iVBORw0KGgo=', mimeType: 'image/png' }],
+    } } })
+    await vi.waitFor(() => expect(calls.find(({ params }) => params.requestId === 'img')?.params).toEqual({
+      requestId: 'img', ok: true,
+      result: { images: [{ name: 'image-1.png', mimeType: 'image/png', data: 'b3V0' }], credits: 0.2, action: 'edit', inputs: 1 },
+    }))
+    expect(mocks.api).toHaveBeenCalledWith('/work/images', {
+      method: 'POST', body: { prompt: 'make it blue', n: undefined, size: undefined, action: 'edit', images: [{ data: 'iVBORw0KGgo=', mime_type: 'image/png' }] },
+    })
   })
 })
