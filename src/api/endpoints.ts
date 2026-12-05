@@ -314,7 +314,7 @@ export const authApi = {
   enable2fa: (code: string) => api<{ ok: true }>('/me/2fa/enable', { method: 'POST', body: { code } }),
   disable2fa: (code: string) => api<{ ok: true }>('/me/2fa/disable', { method: 'POST', body: { code } }),
   /** Passkey (WebAuthn) device self-management — mirrors the 2FA trio. */
-  passkeys: () => api<ApiPasskey[]>('/me/passkeys'),
+  passkeys: () => api<ApiPasskey[] | null>('/me/passkeys').then((list) => Array.isArray(list) ? list : []),
   beginPasskeyRegistration: (name: string) =>
     api<PasskeyJson>('/me/passkeys/begin', { method: 'POST', body: { name } }),
   finishPasskeyRegistration: (response: PasskeyJson) =>
@@ -372,7 +372,11 @@ export const authApi = {
   usage: () => api<{ days: number; messages: number }>('/me/usage'),
   // Active sessions (§ account → active sessions). `current` is the stable
   // family id making the request, so the UI can mark "This device".
-  sessions: () => api<{ sessions: ApiSession[]; current: string }>('/auth/sessions'),
+  // Normalized so an unexpected reply (an older or proxied server) cannot take down Settings.
+  sessions: () => api<{ sessions?: ApiSession[]; current?: string } | null>('/auth/sessions').then((value) => ({
+    sessions: Array.isArray(value?.sessions) ? value.sessions : [],
+    current: typeof value?.current === 'string' ? value.current : '',
+  })),
   revokeSession: (id: string) =>
     api<{ ok: true }>(`/auth/sessions/${encodeURIComponent(id)}/revoke`, { method: 'POST' }),
   revokeOtherSessions: () =>
@@ -396,7 +400,7 @@ export const authApi = {
 
   // ----- Identity linking (§ account → identity sources) -----
   /** Third-party accounts bound to the current user. */
-  identities: () => api<ApiOAuthIdentity[]>('/me/identities'),
+  identities: () => api<ApiOAuthIdentity[] | null>('/me/identities').then((list) => Array.isArray(list) ? list : []),
   /**
    * Begin a bind flow: returns the provider authorize URL for the SPA to
    * navigate to. The caller's identity is stashed server-side in the OAuth

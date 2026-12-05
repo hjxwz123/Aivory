@@ -354,6 +354,8 @@ export class AgentHost {
       case 'files.list': return files.listFiles(this.require(params.sessionId).cwd, params.path ?? '')
       case 'files.status': return files.fileStatus(this.require(params.sessionId).cwd)
       case 'files.read': return files.readFile(this.require(params.sessionId).cwd, params.path, params.editor === true ? files.EDITOR_LIMITS : undefined)
+      case 'files.document': return files.readDocument(this.require(params.sessionId).cwd, params.path)
+      case 'files.locate': return files.locateFile(this.require(params.sessionId).cwd, params.path)
       case 'files.write': return files.writeFile(this.require(params.sessionId).cwd, params.path, params.text, params.version)
       case 'files.search': return files.searchFiles(this.require(params.sessionId).cwd, params.query, params.mode)
       case 'terminal.create': return this.terminals.create(params.sessionId, this.require(params.sessionId).cwd, params)

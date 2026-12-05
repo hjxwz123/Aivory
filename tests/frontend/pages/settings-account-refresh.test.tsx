@@ -29,6 +29,8 @@ let container: HTMLDivElement
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  // The settings layout asks whether it is on a phone.
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }))
   useAuth.setState({ user: { ...profile } })
   container = document.createElement('div')
   document.body.appendChild(container)

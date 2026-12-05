@@ -338,7 +338,18 @@
       "pathCopied": "Path copied",
       "saved": "Saved",
       "clearSearch": "Clear search",
-      "source": "File contents"
+      "source": "File contents",
+      "more": "More actions",
+      "openDefault": "Open with default app",
+      "reveal": "Show in folder",
+      "openHint": "You can open it with your computer’s default app.",
+      "runnable": "Programs and scripts aren’t opened directly, so it’s shown in its folder instead.",
+      "openFailed": "No app is available to open this file.",
+      "view": {
+        "label": "View",
+        "rendered": "Preview",
+        "source": "Source"
+      }
     },
     "terminal": {
       "tabs": "Terminal tabs",
@@ -354,7 +365,41 @@
     "tabs": {
       "changes": "Changes",
       "files": "Files",
-      "terminal": "Terminal"
+      "terminal": "Terminal",
+      "preview": "Web"
+    },
+    "preview": {
+      "pages": "Preview pages",
+      "newPage": "New page",
+      "closePage": "Close {{label}}",
+      "untitled": "New page",
+      "navigation": "Page navigation",
+      "back": "Back",
+      "forward": "Forward",
+      "reload": "Reload",
+      "stop": "Stop loading",
+      "address": "Address",
+      "placeholder": "Enter an address, like localhost:5173",
+      "copy": "Copy address",
+      "copied": "Address copied",
+      "devtools": "Developer tools",
+      "external": "Open in browser",
+      "emptyTitle": "Open a page to preview",
+      "empty": "Enter the address of a local server or a website. Local links in the conversation open here too.",
+      "loading": "Loading…",
+      "ready": "Page loaded",
+      "retry": "Retry",
+      "editAddress": "Edit address",
+      "bridgeFailed": "The preview didn’t respond. Try again.",
+      "tooMany": "You can open up to {{count}} pages",
+      "failed": {
+        "address": "Enter an http or https address",
+        "addressHint": "For example localhost:5173 or example.com. The preview doesn’t search or open other protocols.",
+        "blocked": "This address can’t open in the preview",
+        "blockedHint": "The page tried to open a local file or another non-web address, which was blocked.",
+        "load": "The page failed to load",
+        "loadHint": "Check the address and your connection. If it’s a local server, make sure it’s running."
+      }
     }
   },
   "attachments": {

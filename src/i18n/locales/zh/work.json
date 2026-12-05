@@ -332,7 +332,18 @@
       "pathCopied": "已复制路径",
       "saved": "已保存",
       "clearSearch": "清除搜索",
-      "source": "文件内容"
+      "source": "文件内容",
+      "more": "更多操作",
+      "openDefault": "用默认应用打开",
+      "reveal": "在文件夹中显示",
+      "openHint": "可以用电脑上的默认应用打开它。",
+      "runnable": "程序和脚本不会直接打开，已改为在文件夹中显示。",
+      "openFailed": "没有可以打开这个文件的应用。",
+      "view": {
+        "label": "显示方式",
+        "rendered": "预览",
+        "source": "源码"
+      }
     },
     "terminal": {
       "tabs": "终端标签页",
@@ -348,7 +359,41 @@
     "tabs": {
       "changes": "改动",
       "files": "文件",
-      "terminal": "终端"
+      "terminal": "终端",
+      "preview": "网页"
+    },
+    "preview": {
+      "pages": "预览页面",
+      "newPage": "新建页面",
+      "closePage": "关闭 {{label}}",
+      "untitled": "新页面",
+      "navigation": "页面导航",
+      "back": "后退",
+      "forward": "前进",
+      "reload": "重新加载",
+      "stop": "停止加载",
+      "address": "网址",
+      "placeholder": "输入网址，如 localhost:5173",
+      "copy": "复制网址",
+      "copied": "已复制网址",
+      "devtools": "开发者工具",
+      "external": "在浏览器中打开",
+      "emptyTitle": "打开网页开始预览",
+      "empty": "输入本机服务或网站的地址。对话里指向本机的链接也会在这里打开。",
+      "loading": "正在加载…",
+      "ready": "页面已加载",
+      "retry": "重试",
+      "editAddress": "修改网址",
+      "bridgeFailed": "预览没有响应，请重试。",
+      "tooMany": "最多同时打开 {{count}} 个页面",
+      "failed": {
+        "address": "请输入 http 或 https 网址",
+        "addressHint": "例如 localhost:5173 或 example.com。预览不支持搜索和其他协议。",
+        "blocked": "这个地址不能在预览中打开",
+        "blockedHint": "页面试图打开本地文件或其他非网页地址，已被阻止。",
+        "load": "页面加载失败",
+        "loadHint": "请检查网址和网络。如果是本机服务，请确认它正在运行。"
+      }
     }
   },
   "attachments": {

@@ -1,11 +1,11 @@
-import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
 import '@/components/work/work.css'
 import { HomeSceneCanvas } from '@/components/chat/home-scene'
 import {
-  ArrowDown, BookOpen, Bug, Files, Folder, FolderOpen, GitBranch, ListChecks, Loader2, Menu, ShieldCheck, Terminal, Wand2, X, type IconComponent,
+  ArrowDown, BookOpen, Bug, Files, Folder, FolderOpen, GitBranch, Globe, ListChecks, Loader2, Menu, ShieldCheck, Terminal, Wand2, X, type IconComponent,
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -33,6 +33,7 @@ import {
   type WorkImage, type WorkModel, type WorkPermission, type WorkQuestionAnswer, type WorkQueue, type WorkThinkingLevel,
 } from '@/lib/desktop-agent'
 import { listenForWorkNotificationClicks } from '@/lib/work-notifications'
+import { isLocalPreviewAddress, requestWorkPreview, workPreviewBridge } from '@/lib/work-preview'
 import { useAuth } from '@/store/auth'
 import { useUI } from '@/store/ui'
 import { PENDING_ID, rememberModel, rememberedModel, useWork } from '@/store/work'
@@ -318,7 +319,7 @@ function RecentTasks() {
 function readTab(): WorkspaceTab {
   try {
     const value = localStorage.getItem(TAB_KEY)
-    return value === 'files' || value === 'terminal' ? value : 'changes'
+    return value === 'files' || value === 'terminal' || (value === 'preview' && workPreviewBridge()) ? value : 'changes'
   } catch { return 'changes' }
 }
 
@@ -509,7 +510,19 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     ...(view.scratch ? [] : [{ tab: 'changes' as const, icon: GitBranch, badge: git?.count }]),
     { tab: 'files', icon: Files },
     { tab: 'terminal', icon: Terminal },
+    ...(workPreviewBridge() ? [{ tab: 'preview' as const, icon: Globe }] : []),
   ]
+  // Links to this computer or the local network (a dev server the agent
+  // started) open in the web preview; with a modifier key, in the browser.
+  const openLocalLink = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (view.readOnly || !workPreviewBridge()) return
+    const link = (event.target as Element | null)?.closest?.('a[href]')
+    if (!(link instanceof HTMLAnchorElement) || !isLocalPreviewAddress(link.href)) return
+    event.preventDefault()
+    requestWorkPreview(link.href)
+    showTab('preview', false)
+  }
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1" data-work-session>
@@ -565,6 +578,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
 
         <div
           ref={scrollRef}
+          onClick={openLocalLink}
           onScroll={(event) => {
             const node = event.currentTarget
             const near = node.scrollHeight - node.scrollTop - node.clientHeight < 120

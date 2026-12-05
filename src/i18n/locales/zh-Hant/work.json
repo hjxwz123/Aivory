@@ -332,7 +332,18 @@
       "pathCopied": "已複製路徑",
       "saved": "已儲存",
       "clearSearch": "清除搜尋",
-      "source": "檔案內容"
+      "source": "檔案內容",
+      "more": "更多操作",
+      "openDefault": "用預設應用程式開啟",
+      "reveal": "在資料夾中顯示",
+      "openHint": "可以用電腦上的預設應用程式開啟它。",
+      "runnable": "程式和指令碼不會直接開啟，已改為在資料夾中顯示。",
+      "openFailed": "沒有可以開啟這個檔案的應用程式。",
+      "view": {
+        "label": "顯示方式",
+        "rendered": "預覽",
+        "source": "原始碼"
+      }
     },
     "terminal": {
       "tabs": "終端機分頁",
@@ -348,7 +359,41 @@
     "tabs": {
       "changes": "變更",
       "files": "檔案",
-      "terminal": "終端機"
+      "terminal": "終端機",
+      "preview": "網頁"
+    },
+    "preview": {
+      "pages": "預覽頁面",
+      "newPage": "新增頁面",
+      "closePage": "關閉 {{label}}",
+      "untitled": "新頁面",
+      "navigation": "頁面導覽",
+      "back": "上一頁",
+      "forward": "下一頁",
+      "reload": "重新載入",
+      "stop": "停止載入",
+      "address": "網址",
+      "placeholder": "輸入網址，如 localhost:5173",
+      "copy": "複製網址",
+      "copied": "已複製網址",
+      "devtools": "開發者工具",
+      "external": "在瀏覽器中開啟",
+      "emptyTitle": "開啟網頁開始預覽",
+      "empty": "輸入本機服務或網站的位址。對話裡指向本機的連結也會在這裡開啟。",
+      "loading": "正在載入…",
+      "ready": "頁面已載入",
+      "retry": "重試",
+      "editAddress": "修改網址",
+      "bridgeFailed": "預覽沒有回應，請重試。",
+      "tooMany": "最多同時開啟 {{count}} 個頁面",
+      "failed": {
+        "address": "請輸入 http 或 https 網址",
+        "addressHint": "例如 localhost:5173 或 example.com。預覽不支援搜尋和其他協定。",
+        "blocked": "這個位址無法在預覽中開啟",
+        "blockedHint": "頁面試圖開啟本機檔案或其他非網頁位址，已被阻擋。",
+        "load": "頁面載入失敗",
+        "loadHint": "請檢查網址和網路。如果是本機服務，請確認它正在執行。"
+      }
     }
   },
   "attachments": {

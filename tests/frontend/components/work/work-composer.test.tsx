@@ -220,6 +220,12 @@ describe('context meter', () => {
 
 describe('work composer drafts and mentions', () => {
   const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)) })
+  /** Polls until the debounced search has rendered, so a busy machine cannot fail the test. */
+  const until = async (ready: () => boolean, timeout = 3000) => {
+    const started = Date.now()
+    while (!ready() && Date.now() - started < timeout) await wait(20)
+    expect(ready()).toBe(true)
+  }
 
   it('keeps an unsent draft per task and clears it once sent', async () => {
     const stored = new Map<string, string>()
@@ -252,10 +258,8 @@ describe('work composer drafts and mentions', () => {
     await type('check @')
     expect(container.querySelector('[data-work-mentions]')?.textContent).toBe('mentions.hint')
     await type('check @rea')
-    await wait(160)
+    await until(() => container.querySelectorAll('[role="option"]').length === 2)
     expect(searchFiles).toHaveBeenLastCalledWith('rea')
-    const options = container.querySelectorAll('[role="option"]')
-    expect(options).toHaveLength(2)
     await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
     await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
     expect(textarea().value).toBe('check @"docs/read me.md" ')
@@ -279,13 +283,13 @@ describe('work composer drafts and mentions', () => {
     const onSubmit = vi.fn(async () => true)
     await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, searchIssues }))
     await type('fix #')
-    await wait(160)
+    await until(() => container.querySelectorAll('[data-work-issue-option]').length === 2)
     expect(searchIssues).toHaveBeenLastCalledWith('')
     expect(container.querySelector('[data-work-issues]')?.textContent).toContain('issues.openIn')
     expect([...container.querySelectorAll('[data-work-issue-option]')].map((node) => node.getAttribute('data-work-issue-option'))).toEqual(['12', '120'])
     await type('fix #12')
-    await wait(160)
-    expect(searchIssues).toHaveBeenLastCalledWith('12')
+    await until(() => searchIssues.mock.lastCall?.[0] === '12')
+    await until(() => container.querySelectorAll('[data-work-issue-option]').length === 2)
     await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
     await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
     expect(textarea().value).toBe('fix #120 ')
@@ -295,7 +299,7 @@ describe('work composer drafts and mentions', () => {
     // Without the GitHub CLI the list says how to get it; "#" inside a word never opens it.
     searchIssues.mockResolvedValueOnce({ available: false, reason: 'gh_missing', issues: [] } as never)
     await type('see #')
-    await wait(160)
+    await until(() => container.querySelector('[data-work-issues-unavailable="gh_missing"]') !== null)
     expect(container.querySelector('[data-work-issues-unavailable="gh_missing"]')?.textContent).toBe('issues.unavailable.gh_missing')
     await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     expect(container.querySelector('[data-work-issues]')).toBeNull()

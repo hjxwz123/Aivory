@@ -172,7 +172,7 @@ describe('desktop workspace panels', () => {
     const onTabChange = vi.fn()
     container.getBoundingClientRect = () => ({ width: 1400 }) as DOMRect
     function Harness() {
-      const [tab, setTab] = useState<'changes' | 'files' | 'terminal'>('changes')
+      const [tab, setTab] = useState<'changes' | 'files' | 'terminal' | 'preview'>('changes')
       return <WorkspacePanel sessionId="s" open running={false} tab={tab} changeCount={1}
         onTabChange={(next) => { onTabChange(next); setTab(next) }} onClose={() => {}} />
     }
