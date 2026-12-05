@@ -63,7 +63,11 @@
     "noMatch": "Aucune tâche correspondante",
     "newTaskHere": "Nouvelle tâche dans ce dossier",
     "newTaskIn": "Nouvelle tâche dans {{name}}",
-    "unread": "Terminée, pas encore vue"
+    "unread": "Terminée, pas encore vue",
+    "copy": "Dupliquer la tâche",
+    "copyName": "{{name}} (copie)",
+    "copied": "Tâche dupliquée",
+    "handoff": "Passer le relais…"
   },
   "session": {
     "untitled": "Tâche sans titre",
@@ -167,7 +171,9 @@
     "extensionMessage": "Message d’extension",
     "scriptCalls_one": "{{count}} outil appelé",
     "scriptCalls_other": "{{count}} outils appelés",
-    "scriptCallsIncomplete": "certains appels non enregistrés"
+    "scriptCallsIncomplete": "certains appels non enregistrés",
+    "forkHere": "Bifurquer ici",
+    "forkName": "{{name}} (bifurcation)"
   },
   "settings": {
     "title": "Modèles de travail et clés",
@@ -250,7 +256,11 @@
     "checkpoint_missing": "Ce message n’a pas de fichiers enregistrés",
     "checkpoint_failed": "Impossible de restaurer les fichiers",
     "git_unavailable": "Les points de restauration nécessitent Git",
-    "too_many_files": "Le dossier contient trop de fichiers pour les points de restauration"
+    "too_many_files": "Le dossier contient trop de fichiers pour les points de restauration",
+    "nothing_to_copy": "Cette tâche n'a pas encore de conversation à copier",
+    "nothing_to_hand_off": "Cette tâche n'a pas encore de conversation à transmettre",
+    "preset_not_found": "Ce préréglage n'existe plus",
+    "handoff_failed": "Impossible de rédiger le passage de relais"
   },
   "workspace": {
     "title": "Espace de travail",
@@ -1017,5 +1027,41 @@
     "failed": "Échec pour {{source}} : {{error}}",
     "startFailed": "Impossible de démarrer. Réessayez plus tard",
     "loadFailed": "Impossible de lire les paquets installés."
+  },
+  "presets": {
+    "title": "Préréglages",
+    "body": "Enregistrez un modèle, un niveau de réflexion, une permission d'outils et des consignes sous un nom, et appliquez-les en créant ou en changeant de tâche. Les consignes rejoignent le prompt système ; modifier un préréglage n'affecte que les tâches qui l'appliquent ensuite.",
+    "picker": "Préréglage",
+    "none": "Aucun préréglage",
+    "manage": "Gérer les préréglages…",
+    "new": "Nouveau préréglage",
+    "edit": "Modifier le préréglage",
+    "editNamed": "Modifier {{name}}",
+    "removeNamed": "Supprimer {{name}}",
+    "name": "Nom",
+    "namePlaceholder": "ex. Revue de code",
+    "model": "Modèle",
+    "keep": "Inchangé",
+    "unavailableModel": "{{model}} (indisponible ici)",
+    "instructions": "Consignes",
+    "instructionsPlaceholder": "ex. Relire seulement, ne jamais modifier de fichier. Lister les problèmes par gravité avec fichier et ligne.",
+    "instructionsHint": "Ajoutées au prompt système de chaque requête de la tâche.",
+    "saved": "Préréglage enregistré",
+    "removed": "Préréglage supprimé",
+    "keepsAll": "Garde les réglages actuels de la tâche",
+    "hint": "Choisissez-en un dans « Préréglage » à côté de la zone de message. Vous pouvez aussi modifier presets.json dans le dossier d'agent (format de Pi).",
+    "empty": "Aucun préréglage pour l'instant.",
+    "modelMissing": "Le modèle du préréglage n'est pas disponible sur cet ordinateur ; le modèle actuel est conservé."
+  },
+  "handoff": {
+    "title": "Passer à une nouvelle tâche",
+    "body": "Le modèle rédige, à partir de la conversation « {{name}} », un brief autonome pour votre prochain objectif. Il devient le brouillon de la nouvelle tâche, à relire avant l'envoi.",
+    "goal": "Prochain objectif",
+    "placeholder": "ex. Faire de même pour l'offre équipe",
+    "hint": "La nouvelle tâche utilise le même dossier, modèle et permission. ⌘/Ctrl + Entrée pour lancer.",
+    "writing": "Rédaction du passage de relais, généralement 10 à 20 secondes…",
+    "start": "Passer le relais",
+    "ready": "Le brief est dans la zone de message de la nouvelle tâche. Relisez-le puis envoyez.",
+    "menuHint": "Démarrer une nouvelle tâche à partir d'un résumé écrit pour votre prochain objectif ; garde mieux l'essentiel qu'un compactage."
   }
 }

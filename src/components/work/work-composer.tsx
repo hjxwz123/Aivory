@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, CircleDotDashed, Clock, FileText, Folder, FolderOpen, Github, Loader2, Minimize2, Plus, Puzzle, Sparkles, StopCircle, Undo2 } from '@/components/icons'
+import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, CircleDotDashed, Clock, FileText, Folder, FolderOpen, Github, Loader2, Minimize2, Plus, Puzzle, Send, Sparkles, StopCircle, Undo2 } from '@/components/icons'
 import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
 import { SceneOrnament } from '@/components/chat/home-scene'
 import { ModelIcon } from '@/components/chat/model-icon'
@@ -607,12 +607,14 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
 const compactNumber = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 
 /** How full the model's context is, as a small ring beside the model picker; opens a compaction action. */
-export function ContextMeter({ percent, tokens, contextWindow, onCompact, disabled }: {
+export function ContextMeter({ percent, tokens, contextWindow, onCompact, onHandoff, disabled }: {
   percent: number | null | undefined
   tokens?: number | null
   contextWindow?: number
   /** Summarizes earlier conversation to free context. */
   onCompact?: () => void
+  /** Continues in a new task from a summary written for the next goal. */
+  onHandoff?: () => void
   disabled?: boolean
 }) {
   const { t } = useTranslation('work')
@@ -664,6 +666,15 @@ export function ContextMeter({ percent, tokens, contextWindow, onCompact, disabl
             <span className="text-pretty text-[12px] leading-snug text-[var(--color-fg-muted)]">{t('session.compactHint')}</span>
           </span>
         </DropdownMenuItem>
+        {onHandoff && (
+          <DropdownMenuItem disabled={disabled} onSelect={onHandoff} className="items-start py-2" data-work-context-handoff>
+            <Send size={14} aria-hidden className="mt-0.5 shrink-0 text-[var(--color-fg-muted)]" />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-[13px] font-medium">{t('handoff.title')}</span>
+              <span className="text-pretty text-[12px] leading-snug text-[var(--color-fg-muted)]">{t('handoff.menuHint')}</span>
+            </span>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

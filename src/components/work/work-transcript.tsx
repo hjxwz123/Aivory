@@ -66,6 +66,8 @@ interface WorkTranscriptProps {
   models?: readonly WorkModel[]
   onSwitchBranch?: (userId: string) => void
   onEdit?: (userId: string, text: string) => Promise<boolean>
+  /** Starts a new task with the conversation before this message of the user's, and the message as its draft. */
+  onFork?: (userId: string) => void
   onRetry?: () => void
   /** Opens the workspace panel on its changes tab. */
   onOpenChanges?: () => void
@@ -79,7 +81,7 @@ interface WorkTranscriptProps {
   onUndoRewind?: (entryId: string) => Promise<void>
 }
 
-export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, onRetry, onOpenChanges, onLoadImage, onLoadFile, onPreviewRewind, onRewind, onUndoRewind }: WorkTranscriptProps) {
+export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, onFork, onRetry, onOpenChanges, onLoadImage, onLoadFile, onPreviewRewind, onRewind, onUndoRewind }: WorkTranscriptProps) {
   const turns = useMemo(() => buildTurns(view.messages), [view.messages])
   const tools = useMemo(() => Object.fromEntries(stream.tools.map((tool) => [tool.toolCallId, tool])), [stream.tools])
   const { byId: account } = useWorkAccount()
@@ -110,7 +112,7 @@ export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, o
         return <TurnView key={turn.key} turn={turn} live={current ? stream.message : null} running={current} tools={tools}
           modelName={name} modelIcon={catalogModel?.icon}
           retry={retry} branch={turn.user ? view.branches?.[turn.user.id] : undefined} disabled={view.running || view.readOnly}
-          onSwitchBranch={onSwitchBranch} onEdit={onEdit} onRetry={onRetry} onOpenChanges={onOpenChanges}
+          onSwitchBranch={onSwitchBranch} onEdit={onEdit} onFork={onFork} onRetry={onRetry} onOpenChanges={onOpenChanges}
           onRequestRewind={canRewind ? setRewinding : undefined} onUndoRewind={onUndoRewind}
           imageScope={view.sessionId} onLoadImage={onLoadImage} onLoadFile={onLoadFile} />
       })}
@@ -130,6 +132,7 @@ interface TurnProps {
   disabled: boolean
   onSwitchBranch?: WorkTranscriptProps['onSwitchBranch']
   onEdit?: WorkTranscriptProps['onEdit']
+  onFork?: WorkTranscriptProps['onFork']
   onRetry?: WorkTranscriptProps['onRetry']
   onOpenChanges?: WorkTranscriptProps['onOpenChanges']
   /** Opens the rewind dialog for a user message saved with a checkpoint. */
@@ -140,7 +143,7 @@ interface TurnProps {
   onLoadFile?: LoadWorkFile
 }
 
-const TurnView = memo(function TurnView({ turn, live, running, modelName, modelIcon, tools, retry, branch, disabled, onSwitchBranch, onEdit, onRetry, onOpenChanges, onRequestRewind, onUndoRewind, imageScope, onLoadImage, onLoadFile }: TurnProps) {
+const TurnView = memo(function TurnView({ turn, live, running, modelName, modelIcon, tools, retry, branch, disabled, onSwitchBranch, onEdit, onFork, onRetry, onOpenChanges, onRequestRewind, onUndoRewind, imageScope, onLoadImage, onLoadFile }: TurnProps) {
   const { t } = useTranslation('work')
   const { steps, answer } = splitTurn(turn, live)
   const last = turn.assistants.at(-1)
@@ -161,7 +164,7 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
 
   return (
     <section className="group/turn flex flex-col gap-3" data-work-turn>
-      {turn.user ? <UserBubble message={turn.user} branch={branch} disabled={disabled} onSwitchBranch={onSwitchBranch} onEdit={onEdit}
+      {turn.user ? <UserBubble message={turn.user} branch={branch} disabled={disabled} onSwitchBranch={onSwitchBranch} onEdit={onEdit} onFork={onFork}
         onRewind={rewind} imageScope={imageScope} onLoadImage={onLoadImage} /> : null}
       {turn.command ? <CommandChip message={turn.command} /> : null}
 
@@ -785,12 +788,13 @@ function UserImage({ block, index, messageId, scope, load }: {
   )
 }
 
-function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, onRewind, imageScope, onLoadImage }: {
+function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, onFork, onRewind, imageScope, onLoadImage }: {
   message: WorkMessage
   branch?: WorkMessageBranches
   disabled: boolean
   onSwitchBranch?: WorkTranscriptProps['onSwitchBranch']
   onEdit?: WorkTranscriptProps['onEdit']
+  onFork?: WorkTranscriptProps['onFork']
   onRewind?: () => void
   imageScope: string
   onLoadImage?: WorkTranscriptProps['onLoadImage']
@@ -871,6 +875,12 @@ function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, onRewin
           {canEdit && (
             <button type="button" className={actionStyles.branchButton} disabled={disabled} aria-label={t('chat:actions.edit')} title={t('chat:actions.edit')} onClick={() => setDraft(text)}>
               <Pencil size={13} aria-hidden />
+            </button>
+          )}
+          {onFork && message.id !== 'pending-user' && (
+            <button type="button" className={actionStyles.branchButton} disabled={disabled} aria-label={t('work:session.forkHere')} title={t('work:session.forkHere')}
+              onClick={() => onFork(message.id)} data-work-user-fork>
+              <GitBranch size={13} aria-hidden />
             </button>
           )}
           {onRewind && (

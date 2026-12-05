@@ -326,6 +326,8 @@ export interface WorkSessionState {
   thinkingLevels: WorkThinkingLevel[]
   running: boolean
   permission?: WorkPermission
+  /** The preset the task uses, if any. */
+  preset?: string | null
   approvals?: WorkApproval[]
   questions?: WorkQuestion[]
   contextUsage: WorkContextUsage | null
@@ -463,6 +465,26 @@ export interface WorkSessionView extends WorkSessionState {
   notice: string | null
   commands?: WorkCommand[]
 }
+
+/** A named model, thinking level, tool permission and instructions (presets.json, Pi's format). */
+export interface WorkPreset {
+  name: string
+  provider?: string
+  model?: string
+  thinkingLevel?: WorkThinkingLevel
+  permission?: WorkPermission
+  instructions?: string
+  /** A tool list written by hand for Pi; kept, not applied. */
+  tools?: string[]
+}
+
+export interface WorkPresetList {
+  file: string
+  presets: WorkPreset[]
+}
+
+/** sessions.fork and sessions.handoff: the new task, and the text to put in its composer. */
+export type WorkStartedSession = WorkSessionView & { draft: string }
 
 export interface WorkSessionRow {
   id: string

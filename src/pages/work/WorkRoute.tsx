@@ -18,6 +18,9 @@ import { WorkApprovalRequest, WorkPermissionPicker } from '@/components/work/wor
 import { WorkQuestionCard } from '@/components/work/work-question'
 import { WorkPlanReview, WorkTodoPanel } from '@/components/work/work-plan'
 import { WorkSessionShare } from '@/components/work/work-session-share'
+import { PresetPicker } from '@/components/work/work-presets'
+import { HandoffDialog } from '@/components/work/work-handoff-dialog'
+import { saveDraft } from '@/components/work/work-drafts'
 import { WorkTimer } from '@/components/work/work-timer'
 import { activateWorkTools } from '@/lib/work-tools'
 import { activateWorkAccount, onWorkAccountModelsChanged } from '@/lib/work-account'
@@ -159,6 +162,9 @@ function WorkHome() {
   const selectedThinking = thinkingLevels.includes(thinking) ? thinking : thinkingLevels.find((level) => level !== 'off') ?? thinkingLevels[0]
   const [permission, setPermission] = useState<WorkPermission>('ask')
   const [prefill, setPrefill] = useState<{ text: string; key: number }>()
+  const presets = useWork((s) => s.presets)
+  const [preset, setPreset] = useState<string | null>(null)
+  const currentPreset = presets.find((item) => item.name === preset) ? preset : null
 
   const firstName = (user?.name || user?.email?.split('@')[0] || 'friend').split(' ')[0]
   const greeting = useMemo(
@@ -171,7 +177,22 @@ function WorkHome() {
     void store.loadWorkspaces().catch(() => {})
     void store.loadModels().catch((error) => toast.error(workErrorMessage(t, error)))
     void store.loadProviders().catch(() => {})
+    void store.loadPresets().catch(() => {})
   }, [t])
+
+  /** A preset sets the composer's model, thinking and permission; its instructions apply once the task starts. */
+  const applyPreset = (name: string | null) => {
+    setPreset(name)
+    const chosen = presets.find((item) => item.name === name)
+    if (!chosen) return
+    if (chosen.provider && chosen.model) {
+      const found = models.find((item) => item.provider === chosen.provider && item.id === chosen.model)
+      if (found) chooseModel(found)
+      else toast.warning(t('presets.modelMissing'))
+    }
+    if (chosen.thinkingLevel) setThinking(chosen.thinkingLevel)
+    if (chosen.permission) setPermission(chosen.permission)
+  }
 
   const selectCwd = (path: string | null) => {
     setCwd(path)
@@ -209,6 +230,7 @@ function WorkHome() {
         files,
         ...(model ? { provider: model.provider, modelId: model.id } : {}),
         ...(selectedThinking ? { thinkingLevel: selectedThinking } : {}),
+        ...(currentPreset ? { preset: currentPreset } : {}),
       })
       navigate(`/work/${encodeURIComponent(id)}`)
       return true
@@ -255,6 +277,7 @@ function WorkHome() {
             leading={<>
               <FolderChip current={current} workspaces={workspaces} onSelect={selectCwd} onPick={() => void pick()} />
               <WorkPermissionPicker value={permission} onChange={setPermission} />
+              <PresetPicker presets={presets} models={models} value={currentPreset} onChange={applyPreset} />
             </>}
             trailing={<>
               <ThinkingPicker levels={thinkingLevels} value={selectedThinking ?? null} onChange={setThinking} />
@@ -373,7 +396,12 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const error = useWork((s) => s.errors[sessionId])
   const providerNames = useProviderNames()
   const models = useWork((s) => s.models)
+  const presets = useWork((s) => s.presets)
+  const [handingOff, setHandingOff] = useState(false)
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'failed'>(view ? 'ready' : 'loading')
+  useEffect(() => {
+    if (!useWork.getState().presetsLoaded) void useWork.getState().loadPresets().catch(() => {})
+  }, [])
   const [panel, setPanel] = useState<{ open: boolean; tab: WorkspaceTab; visited: boolean }>(() => ({ open: false, tab: readTab(), visited: false }))
   const [atBottom, setAtBottom] = useState(true)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -476,6 +504,13 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     }
   }
   const run = (task: () => Promise<void>) => { void perform(task) }
+  /** Opens a new task with the conversation before `userId`, that message waiting in its composer. */
+  const forkAt = (userId: string) => run(async () => {
+    const name = t('session.forkName', { name: view?.name || t('session.untitled') }).slice(0, 120)
+    const { sessionId: id, draft } = await useWork.getState().forkSession(sessionId, { userId, name })
+    saveDraft(id, draft)
+    navigate(`/work/${encodeURIComponent(id)}`)
+  })
   /** Puts withdrawn queued messages back into the composer. */
   const restoreQueue = (queue: WorkQueue) => {
     const text = [...queue.steering, ...queue.followUp].filter(Boolean).join('\n\n')
@@ -593,6 +628,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
             <WorkTranscript view={view} stream={stream} models={models}
               onSwitchBranch={(userId) => run(() => useWork.getState().switchBranch(sessionId, userId))}
               onEdit={(userId, text) => perform(() => useWork.getState().editPrompt(sessionId, userId, text))}
+              onFork={view.readOnly ? undefined : forkAt}
               onRetry={() => run(() => useWork.getState().retry(sessionId))}
               onOpenChanges={view.readOnly || view.scratch ? undefined : () => showTab('changes', false)}
               onPreviewRewind={checkpoints ? previewRewind : undefined} onRewind={checkpoints ? rewind : undefined} onUndoRewind={checkpoints ? undoRewind : undefined}
@@ -678,12 +714,17 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
               <>
                 <WorkPermissionPicker value={view.permission ?? 'ask'} disabled={view.running}
                   onChange={(permission) => run(() => useWork.getState().setPermission(sessionId, permission))} />
+                <PresetPicker presets={presets} models={models} value={view.preset ?? null} disabled={view.running}
+                  onChange={(name) => run(async () => {
+                    const { modelMissing } = await useWork.getState().setPreset(sessionId, name)
+                    if (modelMissing) toast.warning(t('presets.modelMissing'))
+                  })} />
               </>
             )}
             trailing={view.readOnly ? null : (
               <>
                 <ContextMeter percent={view.contextUsage?.percent} tokens={view.contextUsage?.tokens} contextWindow={view.contextUsage?.contextWindow}
-                  disabled={view.running} onCompact={() => run(() => useWork.getState().compact(sessionId))} />
+                  disabled={view.running} onCompact={() => run(() => useWork.getState().compact(sessionId))} onHandoff={() => setHandingOff(true)} />
                 <ThinkingPicker levels={view.thinkingLevels} value={view.thinkingLevel} disabled={view.running}
                   onChange={(level) => run(() => useWork.getState().setThinkingLevel(sessionId, level))} />
                 <ModelPicker models={models} value={view.model} disabled={view.running} providerNames={providerNames}
@@ -693,6 +734,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
           />
         </div>
       </div>
+      <HandoffDialog task={handingOff ? { id: sessionId, title: view.name } : null} onClose={() => setHandingOff(false)} />
       {panel.visited && !view.readOnly && (
         <Suspense fallback={null}>
           <WorkspacePanel sessionId={sessionId} running={view.running} open={panel.open} tab={panel.tab}

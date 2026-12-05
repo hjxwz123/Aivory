@@ -63,7 +63,11 @@
     "noMatch": "No matching tasks",
     "newTaskHere": "New task in this folder",
     "newTaskIn": "New task in {{name}}",
-    "unread": "Finished, not viewed yet"
+    "unread": "Finished, not viewed yet",
+    "copy": "Duplicate task",
+    "copyName": "{{name}} (copy)",
+    "copied": "Task duplicated",
+    "handoff": "Hand off…"
   },
   "session": {
     "untitled": "Untitled task",
@@ -167,7 +171,9 @@
     "extensionMessage": "Extension message",
     "scriptCalls_one": "Called {{count}} tool",
     "scriptCalls_other": "Called {{count}} tools",
-    "scriptCallsIncomplete": "some calls not recorded"
+    "scriptCallsIncomplete": "some calls not recorded",
+    "forkHere": "Fork from here",
+    "forkName": "{{name}} (fork)"
   },
   "settings": {
     "title": "Work models and keys",
@@ -250,7 +256,11 @@
     "checkpoint_missing": "This message has no saved files",
     "checkpoint_failed": "Couldn’t rewind the files",
     "git_unavailable": "File checkpoints need Git",
-    "too_many_files": "The folder has too many files for checkpoints"
+    "too_many_files": "The folder has too many files for checkpoints",
+    "nothing_to_copy": "This task has no conversation to copy yet",
+    "nothing_to_hand_off": "This task has no conversation to hand off yet",
+    "preset_not_found": "This preset no longer exists",
+    "handoff_failed": "Could not write the handoff"
   },
   "workspace": {
     "title": "Workspace",
@@ -1017,5 +1027,41 @@
     "failed": "{{source}} failed: {{error}}",
     "startFailed": "Could not start. Try again later",
     "loadFailed": "Could not read the installed packages."
+  },
+  "presets": {
+    "title": "Presets",
+    "body": "Save a model, thinking level, tool permission and standing instructions under one name, and apply them when you start or switch a task. Instructions join the task's system prompt; editing a preset later only affects tasks that apply it afterwards.",
+    "picker": "Preset",
+    "none": "No preset",
+    "manage": "Manage presets…",
+    "new": "New preset",
+    "edit": "Edit preset",
+    "editNamed": "Edit {{name}}",
+    "removeNamed": "Delete {{name}}",
+    "name": "Name",
+    "namePlaceholder": "e.g. Code review",
+    "model": "Model",
+    "keep": "Keep as is",
+    "unavailableModel": "{{model}} (not available here)",
+    "instructions": "Instructions",
+    "instructionsPlaceholder": "e.g. Review only, never edit files. List issues by severity with file and line.",
+    "instructionsHint": "Added to the system prompt for every request in the task.",
+    "saved": "Preset saved",
+    "removed": "Preset deleted",
+    "keepsAll": "Keeps the task's current settings",
+    "hint": "Pick one from \"Preset\" next to the message box. You can also edit presets.json in the agent folder (Pi's format).",
+    "empty": "No presets yet.",
+    "modelMissing": "The preset's model isn't available on this computer, so the current model stays."
+  },
+  "handoff": {
+    "title": "Hand off to a new task",
+    "body": "The model writes a self-contained brief for your next goal from the conversation in \"{{name}}\". It becomes the new task's draft, so you can edit it before sending.",
+    "goal": "Next goal",
+    "placeholder": "e.g. Now do the same for the team plan",
+    "hint": "The new task uses the same folder, model and permission. ⌘/Ctrl + Enter to start.",
+    "writing": "Writing the handoff, usually 10–20 seconds…",
+    "start": "Hand off",
+    "ready": "The handoff is in the new task's message box. Review it and send.",
+    "menuHint": "Start a new task from a summary written for your next goal; keeps more of what matters than compacting."
   }
 }

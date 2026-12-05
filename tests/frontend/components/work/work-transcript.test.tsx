@@ -241,6 +241,19 @@ describe('work transcript', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('provider unavailable')
   })
 
+  it('forks from one of the user\'s messages, but not while the agent works', async () => {
+    const onFork = vi.fn()
+    await act(async () => root.render(createElement(WorkTranscript, { view: base, stream: base.stream, onFork })))
+    const fork = container.querySelector<HTMLButtonElement>('[data-work-user-fork]')!
+    expect(fork.getAttribute('aria-label')).toBe('work:session.forkHere')
+    await act(async () => fork.click())
+    expect(onFork).toHaveBeenCalledWith('u')
+    await act(async () => root.render(createElement(WorkTranscript, { view: { ...base, running: true }, stream: base.stream, onFork })))
+    expect(container.querySelector<HTMLButtonElement>('[data-work-user-fork]')!.disabled).toBe(true)
+    await act(async () => root.render(createElement(WorkTranscript, { view: base, stream: base.stream })))
+    expect(container.querySelector('[data-work-user-fork]')).toBeNull()
+  })
+
 })
 
 describe('work mode gating', () => {

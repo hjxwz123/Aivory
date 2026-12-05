@@ -24,6 +24,7 @@ const FORWARDED = new Set([
   'tools.sync', 'tools.putSkillFiles', 'tools.respond', 'tools.summary',
   'mcp.list', 'mcp.setValues', 'mcp.setServer', 'mcp.add', 'mcp.remove', 'mcp.reload',
   'packages.list', 'packages.install', 'packages.update', 'packages.remove',
+  'sessions.fork', 'sessions.handoff', 'presets.list', 'presets.save', 'presets.remove', 'session.setPreset',
 ])
 const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])
 const MAX_ACCOUNT_MODELS = 100
