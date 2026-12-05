@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Download, ExternalLink, Eye, Plus, Search, ShieldCheck } from '@/components/icons'
+import { Download, ExternalLink, Eye, Loader2, Plus, Search, ShieldCheck } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/hooks/use-toast'
 import type { WorkMarketItem, WorkMarketKind, WorkMcpView, WorkSkillEntry } from '@/lib/desktop-agent'
@@ -16,9 +16,10 @@ import { WorkEmptyState, WorkNotice } from './work-ui'
  * (its popular items first), or the matches for the search. Installing copies
  * one to this computer, where it joins 我的.
  */
-export function WorkDiscover({ kind, query, installedIds, onSkills, onConnectors }: {
+export function WorkDiscover({ kind, query, scrollRef, installedIds, onSkills, onConnectors }: {
   kind: WorkMarketKind
   query: string
+  scrollRef: RefObject<HTMLDivElement | null>
   /** ModelScope ids already installed here. */
   installedIds: ReadonlySet<string>
   onSkills: (installed: WorkSkillEntry[]) => void
@@ -30,6 +31,28 @@ export function WorkDiscover({ kind, query, installedIds, onSkills, onConnectors
   const [busy, setBusy] = useState<string | null>(null)
   const [installing, setInstalling] = useState<WorkMarketItem | null>(null)
   const searching = Boolean(market.search)
+  const tailRef = useRef<HTMLDivElement>(null)
+  const canObserve = typeof IntersectionObserver !== 'undefined'
+  const { more, loadingMore, moreFailed, loadMore } = market
+
+  useEffect(() => {
+    const root = scrollRef.current
+    const tail = tailRef.current
+    if (!root || !tail || !canObserve || !more || loadingMore || moreFailed) return
+
+    let active = true
+    const observer = new IntersectionObserver((entries) => {
+      if (!active || !entries.some((entry) => entry.isIntersecting)) return
+      active = false
+      observer.disconnect()
+      loadMore()
+    }, { root })
+    observer.observe(tail)
+    return () => {
+      active = false
+      observer.disconnect()
+    }
+  }, [scrollRef, canObserve, more, loadingMore, moreFailed, loadMore])
 
   const install = async (item: WorkMarketItem) => {
     if (kind === 'mcp') {
@@ -65,7 +88,12 @@ export function WorkDiscover({ kind, query, installedIds, onSkills, onConnectors
           {t('library.fromModelScope')}<ExternalLink size={11} aria-hidden />
         </a>
       </div>
-      {market.status === 'loading' ? <WorkCardSkeletons /> : market.status === 'failed' ? (
+      {market.status === 'loading' ? (
+        <>
+          <p aria-hidden="true" className="pb-3 text-[13px] text-[var(--color-fg-muted)]">{t('tools.loading')}</p>
+          <WorkCardSkeletons />
+        </>
+      ) : market.status === 'failed' ? (
         <WorkNotice tone="danger" action={<Button size="xs" variant="ghost" onClick={market.retry}>{t('memory.retry')}</Button>}>
           {t('library.marketFailed')}
         </WorkNotice>
@@ -104,15 +132,21 @@ export function WorkDiscover({ kind, query, installedIds, onSkills, onConnectors
               )
             })}
           </WorkCardGrid>
-          {(market.more || market.moreFailed) && (
-            <div className="flex flex-col items-center gap-1.5 pt-5">
-              <Button size="sm" variant="secondary" loading={market.loadingMore} onClick={market.loadMore}>
-                {market.moreFailed ? t('memory.retry') : t('library.loadMore')}
-              </Button>
-              {market.moreFailed && <p role="alert" className="text-xs text-[var(--color-danger)]">{t('library.marketFailed')}</p>}
+          {(more || moreFailed) && (
+            <div ref={tailRef} className="flex min-h-5 flex-col items-center gap-1.5 pt-5">
+              {loadingMore ? (
+                <p role="status" className="flex items-center gap-2 text-[13px] text-[var(--color-fg-muted)]">
+                  <Loader2 size={14} aria-hidden className="animate-spin motion-reduce:animate-none" />{t('tools.loading')}
+                </p>
+              ) : (moreFailed || !canObserve) && (
+                <Button size="sm" variant="secondary" onClick={loadMore}>
+                  {moreFailed ? t('memory.retry') : t('library.loadMore')}
+                </Button>
+              )}
+              {moreFailed && <p role="alert" className="text-xs text-[var(--color-danger)]">{t('library.marketFailed')}</p>}
             </div>
           )}
-          {!market.more && !market.moreFailed && market.capped && !searching && (
+          {!more && !moreFailed && market.capped && !searching && (
             <p className="pt-5 text-center text-xs text-[var(--color-fg-subtle)]">{t('library.mcpCapped')}</p>
           )}
         </>

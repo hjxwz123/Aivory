@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { WorkMarketItem, WorkMcpView, WorkSkillEntry } from '@/lib/desktop-agent'
+import type { WorkMarketItem, WorkMarketPage, WorkMcpView, WorkSkillEntry } from '@/lib/desktop-agent'
 
 const mocks = vi.hoisted(() => ({
   call: vi.fn(),
@@ -102,7 +102,7 @@ const type = async (field: HTMLInputElement | HTMLTextAreaElement, value: string
   })
 }
 
-async function renderPage() {
+async function mountPage() {
   await act(async () => root.render(
     <TooltipProvider>
       <MemoryRouter initialEntries={['/work/tools']}>
@@ -113,11 +113,32 @@ async function renderPage() {
       </MemoryRouter>
     </TooltipProvider>,
   ))
+}
+
+async function renderPage() {
+  await mountPage()
   await vi.waitFor(() => expect(host.querySelector('[data-work-discover] [data-work-market-item]')).not.toBeNull())
+}
+
+function mockBottomObserver() {
+  const observers: Array<{
+    root: IntersectionObserverInit['root']
+    notify: (isIntersecting: boolean) => void
+    disconnect: ReturnType<typeof vi.fn>
+  }> = []
+  vi.stubGlobal('IntersectionObserver', class {
+    observe = vi.fn()
+    disconnect = vi.fn()
+    constructor(callback: (entries: Pick<IntersectionObserverEntry, 'isIntersecting'>[]) => void, options?: IntersectionObserverInit) {
+      observers.push({ root: options?.root, notify: (isIntersecting) => callback([{ isIntersecting }]), disconnect: this.disconnect })
+    }
+  })
+  return observers
 }
 
 it('opens on ModelScope skills as cards and installs one into Mine', async () => {
   await renderPage()
+  expect(find('tools.skills')?.getAttribute('aria-pressed')).toBe('true')
   expect(mocks.call).toHaveBeenCalledWith('market.list', { kind: 'skill', search: '', page: 1, locale: 'zh' })
   const cards = [...host.querySelectorAll('[data-work-market-item]')]
   expect(cards.map((card) => card.getAttribute('data-work-market-item'))).toEqual(['@anthropics/skill-creator', 'iic/fun-denoise'])
@@ -136,13 +157,19 @@ it('opens on ModelScope skills as cards and installs one into Mine', async () =>
   expect([...mine.querySelectorAll('[data-work-skill]')].map((card) => card.getAttribute('data-work-skill'))).toEqual(['weekly-report', 'fun-denoise', 'skill-creator'])
   expect(mine.querySelector('[data-work-skill="fun-denoise"]')?.textContent).toContain('library.modelScope · iic')
   expect(mine.querySelector('[data-work-skill="weekly-report"]')?.textContent).toContain('library.localSkill')
+
+  await click('library.connectorsTab')
+  expect(find('library.connectorsTab')?.getAttribute('aria-pressed')).toBe('true')
+  expect(host.textContent).toContain('library.mineEmptyConnectors')
+  expect(host.querySelector('[data-work-discover]')).toBeNull()
   // Nothing about the Aivory account is asked for.
   expect(mocks.call.mock.calls.map(([method]) => method)).not.toContain('tools.sync')
 })
 
 it('searches ModelScope, loads more pages and notes the MCP window', async () => {
+  vi.stubGlobal('IntersectionObserver', undefined)
   await renderPage()
-  await tab('mcp')
+  await click('library.connectorsTab')
   await vi.waitFor(() => expect(host.querySelector('[data-work-market-item="@amap/amap-maps"]')).not.toBeNull())
   expect(mocks.call).toHaveBeenCalledWith('market.list', { kind: 'mcp', search: '', page: 1, locale: 'zh' })
   expect(host.querySelector('[data-work-market-item="@amap/amap-maps"]')?.textContent).toContain('library.verified')
@@ -152,12 +179,89 @@ it('searches ModelScope, loads more pages and notes the MCP window', async () =>
 
   const search = host.querySelector<HTMLInputElement>('input[type="search"]')!
   expect(search.placeholder).toBe('library.searchMarketConnectors')
-  await type(search, '高德')
-  await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledWith('market.list', { kind: 'mcp', search: '高德', page: 1, locale: 'zh' }))
-  await vi.waitFor(() => expect(host.querySelectorAll('[data-work-market-item]')).toHaveLength(1))
-  expect(host.textContent).toContain('library.results')
-  await type(search, '')
-  await vi.waitFor(() => expect(host.querySelectorAll('[data-work-market-item]')).toHaveLength(2))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await type(search, '高德')
+    expect(host.textContent).toContain('tools.loading')
+    await act(async () => vi.advanceTimersByTimeAsync(350))
+    expect(mocks.call).toHaveBeenCalledWith('market.list', { kind: 'mcp', search: '高德', page: 1, locale: 'zh' })
+    expect(host.querySelectorAll('[data-work-market-item]')).toHaveLength(1)
+    expect(host.textContent).toContain('library.results')
+    await type(search, '')
+    expect(host.querySelectorAll('[data-work-market-item]')).toHaveLength(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('shows ModelScope loading and appends the next page once when the bottom is reached', async () => {
+  const observers = mockBottomObserver()
+  let resolveFirst!: (page: WorkMarketPage) => void
+  let resolveNext!: (page: WorkMarketPage) => void
+  const first = new Promise<WorkMarketPage>((resolve) => { resolveFirst = resolve })
+  const next = new Promise<WorkMarketPage>((resolve) => { resolveNext = resolve })
+  const base = mocks.call.getMockImplementation()!
+  mocks.call.mockImplementation((method: string, params?: Record<string, unknown>) =>
+    method === 'market.list' ? params?.page === 1 ? first : next : base(method, params))
+
+  await mountPage()
+  expect(host.querySelector('[role="status"][aria-label="tools.loading"]')).not.toBeNull()
+  expect(host.textContent).toContain('tools.loading')
+  expect(observers).toHaveLength(0)
+
+  await act(async () => resolveFirst({ kind: 'skill', items: skillItems, total: 3, page: 1, more: true, capped: false }))
+  expect(observers).toHaveLength(1)
+  const bottom = observers[0]
+  expect(bottom.root).toBe(host.querySelector('.overflow-y-auto'))
+  expect(find('library.loadMore')).toBeUndefined()
+  await act(async () => bottom.notify(false))
+  expect(mocks.call.mock.calls.filter(([method]) => method === 'market.list')).toHaveLength(1)
+
+  await act(async () => {
+    bottom.notify(true)
+    bottom.notify(true)
+  })
+  expect(mocks.call.mock.calls.filter(([method]) => method === 'market.list')).toHaveLength(2)
+  expect(mocks.call).toHaveBeenCalledWith('market.list', { kind: 'skill', search: '', page: 2, locale: 'zh' })
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('tools.loading')
+  const firstCard = host.querySelector('[data-work-market-item]')
+  expect(firstCard).not.toBeNull()
+
+  const newSkill = item('example/notes', 'notes')
+  await act(async () => resolveNext({ kind: 'skill', items: [skillItems[0], newSkill], total: 3, page: 2, more: false, capped: false }))
+  expect(host.querySelector('[data-work-market-item]')).toBe(firstCard)
+  expect([...host.querySelectorAll('[data-work-market-item]')].map((card) => card.getAttribute('data-work-market-item')))
+    .toEqual([...skillItems.map(({ id }) => id), newSkill.id])
+  expect(host.querySelector('[role="status"]')).toBeNull()
+  expect(bottom.disconnect).toHaveBeenCalled()
+  expect(observers).toHaveLength(1)
+})
+
+it('keeps the connector results and retries the failed page without auto-retrying', async () => {
+  const observers = mockBottomObserver()
+  const base = mocks.call.getMockImplementation()!
+  let fail = true
+  mocks.call.mockImplementation(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'market.list' && params?.kind === 'mcp' && params?.page === 2 && fail) throw new Error('offline')
+    return base(method, params)
+  })
+
+  await renderPage()
+  await click('library.connectorsTab')
+  await vi.waitFor(() => expect(host.querySelector('[data-work-market-item="@amap/amap-maps"]')).not.toBeNull())
+  const bottom = observers.at(-1)!
+  await act(async () => bottom.notify(true))
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('library.marketFailed')
+  expect(host.querySelectorAll('[data-work-market-item]')).toHaveLength(2)
+  await act(async () => bottom.notify(true))
+
+  const pageCalls = () => mocks.call.mock.calls.filter(([method, params]) => method === 'market.list' && params.kind === 'mcp').map(([, params]) => params.page)
+  expect(pageCalls()).toEqual([1, 2])
+  fail = false
+  await click('memory.retry')
+  expect(pageCalls()).toEqual([1, 2, 2])
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+  expect(host.textContent).toContain('library.mcpCapped')
 })
 
 it('installs a ModelScope connector with the values its config leaves open', async () => {
@@ -175,7 +279,7 @@ it('installs a ModelScope connector with the values its config leaves open', asy
     return base(method, params)
   })
   await renderPage()
-  await tab('mcp')
+  await click('library.connectorsTab')
   await vi.waitFor(() => expect(host.querySelector('[data-work-market-item="@amap/amap-maps"]')).not.toBeNull())
 
   await click('library.installNamed Hosted only')
@@ -208,7 +312,7 @@ it('shows a retry when ModelScope cannot be reached', async () => {
     return base(method, params)
   })
   await renderPage()
-  await tab('mcp')
+  await click('library.connectorsTab')
   await vi.waitFor(() => expect(host.textContent).toContain('library.marketFailed'))
   fail = false
   await click('memory.retry')
