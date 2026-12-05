@@ -9,11 +9,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/hooks/use-toast'
+import { resolveLucideIcon } from '@/lib/lucide-icons'
 import { agentCall, subscribeAgent, type WorkMcpExposure, type WorkMcpLocal, type WorkMcpShared, type WorkMcpView } from '@/lib/desktop-agent'
 import { workLibraryErrorKey } from './work-errors'
 import { splitCommand } from './work-format'
+import { useWorkOfficial } from './use-work-official'
 import { WorkImportDialog, WorkRemoveResource } from './work-library-dialog'
-import { WorkResourceMenu, WorkResourceRow } from './work-library-ui'
+import { WorkOfficialSection } from './work-library-official'
+import { WorkLibraryLine, WorkLibrarySection, WorkResourceMenu, WorkResourceRow } from './work-library-ui'
 import { WorkEmptyState, WorkNotice } from './work-ui'
 
 const EXPOSURES: WorkMcpExposure[] = ['codemode', 'deferred', 'direct', 'hidden']
@@ -175,6 +178,7 @@ export function WorkMcpSettings({ view, onViewChange, query, dialog, onCloseDial
   const [selected, setSelected] = useState<ConnectorKey | null>(null)
   const [removing, setRemoving] = useState<{ name: string; id?: string; title: string } | null>(null)
   const [editing, setEditing] = useState<{ name: string; config: string } | null>(null)
+  const official = useWorkOfficial('mcp')
 
   const load = useCallback(async () => {
     try {
@@ -226,65 +230,76 @@ export function WorkMcpSettings({ view, onViewChange, query, dialog, onCloseDial
     return [name, server.description, server.url, connector.source === 'local' ? connector.server.command : undefined]
       .some((value) => value?.toLowerCase().includes(term))
   })
+  const officialRows = official.items.filter((item) => [item.name, item.description].some((value) => value.toLowerCase().includes(term)))
+  const nothingMatches = Boolean(term) && Boolean(view) && !rows.length && !officialRows.length
   const details = selected && connectors.find((connector) => connector.source === selected.source &&
     (connector.source === 'account' ? connector.server.id : connector.server.name) === selected.id)
 
   return (
     <>
-      {failed && !view ? (
-        <WorkNotice tone="danger" action={<Button variant="ghost" size="xs" onClick={() => void load()}>{t('memory.retry')}</Button>}>
-          {t('mcp.loadFailed')}
-        </WorkNotice>
-      ) : !view ? (
-        <div role="status" aria-label={t('tools.loading')} className="flex h-24 items-center justify-center text-[var(--color-fg-faint)]">
-          <Loader2 size={16} aria-hidden className="animate-spin motion-reduce:animate-none" />
-        </div>
-      ) : (
-        <>
-          {view.errors.length > 0 && (
-            <details className="mb-2 rounded-[10px] bg-[var(--color-warning-soft)] px-3 py-2 text-[13px]" data-work-mcp-errors>
-              <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
-                {t('library.connectorErrors')}
-              </summary>
-              <ul className="mt-2 space-y-1 text-xs text-[var(--color-fg-muted)]">
-                {view.errors.map((error) => <li key={error} className="[overflow-wrap:anywhere]">{error}</li>)}
-              </ul>
-            </details>
+      {nothingMatches ? <WorkEmptyState icon={Blocks} title={t('library.noMatches')} /> : (
+        <div className="space-y-7 pt-2">
+          <WorkOfficialSection kind="mcp" official={official} rows={officialRows} searching={Boolean(term)}
+            addedIds={view?.shared.map(({ id }) => id) ?? []} onAdded={(next) => { onViewChange(next); setFailed(false) }} />
+          {!(term && view && !rows.length) && (
+            <WorkLibrarySection title={t('library.mine')} count={view ? rows.length : undefined} data-work-mine="mcp">
+              {failed && !view ? (
+                <WorkNotice tone="danger" action={<Button variant="ghost" size="xs" onClick={() => void load()}>{t('memory.retry')}</Button>}>
+                  {t('mcp.loadFailed')}
+                </WorkNotice>
+              ) : !view ? (
+                <div role="status" aria-label={t('tools.loading')} className="flex h-14 items-center justify-center text-[var(--color-fg-faint)]">
+                  <Loader2 size={16} aria-hidden className="animate-spin motion-reduce:animate-none" />
+                </div>
+              ) : (
+                <>
+                  {view.errors.length > 0 && (
+                    <details className="mb-2 rounded-[10px] bg-[var(--color-warning-soft)] px-3 py-2 text-[13px]" data-work-mcp-errors>
+                      <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+                        {t('library.connectorErrors')}
+                      </summary>
+                      <ul className="mt-2 space-y-1 text-xs text-[var(--color-fg-muted)]">
+                        {view.errors.map((error) => <li key={error} className="[overflow-wrap:anywhere]">{error}</li>)}
+                      </ul>
+                    </details>
+                  )}
+                  {rows.length ? (
+                    <ul className="quiet-list" aria-label={t('library.mine')}>
+                      {rows.map((connector) => {
+                        const { server } = connector
+                        const shared = connector.source === 'account' ? connector.server : null
+                        const local = connector.source === 'local' ? connector.server : null
+                        const name = shared?.title ?? server.name
+                        const id = shared?.id ?? server.name
+                        const Icon = shared ? resolveLucideIcon(shared.icon) ?? Cloud : local?.transport === 'stdio' ? Terminal : Globe
+                        const missingPath = shared?.fields.some((field) => field.kind === 'path' && !field.set)
+                        const status = shared?.shadowed ? t('library.connectorConflict') : server.enabled && missingPath ? t('library.needsCredentials') : null
+                        const open = () => setSelected({ source: connector.source, id })
+                        return (
+                          <WorkResourceRow key={`${connector.source}:${id}`} icon={<Icon size={16} aria-hidden />} name={name}
+                            detail={status ? undefined : server.description || server.url || local?.command}
+                            status={status ? (
+                              <p className="mt-0.5 flex items-center gap-1 text-[12.5px] text-[var(--color-fg-muted)]">
+                                {missingPath && !shared?.shadowed && <KeyRound size={12} aria-hidden className="shrink-0 text-[var(--color-warning)]" />}
+                                <span className="truncate" title={status}>{status}</span>
+                              </p>
+                            ) : undefined}
+                            onOpen={open} data-work-mcp-shared={shared?.name} data-work-mcp-local={local?.name}>
+                            <Switch checked={server.enabled && !shared?.shadowed} disabled={busy || shared?.shadowed}
+                              aria-label={t('mcp.enable', { name })}
+                              onCheckedChange={(enabled) => void run('mcp.setServer', { name: server.name, ...(local ? { local: true } : {}), enabled })} />
+                            <WorkResourceMenu name={name} busy={busy} onConfigure={open}
+                              onRemove={() => setRemoving({ name: server.name, id: shared?.id, title: name })} />
+                          </WorkResourceRow>
+                        )
+                      })}
+                    </ul>
+                  ) : <WorkLibraryLine>{t('library.mineNoConnectors')}</WorkLibraryLine>}
+                </>
+              )}
+            </WorkLibrarySection>
           )}
-          {rows.length ? (
-            <ul className="quiet-list" aria-label={t('library.connectorsTab')}>
-              {rows.map((connector) => {
-                const { server } = connector
-                const shared = connector.source === 'account' ? connector.server : null
-                const local = connector.source === 'local' ? connector.server : null
-                const name = shared?.title ?? server.name
-                const id = shared?.id ?? server.name
-                const Icon = shared ? Cloud : local?.transport === 'stdio' ? Terminal : Globe
-                const missingPath = shared?.fields.some((field) => field.kind === 'path' && !field.set)
-                const status = shared?.shadowed ? t('library.connectorConflict') : server.enabled && missingPath ? t('library.needsCredentials') : null
-                const open = () => setSelected({ source: connector.source, id })
-                return (
-                  <WorkResourceRow key={`${connector.source}:${id}`} icon={<Icon size={16} aria-hidden />} name={name}
-                    detail={status ? undefined : server.description || server.url || local?.command}
-                    status={status ? (
-                      <p className="mt-0.5 flex items-center gap-1 text-[12.5px] text-[var(--color-fg-muted)]">
-                        {missingPath && !shared?.shadowed && <KeyRound size={12} aria-hidden className="shrink-0 text-[var(--color-warning)]" />}
-                        <span className="truncate" title={status}>{status}</span>
-                      </p>
-                    ) : undefined}
-                    onOpen={open} data-work-mcp-shared={shared?.name} data-work-mcp-local={local?.name}>
-                    <Switch checked={server.enabled && !shared?.shadowed} disabled={busy || shared?.shadowed}
-                      aria-label={t('mcp.enable', { name })}
-                      onCheckedChange={(enabled) => void run('mcp.setServer', { name: server.name, ...(local ? { local: true } : {}), enabled })} />
-                    <WorkResourceMenu name={name} busy={busy} onConfigure={open}
-                      onRemove={() => setRemoving({ name: server.name, id: shared?.id, title: name })} />
-                  </WorkResourceRow>
-                )
-              })}
-            </ul>
-          ) : <WorkEmptyState icon={Blocks} title={t(term ? 'library.noMatches' : 'library.noConnectors')}
-            description={term ? undefined : t('library.scope')} />}
-        </>
+        </div>
       )}
       {dialog === 'import' && <WorkImportDialog kind="mcp" installedIds={view?.shared.map(({ id }) => id) ?? []}
         onImport={(next) => { onViewChange(next); setFailed(false) }} onClose={onCloseDialog} />}
