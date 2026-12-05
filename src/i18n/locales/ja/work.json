@@ -95,7 +95,10 @@
       "publish_artifact": "Artifact を公開",
       "generate_image": "画像を生成",
       "memory": "メモリ",
-      "subagent": "サブエージェント"
+      "subagent": "サブエージェント",
+      "todo": "ToDo",
+      "submit_plan": "プラン",
+      "github_issue": "GitHub Issue"
     },
     "model": "モデル",
     "thinkingLevel": "思考レベル",
@@ -233,7 +236,11 @@
     "message_not_found": "このメッセージが見つかりません。",
     "retry_unavailable": "再試行できる中断されたリクエストがありません。",
     "compaction_failed": "コンテキストを圧縮できませんでした。しばらくしてから再試行してください。",
-    "open_failed": "このフォルダーを開けませんでした。"
+    "open_failed": "このフォルダーを開けませんでした。",
+    "checkpoint_missing": "このメッセージには保存されたファイルがありません",
+    "checkpoint_failed": "ファイルを巻き戻せませんでした",
+    "git_unavailable": "チェックポイントには Git が必要です",
+    "too_many_files": "ファイルが多すぎてチェックポイントを保存できません"
   },
   "workspace": {
     "title": "ワークスペース",
@@ -387,6 +394,10 @@
       "full": {
         "label": "フルアクセス",
         "description": "読み取り、変更、コマンド実行を確認なしで行います。"
+      },
+      "plan": {
+        "label": "プラン",
+        "description": "まず読み取りだけで調査して計画を提案し、承認後に変更を始めます。"
       }
     },
     "request": "ツールの承認リクエスト",
@@ -406,7 +417,33 @@
     "cancel": "キャンセル",
     "denyAndSend": "拒否して送信",
     "fromAgent": "サブエージェント {{agent}}",
-    "requestAgent": "フォルダのサブエージェントを実行：{{tool}}"
+    "requestAgent": "フォルダのサブエージェントを実行：{{tool}}",
+    "safety": "安全",
+    "guard": {
+      "label": "危険な操作を確認",
+      "description": "ファイル削除、強制プッシュ、公開、シークレットの変更は、フルアクセスでも必ず確認します。"
+    },
+    "checkpoints": {
+      "label": "ファイルのチェックポイント",
+      "description": "送信のたびにフォルダのファイルを保存し、任意のメッセージの前に戻せます。"
+    },
+    "risks": {
+      "delete": "ファイルを削除",
+      "git": "Git 履歴の書き換えや変更の破棄",
+      "admin": "管理者として実行",
+      "remote-script": "ネットから取得したスクリプトを実行",
+      "system": "システムやディスクを変更",
+      "permissions": "ファイル権限を変更",
+      "credentials": "鍵や認証情報に触れる",
+      "publish": "公開またはデプロイ",
+      "database": "データベースのデータを削除",
+      "secrets": "シークレットファイルを編集",
+      "git-internals": ".git の内部を編集",
+      "dependencies": "依存フォルダを編集",
+      "outside": "フォルダ外のファイルを編集"
+    },
+    "riskGuard": "危険な操作のため確認が必要です",
+    "riskOnce": "この種の変更は毎回確認します"
   },
   "notifications": {
     "done": {
@@ -551,7 +588,9 @@
     "builtinMemory": "メモリ",
     "builtinMemoryBody": "好みやプロジェクトの知見を記憶します",
     "builtinSubagent": "サブエージェント",
-    "builtinSubagentBody": "調査・計画・レビューを独立したコンテキストのサブエージェントに任せます"
+    "builtinSubagentBody": "調査・計画・レビューを独立したコンテキストのサブエージェントに任せます",
+    "builtinTodo": "ToDo リスト",
+    "builtinTodoBody": "長いタスクの手順を並べ、進み具合を更新します"
   },
   "voice": {
     "start": "音声入力",
@@ -743,5 +782,75 @@
     "agentTools": "ツール：{{tools}}",
     "agentAllTools": "ツール：タスクと同じ",
     "workflows": "入力欄で / を入力するとワークフローを実行できます："
+  },
+  "todo": {
+    "title": "ToDo",
+    "progress": "{{done}}/{{total}}"
+  },
+  "plan": {
+    "title": "プラン",
+    "reviewTitle": "プランの準備ができました",
+    "reviewBody": "承認するとプランモードを終了し、手順どおりに変更を始めます。",
+    "dismiss": "今はしない",
+    "steps": "{{count}} ステップ",
+    "feedbackLabel": "修正内容",
+    "feedbackPlaceholder": "プランの変更点をエージェントに伝える…",
+    "refine": "プランを修正",
+    "runFull": "フルアクセスで実行",
+    "runAsk": "プランを実行",
+    "cancel": "キャンセル",
+    "sendFeedback": "修正を送信",
+    "decision": {
+      "approved": {
+        "ask": "承認済み · 変更前に確認",
+        "full": "承認済み · フルアクセス"
+      },
+      "refine": "修正を依頼",
+      "dismissed": "未実行",
+      "stopped": "停止"
+    }
+  },
+  "rewind": {
+    "title": "ファイルを巻き戻す",
+    "body": "フォルダのファイルをこのメッセージを送る前の状態に戻します。会話はそのままで、あとから取り消せます。",
+    "loading": "ファイルを比較しています…",
+    "nothing": "このメッセージ以降、ファイルは変わっていません。",
+    "count": "{{count}} 個のファイルが変わります",
+    "note": ".gitignore で無視されたファイル、依存フォルダ、10 MB を超える新しいファイルは対象外です。",
+    "cancel": "キャンセル",
+    "confirm": "巻き戻す",
+    "button": "このメッセージの前までファイルを巻き戻す",
+    "undoTurn": "変更を取り消す",
+    "notice": "ファイルの巻き戻し",
+    "restoredNotice": "{{count}} 個のファイルをこのメッセージの前に戻しました",
+    "undoneNotice": "巻き戻しを取り消しました（{{count}} 個のファイル）",
+    "wasUndone": "取り消し済み",
+    "undo": "取り消す",
+    "more": "ほか {{count}} 個のファイル",
+    "done": "{{count}} 個のファイルを巻き戻しました",
+    "action": {
+      "added": "削除",
+      "modified": "元に戻す",
+      "deleted": "復元"
+    },
+    "status": {
+      "added": "削除済み",
+      "modified": "元に戻した",
+      "deleted": "復元済み"
+    }
+  },
+  "issues": {
+    "label": "GitHub Issue",
+    "openIn": "{{repo}} · オープンな Issue",
+    "loading": "Issue を読み込み中…",
+    "empty": "一致する Issue はありません",
+    "none": "オープンな Issue はありません",
+    "unavailable": {
+      "gh_missing": "GitHub CLI（gh）をインストールすると Issue を参照できます",
+      "gh_auth": "ターミナルで gh auth login を実行して GitHub CLI にサインイン",
+      "gh_failed": "今は Issue を読み込めません",
+      "not_found": "リポジトリが見つかりません",
+      "not_github": "このフォルダは GitHub リポジトリではありません"
+    }
   }
 }

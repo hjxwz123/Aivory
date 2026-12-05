@@ -52,10 +52,12 @@ export interface WorkToolCatalog {
 }
 
 /**
- * Built-in tools listed in the menu with their own on/off switch. Memory is
- * local to this computer, so it does not depend on the server's features.
+ * Built-ins with their own on/off switch: tools in the tools menu, and the
+ * guardrails and file checkpoints in the permission menu. All but artifacts and
+ * image generation are local to this computer, so they do not depend on the
+ * server's features (and apply when signed out).
  */
-export type WorkBuiltin = 'artifacts' | 'image_generation' | 'memory' | 'subagent'
+export type WorkBuiltin = 'artifacts' | 'image_generation' | 'memory' | 'subagent' | 'todo' | 'guard' | 'checkpoints'
 export const builtinKey = (id: WorkBuiltin) => `builtin:${id}`
 
 const OFF_KEY = 'aivory.work.toolsOff'
@@ -117,6 +119,16 @@ export function setWorkToolEnabled(key: string, enabled: boolean) {
   void syncWorkTools()
 }
 
+function localFeatures() {
+  return {
+    memory: !off.has(builtinKey('memory')),
+    subagent: !off.has(builtinKey('subagent')),
+    todo: !off.has(builtinKey('todo')),
+    guard: !off.has(builtinKey('guard')),
+    checkpoints: !off.has(builtinKey('checkpoints')),
+  }
+}
+
 async function push(agent: Bridge, value: WorkToolCatalog) {
   const servers = value.servers.filter((server) => !off.has(serverKey(server.id))).map((server) => ({
     id: server.id, kind: server.kind, name: server.name, icon: server.icon, description: server.description,
@@ -127,8 +139,7 @@ async function push(agent: Bridge, value: WorkToolCatalog) {
   const features = {
     artifacts: value.features?.artifacts === true && !off.has(builtinKey('artifacts')),
     imageGeneration: value.features?.image_generation === true && !off.has(builtinKey('image_generation')),
-    memory: !off.has(builtinKey('memory')),
-    subagent: !off.has(builtinKey('subagent')),
+    ...localFeatures(),
   }
   const reply = await agent.call('tools.sync', { servers, skills, features })
   if (!reply.ok) return
@@ -149,7 +160,7 @@ async function runSync() {
     catalog = EMPTY
     loaded = false
     emit()
-    await agent.call('tools.sync', { servers: [], skills: [] })
+    await agent.call('tools.sync', { servers: [], skills: [], features: localFeatures() })
     return
   }
   try {

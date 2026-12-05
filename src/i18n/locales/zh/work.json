@@ -95,7 +95,10 @@
       "publish_artifact": "发布 Artifact",
       "generate_image": "生成图片",
       "memory": "记忆",
-      "subagent": "子代理"
+      "subagent": "子代理",
+      "todo": "待办",
+      "submit_plan": "提交计划",
+      "github_issue": "GitHub Issue"
     },
     "model": "模型",
     "thinkingLevel": "思考强度",
@@ -233,7 +236,11 @@
     "message_not_found": "找不到这条消息。",
     "retry_unavailable": "没有可重试的中断请求。",
     "compaction_failed": "压缩上下文失败，请稍后重试。",
-    "open_failed": "无法打开这个文件夹。"
+    "open_failed": "无法打开这个文件夹。",
+    "checkpoint_missing": "这条消息没有保存文件检查点",
+    "checkpoint_failed": "无法回退文件",
+    "git_unavailable": "文件检查点需要安装 Git",
+    "too_many_files": "文件夹里的文件太多，无法保存检查点"
   },
   "workspace": {
     "title": "工作区",
@@ -387,6 +394,10 @@
       "full": {
         "label": "完全访问",
         "description": "读取、修改和运行命令时无需确认。"
+      },
+      "plan": {
+        "label": "计划模式",
+        "description": "先只读调研并给出计划，确认后再开始修改。"
       }
     },
     "request": "工具授权请求",
@@ -406,7 +417,33 @@
     "cancel": "取消",
     "denyAndSend": "拒绝并发送",
     "fromAgent": "子代理 {{agent}}",
-    "requestAgent": "运行文件夹里的子代理「{{tool}}」"
+    "requestAgent": "运行文件夹里的子代理「{{tool}}」",
+    "safety": "安全",
+    "guard": {
+      "label": "危险操作确认",
+      "description": "删除文件、强推、发布、修改密钥等操作始终先询问，完全访问也不例外。"
+    },
+    "checkpoints": {
+      "label": "文件检查点",
+      "description": "每次发送前保存工作区文件，可随时回退到某条消息之前。"
+    },
+    "risks": {
+      "delete": "删除文件",
+      "git": "改写 Git 历史或丢弃改动",
+      "admin": "以管理员身份运行",
+      "remote-script": "运行从网络下载的脚本",
+      "system": "修改系统或磁盘",
+      "permissions": "修改文件权限",
+      "credentials": "读写密钥或凭据",
+      "publish": "发布或部署",
+      "database": "删除数据库数据",
+      "secrets": "修改密钥文件",
+      "git-internals": "修改 .git 内部文件",
+      "dependencies": "修改依赖目录",
+      "outside": "修改工作区外的文件"
+    },
+    "riskGuard": "危险操作，需要你确认",
+    "riskOnce": "这类修改每次都需要确认"
   },
   "notifications": {
     "done": {
@@ -551,7 +588,9 @@
     "builtinMemory": "记忆",
     "builtinMemoryBody": "记住你的偏好和项目经验",
     "builtinSubagent": "子代理",
-    "builtinSubagentBody": "把调研、规划、审查交给独立上下文的子代理"
+    "builtinSubagentBody": "把调研、规划、审查交给独立上下文的子代理",
+    "builtinTodo": "待办清单",
+    "builtinTodoBody": "多步任务时列出步骤并实时更新进度"
   },
   "voice": {
     "start": "语音输入",
@@ -743,5 +782,75 @@
     "agentTools": "工具：{{tools}}",
     "agentAllTools": "工具：与任务相同",
     "workflows": "在输入框输入 / 可以运行工作流："
+  },
+  "todo": {
+    "title": "待办",
+    "progress": "{{done}}/{{total}}"
+  },
+  "plan": {
+    "title": "计划",
+    "reviewTitle": "计划已就绪",
+    "reviewBody": "确认后 Agent 退出计划模式，按步骤开始修改。",
+    "dismiss": "暂不执行",
+    "steps": "{{count}} 个步骤",
+    "feedbackLabel": "修改意见",
+    "feedbackPlaceholder": "告诉 Agent 计划要怎么改…",
+    "refine": "修改计划",
+    "runFull": "完全访问执行",
+    "runAsk": "按计划执行",
+    "cancel": "取消",
+    "sendFeedback": "发送修改意见",
+    "decision": {
+      "approved": {
+        "ask": "已批准 · 修改前确认",
+        "full": "已批准 · 完全访问"
+      },
+      "refine": "要求修改",
+      "dismissed": "未执行",
+      "stopped": "已停止"
+    }
+  },
+  "rewind": {
+    "title": "回退文件",
+    "body": "把工作区文件恢复到发送这条消息之前。对话记录保持不变，回退后也可以撤销。",
+    "loading": "正在比较文件…",
+    "nothing": "自这条消息之后，工作区文件没有变化。",
+    "count": "将变更 {{count}} 个文件",
+    "note": "被 .gitignore 忽略的文件、依赖目录和超过 10 MB 的新文件不受影响。",
+    "cancel": "取消",
+    "confirm": "回退文件",
+    "button": "回退文件到这条消息之前",
+    "undoTurn": "撤销本轮改动",
+    "notice": "文件回退",
+    "restoredNotice": "已把 {{count}} 个文件恢复到这条消息之前",
+    "undoneNotice": "已撤销文件回退（{{count}} 个文件）",
+    "wasUndone": "已撤销",
+    "undo": "撤销",
+    "more": "还有 {{count}} 个文件",
+    "done": "已回退 {{count}} 个文件",
+    "action": {
+      "added": "删除",
+      "modified": "还原",
+      "deleted": "恢复"
+    },
+    "status": {
+      "added": "已删除",
+      "modified": "已还原",
+      "deleted": "已恢复"
+    }
+  },
+  "issues": {
+    "label": "GitHub Issue",
+    "openIn": "{{repo}} · 打开的 Issue",
+    "loading": "正在读取 Issue…",
+    "empty": "没有匹配的 Issue",
+    "none": "没有打开的 Issue",
+    "unavailable": {
+      "gh_missing": "安装 GitHub CLI（gh）后即可引用 Issue",
+      "gh_auth": "在终端运行 gh auth login 登录 GitHub CLI",
+      "gh_failed": "暂时无法读取 Issue",
+      "not_found": "找不到这个仓库",
+      "not_github": "这个文件夹不是 GitHub 仓库"
+    }
   }
 }

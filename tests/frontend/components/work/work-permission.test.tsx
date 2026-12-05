@@ -40,6 +40,7 @@ vi.mock('@/store/workspaces', () => ({
   ),
 }))
 vi.mock('@/components/work/work-transcript', () => ({ WorkTranscript: () => null }))
+vi.mock('@/components/chat/markdown', () => ({ Markdown: ({ content }: { content: string }) => content }))
 vi.mock('@/lib/desktop-agent', async (load) => ({
   ...await load<typeof import('@/lib/desktop-agent')>(),
   workModeAvailable: () => true,

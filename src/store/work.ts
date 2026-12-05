@@ -7,7 +7,9 @@ import {
   type WorkQuestionAnswer,
   type WorkCustomProvider,
   type WorkEvent,
+  type WorkFileChange,
   type WorkImage,
+  type WorkIssueList,
   type WorkModel,
   type WorkNotice,
   type WorkPermission,
@@ -70,6 +72,14 @@ interface WorkState {
   switchBranch: (sessionId: string, userId: string) => Promise<void>
   editPrompt: (sessionId: string, userId: string, text: string) => Promise<void>
   retry: (sessionId: string) => Promise<void>
+  /** The files that would change if the folder went back to before `userId`. */
+  previewRewind: (sessionId: string, userId: string) => Promise<{ files: WorkFileChange[]; total: number }>
+  /** Puts the folder's files back as they were before `userId`; returns how many changed. */
+  rewind: (sessionId: string, userId: string) => Promise<number>
+  /** Undoes a rewind (the restore notice `entryId`). */
+  undoRewind: (sessionId: string, entryId: string) => Promise<void>
+  /** Open GitHub issues for "#" in the composer. */
+  searchIssues: (sessionId: string, query: string) => Promise<WorkIssueList>
   setModel: (sessionId: string, model: Pick<WorkModel, 'provider' | 'id'>) => Promise<void>
   setThinkingLevel: (sessionId: string, level: WorkThinkingLevel) => Promise<void>
   setPermission: (sessionId: string, permission: WorkPermission) => Promise<void>
@@ -400,6 +410,20 @@ export const useWork = create<WorkState>((set, get) => {
       set((s) => ({ errors: { ...s.errors, [sessionId]: null }, notices: { ...s.notices, [sessionId]: null } }))
       await withSession(sessionId, () => agentCall('session.retry', { sessionId }))
     },
+
+    previewRewind: (sessionId, userId) =>
+      withSession(sessionId, () => agentCall<{ files: WorkFileChange[]; total: number }>('session.checkpointPreview', { sessionId, userId })),
+
+    rewind: async (sessionId, userId) => {
+      const reply = await withSession(sessionId, () => agentCall<{ total: number; view: WorkSessionView }>('session.restoreCheckpoint', { sessionId, userId }))
+      return reply.total
+    },
+
+    undoRewind: async (sessionId, entryId) => {
+      await withSession(sessionId, () => agentCall('session.undoRestore', { sessionId, entryId }))
+    },
+
+    searchIssues: (sessionId, query) => agentCall<WorkIssueList>('github.issues', { sessionId, query }),
 
     setModel: async (sessionId, model) => {
       await withSession(sessionId, () => agentCall('session.setModel', { sessionId, provider: model.provider, modelId: model.id }))

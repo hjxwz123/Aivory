@@ -131,7 +131,9 @@ export function mirrorLive(input: {
     running: input.running,
     stream: { message: input.stream?.message ? mirrorMessage(input.stream.message) : null, tools },
     approvals: (input.approvals ?? []).slice(0, 20).map(({ id, toolName }) => ({ id, toolName })),
-    questions: (input.questions ?? []).slice(0, 5).map(({ questions }) => clip(questions[0]?.question ?? '', 300) ?? ''),
+    // A plan waiting for approval reads as its steps.
+    questions: (input.questions ?? []).slice(0, 5).map(({ questions, plan }) =>
+      clip(plan ? plan.steps.map((step, index) => `${index + 1}. ${step}`).join('  ') : questions[0]?.question ?? '', 300) ?? ''),
     queue: {
       steering: (input.queue?.steering ?? []).slice(0, 10).map((text) => tail(text, 400)),
       followUp: (input.queue?.followUp ?? []).slice(0, 10).map((text) => tail(text, 400)),

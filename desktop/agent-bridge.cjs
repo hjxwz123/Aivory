@@ -20,6 +20,7 @@ const FORWARDED = new Set([
   'session.get', 'session.prompt', 'session.abort', 'session.setModel', 'session.setThinkingLevel',
   'session.setPermission', 'session.respondPermission', 'session.branch', 'session.editPrompt', 'session.retry',
   'session.steer', 'session.clearQueue', 'session.compact', 'session.image', 'session.answer', 'session.reloadExtensions',
+  'session.checkpointPreview', 'session.restoreCheckpoint', 'session.undoRestore', 'github.issues',
   'tools.sync', 'tools.putSkillFiles', 'tools.respond', 'tools.summary',
 ])
 const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])

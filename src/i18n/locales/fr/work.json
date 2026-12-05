@@ -95,7 +95,10 @@
       "publish_artifact": "Publier un Artifact",
       "generate_image": "Générer une image",
       "memory": "Mémoire",
-      "subagent": "Sous-agent"
+      "subagent": "Sous-agent",
+      "todo": "À faire",
+      "submit_plan": "Plan",
+      "github_issue": "Issue GitHub"
     },
     "model": "Modèle",
     "thinkingLevel": "Réflexion",
@@ -237,7 +240,11 @@
     "message_not_found": "Ce message est introuvable.",
     "retry_unavailable": "Aucune requête interrompue à relancer.",
     "compaction_failed": "Impossible de compacter le contexte. Réessayez plus tard.",
-    "open_failed": "Impossible d’ouvrir ce dossier."
+    "open_failed": "Impossible d’ouvrir ce dossier.",
+    "checkpoint_missing": "Ce message n’a pas de fichiers enregistrés",
+    "checkpoint_failed": "Impossible de restaurer les fichiers",
+    "git_unavailable": "Les points de restauration nécessitent Git",
+    "too_many_files": "Le dossier contient trop de fichiers pour les points de restauration"
   },
   "workspace": {
     "title": "Espace de travail",
@@ -393,6 +400,10 @@
       "full": {
         "label": "Accès complet",
         "description": "Lire, modifier et exécuter des commandes sans confirmation."
+      },
+      "plan": {
+        "label": "Plan",
+        "description": "Explore en lecture seule, puis propose un plan à approuver avant toute modification."
       }
     },
     "request": "Demande d’autorisation d’un outil",
@@ -412,7 +423,33 @@
     "cancel": "Annuler",
     "denyAndSend": "Refuser et envoyer",
     "fromAgent": "Sous-agent {{agent}}",
-    "requestAgent": "Lancer le sous-agent du dossier : {{tool}}"
+    "requestAgent": "Lancer le sous-agent du dossier : {{tool}}",
+    "safety": "Sécurité",
+    "guard": {
+      "label": "Confirmer les actions risquées",
+      "description": "Supprimer des fichiers, forcer un push, publier ou modifier des secrets demande toujours, même en accès complet."
+    },
+    "checkpoints": {
+      "label": "Points de restauration",
+      "description": "Enregistre les fichiers du dossier avant chaque message pour pouvoir revenir avant n’importe lequel."
+    },
+    "risks": {
+      "delete": "Supprime des fichiers",
+      "git": "Réécrit l’historique Git ou annule des modifications",
+      "admin": "S’exécute en administrateur",
+      "remote-script": "Exécute un script téléchargé",
+      "system": "Modifie le système ou les disques",
+      "permissions": "Modifie les permissions",
+      "credentials": "Touche des clés ou identifiants",
+      "publish": "Publie ou déploie",
+      "database": "Supprime des données de base",
+      "secrets": "Modifie un fichier de secrets",
+      "git-internals": "Modifie l’intérieur de .git",
+      "dependencies": "Modifie un dossier de dépendances",
+      "outside": "Modifie un fichier hors du dossier"
+    },
+    "riskGuard": "Action risquée : votre accord est requis",
+    "riskOnce": "Ce type de modification demande à chaque fois"
   },
   "notifications": {
     "done": {
@@ -559,7 +596,9 @@
     "builtinMemory": "Mémoire",
     "builtinMemoryBody": "Retient vos préférences et le savoir du projet",
     "builtinSubagent": "Sous-agents",
-    "builtinSubagentBody": "Confie recherches, plans et relectures à des sous-agents au contexte séparé"
+    "builtinSubagentBody": "Confie recherches, plans et relectures à des sous-agents au contexte séparé",
+    "builtinTodo": "Liste de tâches",
+    "builtinTodoBody": "Liste les étapes des tâches longues et suit l’avancement"
   },
   "voice": {
     "start": "Saisie vocale",
@@ -761,5 +800,81 @@
     "agentTools": "Outils : {{tools}}",
     "agentAllTools": "Outils : ceux de la tâche",
     "workflows": "Tapez / dans la zone de message pour lancer un workflow :"
+  },
+  "todo": {
+    "title": "À faire",
+    "progress": "{{done}}/{{total}}"
+  },
+  "plan": {
+    "title": "Plan",
+    "reviewTitle": "Plan prêt",
+    "reviewBody": "Approuvez-le : l’agent quitte le mode plan et commence les étapes.",
+    "dismiss": "Pas maintenant",
+    "steps_one": "{{count}} étape",
+    "steps_other": "{{count}} étapes",
+    "feedbackLabel": "Modifications",
+    "feedbackPlaceholder": "Dites à l’agent quoi changer dans le plan…",
+    "refine": "Modifier le plan",
+    "runFull": "Exécuter en accès complet",
+    "runAsk": "Exécuter le plan",
+    "cancel": "Annuler",
+    "sendFeedback": "Envoyer",
+    "decision": {
+      "approved": {
+        "ask": "Approuvé · demande avant de modifier",
+        "full": "Approuvé · accès complet"
+      },
+      "refine": "Modifications demandées",
+      "dismissed": "Non exécuté",
+      "stopped": "Arrêté"
+    }
+  },
+  "rewind": {
+    "title": "Restaurer les fichiers",
+    "body": "Remet les fichiers du dossier tels qu’ils étaient avant ce message. La conversation ne change pas, et vous pouvez annuler.",
+    "loading": "Comparaison des fichiers…",
+    "nothing": "Aucun fichier n’a changé depuis ce message.",
+    "count_one": "{{count}} fichier va changer",
+    "count_other": "{{count}} fichiers vont changer",
+    "note": "Les fichiers ignorés par .gitignore, les dossiers de dépendances et les nouveaux fichiers de plus de 10 Mo ne sont pas touchés.",
+    "cancel": "Annuler",
+    "confirm": "Restaurer",
+    "button": "Restaurer les fichiers d’avant ce message",
+    "undoTurn": "Annuler les modifications",
+    "notice": "Fichiers restaurés",
+    "restoredNotice_one": "{{count}} fichier remis comme avant ce message",
+    "restoredNotice_other": "{{count}} fichiers remis comme avant ce message",
+    "undoneNotice_one": "Restauration annulée ({{count}} fichier)",
+    "undoneNotice_other": "Restauration annulée ({{count}} fichiers)",
+    "wasUndone": "Annulé",
+    "undo": "Annuler",
+    "more_one": "encore {{count}} fichier",
+    "more_other": "encore {{count}} fichiers",
+    "done_one": "{{count}} fichier restauré",
+    "done_other": "{{count}} fichiers restaurés",
+    "action": {
+      "added": "Supprimer",
+      "modified": "Restaurer",
+      "deleted": "Récupérer"
+    },
+    "status": {
+      "added": "Supprimé",
+      "modified": "Restauré",
+      "deleted": "Récupéré"
+    }
+  },
+  "issues": {
+    "label": "Issues GitHub",
+    "openIn": "{{repo}} · issues ouvertes",
+    "loading": "Chargement des issues…",
+    "empty": "Aucune issue correspondante",
+    "none": "Aucune issue ouverte",
+    "unavailable": {
+      "gh_missing": "Installez GitHub CLI (gh) pour citer des issues",
+      "gh_auth": "Lancez gh auth login dans un terminal pour vous connecter",
+      "gh_failed": "Impossible de charger les issues pour le moment",
+      "not_found": "Dépôt introuvable",
+      "not_github": "Ce dossier n’est pas un dépôt GitHub"
+    }
   }
 }

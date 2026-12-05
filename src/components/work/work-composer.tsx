@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, Clock, FileText, Folder, FolderOpen, Loader2, Minimize2, Plus, Puzzle, Sparkles, StopCircle, Undo2 } from '@/components/icons'
+import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, CircleDotDashed, Clock, FileText, Folder, FolderOpen, Github, Loader2, Minimize2, Plus, Puzzle, Sparkles, StopCircle, Undo2 } from '@/components/icons'
 import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
 import { SceneOrnament } from '@/components/chat/home-scene'
 import { ModelIcon } from '@/components/chat/model-icon'
@@ -10,7 +10,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip } from '@/components/ui/tooltip'
-import type { WorkCommand, WorkImage, WorkModel, WorkThinkingLevel } from '@/lib/desktop-agent'
+import type { WorkCommand, WorkImage, WorkIssueList, WorkModel, WorkThinkingLevel } from '@/lib/desktop-agent'
 import { joinTranscript } from '@/lib/browser-speech'
 import { COMPOSER_CHIP, mentionText, withAttachedFiles } from './work-format'
 import { WorkAddMenu } from './work-add-menu'
@@ -82,17 +82,22 @@ interface WorkComposerProps {
   searchFiles?: (query: string) => Promise<string[]>
   /** What typing "/" at the start offers: extension commands and workflow prompts. */
   commands?: WorkCommand[]
+  /** Enables "#" for the folder's GitHub issues (through the GitHub CLI). */
+  searchIssues?: (query: string) => Promise<WorkIssueList>
 }
 
 const MENTION = /(?:^|\s)@([^\s@"]{0,120})$/
 const MAX_MENTIONS = 8
 const COMMAND = /^\/([\w:.-]{0,64})$/
+const ISSUE = /(?:^|\s)#([^\s#]{0,60})$/
+const ISSUE_FAILED: WorkIssueList = { available: false, reason: 'gh_failed', issues: [] }
 
 
-export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, illustrated = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true, files: allowFiles = false, connectors = false, draftKey, searchFiles, commands }: WorkComposerProps) {
+export function WorkComposer({ placeholder, running = false, disabled = false, autoFocus = false, illustrated = false, onSubmit, onQueue, onStop, leading, trailing, prefill, attachments: allowImages = true, files: allowFiles = false, connectors = false, draftKey, searchFiles, commands, searchIssues }: WorkComposerProps) {
   const { t } = useTranslation('work')
   const mentionListId = useId()
   const commandListId = useId()
+  const issueListId = useId()
   // The text and the task it belongs to change together, so a task switch
   // never saves one task's text under another's key.
   const [draft, setDraft] = useState(() => ({ key: draftKey, text: readDraft(draftKey) }))
@@ -148,7 +153,16 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
   const [commandsDismissed, setCommandsDismissed] = useState<string | null>(null)
   const commandQuery = commands?.length && !running && commandsDismissed !== value ? COMMAND.exec(value)?.[1] ?? null : null
   const commandMatches = commandQuery === null ? [] : matchCommands(commands ?? [], commandQuery)
-  const commandOpen = commandMatches.length > 0 && !mentionOpen
+  // "#" after a space lists the folder's open GitHub issues.
+  const [issue, setIssue] = useState<{ start: number; query: string } | null>(null)
+  const [issueResult, setIssueResult] = useState<{ query: string; list: WorkIssueList } | null>(null)
+  const [issueIndex, setIssueIndex] = useState(0)
+  const issuesRef = useRef(searchIssues)
+  useEffect(() => { issuesRef.current = searchIssues }, [searchIssues])
+  const issueOpen = Boolean(searchIssues && issue) && !mentionOpen
+  const issueList = issue && issueResult?.query === issue.query ? issueResult.list : null
+  const issueItems = issueList?.available ? issueList.issues : []
+  const commandOpen = commandMatches.length > 0 && !mentionOpen && !issueOpen
   const commandActive = commandMatches[Math.min(commandIndex, commandMatches.length - 1)]
 
   const pickCommand = (command: WorkCommand) => {
@@ -168,6 +182,41 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
       if (!match) return null
       const next = { start: caret - match[1].length - 1, query: match[1] }
       return current?.start === next.start && current.query === next.query ? current : next
+    })
+  }
+
+  const trackIssue = (text: string, caret: number | null) => {
+    if (!issuesRef.current || caret === null) return setIssue(null)
+    const match = ISSUE.exec(text.slice(0, caret))
+    setIssue((current) => {
+      if (!match) return null
+      const next = { start: caret - match[1].length - 1, query: match[1] }
+      return current?.start === next.start && current.query === next.query ? current : next
+    })
+  }
+
+  useEffect(() => {
+    if (!issue) return
+    let alive = true
+    const timer = setTimeout(() => {
+      void issuesRef.current?.(issue.query).then(
+        (list) => { if (alive) { setIssueResult({ query: issue.query, list }); setIssueIndex(0) } },
+        () => { if (alive) setIssueResult({ query: issue.query, list: ISSUE_FAILED }) },
+      )
+    }, 120)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [issue])
+
+  const pickIssue = (number: number) => {
+    if (!issue) return
+    const insert = `#${number} `
+    const end = issue.start + 1 + issue.query.length
+    const caret = issue.start + insert.length
+    setValue((current) => current.slice(0, issue.start) + insert + current.slice(end))
+    setIssue(null)
+    requestAnimationFrame(() => {
+      ref.current?.focus()
+      ref.current?.setSelectionRange(caret, caret)
     })
   }
 
@@ -350,6 +399,39 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
           </ul>
         </div>
       )}
+      {issueOpen && issue && (
+        <div className="absolute inset-x-2 bottom-full z-20 mb-2 overflow-hidden rounded-[14px] bg-[var(--color-surface)] p-1 shadow-[var(--shadow-lg)]" data-work-issues>
+          <p className="flex min-w-0 items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-[11.5px] text-[var(--color-fg-subtle)]">
+            <Github size={12} aria-hidden className="shrink-0" />
+            <span className="min-w-0 truncate">{issueList?.repo ? t('issues.openIn', { repo: issueList.repo }) : t('issues.label')}</span>
+          </p>
+          {issueList === null ? (
+            <p className="flex items-center gap-2 px-2.5 py-2 text-[12.5px] text-[var(--color-fg-subtle)]"><Loader2 size={12} aria-hidden className="animate-spin" />{t('issues.loading')}</p>
+          ) : !issueList.available ? (
+            <p className="px-2.5 py-2 text-[12.5px] text-[var(--color-fg-subtle)]" data-work-issues-unavailable={issueList.reason}>{t(`issues.unavailable.${issueList.reason ?? 'gh_failed'}`)}</p>
+          ) : issueItems.length === 0 ? (
+            <p className="px-2.5 py-2 text-[12.5px] text-[var(--color-fg-subtle)]">{t(issue.query ? 'issues.empty' : 'issues.none')}</p>
+          ) : (
+            <ul id={issueListId} role="listbox" aria-label={t('issues.label')} className="max-h-64 overflow-y-auto overscroll-contain scrollbar-thin">
+              {issueItems.map((item, index) => (
+                <li key={item.number} id={`${issueListId}-${index}`} role="option" aria-selected={index === issueIndex}
+                  data-work-issue-option={item.number}
+                  onMouseDown={(event) => { event.preventDefault(); pickIssue(item.number) }}
+                  onMouseEnter={() => setIssueIndex(index)}
+                  className={cn('flex min-w-0 cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-[13px]',
+                    index === issueIndex ? 'bg-[var(--color-bg-muted)] text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)]')}>
+                  <CircleDotDashed size={14} aria-hidden className="shrink-0 text-[var(--color-success)]" />
+                  <span className="shrink-0 font-mono text-[12px] tabular-nums text-[var(--color-fg-subtle)]">#{item.number}</span>
+                  <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                  {item.labels[0] && (
+                    <span className="max-w-[8rem] shrink-0 truncate rounded-full bg-[var(--color-bg-muted)] px-1.5 text-[10.5px] leading-[18px] text-[var(--color-fg-muted)]">{item.labels[0]}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {mentionOpen && mention && (
         <div className="absolute inset-x-2 bottom-full z-20 mb-2 overflow-hidden rounded-[14px] bg-[var(--color-surface)] p-1 shadow-[var(--shadow-lg)]" data-work-mentions>
           {!mention.query.trim() ? (
@@ -389,12 +471,17 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
         onChange={(event) => {
           setValue(event.target.value)
           trackMention(event.target.value, event.target.selectionStart)
+          trackIssue(event.target.value, event.target.selectionStart)
         }}
-        onSelect={(event) => trackMention(event.currentTarget.value, event.currentTarget.selectionStart)}
-        onBlur={() => setMention(null)}
-        aria-autocomplete={searchFiles || commands?.length ? 'list' : undefined}
-        aria-controls={mentionOpen ? mentionListId : commandOpen ? commandListId : undefined}
+        onSelect={(event) => {
+          trackMention(event.currentTarget.value, event.currentTarget.selectionStart)
+          trackIssue(event.currentTarget.value, event.currentTarget.selectionStart)
+        }}
+        onBlur={() => { setMention(null); setIssue(null) }}
+        aria-autocomplete={searchFiles || commands?.length || searchIssues ? 'list' : undefined}
+        aria-controls={mentionOpen ? mentionListId : issueOpen ? issueListId : commandOpen ? commandListId : undefined}
         aria-activedescendant={mentionOpen && mentionPaths?.length ? `${mentionListId}-${matchIndex}`
+          : issueOpen && issueItems.length ? `${issueListId}-${Math.min(issueIndex, issueItems.length - 1)}`
           : commandOpen ? `${commandListId}-${commandMatches.indexOf(commandActive)}` : undefined}
         onPaste={(event) => {
           const images = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'))
@@ -432,6 +519,22 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
               if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
                 event.preventDefault()
                 pickMention(mentionPaths[Math.min(matchIndex, mentionPaths.length - 1)])
+                return
+              }
+            }
+          }
+          if (issueOpen && !composing.current && !event.nativeEvent.isComposing) {
+            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setIssue(null); return }
+            if (issueItems.length) {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault()
+                const step = event.key === 'ArrowDown' ? 1 : -1
+                setIssueIndex((index) => (Math.min(index, issueItems.length - 1) + step + issueItems.length) % issueItems.length)
+                return
+              }
+              if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+                event.preventDefault()
+                pickIssue(issueItems[Math.min(issueIndex, issueItems.length - 1)].number)
                 return
               }
             }

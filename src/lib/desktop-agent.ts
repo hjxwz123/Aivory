@@ -9,7 +9,11 @@
 
 import { useWorkspaces } from '@/store/workspaces'
 
-export type WorkPermission = 'ask' | 'read-only' | 'full'
+/** plan: reads only, then proposes a plan the user approves (see WorkPlan). */
+export type WorkPermission = 'ask' | 'read-only' | 'plan' | 'full'
+/** Why a guardrail asks even with full access (see desktop/agent/work-guard.mjs). */
+export type WorkRisk = 'delete' | 'git' | 'admin' | 'remote-script' | 'system' | 'permissions' | 'credentials' | 'publish'
+  | 'database' | 'secrets' | 'git-internals' | 'dependencies' | 'outside'
 export interface WorkApproval {
   id: string
   toolName: string
@@ -21,6 +25,10 @@ export interface WorkApproval {
   label?: string
   /** The subagent making the call, such as "scout". */
   agent?: string
+  /** A guardrail flagged the call: it asks even with full access. */
+  risk?: WorkRisk
+  /** Only "allow once": a risky write is confirmed every time. */
+  once?: boolean
 }
 
 /** A question the agent asked with its ask_user tool; the run waits for the answer. */
@@ -33,7 +41,7 @@ export interface WorkQuestionItem {
    * An extension's dialog (ctx.ui): a choice, yes/no (options "yes" and "no"),
    * a line of text or a multi-line editor. Absent for the agent's questions.
    */
-  kind?: 'select' | 'confirm' | 'input' | 'editor'
+  kind?: 'select' | 'confirm' | 'input' | 'editor' | 'plan'
   /** Body text under the question (confirm). */
   detail?: string
   placeholder?: string
@@ -47,8 +55,47 @@ export interface WorkQuestionItem {
 export interface WorkQuestion {
   id: string
   questions: WorkQuestionItem[]
-  /** Asked by an extension rather than the agent. */
-  source?: 'extension'
+  /** Asked by an extension, or a plan to approve (options ask / full / refine), rather than the agent's own question. */
+  source?: 'extension' | 'plan'
+  plan?: { summary: string; steps: string[] }
+}
+
+export type WorkTodoStatus = 'pending' | 'in_progress' | 'done'
+export interface WorkTodo {
+  items: { text: string; status: WorkTodoStatus }[]
+}
+
+/** A plan the agent submitted in plan mode, and what the user decided. */
+export interface WorkPlan {
+  summary: string
+  steps: string[]
+  decision: 'approved' | 'refine' | 'dismissed' | 'stopped'
+  mode?: 'ask' | 'full'
+  feedback: string
+}
+
+export type WorkFileChange = { path: string; status: 'added' | 'modified' | 'deleted' }
+
+/** Files put back as they were before a message (`undo`: a restore undone). */
+export interface WorkRestore {
+  total: number
+  files: WorkFileChange[]
+  undo: boolean
+  undone: boolean
+}
+
+/** An open issue of the folder's GitHub repository, for "#" in the composer. */
+export interface WorkIssue {
+  number: number
+  title: string
+  labels: string[]
+}
+
+export interface WorkIssueList {
+  available: boolean
+  repo?: string
+  reason?: 'not_github' | 'gh_missing' | 'gh_auth' | 'gh_failed' | 'not_found'
+  issues: WorkIssue[]
 }
 
 /** One answer per question: chosen option labels and/or free text. */
@@ -96,8 +143,14 @@ export interface WorkMessage {
   timestamp: string
   blocks: WorkBlock[]
   /** Notices: a compaction, an extension command the user ran, or an extension's message (`source` is its type). */
-  kind?: 'compaction' | 'custom' | 'command'
+  kind?: 'compaction' | 'custom' | 'command' | 'restore'
   source?: string
+  /** User messages: the folder's files were saved before it, so they can be rewound. */
+  checkpoint?: boolean
+  restore?: WorkRestore
+  /** todo and submit_plan results: the list after the call. */
+  todo?: WorkTodo
+  plan?: WorkPlan
   model?: string
   stopReason?: string
   usage?: WorkUsage
@@ -234,6 +287,8 @@ export interface WorkSessionState {
   queue?: WorkQueue
   /** Pi extensions in this task: what loaded, what waits for review, and what they show. */
   extensions?: WorkTaskExtensions
+  /** Why the last request could not save the folder's files (no Git, too many files). */
+  checkpointError?: string | null
 }
 
 /** An extension as the settings page and review dialog list it. */
@@ -320,6 +375,8 @@ export interface WorkSessionView extends WorkSessionState {
   path: string
   cwd: string
   scratch?: boolean
+  /** The folder's GitHub repository: "#" lists its issues. */
+  github?: { repo: string } | null
   messages: WorkMessage[]
   branches?: Record<string, WorkMessageBranches>
   retry?: WorkInterruptedTurn | null

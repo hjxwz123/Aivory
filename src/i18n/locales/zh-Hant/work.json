@@ -95,7 +95,10 @@
       "publish_artifact": "發布 Artifact",
       "generate_image": "生成圖片",
       "memory": "記憶",
-      "subagent": "子代理"
+      "subagent": "子代理",
+      "todo": "待辦",
+      "submit_plan": "提交計畫",
+      "github_issue": "GitHub Issue"
     },
     "model": "模型",
     "thinkingLevel": "思考強度",
@@ -233,7 +236,11 @@
     "message_not_found": "找不到這則訊息。",
     "retry_unavailable": "沒有可重試的中斷請求。",
     "compaction_failed": "壓縮上下文失敗，請稍後重試。",
-    "open_failed": "無法開啟這個資料夾。"
+    "open_failed": "無法開啟這個資料夾。",
+    "checkpoint_missing": "這則訊息沒有儲存檔案檢查點",
+    "checkpoint_failed": "無法回復檔案",
+    "git_unavailable": "檔案檢查點需要安裝 Git",
+    "too_many_files": "資料夾中的檔案太多，無法儲存檢查點"
   },
   "workspace": {
     "title": "工作區",
@@ -387,6 +394,10 @@
       "full": {
         "label": "完整存取",
         "description": "讀取、修改和執行命令時無需確認。"
+      },
+      "plan": {
+        "label": "計畫模式",
+        "description": "先唯讀調查並提出計畫，確認後再開始修改。"
       }
     },
     "request": "工具授權請求",
@@ -406,7 +417,33 @@
     "cancel": "取消",
     "denyAndSend": "拒絕並傳送",
     "fromAgent": "子代理 {{agent}}",
-    "requestAgent": "執行資料夾裡的子代理「{{tool}}」"
+    "requestAgent": "執行資料夾裡的子代理「{{tool}}」",
+    "safety": "安全",
+    "guard": {
+      "label": "危險操作確認",
+      "description": "刪除檔案、強制推送、發布、修改金鑰等操作一律先詢問，完全存取也不例外。"
+    },
+    "checkpoints": {
+      "label": "檔案檢查點",
+      "description": "每次傳送前儲存工作區檔案，可隨時回復到某則訊息之前。"
+    },
+    "risks": {
+      "delete": "刪除檔案",
+      "git": "改寫 Git 歷史或捨棄變更",
+      "admin": "以管理員身分執行",
+      "remote-script": "執行從網路下載的指令碼",
+      "system": "修改系統或磁碟",
+      "permissions": "修改檔案權限",
+      "credentials": "讀寫金鑰或憑證",
+      "publish": "發布或部署",
+      "database": "刪除資料庫資料",
+      "secrets": "修改金鑰檔案",
+      "git-internals": "修改 .git 內部檔案",
+      "dependencies": "修改相依套件目錄",
+      "outside": "修改工作區外的檔案"
+    },
+    "riskGuard": "危險操作，需要你確認",
+    "riskOnce": "這類修改每次都需要確認"
   },
   "notifications": {
     "done": {
@@ -551,7 +588,9 @@
     "builtinMemory": "記憶",
     "builtinMemoryBody": "記住你的偏好和專案經驗",
     "builtinSubagent": "子代理",
-    "builtinSubagentBody": "把調研、規劃、審查交給獨立上下文的子代理"
+    "builtinSubagentBody": "把調研、規劃、審查交給獨立上下文的子代理",
+    "builtinTodo": "待辦清單",
+    "builtinTodoBody": "多步驟任務時列出步驟並即時更新進度"
   },
   "voice": {
     "start": "語音輸入",
@@ -743,5 +782,75 @@
     "agentTools": "工具：{{tools}}",
     "agentAllTools": "工具：與任務相同",
     "workflows": "在輸入框輸入 / 可以執行工作流程："
+  },
+  "todo": {
+    "title": "待辦",
+    "progress": "{{done}}/{{total}}"
+  },
+  "plan": {
+    "title": "計畫",
+    "reviewTitle": "計畫已就緒",
+    "reviewBody": "確認後 Agent 會離開計畫模式，依步驟開始修改。",
+    "dismiss": "暫不執行",
+    "steps": "{{count}} 個步驟",
+    "feedbackLabel": "修改意見",
+    "feedbackPlaceholder": "告訴 Agent 計畫要怎麼改…",
+    "refine": "修改計畫",
+    "runFull": "完全存取執行",
+    "runAsk": "依計畫執行",
+    "cancel": "取消",
+    "sendFeedback": "送出修改意見",
+    "decision": {
+      "approved": {
+        "ask": "已核准 · 修改前確認",
+        "full": "已核准 · 完全存取"
+      },
+      "refine": "要求修改",
+      "dismissed": "未執行",
+      "stopped": "已停止"
+    }
+  },
+  "rewind": {
+    "title": "回復檔案",
+    "body": "把工作區檔案回復到傳送這則訊息之前。對話紀錄保持不變，回復後也可以復原。",
+    "loading": "正在比較檔案…",
+    "nothing": "這則訊息之後，工作區檔案沒有變化。",
+    "count": "將變更 {{count}} 個檔案",
+    "note": "被 .gitignore 忽略的檔案、相依套件目錄和超過 10 MB 的新檔案不受影響。",
+    "cancel": "取消",
+    "confirm": "回復檔案",
+    "button": "把檔案回復到這則訊息之前",
+    "undoTurn": "復原本輪變更",
+    "notice": "檔案回復",
+    "restoredNotice": "已把 {{count}} 個檔案回復到這則訊息之前",
+    "undoneNotice": "已復原檔案回復（{{count}} 個檔案）",
+    "wasUndone": "已復原",
+    "undo": "復原",
+    "more": "還有 {{count}} 個檔案",
+    "done": "已回復 {{count}} 個檔案",
+    "action": {
+      "added": "刪除",
+      "modified": "還原",
+      "deleted": "恢復"
+    },
+    "status": {
+      "added": "已刪除",
+      "modified": "已還原",
+      "deleted": "已恢復"
+    }
+  },
+  "issues": {
+    "label": "GitHub Issue",
+    "openIn": "{{repo}} · 開啟中的 Issue",
+    "loading": "正在讀取 Issue…",
+    "empty": "沒有符合的 Issue",
+    "none": "沒有開啟中的 Issue",
+    "unavailable": {
+      "gh_missing": "安裝 GitHub CLI（gh）後即可引用 Issue",
+      "gh_auth": "在終端機執行 gh auth login 登入 GitHub CLI",
+      "gh_failed": "暫時無法讀取 Issue",
+      "not_found": "找不到這個儲存庫",
+      "not_github": "這個資料夾不是 GitHub 儲存庫"
+    }
   }
 }

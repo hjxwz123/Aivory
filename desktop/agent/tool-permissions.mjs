@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { ASK_USER_TOOL } from './ask-user.mjs'
+import { commandRisk, pathRisk } from './work-guard.mjs'
 
 export const DEFAULT_PERMISSION = 'ask'
 export const READ_TOOLS = ['read', 'grep', 'find', 'ls']
 export const WORK_TOOLS = [...READ_TOOLS, 'bash', 'pwsh', 'powershell', 'edit', 'write']
-const MODES = new Set(['ask', 'read-only', 'full'])
+const MODES = new Set(['ask', 'read-only', 'plan', 'full'])
 const PERMISSION_ENTRY = 'aivory.toolPermission'
 const BLOCKED = { block: true, reason: 'Tool execution was not approved.' }
 
@@ -96,6 +97,10 @@ export class ToolPermissions {
     this.readRoots = []
     /** Files the agent's write tools may never change, in any mode (the extension approvals). */
     this.protectedFiles = []
+    /** Guardrails: risky commands and writes (work-guard.mjs) ask in every mode, full access included. */
+    this.guard = true
+    /** Tools only plan mode offers (submitting the plan). */
+    this.planTools = []
     this.cwd = manager.getCwd()
     this.notify = notify
     this.mode = initialMode ?? manager.getEntries().findLast((entry) =>
@@ -135,10 +140,16 @@ export class ToolPermissions {
     this.#freeReadOnly = new Set(readOnlyNames)
   }
 
+  /** Read-only and plan mode: reading inside the workspace, nothing that changes anything. */
+  get readOnly() {
+    return this.mode === 'read-only' || this.mode === 'plan'
+  }
+
   get tools() {
     // Asking the user a question is never gated; it only pauses the agent.
     // Connector tools can change remote data, so read-only mode leaves them out.
     if (this.mode === 'read-only') return [...READ_TOOLS, ...this.#freeReadOnly, ASK_USER_TOOL]
+    if (this.mode === 'plan') return [...READ_TOOLS, ...this.#freeReadOnly, ASK_USER_TOOL, ...this.planTools]
     return [...WORK_TOOLS, ...this.#extra.keys(), ...this.#free, ...this.#freeReadOnly, ASK_USER_TOOL]
   }
 
@@ -154,6 +165,21 @@ export class ToolPermissions {
       return this.protectedFiles.some((file) => input.command.includes(path.basename(file)))
     }
     return false
+  }
+
+  /** Why this call is risky enough to ask about even in full access mode, or null. */
+  async #risk(toolName, input) {
+    if (!this.guard) return null
+    if (SHELL_TOOLS.includes(toolName)) return commandRisk(input?.command)
+    if (EDIT_TOOLS.includes(toolName) && typeof input?.path === 'string') {
+      const target = path.resolve(this.cwd, input.path)
+      let canonical = null
+      try { canonical = await realpath(target) } catch { /* a new file */ }
+      let root = this.cwd
+      try { root = await realpath(this.cwd) } catch { /* the folder is gone; the write fails anyway */ }
+      return pathRisk(canonical ? root : this.cwd, input.path, canonical)
+    }
+    return null
   }
 
   get requests() {
@@ -173,14 +199,17 @@ export class ToolPermissions {
   async check({ toolName, input }, origin = {}) {
     if (this.#stopping) return BLOCKED
     if (toolName === ASK_USER_TOOL || this.#freeReadOnly.has(toolName)) return
+    if (this.mode === 'plan' && this.planTools.includes(toolName)) return
     const guarded = await this.#touchesProtected(toolName, input)
     if (guarded && EDIT_TOOLS.includes(toolName)) return { block: true, reason: 'This file holds the user\'s extension approvals and can only be changed in Aivory\'s settings.' }
-    if (this.mode === 'full' && !guarded) return
+    const risk = this.readOnly ? null : await this.#risk(toolName, input)
+    if (this.mode === 'full' && !guarded && !risk) return
     if (READ_TOOLS.includes(toolName) && (await isWorkspaceRead(this.cwd, input) || await isRootRead(this.readRoots, input) || await this.#isAttachedRead(input))) {
       return this.#stopping ? BLOCKED : undefined
     }
     if (this.#stopping) return BLOCKED
     if (this.mode === 'read-only') return { block: true, reason: 'Read-only mode allows reading files inside the workspace.' }
+    if (this.mode === 'plan') return { block: true, reason: 'Plan mode allows reading files inside the workspace only. Submit your plan with submit_plan; you can make changes once the user approves it.' }
     if (this.#free.has(toolName) && !guarded) return
 
     const command = SHELL_TOOLS.includes(toolName) ? input.command : undefined
@@ -199,15 +228,20 @@ export class ToolPermissions {
     const grant = scope === 'command' ? `command\u0000${command}` : scope === 'edits' ? 'edits'
       : scope === 'tool' ? `tool\u0000${toolName}` : `exact\u0000${toolName}\u0000${details}`
     if (this.#stopping) return BLOCKED
-    // A command touching the approvals file is asked about every time, even in full mode.
-    if (this.#grants.has(grant) && !guarded) return
-    return this.#ask({ toolName, label, details, scope: guarded ? 'exact' : scope, agent: origin.agent }, guarded ? `guarded\u0000${randomUUID()}` : grant)
+    // A command touching the approvals file, and a risky write (a secret, .git, a
+    // file outside the folder), is asked about every time, even in full mode.
+    // A risky command can be allowed for the task, but only that exact command.
+    const once = guarded || (Boolean(risk) && EDIT_TOOLS.includes(toolName))
+    if (this.#grants.has(grant) && !once) return
+    return this.#ask({ toolName, label, details, scope: guarded ? 'exact' : scope, agent: origin.agent, risk, once },
+      once ? `once\u0000${randomUUID()}` : grant)
   }
 
-  #ask({ toolName, label, details, scope, agent }, grant) {
+  #ask({ toolName, label, details, scope, agent, risk = null, once = false }, grant) {
     const request = {
       id: randomUUID(), toolName, ...(label ? { label } : {}), ...(agent ? { agent: String(agent).slice(0, 64) } : {}),
       details: details.slice(0, 64_000), truncated: details.length > 64_000, scope,
+      ...(risk ? { risk } : {}), ...(once ? { once: true } : {}),
     }
     return new Promise((resolve) => {
       this.#pending.set(request.id, { request, grant, resolve })
@@ -237,7 +271,8 @@ export class ToolPermissions {
     this.#pending.delete(id)
     if (allow) {
       pending.resolve(undefined)
-      if (scope === 'session') {
+      // A request asked about every time cannot be allowed for the task.
+      if (scope === 'session' && !pending.request.once) {
         this.#grants.add(pending.grant)
         // Parallel calls already waiting for the same approval go ahead too.
         for (const [otherId, other] of this.#pending) {
