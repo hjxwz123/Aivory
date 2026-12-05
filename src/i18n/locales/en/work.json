@@ -856,7 +856,9 @@
     "codemodeTitle": "Scripts (codemode)",
     "codemodeBody": "The agent can write a JavaScript script that calls several tools at once, runs them in parallel and filters their results before the model sees them. Scripts run in a sandbox and can only call this task’s tools; every call follows the task’s permission mode and approvals.",
     "codemodeEnabled": "Enable scripts",
-    "codemodeEnabledBody": "With many MCP tools, the agent finds the ones it needs through scripts or tool search."
+    "codemodeEnabledBody": "With many MCP tools, the agent finds the ones it needs through scripts or tool search.",
+    "packages": "From packages",
+    "packagesDetail": "Extensions in packages installed from npm or git, reviewed once per package"
   },
   "todo": {
     "title": "To-do",
@@ -976,5 +978,44 @@
     "saved": "Saved. Open tasks reconnect.",
     "removed": "Server removed",
     "added": "Server added"
+  },
+  "packages": {
+    "title": "Packages",
+    "body": "Install Pi packages from npm or git to add their extensions, skills and prompt templates at once. Packages go into Aivory's agent folder on this computer; their install scripts never run.",
+    "installed_one": "{{count}} package installed",
+    "installed_other": "{{count}} packages installed",
+    "running": {
+      "install": "Installing {{source}}…",
+      "update": "Updating {{source}}…",
+      "remove": "Removing {{source}}…"
+    },
+    "all": "all packages",
+    "updateAll": "Update all",
+    "update": "Update {{source}}",
+    "remove": "Remove {{source}}",
+    "counts": {
+      "extensions_one": "{{count}} extension",
+      "extensions_other": "{{count}} extensions",
+      "skills_one": "{{count}} skill",
+      "skills_other": "{{count}} skills",
+      "prompts_one": "{{count}} prompt",
+      "prompts_other": "{{count}} prompts",
+      "themes_one": "{{count}} theme",
+      "themes_other": "{{count}} themes"
+    },
+    "missing": "Not fully installed. Update to try again",
+    "empty": "Nothing work mode can use",
+    "installing": "Installing…",
+    "source": "Package source",
+    "install": "Install",
+    "hint": "Skills and prompts apply to new tasks right away. Extensions appear in the review list above and load only once you approve them. Install only packages you trust.",
+    "done": {
+      "install": "Installed {{source}}",
+      "update": "Updated {{source}}",
+      "remove": "Removed {{source}}"
+    },
+    "failed": "{{source}} failed: {{error}}",
+    "startFailed": "Could not start. Try again later",
+    "loadFailed": "Could not read the installed packages."
   }
 }

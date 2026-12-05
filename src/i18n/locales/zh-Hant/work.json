@@ -837,7 +837,9 @@
     "codemodeTitle": "腳本工具（Codemode）",
     "codemodeBody": "智慧體可以寫一段 JavaScript 腳本，一次呼叫多個工具、平行執行，並在結果交給模型前先篩選。腳本在沙箱中執行，只能呼叫這個任務的工具，每次呼叫都遵循任務的權限模式和審批。",
     "codemodeEnabled": "啟用腳本工具",
-    "codemodeEnabledBody": "MCP 工具較多時，智慧體會透過腳本或工具搜尋按需找到它們。"
+    "codemodeEnabledBody": "MCP 工具較多時，智慧體會透過腳本或工具搜尋按需找到它們。",
+    "packages": "來自套件",
+    "packagesDetail": "從 npm 或 git 安裝的套件裡的擴充，每個套件審核一次"
   },
   "todo": {
     "title": "待辦",
@@ -950,5 +952,39 @@
     "saved": "已儲存，已開啟的任務會重新連線",
     "removed": "已移除服務",
     "added": "已新增服務"
+  },
+  "packages": {
+    "title": "套件",
+    "body": "從 npm 或 git 安裝 Pi 套件，一次裝好其中的擴充、技能和提示詞。套件裝在本機的 Aivory 代理資料夾裡，安裝時不執行套件的安裝指令碼。",
+    "installed": "已安裝 {{count}} 個套件",
+    "running": {
+      "install": "正在安裝 {{source}}…",
+      "update": "正在更新 {{source}}…",
+      "remove": "正在移除 {{source}}…"
+    },
+    "all": "所有套件",
+    "updateAll": "全部更新",
+    "update": "更新 {{source}}",
+    "remove": "移除 {{source}}",
+    "counts": {
+      "extensions": "{{count}} 個擴充",
+      "skills": "{{count}} 個技能",
+      "prompts": "{{count}} 個提示詞",
+      "themes": "{{count}} 個主題"
+    },
+    "missing": "尚未安裝完成，點更新重試",
+    "empty": "沒有工作模式可用的內容",
+    "installing": "正在安裝…",
+    "source": "套件來源",
+    "install": "安裝",
+    "hint": "技能和提示詞直接用於新任務；擴充要在上方審核清單裡核准後才會載入。只裝你信任的套件。",
+    "done": {
+      "install": "已安裝 {{source}}",
+      "update": "已更新 {{source}}",
+      "remove": "已移除 {{source}}"
+    },
+    "failed": "{{source}} 失敗：{{error}}",
+    "startFailed": "無法開始，請稍後再試",
+    "loadFailed": "無法讀取已安裝的套件。"
   }
 }

@@ -856,7 +856,9 @@
     "codemodeTitle": "Scripts (codemode)",
     "codemodeBody": "L’agent peut écrire un script JavaScript qui appelle plusieurs outils à la fois, les exécute en parallèle et filtre leurs résultats avant que le modèle ne les voie. Les scripts s’exécutent dans un bac à sable et ne peuvent appeler que les outils de cette tâche ; chaque appel suit le mode d’autorisation et les approbations de la tâche.",
     "codemodeEnabled": "Activer les scripts",
-    "codemodeEnabledBody": "Avec beaucoup d’outils MCP, l’agent trouve ceux dont il a besoin par script ou par recherche d’outils."
+    "codemodeEnabledBody": "Avec beaucoup d’outils MCP, l’agent trouve ceux dont il a besoin par script ou par recherche d’outils.",
+    "packages": "Depuis des paquets",
+    "packagesDetail": "Extensions des paquets installés depuis npm ou git, vérifiées une fois par paquet"
   },
   "todo": {
     "title": "À faire",
@@ -976,5 +978,44 @@
     "saved": "Enregistré. Les tâches ouvertes se reconnectent.",
     "removed": "Serveur retiré",
     "added": "Serveur ajouté"
+  },
+  "packages": {
+    "title": "Paquets",
+    "body": "Installez des paquets Pi depuis npm ou git pour ajouter d'un coup leurs extensions, compétences et modèles de prompt. Les paquets vont dans le dossier d'agent d'Aivory sur cet ordinateur ; leurs scripts d'installation ne s'exécutent jamais.",
+    "installed_one": "{{count}} paquet installé",
+    "installed_other": "{{count}} paquets installés",
+    "running": {
+      "install": "Installation de {{source}}…",
+      "update": "Mise à jour de {{source}}…",
+      "remove": "Suppression de {{source}}…"
+    },
+    "all": "tous les paquets",
+    "updateAll": "Tout mettre à jour",
+    "update": "Mettre à jour {{source}}",
+    "remove": "Supprimer {{source}}",
+    "counts": {
+      "extensions_one": "{{count}} extension",
+      "extensions_other": "{{count}} extensions",
+      "skills_one": "{{count}} compétence",
+      "skills_other": "{{count}} compétences",
+      "prompts_one": "{{count}} prompt",
+      "prompts_other": "{{count}} prompts",
+      "themes_one": "{{count}} thème",
+      "themes_other": "{{count}} thèmes"
+    },
+    "missing": "Installation incomplète. Mettez à jour pour réessayer",
+    "empty": "Rien d'utilisable en mode travail",
+    "installing": "Installation…",
+    "source": "Source du paquet",
+    "install": "Installer",
+    "hint": "Les compétences et prompts s'appliquent aussitôt aux nouvelles tâches. Les extensions apparaissent dans la liste de vérification ci-dessus et ne se chargent qu'une fois approuvées. N'installez que des paquets de confiance.",
+    "done": {
+      "install": "{{source}} installé",
+      "update": "{{source}} mis à jour",
+      "remove": "{{source}} supprimé"
+    },
+    "failed": "Échec pour {{source}} : {{error}}",
+    "startFailed": "Impossible de démarrer. Réessayez plus tard",
+    "loadFailed": "Impossible de lire les paquets installés."
   }
 }

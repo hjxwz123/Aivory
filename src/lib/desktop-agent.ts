@@ -341,11 +341,37 @@ export interface WorkSessionState {
   checkpointError?: string | null
 }
 
+/** A Pi package (npm or git) installed into the agent folder, and what it provides. */
+export interface WorkPackage {
+  source: string
+  installed: boolean
+  extensions: number
+  skills: number
+  prompts: number
+  themes: number
+}
+
+export type WorkPackageAction = 'install' | 'update' | 'remove'
+
+/** packages.list; busy lists operations started and not finished, the running one first. */
+export interface WorkPackagesView {
+  packages: WorkPackage[]
+  busy: { action: WorkPackageAction; source: string | null }[]
+}
+
+/** How a package install, update or removal ended. */
+export interface WorkPackagesChange extends WorkPackagesView {
+  action: WorkPackageAction
+  source: string | null
+  ok: boolean
+  error?: string
+}
+
 /** An extension as the settings page and review dialog list it. */
 export interface WorkExtension {
   id: string
-  scope: 'global' | 'project'
-  kind: 'file' | 'directory'
+  scope: 'global' | 'project' | 'package'
+  kind: 'file' | 'directory' | 'package'
   name: string
   path: string
   files: { path: string; size: number }[]
@@ -361,7 +387,7 @@ export interface WorkExtension {
 
 export interface WorkTaskExtensions {
   enabled: boolean
-  loaded: { name: string; scope: 'global' | 'project'; tools: string[]; commands: number; terminalOnly: boolean }[]
+  loaded: { name: string; scope: 'global' | 'project' | 'package'; tools: string[]; commands: number; terminalOnly: boolean }[]
   pending: WorkExtension[]
   errors: { name: string; message: string }[]
   statuses: { key: string; text: string }[]
@@ -390,6 +416,8 @@ export interface WorkExtensionsCatalog {
   extensionsDir: string
   agentsDir: string
   global: WorkExtension[]
+  /** Extensions from installed Pi packages, one review per package. */
+  packages?: WorkExtension[]
   agents: WorkAgentDefinition[]
   folders: { path: string; name: string; extensions: WorkExtension[]; agents: WorkAgentDefinition[] }[]
 }
@@ -530,6 +558,7 @@ export type WorkEvent =
   | { event: 'terminal.output'; data: { sessionId: string; terminalId: string; seq: number; data: string } }
   | { event: 'terminal.exit'; data: { sessionId: string; terminalId: string; exitCode: number; signal?: number } }
   | { event: 'host.exit'; data: { code: number | null } }
+  | { event: 'packages.changed'; data: WorkPackagesChange }
 
 export class AgentError extends Error {
   readonly code: string

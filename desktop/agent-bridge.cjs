@@ -23,6 +23,7 @@ const FORWARDED = new Set([
   'session.checkpointPreview', 'session.restoreCheckpoint', 'session.undoRestore', 'github.issues',
   'tools.sync', 'tools.putSkillFiles', 'tools.respond', 'tools.summary',
   'mcp.list', 'mcp.setValues', 'mcp.setServer', 'mcp.add', 'mcp.remove', 'mcp.reload',
+  'packages.list', 'packages.install', 'packages.update', 'packages.remove',
 ])
 const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])
 const MAX_ACCOUNT_MODELS = 100
@@ -673,7 +674,7 @@ class AgentBridge {
     try { return (await this.fs.stat(dir)).isDirectory() } catch { return false }
   }
 
-  /** The switch, global extensions and agents, and each chosen folder's own. */
+  /** The switch, global and package extensions, agents, and each chosen folder's own. */
   async listExtensions() {
     const trust = await extensions.readTrust(this.agentDir)
     const view = (item) => extensions.extensionView(trust, item)
@@ -685,11 +686,13 @@ class AgentBridge {
       const agents = (await extensions.discoverAgents({ agentDir: this.agentDir, cwd: dir })).filter((agent) => agent.source === 'project').map(agentView)
       if (items.length || agents.length) folders.push({ path: dir, name: path.basename(dir) || dir, extensions: items, agents })
     }
+    const own = await extensions.discoverExtensions({ agentDir: this.agentDir })
     return {
       enabled: trust.enabled,
       extensionsDir: extensions.globalExtensionsDir(this.agentDir),
       agentsDir: extensions.globalAgentsDir(this.agentDir),
-      global: (await extensions.discoverExtensions({ agentDir: this.agentDir })).map(view),
+      global: own.filter((item) => item.scope === 'global').map(view),
+      packages: own.filter((item) => item.scope === 'package').map(view),
       agents: (await extensions.discoverAgents({ agentDir: this.agentDir })).map(agentView),
       folders,
     }
@@ -702,12 +705,15 @@ class AgentBridge {
   }
 
   /**
-   * The extension at `params.path`, found again on disk: a global one, or one
-   * in the `.pi/extensions` of a folder the user chose.
+   * The extension at `params.path`, found again on disk: an installed
+   * package's, a global one, or one in the `.pi/extensions` of a folder the
+   * user chose.
    */
   async findExtension(params) {
     if (typeof params.path !== 'string' || !path.isAbsolute(params.path)) throw new BridgeError('invalid_input', 'Expected an extension path')
     const target = path.resolve(params.path)
+    const fromPackage = (await extensions.discoverPackageExtensions(this.agentDir)).find((item) => path.resolve(item.path) === target)
+    if (fromPackage) return fromPackage
     const globalDir = path.resolve(extensions.globalExtensionsDir(this.agentDir))
     let candidates = []
     if (path.dirname(target) === globalDir) {
