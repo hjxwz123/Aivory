@@ -76,9 +76,26 @@ it('lists local standalone tasks after folders, even with a saved collapsed fold
   expect(container.textContent).not.toContain('home.noWorkspace')
   expect([...container.querySelectorAll('.overflow-y-auto a')].map((row) => row.getAttribute('href'))).toEqual(['/work/nested', '/work/recent', '/work/older'])
 
-  await act(async () => folder.querySelector('button[aria-expanded]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  const trigger = folder.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  const tasks = document.getElementById(trigger.getAttribute('aria-controls')!)!
+  const nested = tasks.querySelector('a[href="/work/nested"]')!
+  expect(nested).not.toBeNull()
+
+  await act(async () => trigger.click())
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(tasks.getAttribute('aria-hidden')).toBe('true')
+  expect(tasks.hasAttribute('inert')).toBe(true)
+  expect(tasks.contains(nested)).toBe(true)
+  expect(localStorage.getItem('aivory.work.sidebar.collapsed')).toBe('["","/projects/site"]')
+
+  await act(async () => tasks.dispatchEvent(new Event('transitionend', { bubbles: true })))
   expect(folder.querySelector('a')).toBeNull()
   expect(container.contains(recent)).toBe(true)
+
+  await act(async () => trigger.click())
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  expect(tasks.hasAttribute('inert')).toBe(false)
+  expect(tasks.querySelector('a[href="/work/nested"]')).not.toBeNull()
 })
 
 it('lists mirrored standalone tasks after their device folders', async () => {

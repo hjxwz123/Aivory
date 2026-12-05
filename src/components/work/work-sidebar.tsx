@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
 import './work.css'
 import { Blocks, ChevronRight, Copy, ExternalLink, Folder, FolderOpen, Loader2, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, X } from '@/components/icons'
 import { SidebarNavItem } from '@/components/sidebar/sidebar'
+import { SidebarDisclosure } from '@/components/sidebar/sidebar-disclosure'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -40,6 +41,7 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   const { t } = useTranslation('work')
   const location = useLocation()
   const navigate = useNavigate()
+  const sidebarId = useId()
   const sessions = useWork((s) => s.sessions)
   const loaded = useWork((s) => s.sessionsLoaded)
   const [failed, setFailed] = useState(false)
@@ -160,16 +162,17 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
               if (item.kind === 'session') return renderSession(item.session)
               const { folder: cwd, sessions: rows } = item
               const label = workspaceName(cwd)
+              const tasksId = `${sidebarId}-folder-${encodeURIComponent(cwd)}`
               const closed = closedGroups.includes(cwd) && !query.trim()
               const hasActive = rows.some((row) => row.id === activeId)
               return (
                 <section key={`folder:${cwd}`} className="pt-1.5" aria-label={label}>
                   <div className="group/folder mx-2 flex h-7 items-center rounded-[8px] pr-1 hover:bg-[var(--color-sidebar-hover)]">
-                    <button type="button" aria-expanded={!closed} onClick={() => toggleGroup(cwd)} title={cwd}
+                    <button type="button" aria-expanded={!closed} aria-controls={tasksId} onClick={() => toggleGroup(cwd)} title={cwd}
                       className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[8px] pl-2.5 text-left text-[12px] font-medium text-[var(--color-fg-subtle)] hover:text-[var(--color-fg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
                       <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
                         {closed ? <Folder size={13} aria-hidden className="group-hover/folder:opacity-0" /> : <FolderOpen size={13} aria-hidden className="group-hover/folder:opacity-0" />}
-                        <ChevronRight size={12} aria-hidden className={cn('absolute opacity-0 transition-transform duration-150 group-hover/folder:opacity-100', !closed && 'rotate-90')} />
+                        <ChevronRight size={12} aria-hidden className={cn('absolute opacity-0 transition-transform duration-[var(--duration-base)] ease-[var(--ease-out)] group-hover/folder:opacity-100 motion-reduce:transition-none', !closed && 'rotate-90')} />
                       </span>
                       <span className="min-w-0 truncate">{label}</span>
                       {closed && <span className="shrink-0 tabular-nums text-[var(--color-fg-faint)]">{rows.length}</span>}
@@ -182,7 +185,9 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
                       </button>
                     </Tooltip>
                   </div>
-                  {!closed && rows.map((session) => renderSession(session, cwd))}
+                  <SidebarDisclosure id={tasksId} expanded={!closed}>
+                    {() => rows.map((session) => renderSession(session, cwd))}
+                  </SidebarDisclosure>
                 </section>
               )
             })
