@@ -34,6 +34,7 @@ import { CHECKPOINT_ENTRY, RESTORE_ENTRY, Checkpoints, checkpointForUser } from 
 import { GitHubIssues, ISSUE_TOOL, githubRepo, issueToolDefinition } from './github-issues.mjs'
 import { CODEMODE_TOOL, TOOL_SEARCH_TOOL, codemodeFactories, declaredTools } from './work-codemode.mjs'
 import { WorkMcp } from './work-mcp.mjs'
+import { WorkPackages } from './work-packages.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
@@ -167,6 +168,7 @@ export class AgentHost {
     this.terminals = new TerminalRegistry(emit)
     this.workTools = new WorkTools({ dir: path.join(agentDir, 'aivory-tools'), emit: (event, data) => this.emit(event, data) })
     this.mcp = new WorkMcp({ agentDir, catalog: () => this.workTools.servers, codemode: () => this.codemodeEnabled })
+    this.packages = new WorkPackages({ agentDir })
     this.checkpoints = new Checkpoints({ dir: path.join(agentDir, 'checkpoints') })
     this.issues = new GitHubIssues()
     this.now = now
@@ -416,7 +418,7 @@ export class AgentHost {
         const result = await this.workTools.sync(params)
         this.mcp.refresh()
         for (const rt of this.runtimes.values()) this.refreshTools(rt)
-        if (this.mcpConfigKey() !== before) await this.mcpChanged()
+        if (this.mcpConfigKey() !== before) await this.resourcesChanged()
         return { ...result, ...this.workTools.summary }
       }
       case 'mcp.list':
@@ -444,6 +446,12 @@ export class AgentHost {
         await this.mcpCall(() => this.mcp.reloadLocal())
         return this.mcp.view()
       }
+      case 'packages.list':
+        return this.packages.list()
+      case 'packages.install':
+      case 'packages.update':
+      case 'packages.remove':
+        return this.packageCall(method.slice('packages.'.length), params.source)
       case 'tools.putSkillFiles': {
         if (typeof params.id !== 'string' || !Array.isArray(params.files)) throw new HostError('invalid_input', 'Expected skill files')
         return { ok: await this.workTools.putSkillFiles(params) }
@@ -817,7 +825,8 @@ export class AgentHost {
       // Skills shared with chat mode load in every task, folderless ones included.
       additionalSkillPaths: [this.workTools.skillsDir],
       additionalPromptTemplatePaths: [PROMPTS_DIR],
-      additionalExtensionPaths: plugins.load.map((item) => item.path),
+      // A package loads only its entry files; any other extension loads by its path.
+      additionalExtensionPaths: plugins.load.flatMap((item) => item.entries ?? [item.path]),
       // Runs after the extensions above, so the approval check sees the final input of every call.
       // Calls made from codemode scripts pass through the same check.
       extensionFactories: [...codemodeFactories(this.sdk), ...this.mcpFactories(), (pi) => {
@@ -1160,16 +1169,37 @@ export class AgentHost {
     } catch (error) {
       throw new HostError(error?.code ?? 'invalid_input', truncate(String(error?.message ?? error), 400))
     }
-    if (this.mcpConfigKey() !== before) await this.mcpChanged()
+    if (this.mcpConfigKey() !== before) await this.resourcesChanged()
   }
 
   /**
-   * Servers connect when a task opens, so open tasks are reopened to pick up
-   * new servers or credentials: idle ones now, busy ones once their run ends.
+   * Starts a package install, update or removal and answers at once (npm and
+   * git can take minutes); `packages.changed` reports how it ended. Open
+   * tasks reopen afterwards to pick up the package's skills and prompts.
    */
-  async mcpChanged() {
+  async packageCall(action, source) {
+    let run
+    try {
+      run = this.packages[action](source)
+    } catch (error) {
+      throw new HostError(error?.code ?? 'invalid_input', truncate(String(error?.message ?? error), 400))
+    }
+    void run.then(() => ({ ok: true }), (error) => ({ ok: false, error: truncate(String(error?.message ?? error), 600) }))
+      .then(async (outcome) => {
+        if (outcome.ok) await this.resourcesChanged().catch(() => {})
+        this.emit('packages.changed', { action, source: source ?? null, ...outcome, ...(await this.packages.list()) })
+      })
+    return this.packages.list()
+  }
+
+  /**
+   * MCP servers connect, and package skills and prompts load, when a task
+   * opens, so open tasks are reopened to pick up new servers, credentials or
+   * packages: idle ones now, busy ones once their run ends.
+   */
+  async resourcesChanged() {
     for (const rt of [...this.runtimes.values()]) {
-      if (rt.prompting || !rt.session.isIdle || rt.navigating || rt.gitWriting) rt.mcpStale = true
+      if (rt.prompting || !rt.session.isIdle || rt.navigating || rt.gitWriting) rt.resourcesStale = true
       else await this.reloadRuntime(rt).catch(() => {})
     }
   }
@@ -1354,8 +1384,8 @@ export class AgentHost {
         this.emit('session.view', this.view(rt))
         this.emit('session.finished', { sessionId: rt.session.sessionId, runId: run.id, status: run.status ?? (run.stopped ? 'aborted' : run.error ? 'error' : 'done') })
         this.emit('sessions.changed', {})
-        if (rt.mcpStale) {
-          rt.mcpStale = false
+        if (rt.resourcesStale) {
+          rt.resourcesStale = false
           void Promise.resolve().then(() => this.reloadRuntime(rt)).catch(() => {})
         }
       }

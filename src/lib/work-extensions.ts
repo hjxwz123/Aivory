@@ -18,3 +18,6 @@ export async function setExtensionTrust(item: WorkExtension, trusted: boolean, t
     return false
   }
 }
+
+/** Window event: a package was installed, updated or removed, and may bring an extension to review. */
+export const WORK_PACKAGES_CHANGED = 'aivory:work-packages-changed'

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, mkdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -253,6 +253,26 @@ test('a host exit fails pending requests, notifies the renderer, and the next re
     await ctx.bridge.request('sessions.list', {})
     assert.equal(ctx.children.length, 2)
   } finally { ctx.cleanup() }
+})
+
+test('package extensions are listed apart and approved by the package folder', { timeout: 90_000 }, async () => {
+  const { installDemoPackage, recordPackages } = await import('./package-fixture.mjs')
+  const ctx = setup()
+  try {
+    const root = installDemoPackage(ctx.agentDir)
+    await recordPackages(ctx.agentDir)
+    const listed = await ctx.bridge.request('extensions.list', {})
+    assert.deepEqual(listed.global, [])
+    assert.deepEqual(listed.packages.map(({ name, scope, kind, status, path: where }) => [name, scope, kind, status, where]), [['npm:pi-demo', 'package', 'package', 'new', realpathSync(root)]])
+    const [item] = listed.packages
+    assert.equal((await ctx.bridge.request('extensions.trust', { path: item.path, hash: item.hash })).status, 'trusted')
+    assert.equal(JSON.parse(readFileSync(path.join(ctx.agentDir, 'extensions-trust.json'), 'utf8')).trusted[item.path].scope, 'package')
+    writeFileSync(path.join(root, 'extensions', 'greeter.ts'), 'export default () => { /* updated */ }\n')
+    assert.equal((await ctx.bridge.request('extensions.list', {})).packages[0].status, 'changed')
+    assert.equal(ctx.children.length, 0, 'none of this starts the agent')
+  } finally {
+    ctx.cleanup()
+  }
 })
 
 test('the IPC handler rejects untrusted senders and returns error codes in an envelope', async () => {

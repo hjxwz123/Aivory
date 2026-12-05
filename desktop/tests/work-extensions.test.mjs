@@ -12,6 +12,7 @@ import { createExtensionUI } from '../agent/extension-ui.mjs'
 import { ToolPermissions } from '../agent/tool-permissions.mjs'
 import { childTools, normalizeRequest } from '../agent/work-subagents.mjs'
 import { subagentView } from '../agent/projection.mjs'
+import { installDemoPackage, recordPackages } from './package-fixture.mjs'
 
 const { discoverAgents, discoverExtensions, readTrust, trustFile, trustStatus, updateTrust } = extensions
 const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
@@ -349,6 +350,49 @@ test('extensions load only when on and approved; their tools, commands and UI re
   assert.deepEqual(view.extensions.loaded, [])
   assert.deepEqual(view.extensions.pending.map(({ status }) => status), ['changed'])
   assert.equal(readFileSync(file, 'utf8').includes('Bye'), true)
+})
+
+test('a package\'s skills and prompts reach tasks; its extension loads once approved; installs report back', { timeout: 90_000 }, async (t) => {
+  const { server, requests } = scriptedProvider(() => ({ text: 'ok' }))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const agentDir = tempDir('pkg-host')
+  const project = tempDir('pkg-project')
+  const root = installDemoPackage(agentDir, GREETER)
+  await recordPackages(agentDir)
+  const host = startHost(agentDir)
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'mock-1' }],
+  })
+  assert.deepEqual((await host.call('packages.list', {})).packages, [{ source: 'npm:pi-demo', installed: true, extensions: 1, skills: 1, prompts: 1, themes: 0 }])
+
+  // Skills and prompt templates need no review; the extension does.
+  await updateTrust(agentDir, (trust) => ({ ...trust, enabled: true }))
+  let view = await host.call('sessions.create', { cwd: project })
+  assert.ok(view.commands.some(({ name, kind }) => name === 'changelog' && kind === 'prompt'))
+  assert.deepEqual(view.extensions.loaded, [])
+  assert.deepEqual(view.extensions.pending.map(({ name, scope, path: where }) => [name, scope, where]), [['npm:pi-demo', 'package', root]])
+  await host.call('session.prompt', { sessionId: view.sessionId, text: 'hi' })
+  await host.waitFor(({ event, data }) => event === 'session.finished' && data.sessionId === view.sessionId)
+  assert.match(systemText(requests[0]), /release-notes/)
+
+  const [found] = await discoverExtensions({ agentDir })
+  await updateTrust(agentDir, (trust) => ({ ...trust, trusted: { [found.realPath]: { hash: found.hash, scope: 'package', name: found.name } } }))
+  view = await host.call('session.reloadExtensions', { sessionId: view.sessionId })
+  assert.deepEqual(view.extensions.loaded.map(({ name, tools }) => [name, tools]), [['npm:pi-demo', ['greet']]])
+
+  // Installs answer at once and report through packages.changed.
+  await assert.rejects(host.call('packages.install', { source: '--registry=http://x' }), { code: 'invalid_input' })
+  const started = await host.call('packages.install', { source: 'https://127.0.0.1:1/team/pi-tools.git' })
+  assert.deepEqual(started.busy, [{ action: 'install', source: 'https://127.0.0.1:1/team/pi-tools.git' }])
+  const ended = await host.waitFor(({ event }) => event === 'packages.changed', 60_000)
+  assert.equal(ended.data.ok, false)
+  assert.equal(ended.data.source, 'https://127.0.0.1:1/team/pi-tools.git')
+  assert.ok(ended.data.error.length > 0)
+  assert.deepEqual(ended.data.busy, [])
+  assert.deepEqual(ended.data.packages.map(({ source }) => source), ['npm:pi-demo'])
 })
 
 test('a subagent works in its own context, inside the task\'s permissions, and reports back', { timeout: 60_000 }, async (t) => {

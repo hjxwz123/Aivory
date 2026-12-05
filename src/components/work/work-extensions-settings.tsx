@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Folder, FolderOpen, Loader2, ShieldCheck, Sparkles } from '@/components/icons'
+import { Bot, Box, Folder, FolderOpen, Loader2, ShieldCheck, Sparkles } from '@/components/icons'
 import { SettingsRow, SettingsSection } from '@/components/settings/settings-section'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { toast } from '@/hooks/use-toast'
 import { agentCall, type WorkAgentDefinition, type WorkExtension, type WorkExtensionsCatalog } from '@/lib/desktop-agent'
-import { setExtensionTrust } from '@/lib/work-extensions'
+import { setExtensionTrust, WORK_PACKAGES_CHANGED } from '@/lib/work-extensions'
 import { builtinKey, setWorkToolEnabled, subscribeWorkTools, workToolsSnapshot } from '@/lib/work-tools'
 import { cn } from '@/lib/utils'
 import { ExtensionItem } from './work-extensions'
@@ -14,14 +14,15 @@ import { ExtensionItem } from './work-extensions'
 const GROUP = 'rounded-[20px] bg-[var(--color-bg-muted)] p-1.5'
 const TILE = 'inline-flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-[var(--color-surface)] text-[var(--color-fg-muted)] shadow-[var(--shadow-xs)]'
 
-function GroupHeader({ icon: Icon, title, path, onReveal }: { icon: typeof Folder; title: string; path: string; onReveal?: () => void }) {
+function GroupHeader({ icon: Icon, title, path, detail, onReveal }: { icon: typeof Folder; title: string; path?: string; detail?: string; onReveal?: () => void }) {
   const { t } = useTranslation('work')
   return (
     <div className="flex min-h-10 min-w-0 items-center gap-2.5 px-2 pb-1.5 pt-0.5">
       <span className={TILE}><Icon size={14} aria-hidden /></span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-medium text-[var(--color-fg)]">{title}</span>
-        <span className="block truncate font-mono text-[11px] text-[var(--color-fg-subtle)]" title={path}>{path}</span>
+        {path && <span className="block truncate font-mono text-[11px] text-[var(--color-fg-subtle)]" title={path}>{path}</span>}
+        {detail && <span className="block truncate text-[11.5px] text-[var(--color-fg-subtle)]" title={detail}>{detail}</span>}
       </span>
       {onReveal && (
         <Button variant="ghost" size="xs" leadingIcon={<FolderOpen size={13} aria-hidden />} onClick={onReveal}>{t('extensions.revealFolder')}</Button>
@@ -75,7 +76,11 @@ export function WorkExtensionsSettings() {
     void load()
     const refresh = () => void load()
     window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
+    window.addEventListener(WORK_PACKAGES_CHANGED, refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener(WORK_PACKAGES_CHANGED, refresh)
+    }
   }, [load])
 
   const setEnabled = async (enabled: boolean) => {
@@ -150,6 +155,15 @@ export function WorkExtensionsSettings() {
             </div>
           ) : <p className="px-2.5 pb-2 text-[12.5px] text-[var(--color-fg-muted)]">{t('extensions.noGlobal')}</p>}
         </div>
+
+        {catalog.packages && catalog.packages.length > 0 && (
+          <div className={cn(GROUP, 'mt-2', !catalog.enabled && 'opacity-75')} data-work-extensions-packages>
+            <GroupHeader icon={Box} title={t('extensions.packages')} detail={t('extensions.packagesDetail')} />
+            <div className="flex flex-col gap-1.5">
+              {catalog.packages.map((item) => <ExtensionItem key={item.id} item={item} action={action(item)} />)}
+            </div>
+          </div>
+        )}
 
         {folderExtensions.map((folder) => (
           <div key={folder.path} className={cn(GROUP, 'mt-2', !catalog.enabled && 'opacity-75')} data-work-extensions-folder={folder.name}>

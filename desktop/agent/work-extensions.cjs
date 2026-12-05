@@ -17,6 +17,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 
 const TRUST_FILE = 'extensions-trust.json'
+const PACKAGES_FILE = 'aivory-packages.json'
 const MAX_FILES = 400
 const MAX_BYTES = 8 * 1024 * 1024
 const MAX_EXTENSIONS = 40
@@ -38,6 +39,11 @@ const projectExtensionsDir = (cwd) => path.join(cwd, '.pi', 'extensions')
 const globalAgentsDir = (agentDir) => path.join(agentDir, 'agents')
 const projectAgentsDir = (cwd) => path.join(cwd, '.pi', 'agents')
 const trustFile = (agentDir) => path.join(agentDir, TRUST_FILE)
+const packageRoots = (agentDir) => [path.join(agentDir, 'npm'), path.join(agentDir, 'git')]
+const isInside = (root, file) => {
+  const relative = path.relative(root, file)
+  return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative)
+}
 
 async function statOrNull(file) {
   try { return await fs.stat(file) } catch { return null }
@@ -137,10 +143,53 @@ async function discoverIn(dir, scope) {
   return out
 }
 
-/** Global extensions (~/.aivory/agent/extensions, given `agentDir`) and a folder's `.pi/extensions` (given `cwd`). */
+/**
+ * Extensions from Pi packages installed into the agent folder (npm/ or git/),
+ * as package-worker.mjs recorded them: one review per package, covering every
+ * file of the package except its dependencies. Only entry files inside the
+ * package (and outside node_modules) can load.
+ */
+async function discoverPackageExtensions(agentDir) {
+  const manifest = await readJson(path.join(agentDir, PACKAGES_FILE))
+  const roots = (await Promise.all(packageRoots(agentDir).map((dir) => fs.realpath(dir).catch(() => null)))).filter(Boolean)
+  const out = []
+  for (const item of Array.isArray(manifest?.packages) ? manifest.packages : []) {
+    if (out.length >= MAX_EXTENSIONS) break
+    if (typeof item?.source !== 'string' || typeof item.root !== 'string' || !Array.isArray(item.extensions)) continue
+    const realPath = await fs.realpath(item.root).catch(() => null)
+    if (!realPath || !roots.some((root) => isInside(root, realPath))) continue
+    const entries = item.extensions
+      .filter((entry) => typeof entry === 'string' && path.isAbsolute(entry) && isInside(realPath, path.resolve(entry)))
+      .filter((entry) => !path.relative(realPath, path.resolve(entry)).split(path.sep).some((part) => SKIP_DIRS.has(part)))
+      .slice(0, 20)
+    if (!entries.length) continue
+    const extension = {
+      id: realPath, scope: 'package', kind: 'package', name: item.source.slice(0, 200),
+      path: realPath, realPath, entries, files: [], size: 0, hash: '', dependencies: false, error: null,
+    }
+    try {
+      const files = await extensionFiles(realPath)
+      extension.files = files.map((file) => ({ path: path.relative(realPath, file.path).split(path.sep).join('/'), size: file.size }))
+      extension.size = files.reduce((sum, file) => sum + file.size, 0)
+      extension.hash = await hashFiles(realPath, files)
+      const manifestFile = await readJson(path.join(realPath, 'package.json'))
+      extension.dependencies = Object.keys(manifestFile?.dependencies ?? {}).length > 0 || Boolean((await statOrNull(path.join(realPath, 'node_modules')))?.isDirectory())
+    } catch (error) {
+      extension.error = error instanceof ExtensionError ? error.message : 'The package files could not be read'
+    }
+    out.push(extension)
+  }
+  return out
+}
+
+/**
+ * Global extensions and package extensions (given `agentDir`: ~/.aivory/agent)
+ * and a folder's `.pi/extensions` (given `cwd`).
+ */
 async function discoverExtensions({ agentDir = null, cwd = null }) {
   return [
     ...(agentDir ? await discoverIn(globalExtensionsDir(agentDir), 'global') : []),
+    ...(agentDir ? await discoverPackageExtensions(agentDir) : []),
     ...(cwd ? await discoverIn(projectExtensionsDir(cwd), 'project') : []),
   ]
 }
@@ -154,7 +203,7 @@ function normalizeTrust(raw) {
     if (!path.isAbsolute(key) || !value || typeof value.hash !== 'string' || !/^[0-9a-f]{64}$/.test(value.hash)) continue
     trusted[key] = {
       hash: value.hash,
-      scope: value.scope === 'project' ? 'project' : 'global',
+      scope: value.scope === 'project' || value.scope === 'package' ? value.scope : 'global',
       name: typeof value.name === 'string' ? value.name.slice(0, 200) : '',
       approvedAt: Number(value.approvedAt) || 0,
     }
@@ -330,6 +379,7 @@ module.exports = {
   TRUST_FILE,
   discoverAgents,
   discoverExtensions,
+  discoverPackageExtensions,
   extensionView,
   globalAgentsDir,
   globalExtensionsDir,

@@ -837,7 +837,9 @@
     "codemodeTitle": "脚本工具（Codemode）",
     "codemodeBody": "智能体可以写一段 JavaScript 脚本，一次调用多个工具、并行运行，并在结果交给模型前先筛选。脚本在沙箱里运行，只能调用这个任务的工具，每次调用都遵循任务的权限模式和审批。",
     "codemodeEnabled": "启用脚本工具",
-    "codemodeEnabledBody": "MCP 工具较多时，智能体会通过脚本或工具搜索按需找到它们。"
+    "codemodeEnabledBody": "MCP 工具较多时，智能体会通过脚本或工具搜索按需找到它们。",
+    "packages": "来自包",
+    "packagesDetail": "从 npm 或 git 安装的包里的扩展，每个包审核一次"
   },
   "todo": {
     "title": "待办",
@@ -950,5 +952,39 @@
     "saved": "已保存，已打开的任务会重新连接",
     "removed": "已移除服务",
     "added": "已添加服务"
+  },
+  "packages": {
+    "title": "包",
+    "body": "从 npm 或 git 安装 Pi 包，一次装好其中的扩展、技能和提示词。包装在本机的 Aivory 代理目录里，安装时不运行包的安装脚本。",
+    "installed": "已安装 {{count}} 个包",
+    "running": {
+      "install": "正在安装 {{source}}…",
+      "update": "正在更新 {{source}}…",
+      "remove": "正在移除 {{source}}…"
+    },
+    "all": "所有包",
+    "updateAll": "全部更新",
+    "update": "更新 {{source}}",
+    "remove": "移除 {{source}}",
+    "counts": {
+      "extensions": "{{count}} 个扩展",
+      "skills": "{{count}} 个技能",
+      "prompts": "{{count}} 个提示词",
+      "themes": "{{count}} 个主题"
+    },
+    "missing": "尚未安装完成，点更新重试",
+    "empty": "没有工作模式可用的内容",
+    "installing": "正在安装…",
+    "source": "包来源",
+    "install": "安装",
+    "hint": "技能和提示词直接用于新任务；扩展要在上方审核列表里批准后才会加载。只装你信任的包。",
+    "done": {
+      "install": "已安装 {{source}}",
+      "update": "已更新 {{source}}",
+      "remove": "已移除 {{source}}"
+    },
+    "failed": "{{source}} 失败：{{error}}",
+    "startFailed": "无法开始，请稍后重试",
+    "loadFailed": "无法读取已安装的包。"
   }
 }
