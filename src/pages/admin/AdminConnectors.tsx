@@ -183,7 +183,7 @@ export default function AdminConnectors() {
           </DialogHeader>
           {draft && (
             <DialogBody>
-              <div className="mb-5 flex items-center gap-3 rounded-[14px] bg-[var(--color-bg-muted)] p-3">
+              <div className="mb-5 flex items-center gap-3 rounded-[12px] bg-[var(--color-bg-muted)] p-3">
                 <ConnectorTile name={draft.name || '?'} color={draft.color} icon={draft.icon} />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--color-fg)]">{draft.name || t('admin:connectors.fields.namePlaceholder')}</p>
@@ -204,7 +204,7 @@ export default function AdminConnectors() {
                   <div className="flex items-center gap-2">
                     <input type="color" aria-label={t('admin:connectors.fields.color')} value={/^#[0-9a-f]{6}$/i.test(draft.color) ? draft.color : '#4F6BED'}
                       onChange={(event) => update({ color: event.target.value })}
-                      className="size-9 shrink-0 cursor-pointer rounded-[10px] bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-[10px] [&::-webkit-color-swatch]:border-0" />
+                      className="size-9 shrink-0 cursor-pointer rounded-[8px] bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-[8px] [&::-webkit-color-swatch]:border-0" />
                     <Input id="connector-color" dir="ltr" value={draft.color} onChange={(event) => update({ color: event.target.value })} placeholder="#4F6BED" wrapperClassName="min-w-0 flex-1" />
                   </div>
                 </Field>

@@ -296,10 +296,10 @@ export default function AdminWorkModels() {
               columns={[
                 { id: 'model', header: t('admin:workModels.fields.model'), width: 250, render: (row) => (
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-[var(--color-bg-muted)]"><ModelIcon icon={row.icon} size={18} /></span>
+                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-bg-muted)]"><ModelIcon icon={row.icon} size={18} /></span>
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate font-medium" title={row.label}>{row.label}</span>
-                      <span className="truncate font-mono text-[11.5px] text-[var(--color-fg-subtle)]" dir="ltr" title={row.model}>{row.model}</span>
+                      <span className="truncate font-mono text-[12px] text-[var(--color-fg-subtle)]" dir="ltr" title={row.model}>{row.model}</span>
                     </span>
                   </div>
                 ) },
@@ -470,8 +470,8 @@ function ModelEditor({ editor, setEditor, channels, ratio, zone, saving, onSave 
         </DialogHeader>
         {draft && (
           <DialogBody className="flex flex-col gap-6">
-            <div className="flex items-center gap-3 rounded-[14px] bg-[var(--color-bg-muted)] p-3">
-              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[11px] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]"><ModelIcon icon={draft.icon} size={22} /></span>
+            <div className="flex items-center gap-3 rounded-[12px] bg-[var(--color-bg-muted)] p-3">
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]"><ModelIcon icon={draft.icon} size={22} /></span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-[var(--color-fg)]">{draft.label || t('admin:workModels.fields.labelPlaceholder')}</p>
                 <p className="truncate text-[12px] text-[var(--color-fg-muted)]">

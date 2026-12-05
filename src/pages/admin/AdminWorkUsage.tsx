@@ -86,7 +86,7 @@ export default function AdminWorkUsage() {
     { id: 'credits', header: `${t('workUsage.credits')} / ${t('workUsage.cost')}`, width: 110, align: 'right', render: (row) => (
       <span className="flex flex-col items-end whitespace-nowrap tabular-nums">
         <span className="text-[12px] font-medium">{formatWorkCredits(row.credits)}{row.estimated ? <span className="ml-1 font-normal text-[var(--color-fg-subtle)]">*</span> : null}</span>
-        <span className="text-[11px] text-[var(--color-fg-subtle)]">${row.cost.toLocaleString(undefined, { maximumFractionDigits: 5 })}</span>
+        <span className="text-[12px] text-[var(--color-fg-subtle)]">${row.cost.toLocaleString(undefined, { maximumFractionDigits: 5 })}</span>
       </span>
     ) },
     { id: 'latency', header: t('workUsage.latency'), width: 110, render: (row) => (
@@ -113,7 +113,7 @@ export default function AdminWorkUsage() {
             ['credits', formatWorkCredits(totals.credits)],
             ['cost', `$${totals.cost.toLocaleString(undefined, { maximumFractionDigits: 4 })}`],
           ] as const).map(([key, value]) => (
-            <div key={key} className="min-w-0 rounded-[14px] bg-[var(--color-bg-muted)] px-3.5 py-3">
+            <div key={key} className="min-w-0 rounded-[12px] bg-[var(--color-bg-muted)] px-3.5 py-3">
               <dt className="truncate text-[12px] text-[var(--color-fg-subtle)]">{t(`workUsage.totals.${key}`)}</dt>
               <dd className={`mt-1 truncate text-[17px] font-semibold tabular-nums ${key === 'errors' && totals.errors > 0 ? 'text-[var(--color-danger)]' : ''}`}>{value}</dd>
             </div>
@@ -191,7 +191,7 @@ export default function AdminWorkUsage() {
               {selected.error && (
                 <section className="min-w-0">
                   <h3 className="mb-1.5 text-[12px] font-medium text-[var(--color-fg-subtle)]">{t('workUsage.error')}</h3>
-                  <pre className="max-h-[40vh] overflow-auto whitespace-pre-wrap break-words rounded-[10px] bg-[var(--color-danger-soft)] p-3 font-mono text-[12px] leading-relaxed text-[var(--color-danger)]">{selected.error}</pre>
+                  <pre className="max-h-[40vh] overflow-auto whitespace-pre-wrap break-words rounded-[8px] bg-[var(--color-danger-soft)] p-3 font-mono text-[12px] leading-relaxed text-[var(--color-danger)]">{selected.error}</pre>
                 </section>
               )}
             </>}
@@ -206,7 +206,7 @@ function Identity({ primary, secondary, mono }: { primary: string; secondary?: s
   return (
     <div className="min-w-0">
       <p className="truncate text-[12px] font-medium" title={primary}>{primary}</p>
-      {secondary && <p className={`mt-0.5 truncate text-[11.5px] text-[var(--color-fg-subtle)] ${mono ? 'font-mono' : ''}`} title={secondary}>{secondary}</p>}
+      {secondary && <p className={`mt-0.5 truncate text-[12px] text-[var(--color-fg-subtle)] ${mono ? 'font-mono' : ''}`} title={secondary}>{secondary}</p>}
     </div>
   )
 }
