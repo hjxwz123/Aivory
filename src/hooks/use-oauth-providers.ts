@@ -17,8 +17,9 @@ async function fetchProviders(): Promise<ApiPublicOAuthProvider[]> {
     inflight = authApi
       .oauthProviders()
       .then((list) => {
-        cache = list
-        return list
+        // An unexpected reply (an older or proxied server) means no providers.
+        cache = Array.isArray(list) ? list : []
+        return cache
       })
       .catch(() => {
         cache = []

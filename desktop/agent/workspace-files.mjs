@@ -144,6 +144,45 @@ export async function readFile(cwd, file, limits = PREVIEW_LIMITS) {
   })
 }
 
+/** Binary documents the files panel renders (PDF and Office); the renderer parses them. */
+const DOCUMENT_TYPES = new Set(['pdf', 'docx', 'pptx', 'xlsx', 'xlsm'])
+export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
+
+/** A PDF or Office file's bytes (base64) for the renderer's previewers. */
+export async function readDocument(cwd, file) {
+  const extension = typeof file === 'string' ? path.extname(file).slice(1).toLowerCase() : ''
+  if (!DOCUMENT_TYPES.has(extension)) throw new FileError('unsupported', 'This file type has no document preview')
+  return fileOperation(async () => {
+    const target = await workspacePath(cwd, file)
+    if (!(await stat(target)).isFile()) throw new FileError('not_file', 'This is not a regular file')
+    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0))
+    try {
+      const info = await handle.stat()
+      if (!info.isFile()) throw new FileError('not_file', 'This is not a regular file')
+      const meta = { path: file, size: info.size }
+      if (info.size > MAX_DOCUMENT_BYTES) return { ...meta, kind: 'too-large', limit: MAX_DOCUMENT_BYTES, unit: 'bytes' }
+      const bytes = await readAll(handle, info.size, MAX_DOCUMENT_BYTES)
+      if (bytes.length > info.size) throw new FileError('changing', 'The file is changing; read it again', 409)
+      return { ...meta, kind: 'document', data: bytes.toString('base64') }
+    } finally {
+      await handle.close()
+    }
+  })
+}
+
+/**
+ * The absolute location of a workspace file or folder, for the main process to
+ * open or reveal. Never forwarded to the renderer as a request of its own.
+ */
+export async function locateFile(cwd, file) {
+  return fileOperation(async () => {
+    const target = await workspacePath(cwd, file)
+    const info = await stat(target)
+    if (!info.isFile() && !info.isDirectory()) throw new FileError('not_file', 'This is not a regular file or folder')
+    return { path: target, kind: info.isDirectory() ? 'directory' : 'file' }
+  })
+}
+
 /**
  * Overwrite one existing UTF-8 file in place (mode, owner and hard links kept).
  * Refused when the bytes on disk no longer match the version the edit began from.

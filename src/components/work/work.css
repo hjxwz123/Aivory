@@ -116,3 +116,20 @@
     color: var(--color-fg-muted);
   }
 }
+
+/* Web preview: a slim, indeterminate load bar under the address. */
+.work-preview-progress {
+  background: linear-gradient(90deg, transparent, var(--color-accent), transparent);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: work-preview-progress 1.1s var(--ease-out) infinite;
+}
+
+@keyframes work-preview-progress {
+  from { background-position: -40% 0; }
+  to { background-position: 140% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-preview-progress { animation: none; background-size: 100% 100%; opacity: 0.5; }
+}

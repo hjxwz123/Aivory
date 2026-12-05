@@ -332,7 +332,18 @@
       "pathCopied": "パスをコピーしました",
       "saved": "保存しました",
       "clearSearch": "検索をクリア",
-      "source": "ファイルの内容"
+      "source": "ファイルの内容",
+      "more": "その他の操作",
+      "openDefault": "既定のアプリで開く",
+      "reveal": "フォルダに表示",
+      "openHint": "コンピュータの既定のアプリで開けます。",
+      "runnable": "プログラムやスクリプトは直接開かず、フォルダに表示しました。",
+      "openFailed": "このファイルを開けるアプリがありません。",
+      "view": {
+        "label": "表示",
+        "rendered": "プレビュー",
+        "source": "ソース"
+      }
     },
     "terminal": {
       "tabs": "ターミナルタブ",
@@ -348,7 +359,41 @@
     "tabs": {
       "changes": "変更",
       "files": "ファイル",
-      "terminal": "ターミナル"
+      "terminal": "ターミナル",
+      "preview": "Web"
+    },
+    "preview": {
+      "pages": "プレビューページ",
+      "newPage": "新しいページ",
+      "closePage": "{{label}} を閉じる",
+      "untitled": "新しいページ",
+      "navigation": "ページ移動",
+      "back": "戻る",
+      "forward": "進む",
+      "reload": "再読み込み",
+      "stop": "読み込みを停止",
+      "address": "アドレス",
+      "placeholder": "アドレスを入力（例: localhost:5173）",
+      "copy": "アドレスをコピー",
+      "copied": "アドレスをコピーしました",
+      "devtools": "デベロッパーツール",
+      "external": "ブラウザで開く",
+      "emptyTitle": "ページを開いてプレビュー",
+      "empty": "ローカルサーバーやサイトのアドレスを入力します。会話内のローカルリンクもここで開きます。",
+      "loading": "読み込み中…",
+      "ready": "ページを読み込みました",
+      "retry": "再試行",
+      "editAddress": "アドレスを修正",
+      "bridgeFailed": "プレビューが応答しませんでした。もう一度お試しください。",
+      "tooMany": "同時に開けるページは {{count}} 個までです",
+      "failed": {
+        "address": "http または https のアドレスを入力してください",
+        "addressHint": "例: localhost:5173、example.com。プレビューでは検索やほかのプロトコルは使えません。",
+        "blocked": "このアドレスはプレビューで開けません",
+        "blockedHint": "ページがローカルファイルなど Web 以外のアドレスを開こうとしたため、ブロックしました。",
+        "load": "ページを読み込めませんでした",
+        "loadHint": "アドレスと接続を確認してください。ローカルサーバーの場合は起動しているか確認してください。"
+      }
     }
   },
   "attachments": {

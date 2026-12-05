@@ -20,6 +20,8 @@ declare global {
       replyNotificationsSupported?: () => Promise<boolean>
       showReplyNotification?: (payload: import('./reply-notifications').ReplyNotificationTarget & { messageId: string; title: string; body: string }) => Promise<boolean>
       clearReplyNotifications?: () => Promise<void>
+      /** Work mode's web preview pages (desktop build only). */
+      preview?: import('./work-preview').WorkPreviewBridge
       /** Work mode bridge to the local Pi agent (desktop build only). */
       agent?: {
         call: (method: string, params?: unknown) => Promise<

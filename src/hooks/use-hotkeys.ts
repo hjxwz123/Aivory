@@ -46,6 +46,15 @@ function isEditableTarget(t: EventTarget | null): boolean {
 }
 
 /**
+ * An enlarged image sits above every other layer, so shortcuts that open a
+ * dialog (settings, the command menu) would draw it underneath. While one is
+ * shown, only Escape-style shortcuts run.
+ */
+function imageLightboxOpen(): boolean {
+  return typeof document !== 'undefined' && document.querySelector('[data-image-lightbox]') !== null
+}
+
+/**
  * Register a set of keyboard shortcuts. Handlers are read from a ref so the
  * effect can stay armed on a stable listener while consumers pass fresh
  * closures every render — no stale-closure bugs.
@@ -56,7 +65,9 @@ export function useHotkeys(handlers: Handler[]) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      const lightbox = imageLightboxOpen()
       for (const h of ref.current) {
+        if (lightbox && h.combo.toLowerCase() !== 'escape') continue
         if (!h.whenInputFocused && isEditableTarget(e.target)) continue
         if (matches(h.combo, e)) {
           if (h.preventDefault !== false) {

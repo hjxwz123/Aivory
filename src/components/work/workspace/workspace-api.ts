@@ -98,6 +98,8 @@ export type FileRead = { path: string; size: number } & (
   | { kind: 'image'; mimeType: string; data: string }
   | { kind: 'unsupported' }
   | { kind: 'too-large'; limit: number; unit: 'bytes' | 'lines' }
+  /** A PDF or Office file's bytes (base64), from files.document. */
+  | { kind: 'document'; data: string }
 )
 export interface FileSearch {
   results: { path: string; line?: number; text?: string }[]

@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Files, GitBranch, Loader2, RefreshCw, Terminal, X } from '@/components/icons'
+import { Files, GitBranch, Globe, Loader2, RefreshCw, Terminal, X } from '@/components/icons'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { mediaQuery } from '@/lib/design-tokens'
 import { subscribeAgent } from '@/lib/desktop-agent'
+import { workPreviewBridge } from '@/lib/work-preview'
 import { cn } from '@/lib/utils'
 import { WorkIconButton } from '../work-ui'
 import '../work.css'
@@ -12,13 +13,20 @@ import '../work.css'
 const GitPanel = lazy(() => import('./git-panel'))
 const FilesPanel = lazy(() => import('./files-panel'))
 const TerminalPanel = lazy(() => import('./terminal-panel'))
+const WebPreviewPanel = lazy(() => import('./web-preview-panel'))
 
-export type WorkspaceTab = 'changes' | 'files' | 'terminal'
+export type WorkspaceTab = 'changes' | 'files' | 'terminal' | 'preview'
 const WORKSPACE_TABS: ReadonlyArray<{ value: WorkspaceTab; icon: typeof Files }> = [
   { value: 'changes', icon: GitBranch },
   { value: 'files', icon: Files },
   { value: 'terminal', icon: Terminal },
+  { value: 'preview', icon: Globe },
 ]
+
+/** The tabs this build offers: the web preview needs the desktop's native pages. */
+function workspaceTabs(): ReadonlyArray<{ value: WorkspaceTab; icon: typeof Files }> {
+  return workPreviewBridge() ? WORKSPACE_TABS : WORKSPACE_TABS.filter((item) => item.value !== 'preview')
+}
 
 const WIDTH_KEY = 'aivory.work.panelWidth'
 const DEFAULT_WIDTH = 460
@@ -248,7 +256,7 @@ function PanelBody({ sessionId, running, open, tab, changeCount, onTabChange, on
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-1 pl-2.5 pr-2">
         <div role="tablist" aria-label={t('workspace.title')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto scrollbar-none">
-          {WORKSPACE_TABS.map(({ value, icon: Icon }) => {
+          {workspaceTabs().map(({ value, icon: Icon }) => {
             const selected = value === tab
             return (
               <button key={value} type="button" role="tab" aria-selected={selected} aria-controls={`work-panel-${value}`}
@@ -269,7 +277,7 @@ function PanelBody({ sessionId, running, open, tab, changeCount, onTabChange, on
             )
           })}
         </div>
-        {tab !== 'terminal' && (
+        {(tab === 'changes' || tab === 'files') && (
           <WorkIconButton label={t('workspace.refresh')} onClick={manualRefresh}>
             <RefreshCw size={14} aria-hidden className={cn(spinning && 'animate-spin motion-reduce:animate-none')} />
           </WorkIconButton>
@@ -288,6 +296,10 @@ function PanelBody({ sessionId, running, open, tab, changeCount, onTabChange, on
         <div id="work-panel-terminal" role="tabpanel" aria-labelledby="work-panel-tab-terminal" hidden={tab !== 'terminal'}
           className={cn('min-h-0 flex-1', tab === 'terminal' && 'flex flex-col')}>
           {visited.has('terminal') && <TerminalPanel sessionId={sessionId} revision={revision} active={open && tab === 'terminal'} />}
+        </div>
+        <div id="work-panel-preview" role="tabpanel" aria-labelledby="work-panel-tab-preview" hidden={tab !== 'preview'}
+          className={cn('min-h-0 flex-1', tab === 'preview' && 'flex flex-col')}>
+          {visited.has('preview') && <WebPreviewPanel sessionId={sessionId} active={open && tab === 'preview'} />}
         </div>
       </Suspense>
     </div>

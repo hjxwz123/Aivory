@@ -39,6 +39,23 @@ if (runtime) contextBridge.exposeInMainWorld('aivoryDesktop', Object.freeze({
   connectAudioSocket,
   startApiRequest: (id) => ipcRenderer.send('desktop:api-start', id),
   abortApiRequest: (id) => ipcRenderer.send('desktop:api-abort', id),
+  // Work mode's web preview: native pages laid over the workbench panel.
+  preview: Object.freeze({
+    open: (id, url) => ipcRenderer.invoke('desktop:preview-open', id, url),
+    command: (id, action) => ipcRenderer.invoke('desktop:preview-command', id, action),
+    layout: (id, bounds) => ipcRenderer.send('desktop:preview-layout', id, bounds),
+    close: (id) => ipcRenderer.send('desktop:preview-close', id),
+    subscribe: (listener) => {
+      const onState = (_event, id, state) => listener({ type: 'state', id, state })
+      const onPopup = (_event, id, url) => listener({ type: 'popup', id, url })
+      ipcRenderer.on('desktop:preview-state', onState)
+      ipcRenderer.on('desktop:preview-popup', onPopup)
+      return () => {
+        ipcRenderer.removeListener('desktop:preview-state', onState)
+        ipcRenderer.removeListener('desktop:preview-popup', onPopup)
+      }
+    },
+  }),
   // Work mode (local Pi agent). Replies are { ok, result } or { ok: false, error: { code, message } }.
   agent: Object.freeze({
     call: (method, params) => ipcRenderer.invoke('desktop:agent-call', method, params),

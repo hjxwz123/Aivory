@@ -338,7 +338,18 @@
       "pathCopied": "Chemin copié",
       "saved": "Enregistré",
       "clearSearch": "Effacer la recherche",
-      "source": "Contenu du fichier"
+      "source": "Contenu du fichier",
+      "more": "Plus d’actions",
+      "openDefault": "Ouvrir avec l’app par défaut",
+      "reveal": "Afficher dans le dossier",
+      "openHint": "Vous pouvez l’ouvrir avec l’app par défaut de votre ordinateur.",
+      "runnable": "Les programmes et scripts ne sont pas ouverts directement : le fichier est affiché dans son dossier.",
+      "openFailed": "Aucune app ne peut ouvrir ce fichier.",
+      "view": {
+        "label": "Affichage",
+        "rendered": "Aperçu",
+        "source": "Source"
+      }
     },
     "terminal": {
       "tabs": "Onglets du terminal",
@@ -354,7 +365,41 @@
     "tabs": {
       "changes": "Modifications",
       "files": "Fichiers",
-      "terminal": "Terminal"
+      "terminal": "Terminal",
+      "preview": "Web"
+    },
+    "preview": {
+      "pages": "Pages d’aperçu",
+      "newPage": "Nouvelle page",
+      "closePage": "Fermer {{label}}",
+      "untitled": "Nouvelle page",
+      "navigation": "Navigation",
+      "back": "Précédent",
+      "forward": "Suivant",
+      "reload": "Recharger",
+      "stop": "Arrêter le chargement",
+      "address": "Adresse",
+      "placeholder": "Saisissez une adresse, ex. localhost:5173",
+      "copy": "Copier l’adresse",
+      "copied": "Adresse copiée",
+      "devtools": "Outils de développement",
+      "external": "Ouvrir dans le navigateur",
+      "emptyTitle": "Ouvrez une page à prévisualiser",
+      "empty": "Saisissez l’adresse d’un serveur local ou d’un site. Les liens locaux de la conversation s’ouvrent aussi ici.",
+      "loading": "Chargement…",
+      "ready": "Page chargée",
+      "retry": "Réessayer",
+      "editAddress": "Modifier l’adresse",
+      "bridgeFailed": "L’aperçu n’a pas répondu. Réessayez.",
+      "tooMany": "Vous pouvez ouvrir jusqu’à {{count}} pages",
+      "failed": {
+        "address": "Saisissez une adresse http ou https",
+        "addressHint": "Par exemple localhost:5173 ou example.com. L’aperçu ne fait pas de recherche et n’ouvre pas d’autres protocoles.",
+        "blocked": "Cette adresse ne peut pas s’ouvrir dans l’aperçu",
+        "blockedHint": "La page a tenté d’ouvrir un fichier local ou une autre adresse non web ; elle a été bloquée.",
+        "load": "La page n’a pas pu se charger",
+        "loadHint": "Vérifiez l’adresse et votre connexion. S’il s’agit d’un serveur local, vérifiez qu’il est lancé."
+      }
     }
   },
   "attachments": {

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, shell, session, nativeTheme, screen, Tray, nativeImage, ipcMain, net, Notification, utilityProcess, safeStorage } = require('electron')
+const { app, BrowserWindow, Menu, dialog, shell, session, nativeTheme, screen, Tray, nativeImage, ipcMain, net, Notification, utilityProcess, safeStorage, WebContentsView, clipboard } = require('electron')
 const { mkdirSync, readFileSync } = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
@@ -18,6 +18,7 @@ const { ReplyNotifications } = require('./reply-notifications.cjs')
 const { AgentBridge, registerAgentBridge } = require('./agent-bridge.cjs')
 const { migrateUserData } = require('./user-data.cjs')
 const { loadDeviceIdentity } = require('./device-identity.cjs')
+const { WebPreview, previewSession } = require('./web-preview.cjs')
 
 app.setName('Aivory')
 const oldUserData = app.getPath('userData')
@@ -40,6 +41,7 @@ let updateTimer
 let updateStartupTimer
 let replyNotifications
 let agentBridge
+let webPreview
 const windowLifecycles = new WeakMap()
 const configuredSessions = new WeakSet()
 const paymentContents = new WeakSet()
@@ -132,6 +134,16 @@ function registerServerBridge() {
   })
 }
 
+/** Work mode's web preview pages, for the current main window. */
+function webPreviewFor() {
+  if (!mainWindow || mainWindow.isDestroyed()) return null
+  if (webPreview?.window !== mainWindow) {
+    webPreview?.dispose()
+    webPreview = new WebPreview({ window: mainWindow, session: previewSession(session), WebContentsView, clipboard, openExternal: openBrowser })
+  }
+  return webPreview
+}
+
 function registerDesktopBridge() {
   const localFrontend = (url) => localAppUrl(url) && !/^\/api(?:\/|$)/.test(new URL(url).pathname)
   const trusted = (event) => Boolean(mainWindow && event.sender === mainWindow.webContents
@@ -157,6 +169,7 @@ function registerDesktopBridge() {
         return result.canceled ? [] : result.filePaths
       },
       openPath: (dir) => shell.openPath(dir),
+      revealPath: (file) => shell.showItemInFolder(file),
       serverBaseUrl: () => baseUrl || '',
       fetchWorkKey: (url, options) => net.fetch(url.href, options),
       send: (event, data) => {
@@ -186,6 +199,14 @@ function registerDesktopBridge() {
   handle('desktop:reply-notification', (payload) => replyNotifications?.show(payload) ?? false)
   handle('desktop:clear-reply-notifications', () => { replyNotifications?.clear() })
   handle('desktop:work-notification', (payload) => replyNotifications?.showWork(payload) ?? false)
+  handle('desktop:preview-open', (id, url) => {
+    const preview = webPreviewFor()
+    if (!preview) throw new Error('Web preview is not available')
+    return preview.open(id, url)
+  })
+  handle('desktop:preview-command', (id, action) => webPreviewFor()?.command(id, action) ?? null)
+  ipcMain.on('desktop:preview-layout', (event, id, bounds) => { if (trusted(event)) webPreviewFor()?.layout(id, bounds) })
+  ipcMain.on('desktop:preview-close', (event, id) => { if (trusted(event)) webPreview?.close(id) })
   handle('desktop:payment', async (action) => {
     if (!action || !['redirect', 'form_post'].includes(action.type) || !isWebUrl(action.url)) throw new Error('Invalid checkout')
     const fields = action.fields ?? {}
@@ -228,6 +249,8 @@ function openBrowser(url) {
 }
 
 function protectContents(contents) {
+  // Preview pages have their own, stricter guards (web-preview.cjs).
+  if (contents.session === previewSession(session)) return
   contents.on('page-title-updated', (event) => event.preventDefault())
   contents.setWindowOpenHandler(({ url }) => {
     const action = popupAction(url, APP_URL)

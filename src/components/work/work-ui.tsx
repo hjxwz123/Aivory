@@ -86,7 +86,7 @@ export function WorkEmptyState({ icon: Icon, title, description, action, classNa
         <Icon size={18} aria-hidden />
       </span>
       <p className="text-[13.5px] font-medium text-[var(--color-fg)]">{title}</p>
-      {description ? <p className="max-w-[18rem] text-pretty text-[12.5px] leading-relaxed text-[var(--color-fg-muted)]">{description}</p> : null}
+      {description ? <p className="max-w-[18rem] text-balance text-[12.5px] leading-relaxed text-[var(--color-fg-muted)]">{description}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
   )

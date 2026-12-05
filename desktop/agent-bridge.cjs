@@ -14,7 +14,7 @@ const FORWARDED = new Set([
   'host.status', 'providers.list', 'models.list',
   'providers.login', 'providers.loginActive', 'providers.loginRespond', 'providers.loginCancel', 'providers.logout',
   'git.status', 'git.control', 'git.diff', 'git.history', 'git.commit', 'git.commitDiff', 'git.write',
-  'files.list', 'files.status', 'files.read', 'files.write', 'files.search',
+  'files.list', 'files.status', 'files.read', 'files.document', 'files.write', 'files.search',
   'terminal.create', 'terminal.attach', 'terminal.input', 'terminal.resize', 'terminal.close', 'terminal.list',
   'sessions.list', 'sessions.open', 'sessions.snapshot', 'sessions.close', 'sessions.delete', 'sessions.rename',
   'session.get', 'session.prompt', 'session.abort', 'session.setModel', 'session.setThinkingLevel',
@@ -29,6 +29,14 @@ const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const MAX_WORKSPACES = 30
 const MAX_ATTACHMENTS = 20
 const REQUEST_TIMEOUT_MS = 120_000
+// "Open with the default app" would run these instead of showing them, so
+// they are only revealed in the file manager.
+const RUNNABLE = new Set([
+  'app', 'appimage', 'applescript', 'bat', 'bin', 'cmd', 'com', 'command', 'cpl', 'csh', 'deb', 'desktop', 'dmg', 'exe',
+  'fish', 'gadget', 'hta', 'inf', 'ins', 'isp', 'jar', 'js', 'jse', 'ksh', 'lnk', 'mjs', 'cjs', 'msc', 'msi', 'msp', 'mst',
+  'pif', 'pkg', 'ps1', 'ps1xml', 'ps2', 'psc1', 'psm1', 'py', 'pyw', 'reg', 'rpm', 'run', 'scf', 'scpt', 'scr', 'sct', 'sh',
+  'shb', 'terminal', 'tool', 'url', 'vb', 'vbe', 'vbs', 'webloc', 'workflow', 'ws', 'wsc', 'wsf', 'wsh', 'zsh',
+])
 const WORK_KEY_HEADERS = ['authorization', 'x-device-id', 'x-client-id', 'x-req-ts', 'x-req-nonce', 'x-req-content-sha256', 'x-req-token']
 
 class BridgeError extends Error {
@@ -55,7 +63,7 @@ function cleanId(value, field = 'id') {
 }
 
 class AgentBridge {
-  constructor({ fork, hostPath, agentDir, homeDir = null, legacySafeStorage, pickDirectory, pickFiles = null, openPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
+  constructor({ fork, hostPath, agentDir, homeDir = null, legacySafeStorage, pickDirectory, pickFiles = null, openPath = null, revealPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
     this.fork = fork
     this.hostPath = hostPath
     this.agentDir = agentDir
@@ -65,6 +73,7 @@ class AgentBridge {
     this.pickDirectory = pickDirectory
     this.pickFiles = pickFiles
     this.openPath = openPath
+    this.revealPath = revealPath
     this.send = send
     this.fs = fs
     this.shellEnv = shellEnv
@@ -95,6 +104,8 @@ class AgentBridge {
       case 'workspaces.forget': return this.forgetWorkspace(params.path)
       case 'workspaces.reveal': return this.revealWorkspace(params.path)
       case 'files.pickAttachments': return this.pickAttachments()
+      case 'files.open': return this.openWorkspaceFile(params, false)
+      case 'files.reveal': return this.openWorkspaceFile(params, true)
       case 'memory.get': return this.getMemory(params)
       case 'memory.put': return this.putMemory(params)
       case 'memory.projects': return this.memoryProjects()
@@ -559,6 +570,30 @@ class AgentBridge {
     if (!directory) throw new BridgeError('cwd_missing', 'The folder no longer exists')
     if (!this.openPath) throw new BridgeError('unavailable', 'Opening folders is not available')
     const failure = await this.openPath(resolved)
+    if (failure) throw new BridgeError('open_failed', String(failure).slice(0, 400))
+    return { ok: true }
+  }
+
+  /**
+   * Opens a task's file with the system's default app, or shows it in the file
+   * manager. The host resolves the path inside the task's folder; programs and
+   * scripts are only ever revealed, never opened.
+   */
+  async openWorkspaceFile(params, reveal) {
+    if (typeof params.path !== 'string' || !params.path) throw new BridgeError('invalid_input', 'Choose a file')
+    const located = await this.hostCall('files.locate', { sessionId: params.sessionId, path: params.path })
+    const target = typeof located?.path === 'string' && path.isAbsolute(located.path) ? located.path : null
+    if (!target) throw new BridgeError('not_found', 'The file no longer exists')
+    if (reveal) {
+      if (!this.revealPath) throw new BridgeError('unavailable', 'Showing files is not available')
+      this.revealPath(target)
+      return { ok: true }
+    }
+    if (located.kind === 'file' && RUNNABLE.has(path.extname(target).slice(1).toLowerCase())) {
+      throw new BridgeError('runnable_file', 'Programs and scripts are shown in the folder instead of opened')
+    }
+    if (!this.openPath) throw new BridgeError('unavailable', 'Opening files is not available')
+    const failure = await this.openPath(target)
     if (failure) throw new BridgeError('open_failed', String(failure).slice(0, 400))
     return { ok: true }
   }

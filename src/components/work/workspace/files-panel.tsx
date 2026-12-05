@@ -1,17 +1,47 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ChevronRight, Copy, FileSearch as FileSearchIcon, Folder, FolderOpen, Image as ImageIcon, Loader2, Pencil, Search, X } from '@/components/icons'
+import { AppWindow, ArrowLeft, ChevronRight, Copy, ExternalLink, FileSearch as FileSearchIcon, Folder, FolderOpen, Image as ImageIcon, Loader2, MoreHorizontal, Pencil, Search, X } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/hooks/use-toast'
 import { AgentError } from '@/lib/desktop-agent'
+import { isLocalPreviewAddress, requestWorkPreview, workPreviewBridge } from '@/lib/work-preview'
 import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
 import type { EditedContent } from '@/components/files/editors/editor-types'
 import { workErrorMessage } from '../work-errors'
 import { WorkEmptyState, WorkGitLetter, WorkIconButton, WorkNotice, WorkPathLabel, WorkSegmented } from '../work-ui'
+import { resolveWorkspaceLink } from './workspace-links'
 import { workspaceCall, type FileEntry, type FileList, type FileRead, type FileSearch, type FileStatus, type WorkspacePanelProps } from './workspace-api'
 
 const Editor = lazy(() => import('@/components/files/editors/codemirror-editor'))
+const DocumentPreview = lazy(() => import('@/components/files/document-preview').then((module) => ({ default: module.DocumentPreview })))
+const Markdown = lazy(() => import('@/components/chat/markdown').then((module) => ({ default: module.Markdown })))
+const SandboxedHtmlFrame = lazy(() => import('@/components/html/sandboxed-html-frame').then((module) => ({ default: module.SandboxedHtmlFrame })))
+
+/** Files shown rendered: text ones (with a source view) and binary documents. */
+type Rendering = 'markdown' | 'html' | 'svg' | 'document'
+const RENDERED: Record<string, Rendering> = {
+  md: 'markdown', markdown: 'markdown', mdx: 'markdown',
+  html: 'html', htm: 'html', xhtml: 'html', svg: 'svg',
+  pdf: 'document', docx: 'document', pptx: 'document', xlsx: 'document', xlsm: 'document',
+}
+function renderingOf(path: string): Rendering | undefined {
+  const name = path.split('/').pop() ?? path
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? RENDERED[name.slice(dot + 1).toLowerCase()] : undefined
+}
+
+const MARKDOWN_IMAGE = /(!\[[^\]]*\]\()(\s*<?)([^)\s>]+)(>?)/g
+const MAX_INLINE_IMAGES = 12
+const MAX_INLINE_IMAGE_BYTES = 3 * 1024 * 1024
+
+function base64Buffer(data: string): ArrayBuffer {
+  const binary = atob(data)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+  return bytes.buffer
+}
 
 const STATE_LETTER: Record<string, string> = { added: 'A', modified: 'M', deleted: 'D', untracked: '?', conflict: 'U' }
 
@@ -31,6 +61,7 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
   const [search, setSearch] = useState<FileSearch>()
   const [path, setPath] = useState<string>()
   const [preview, setPreview] = useState<FileRead>()
+  const [view, setView] = useState<'rendered' | 'source'>('rendered')
   const [draft, setDraft] = useState<EditedContent | null>(null)
   const [editing, setEditing] = useState(false)
   const [conflict, setConflict] = useState(false)
@@ -80,7 +111,10 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
   useEffect(() => {
     if (!active || !path || editing) return
     let valid = true
-    void workspaceCall<FileRead>(sessionId, 'files.read', { path, editor: true }).then(
+    const request = renderingOf(path) === 'document'
+      ? workspaceCall<FileRead>(sessionId, 'files.document', { path })
+      : workspaceCall<FileRead>(sessionId, 'files.read', { path, editor: true })
+    void request.then(
       (value) => { if (valid) { setPreview(value); setPreviewError(undefined) } },
       (error: unknown) => { if (valid) setPreviewError(error) },
     )
@@ -89,6 +123,10 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
 
   const source = preview?.kind === 'text' ? preview.text : undefined
   const bytes = useMemo(() => source === undefined ? undefined : new TextEncoder().encode(source).buffer, [source])
+  const documentData = preview?.kind === 'document' ? preview.data : undefined
+  const documentBytes = useMemo(() => documentData === undefined ? undefined : base64Buffer(documentData), [documentData])
+  const rendering = path ? renderingOf(path) : undefined
+  const markdown = useInlineImages(sessionId, path, rendering === 'markdown' && view === 'rendered' ? source : undefined)
   const decorations = useMemo(() => new Map(status?.entries.map((item) => [item.path, item.state])), [status])
   const changedDirs = useMemo(() => {
     const dirs = new Set<string>()
@@ -105,6 +143,7 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
     if (saving || (draft && !window.confirm(t('workspace.files.discardPrompt')))) return
     setPath(next)
     setPreview(undefined)
+    setView('rendered')
     setPreviewError(undefined)
     setDraft(null)
     setEditing(false)
@@ -142,6 +181,36 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
     } catch { /* Clipboard may be unavailable. */ }
   }
 
+  /** Opens the file with the system's default app, or shows it in the file manager. */
+  const openOutside = async (value: string, reveal: boolean) => {
+    try {
+      await workspaceCall(sessionId, reveal ? 'files.reveal' : 'files.open', { path: value })
+    } catch (error) {
+      const code = error instanceof AgentError ? error.code : ''
+      toast.error(code === 'runnable_file' ? t('workspace.files.runnable')
+        : code === 'open_failed' ? t('workspace.files.openFailed') : workErrorMessage(t, error))
+    }
+  }
+
+  /** Links in a rendered Markdown file: workspace files open here, local servers in the preview. */
+  const followLink = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!path || event.defaultPrevented || event.button !== 0) return
+    const link = (event.target as Element | null)?.closest?.('a[href]')
+    if (!(link instanceof HTMLAnchorElement)) return
+    const href = link.getAttribute('href') ?? ''
+    if (/^https?:/i.test(href)) {
+      if (!event.metaKey && !event.ctrlKey && isLocalPreviewAddress(href) && workPreviewBridge()) {
+        event.preventDefault()
+        requestWorkPreview(href)
+      }
+      return
+    }
+    // Anything else would navigate the app itself.
+    event.preventDefault()
+    const target = resolveWorkspaceLink(path, href)
+    if (target) open(target)
+  }
+
   const toggle = (dir: string) => setExpanded((previous) => previous.includes(dir)
     ? previous.filter((item) => item !== dir && !item.startsWith(dir + '/'))
     : [...previous, dir])
@@ -156,7 +225,31 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
           <WorkIconButton size="sm" label={t('workspace.back')} disabled={saving} onClick={() => open(undefined)}><ArrowLeft size={15} aria-hidden /></WorkIconButton>
           <FileIcon size={14} aria-hidden className="shrink-0 text-[var(--color-fg-subtle)]" />
           <WorkPathLabel path={path} />
-          {!editing && <WorkIconButton size="sm" label={t('workspace.files.copyPath')} onClick={() => void copyPath(path)}><Copy size={13} aria-hidden /></WorkIconButton>}
+          {!editing && preview?.kind === 'text' && rendering && rendering !== 'document' && (
+            <WorkSegmented label={t('workspace.files.view.label')} value={view} onChange={setView}
+              options={[{ value: 'rendered', label: t('workspace.files.view.rendered') }, { value: 'source', label: t('workspace.files.view.source') }]} />
+          )}
+          {!editing && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <WorkIconButton size="sm" label={t('workspace.files.more')} className="data-[state=open]:bg-[var(--color-bg-muted)]">
+                  <MoreHorizontal size={14} aria-hidden />
+                </WorkIconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => void openOutside(path, false)}>
+                  <AppWindow size={14} aria-hidden />{t('workspace.files.openDefault')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void openOutside(path, true)}>
+                  <FolderOpen size={14} aria-hidden />{t('workspace.files.reveal')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void copyPath(path)}>
+                  <Copy size={14} aria-hidden />{t('workspace.files.copyPath')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           {preview?.kind === 'text' && !editing && (
             <Button size="xs" variant="secondary" leadingIcon={<Pencil size={12} aria-hidden />} onClick={() => setEditing(true)}>{t('workspace.files.edit')}</Button>
           )}
@@ -179,8 +272,19 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
             <img src={`data:${preview.mimeType};base64,${preview.data}`} alt={path} className="max-h-full max-w-full rounded-[8px] object-contain" />
           </div>
         )}
-        {preview?.kind === 'unsupported' && <WorkEmptyState icon={ImageIcon} title={t('workspace.files.unsupported')} />}
-        {preview?.kind === 'too-large' && <WorkEmptyState icon={FileSearchIcon} title={t('workspace.files.tooLarge')} />}
+        {(preview?.kind === 'unsupported' || preview?.kind === 'too-large') && (
+          <WorkEmptyState icon={preview.kind === 'unsupported' ? ImageIcon : FileSearchIcon}
+            title={t(preview.kind === 'unsupported' ? 'workspace.files.unsupported' : 'workspace.files.tooLarge')}
+            description={t('workspace.files.openHint')}
+            action={<Button size="xs" variant="secondary" leadingIcon={<ExternalLink size={12} aria-hidden />} onClick={() => void openOutside(path, false)}>{t('workspace.files.openDefault')}</Button>} />
+        )}
+        {preview?.kind === 'document' && documentBytes && (
+          <div data-work-file-rendered="document" className="mx-2 mb-2 min-h-0 flex-1 overflow-hidden rounded-[12px] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]">
+            <Suspense fallback={<Loading />}>
+              <DocumentPreview name={path.split('/').pop() ?? path} data={documentBytes} />
+            </Suspense>
+          </div>
+        )}
         {preview?.kind === 'text' && (editing && bytes ? (
           <div className="mx-2 mb-2 min-h-0 flex-1 overflow-hidden rounded-[12px] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]" onKeyDown={(event) => {
             if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
@@ -192,6 +296,8 @@ export default function FilesPanel({ sessionId, revision, active }: WorkspacePan
               <Editor name={path} data={bytes} onChange={setDraft} />
             </Suspense>
           </div>
+        ) : view === 'rendered' && rendering && rendering !== 'document' ? (
+          <RenderedText rendering={rendering} path={path} text={rendering === 'markdown' ? markdown : preview.text} onClick={followLink} />
         ) : <TextViewer text={preview.text} />)}
       </div>
     )
@@ -318,4 +424,70 @@ function TextViewer({ text }: { text: string }) {
       </div>
     </div>
   )
+}
+
+/** Markdown, HTML and SVG files as they look, beside their source. */
+function RenderedText({ rendering, path, text, onClick }: { rendering: Exclude<Rendering, 'document'>; path: string; text: string; onClick: (event: ReactMouseEvent<HTMLElement>) => void }) {
+  const { t } = useTranslation('work')
+  const frame = 'mx-2 mb-2 min-h-0 flex-1 rounded-[12px] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]'
+  if (rendering === 'svg') {
+    return (
+      <div data-work-file-rendered="svg" className={cn(frame, 'flex items-center justify-center overflow-auto p-4')}>
+        {/* As an image, an SVG's scripts never run. */}
+        <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`} alt={path} className="max-h-full max-w-full object-contain" />
+      </div>
+    )
+  }
+  if (rendering === 'html') {
+    return (
+      <div data-work-file-rendered="html" className={cn(frame, 'overflow-hidden')}>
+        <Suspense fallback={<Loading />}>
+          <SandboxedHtmlFrame doc={text} title={path} className="h-full w-full" />
+        </Suspense>
+      </div>
+    )
+  }
+  return (
+    // Clicks are delegated to the links inside the rendered Markdown.
+    <article data-work-file-rendered="markdown" aria-label={t('workspace.files.view.rendered')} onClick={onClick}
+      className={cn(frame, 'overflow-auto overscroll-contain px-5 pb-5 pt-0.5')}>
+      <Suspense fallback={<Loading />}>
+        <Markdown content={text} className="prose-full" />
+      </Suspense>
+    </article>
+  )
+}
+
+/**
+ * The Markdown with its workspace images (e.g. README screenshots) inlined, as
+ * the app cannot load them by path. Returns the text unchanged until they load.
+ */
+function useInlineImages(sessionId: string, path: string | undefined, text: string | undefined): string {
+  const [inlined, setInlined] = useState<{ source: string; text: string }>()
+  useEffect(() => {
+    if (!path || text === undefined) return
+    const wanted = new Set<string>()
+    for (const match of text.matchAll(MARKDOWN_IMAGE)) {
+      const target = resolveWorkspaceLink(path, match[3])
+      if (target && wanted.size < MAX_INLINE_IMAGES) wanted.add(target)
+    }
+    if (!wanted.size) return
+    let valid = true
+    void Promise.allSettled([...wanted].map(async (target) => {
+      const file = await workspaceCall<FileRead>(sessionId, 'files.read', { path: target })
+      return file.kind === 'image' && file.size <= MAX_INLINE_IMAGE_BYTES ? [target, `data:${file.mimeType};base64,${file.data}`] as const : null
+    })).then((results) => {
+      if (!valid) return
+      const urls = new Map(results.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []))
+      if (!urls.size) return
+      const next = text.replace(MARKDOWN_IMAGE, (whole, start: string, open: string, href: string, close: string) => {
+        const target = resolveWorkspaceLink(path, href)
+        const url = target ? urls.get(target) : undefined
+        return url ? `${start}${open}${url}${close}` : whole
+      })
+      setInlined({ source: text, text: next })
+    })
+    return () => { valid = false }
+  }, [sessionId, path, text])
+  return text === undefined ? '' : inlined?.source === text ? inlined.text : text
 }

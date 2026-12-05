@@ -329,6 +329,42 @@ test('only remembered workspace folders can be revealed in the file manager', as
   } finally { ctx.cleanup() }
 })
 
+test('task files open with the default app or show in the folder; programs are only revealed', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'aivory-open-'))
+  const located = (params) => {
+    if (params.path === 'gone.pdf') throw Object.assign(new Error('The file or folder no longer exists'), { code: 'not_found' })
+    return { path: path.join(root, params.path), kind: params.path === 'src' ? 'directory' : 'file' }
+  }
+  const ctx = setup({ responses: { 'files.locate': located } })
+  try {
+    const opened = []
+    const revealed = []
+    ctx.bridge.openPath = async (target) => { opened.push(target); return '' }
+    ctx.bridge.revealPath = (target) => { revealed.push(target) }
+    assert.deepEqual(await ctx.bridge.request('files.open', { sessionId: 's', path: 'docs/report.pdf' }), { ok: true })
+    assert.deepEqual(await ctx.bridge.request('files.open', { sessionId: 's', path: 'src' }), { ok: true })
+    assert.deepEqual(await ctx.bridge.request('files.reveal', { sessionId: 's', path: 'build.sh' }), { ok: true })
+    for (const file of ['build.sh', 'setup.EXE', 'run.command', 'install.ps1', 'link.url']) {
+      await assert.rejects(ctx.bridge.request('files.open', { sessionId: 's', path: file }), { code: 'runnable_file' })
+    }
+    assert.deepEqual(opened, [path.join(root, 'docs/report.pdf'), path.join(root, 'src')])
+    assert.deepEqual(revealed, [path.join(root, 'build.sh')])
+    // The host resolved every path inside the task's folder.
+    const asked = ctx.children[0].received.filter((message) => message.method === 'files.locate').map((message) => message.params)
+    assert.equal(asked.length, 8)
+    assert.ok(asked.every((params) => params.sessionId === 's'))
+    await assert.rejects(ctx.bridge.request('files.open', { sessionId: 's', path: 'gone.pdf' }), { code: 'not_found' })
+    await assert.rejects(ctx.bridge.request('files.open', { sessionId: 's', path: '' }), { code: 'invalid_input' })
+    ctx.bridge.openPath = async () => 'No application'
+    await assert.rejects(ctx.bridge.request('files.open', { sessionId: 's', path: 'notes.txt' }), { code: 'open_failed' })
+    // The renderer cannot ask for absolute paths itself.
+    await assert.rejects(ctx.bridge.request('files.locate', { sessionId: 's', path: 'notes.txt' }), { code: 'unknown_method' })
+  } finally {
+    ctx.cleanup()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('queue, compaction and image requests are forwarded to the host', async () => {
   const ctx = setup()
   try {

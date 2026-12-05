@@ -60,6 +60,7 @@ export function ImageLightbox({ open, onOpenChange, src, alt, downloadUrl, filen
       <DialogPortal>
         <DialogOverlay className="bg-[color-mix(in_oklab,var(--color-fg)_85%,transparent)] backdrop-blur-[4px]" />
         <DialogPrimitive.Content
+          data-image-lightbox
           onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
             'fixed inset-0 z-[70] grid place-items-center p-4 sm:p-8',
