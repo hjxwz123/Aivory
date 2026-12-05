@@ -2,10 +2,11 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { fork } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { loadWorkSdk } from '../agent/sdk-identity.mjs'
 import { AgentHost, attachedFiles, promptImages } from '../agent/host.mjs'
 import { sharedServerName, toolPrefix } from '../agent/work-mcp.mjs'
 
@@ -466,7 +467,9 @@ test('aborted and failed requests are replayable after reopening, and edited tur
   const snapshot = async (predicate) => (await host.waitFor(({ event, data }) =>
     event === 'session.view' && data.sessionId === sessionId && !data.running && predicate(data), 6000)).data
   const users = (view) => view.messages.filter(({ role }) => role === 'user')
-  await host.call('session.prompt', { sessionId, text: 'Original question' })
+  const attachment = path.join(realpathSync(agentDir), 'attached.txt')
+  writeFileSync(attachment, 'Attached to the original request')
+  await host.call('session.prompt', { sessionId, text: 'Original question', files: [attachment] })
   await requestSent
   await host.call('session.abort', { sessionId })
   const stopped = await snapshot((view) => view.retry?.status === 'aborted')
@@ -478,6 +481,9 @@ test('aborted and failed requests are replayable after reopening, and edited tur
   behavior = 'success'
   await host.call('session.retry', { sessionId })
   const replay = await snapshot((view) => view.retry == null && view.messages.at(-1)?.blocks[0]?.text === 'replayed successfully')
+  const replayRequests = readFileSync(replay.path, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    .filter((entry) => entry.customType === 'aivory.request')
+  assert.deepEqual(replayRequests.map(({ data }) => data.files), [[attachment], [attachment]])
   const replayId = users(replay)[0].id
   assert.notEqual(replayId, original)
   assert.deepEqual(replay.branches[replayId].siblings, [original, replayId])
@@ -554,6 +560,56 @@ test('messages sent while the agent works join its steering queue and come back 
   assert.equal(stopped.queue.followUp[0].length, 1_000)
   assert.deepEqual(queue, { steering: [], followUp: [] })
   assert.deepEqual(await host.handle('session.clearQueue', { sessionId }), { steering: [], followUp: [] })
+})
+
+test('six streaming tasks keep their slots and one freed slot admits one concurrent creation', { timeout: 20_000 }, async (t) => {
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-slots-'))
+  let started = 0
+  let allStarted
+  const streaming = new Promise((resolve) => { allStarted = resolve })
+  const server = http.createServer((req, res) => {
+    req.resume()
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.write('data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"Hi"}}]}\n\n')
+    if (++started === 6) allStarted()
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const host = new AgentHost({ sdk: await loadWorkSdk(), agentDir, homeDir: path.join(agentDir, 'home'), emit() {} })
+  t.after(async () => {
+    await host.dispose()
+    server.closeAllConnections()
+    server.close()
+    rmSync(agentDir, { recursive: true, force: true })
+  })
+  await host.init()
+  await host.handle('providers.registerCustom', {
+    id: 'mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, apiKey: 'k', models: [{ id: 'm' }],
+  })
+  const sessions = []
+  for (let n = 0; n < 6; n++) {
+    const { sessionId } = await host.handle('sessions.create', { provider: 'mock', modelId: 'm' })
+    await host.handle('session.prompt', { sessionId, text: 'wait' })
+    sessions.push(sessionId)
+  }
+  await streaming
+  await assert.rejects(host.handle('sessions.create'), { code: 'session_limit' })
+  assert.equal(readdirSync(host.scratchDir).length, 6)
+  for (const sessionId of sessions) assert.equal((await host.handle('session.get', { sessionId })).running, true)
+  const sessionId = sessions[0]
+  const image = { data: 'iVBORw0KGgo=', mimeType: 'image/png' }
+  await host.handle('session.steer', { sessionId, text: '', images: [image] })
+  const sdkSession = host.require(sessionId).session
+  await sdkSession.followUp('after', [{ type: 'image', ...image }])
+  const stopped = await host.handle('session.abort', { sessionId })
+  assert.deepEqual(stopped.queue, { steering: [''], followUp: ['after'], images: [image, image] })
+  const reloading = host.reloadRuntime(host.require(sessionId))
+  await assert.rejects(host.handle('sessions.create'), { code: 'session_limit' })
+  assert.equal((await reloading).sessionId, sessionId)
+  const attempts = await Promise.allSettled([host.handle('sessions.create'), host.handle('sessions.create')])
+  assert.equal(attempts.filter((result) => result.reason?.code === 'session_limit').length, 1)
+  const opened = attempts.find((result) => result.status === 'fulfilled').value
+  assert.equal((await host.handle('session.get', { sessionId: opened.sessionId })).sessionId, opened.sessionId)
+  assert.equal(host.runtimes.size, 6)
 })
 
 test('a steer that arrives while the agent is still starting or stopping is refused', async () => {
@@ -757,6 +813,72 @@ test('shared MCP services run on this computer with the member\'s own credential
   assert.match(String(system.content), /weekly-report/)
   assert.match(String(system.content), /Weekly Report: Write the weekly report/)
   await host.call('session.abort', { sessionId: next.sessionId })
+})
+
+test('reloading and reopening a task retain its attachment grants and replace its stdio MCP process', { timeout: 20_000 }, async (t) => {
+  const agentDir = realpathSync(mkdtempSync(path.join(tmpdir(), 'aivory-session-lifecycle-')))
+  const log = path.join(agentDir, 'mcp-pids')
+  const stub = path.join(agentDir, 'stub.cjs')
+  const attachment = path.join(agentDir, 'attached.txt')
+  writeFileSync(attachment, 'selected file')
+  writeFileSync(stub, `
+    const fs = require('node:fs')
+    const lines = require('node:readline').createInterface({ input: process.stdin })
+    fs.appendFileSync(process.argv[2], process.pid + '\\n')
+    lines.on('line', (line) => {
+      const { id, method, params } = JSON.parse(line)
+      if (id == null) return
+      const result = method === 'initialize'
+        ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'test', version: '1' } }
+        : { tools: [] }
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n')
+    })
+  `)
+  const pids = () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(Number) : []
+  const { server } = mockProvider({ args: { path: attachment }, replyDelay: 1 })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const host = new AgentHost({ sdk: await loadWorkSdk(), agentDir, homeDir: path.join(agentDir, 'home'), emit() {} })
+  t.after(async () => {
+    await host.dispose()
+    for (const pid of pids()) { try { process.kill(pid) } catch { /* already stopped */ } }
+    server.closeAllConnections()
+    server.close()
+    rmSync(agentDir, { recursive: true, force: true })
+  })
+  await host.init()
+  await host.handle('mcp.add', { name: 'stdio', config: { command: process.execPath, args: [stub, log] } })
+  await host.handle('providers.registerCustom', {
+    id: 'mock-life', api: 'openai-completions', apiKey: 'test-key',
+    baseUrl: `http://127.0.0.1:${server.address().port}/v1`, models: [{ id: 'model' }],
+  })
+  const { sessionId } = await host.handle('sessions.create', { permission: 'read-only', provider: 'mock-life', modelId: 'model' })
+  await host.handle('session.prompt', { sessionId, text: 'Read the attachment', files: [attachment] })
+  await host.require(sessionId).pendingRun.done
+  const assertAttached = async () => {
+    const permissions = host.require(sessionId).permissions
+    assert.equal(permissions.mode, 'read-only')
+    assert.equal(await permissions.check({ toolName: 'read', input: { path: attachment } }), undefined)
+    assert.equal((await permissions.check({ toolName: 'read', input: { path: stub } })).block, true)
+  }
+  // Pi connects in the background. Its RPC /mcp command waits for discovery.
+  const discover = () => host.require(sessionId).session.prompt('/mcp')
+  await discover()
+  assert.equal(pids().length, 1)
+  const [first] = pids()
+  await host.handle('session.reloadExtensions', { sessionId })
+  assert.throws(() => process.kill(first, 0), { code: 'ESRCH' })
+  await assertAttached()
+  await discover()
+  assert.equal(pids().length, 2)
+  const second = pids()[1]
+  await host.handle('sessions.close', { sessionId })
+  assert.throws(() => process.kill(second, 0), { code: 'ESRCH' })
+  await Promise.all([host.handle('sessions.open', { sessionId }), host.handle('sessions.open', { sessionId })])
+  await discover()
+  assert.equal(pids().length, 3)
+  await assertAttached()
+  await host.handle('sessions.delete', { sessionId })
+  assert.throws(() => process.kill(pids()[2], 0), { code: 'ESRCH' })
 })
 
 test('work memory: global and folder memory reach the prompt, the agent saves without asking, and edits apply next turn', { timeout: 30_000 }, async (t) => {

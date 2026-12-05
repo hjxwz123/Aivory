@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, realpath, rm, symlink, truncate, writeFile as put } from 'node:fs/promises'
+import { link, mkdtemp, mkdir, realpath, rm, symlink, truncate, writeFile as put } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { listFiles, locateFile, MAX_DOCUMENT_BYTES, readDocument, readFile, searchFiles, writeFile } from '../agent/workspace-files.mjs'
@@ -18,6 +18,25 @@ test('workspace files can be listed, searched and saved, and stale edits are ref
   await assert.rejects(writeFile(root, 'src/note.txt', 'stale', original.version), { code: 'conflict' })
   assert.equal((await readFile(root, 'src/note.txt')).version, saved.version)
   assert.equal((await readFile(root, 'src/note.txt')).text, 'new text')
+})
+
+test('concurrent saves from the same version have exactly one winner, including through a hard link', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'aivory-concurrent-save-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await put(join(root, 'note'), 'initial')
+  await link(join(root, 'note'), join(root, 'alias'))
+  const edits = ['a'.repeat(400_000), 'short']
+  for (let i = 0; i < 5; i++) {
+    const { version } = await readFile(root, 'note')
+    const values = edits.map((text) => text + i)
+    const results = await Promise.allSettled(['note', 'alias'].map((name, index) => writeFile(root, name, values[index], version)))
+    const winner = results.findIndex((result) => result.status === 'fulfilled')
+    assert.notEqual(winner, -1)
+    assert.equal(results[1 - winner].reason?.code, 'conflict')
+    const saved = await readFile(root, 'alias')
+    assert.equal(saved.version, results[winner].value.version)
+    assert.equal(saved.text, values[winner])
+  }
 })
 
 test('raster images are previewed and paths cannot escape the workspace', { skip: process.platform === 'win32' }, async (t) => {

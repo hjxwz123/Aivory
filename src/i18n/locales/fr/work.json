@@ -224,6 +224,7 @@
     "invalid_input": "Saisie invalide",
     "workspace_not_allowed": "Choisissez à nouveau ce dossier",
     "cwd_missing": "Le dossier n'existe pas",
+    "session_limit": "Les six emplacements de tâche sont occupés. Attendez la fin d’une tâche, puis réessayez.",
     "checkpoint_conflict": "La restauration écraserait des fichiers absents du point de contrôle. Déplacez les fichiers en conflit, puis réessayez.",
     "session_busy": "L'agent traite encore le dernier message",
     "session_not_found": "Tâche introuvable",

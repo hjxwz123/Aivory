@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -145,12 +145,17 @@ test('files the user attached are readable without asking, and nothing beside th
   gate.setMode('read-only')
   const attached = path.join(dir, 'Reports', 'q3.pdf')
   assert.equal((await gate.check({ toolName: 'read', input: { path: attached } })).block, true)
-  gate.allowRead([attached])
+  gate.allowRead([await realpath(attached)])
   assert.equal(await gate.check({ toolName: 'read', input: { path: attached } }), undefined)
   assert.equal(await gate.check({ toolName: 'read', input: { path: path.join(dir, 'Reports', '..', 'Reports', 'q3.pdf') } }), undefined)
   assert.equal((await gate.check({ toolName: 'read', input: { path: path.join(dir, 'Reports', 'salary.xlsx') } })).block, true)
   assert.equal((await gate.check({ toolName: 'read', input: { path: path.join(dir, 'Reports') } })).block, true)
   assert.equal((await gate.check({ toolName: 'edit', input: { path: attached } })).block, true)
+  if (process.platform !== 'win32') {
+    await rm(attached)
+    await symlink(path.join(dir, 'Reports', 'salary.xlsx'), attached)
+    assert.equal((await gate.check({ toolName: 'read', input: { path: attached } })).block, true)
+  }
 })
 
 test('memory runs without asking, but not in read-only mode', async () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { ASK_USER_TOOL } from './ask-user.mjs'
 import { commandRisk, pathRisk } from './work-guard.mjs'
@@ -37,7 +37,7 @@ async function isWorkspaceRead(cwd, input) {
   }
 }
 
-/** Reads by absolute path inside a folder the app manages, such as shared skills. */
+/** Reads by absolute path inside a folder the app manages, such as installed skills. */
 async function isRootRead(roots, input) {
   const requested = input.path
   if (typeof requested !== 'string' || !path.isAbsolute(requested)) return false
@@ -116,13 +116,16 @@ export class ToolPermissions {
 
   /** Lets read tools open files the user attached (canonical absolute paths). */
   allowRead(files) {
-    for (const file of files) this.#attached.add(file)
+    for (const file of files) {
+      if (typeof file === 'string' && path.isAbsolute(file)) this.#attached.add(file)
+    }
   }
 
   async #isAttachedRead(input) {
     if (!this.#attached.size || typeof input.path !== 'string' || !path.isAbsolute(input.path)) return false
     try {
-      return this.#attached.has(await realpath(input.path))
+      const canonical = await realpath(input.path)
+      return this.#attached.has(canonical) && (await stat(canonical)).isFile()
     } catch {
       return false
     }
