@@ -1610,11 +1610,35 @@ export class AgentHost {
   }
 
   clearQueue(rt) {
-    const cleared = safe(() => rt.session.clearQueue(), null)
+    // Pi's session returns only text on clear. Its core agent exposes the actual
+    // pending messages (including extension-transformed images) one queue at a time.
+    const agent = rt.session.agent
+    const images = []
+    if (agent?.hasQueuedMessages()) {
+      const steeringMode = agent.steeringMode
+      const followUpMode = agent.followUpMode
+      try {
+        agent.steeringMode = agent.followUpMode = 'all'
+        const messages = new Set(agent.peekQueuedMessages())
+        agent.clearSteeringQueue()
+        for (const message of agent.peekQueuedMessages()) messages.add(message)
+        for (const message of messages) {
+          if (message.role !== 'user' || !Array.isArray(message.content)) continue
+          for (const block of message.content) {
+            if (block.type === 'image') images.push({ data: block.data, mimeType: block.mimeType })
+          }
+        }
+      } finally {
+        agent.steeringMode = steeringMode
+        agent.followUpMode = followUpMode
+      }
+    }
+    const cleared = rt.session.clearQueue()
     // Returned whole so the composer can restore them; input was already capped.
     return {
       steering: Array.isArray(cleared?.steering) ? cleared.steering.map(String) : [],
       followUp: Array.isArray(cleared?.followUp) ? cleared.followUp.map(String) : [],
+      ...(images.length ? { images } : {}),
     }
   }
 

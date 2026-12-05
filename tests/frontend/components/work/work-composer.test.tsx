@@ -101,6 +101,32 @@ describe('work composer', () => {
     expect(textarea().value).toBe('hello')
   })
 
+  it('restores withdrawn image-only messages alongside the draft and sends their original bytes once', async () => {
+    const props = { placeholder: 'p', onSubmit: vi.fn(async () => true) }
+    const image = { mimeType: 'image/png', data: 'iVBORw0KGgo=' }
+    await render(createElement(WorkComposer, props))
+    await type('draft')
+    const prefill = { text: '', key: 1, append: true, images: [image, image] }
+    await render(createElement(WorkComposer, { ...props, prefill }))
+    await render(createElement(WorkComposer, { ...props, prefill: { ...prefill } }))
+    expect(textarea().value).toBe('draft')
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(props.onSubmit).toHaveBeenCalledWith('draft', [image, image], [])
+  })
+
+  it('keeps every restored image when the combined queue exceeds the limit and allows removing one', async () => {
+    const onSubmit = vi.fn(async () => true)
+    const image = { mimeType: 'image/png', data: 'iVBORw0KGgo=' }
+    const images = Array.from({ length: 11 }, () => image)
+    await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, prefill: { text: '', key: 1, images } }))
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(container.querySelectorAll('img')).toHaveLength(11)
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="composer.removeAttachment"]')!.click())
+    await act(async () => textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(onSubmit).toHaveBeenCalledWith('', images.slice(1), [])
+  })
+
   it('puts restored messages in front of the current draft', async () => {
     const props = { placeholder: 'p', onSubmit: vi.fn(async () => true) }
     await render(createElement(WorkComposer, props))

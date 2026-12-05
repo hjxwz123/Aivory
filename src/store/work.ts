@@ -16,7 +16,7 @@ import {
   type WorkPreset,
   type WorkPresetList,
   type WorkProvider,
-  type WorkQueue,
+  type WithdrawnWorkQueue,
   type WorkSessionRow,
   type WorkSessionState,
   type WorkSessionView,
@@ -77,13 +77,13 @@ interface WorkState {
   prompt: (sessionId: string, text: string, images?: WorkImage[], files?: string[]) => Promise<void>
   /** Sends a message while the agent works; it joins the queue for the next model call. */
   steer: (sessionId: string, text: string, images?: WorkImage[], files?: string[]) => Promise<void>
-  clearQueue: (sessionId: string) => Promise<WorkQueue>
+  clearQueue: (sessionId: string) => Promise<WithdrawnWorkQueue>
   compact: (sessionId: string) => Promise<void>
   /** Opens the task again so newly approved (or withdrawn) extensions apply. */
   reloadExtensions: (sessionId: string) => Promise<void>
   loadImage: (sessionId: string, messageId: string, index: number) => Promise<WorkImage>
   /** Stops the agent and returns the messages that were still queued. */
-  abort: (sessionId: string) => Promise<WorkQueue>
+  abort: (sessionId: string) => Promise<WithdrawnWorkQueue>
   switchBranch: (sessionId: string, userId: string) => Promise<void>
   editPrompt: (sessionId: string, userId: string, text: string) => Promise<void>
   retry: (sessionId: string) => Promise<void>
@@ -133,7 +133,7 @@ function withoutKey(unread: Record<string, true>, sessionId: string): Record<str
 }
 
 const EMPTY_STREAM: WorkStream = { message: null, tools: [] }
-const EMPTY_QUEUE: WorkQueue = { steering: [], followUp: [] }
+const EMPTY_QUEUE: WithdrawnWorkQueue = { steering: [], followUp: [] }
 /** Id of the user message shown optimistically until the host appends it. */
 export const PENDING_ID = 'pending-user'
 let unsubscribe: (() => void) | null = null
@@ -435,7 +435,7 @@ export const useWork = create<WorkState>((set, get) => {
     },
 
     clearQueue: async (sessionId) => {
-      const queue = await withSession(sessionId, () => agentCall<WorkQueue>('session.clearQueue', { sessionId }))
+      const queue = await withSession(sessionId, () => agentCall<WithdrawnWorkQueue>('session.clearQueue', { sessionId }))
       return queue ?? EMPTY_QUEUE
     },
 
@@ -453,7 +453,7 @@ export const useWork = create<WorkState>((set, get) => {
       withSession(sessionId, () => agentCall<WorkImage>('session.image', { sessionId, messageId, index })),
 
     abort: async (sessionId) => {
-      const reply = await withSession(sessionId, () => agentCall<{ ok: boolean; queue?: WorkQueue }>('session.abort', { sessionId }))
+      const reply = await withSession(sessionId, () => agentCall<{ ok: boolean; queue?: WithdrawnWorkQueue }>('session.abort', { sessionId }))
       return reply?.queue ?? EMPTY_QUEUE
     },
 
