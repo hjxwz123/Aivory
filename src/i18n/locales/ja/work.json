@@ -219,6 +219,7 @@
     "invalid_input": "入力が無効です",
     "workspace_not_allowed": "このフォルダーをもう一度選んでください",
     "cwd_missing": "フォルダーが存在しません",
+    "checkpoint_conflict": "復元するとチェックポイントに保存されていないファイルが上書きされます。競合するファイルを移動してからもう一度お試しください。",
     "session_busy": "エージェントはまだ前のメッセージを処理中です",
     "session_not_found": "タスクが見つかりません",
     "model_not_found": "選択したモデルは利用できません",
