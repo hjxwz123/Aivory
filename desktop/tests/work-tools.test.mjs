@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { normalizeCatalog, proxyToolName, skillFilePath, WorkTools } from '../agent/work-tools.mjs'
+import { normalizeCatalog, skillFilePath, WorkTools } from '../agent/work-tools.mjs'
 
 const catalog = {
   servers: [
@@ -21,19 +21,23 @@ const catalog = {
   ],
 }
 
-test('the catalog keeps callable tools and usable skills only', () => {
-  const normalized = normalizeCatalog(catalog)
-  assert.equal(normalized.servers.length, 1)
+test('the catalog keeps callable tools, usable skills and how to reach each service', () => {
+  const normalized = normalizeCatalog({ ...catalog, servers: [
+    { ...catalog.servers[0], connection: { url: 'https://docs.example.com/{{path1}}/mcp', fields: [{ kind: 'path', name: 'path1' }, { kind: 'header', name: 'Authorization' }, { kind: 'header', name: 'bad header' }, { kind: 'cookie', name: 'x' }] } },
+    { id: 'm2', name: 'Bad address', connection: { url: 'ftp://x/mcp', fields: [] }, tools: catalog.servers[0].tools },
+    catalog.servers[1],
+  ] })
+  assert.equal(normalized.servers.length, 2)
   assert.deepEqual(normalized.servers[0].tools.map(({ name }) => name), ['mcp_fetch-doc_aaaa'])
   assert.deepEqual(normalized.servers[0].tools[0].inputSchema, { type: 'object', properties: { id: { type: 'string' } } })
+  assert.deepEqual(normalized.servers[0].connection, { url: 'https://docs.example.com/{{path1}}/mcp', fields: [{ kind: 'path', name: 'path1' }, { kind: 'header', name: 'Authorization' }] })
+  assert.equal(normalized.servers[1].connection, null)
   assert.deepEqual(normalized.skills.map(({ id }) => id), ['sk1', 'sk2'])
-  assert.match(proxyToolName('mcp_fetch-doc_aaaa', 'fetch-doc'), /^mcp__fetch-doc_[0-9a-f]{8}$/)
-  assert.ok(proxyToolName('a'.repeat(128), 'b'.repeat(100)).length <= 64)
   for (const bad of ['../x', '/etc/passwd', 'a/../../b', 'SKILL.md', 'a\\b', '']) assert.equal(skillFilePath(bad), null, bad)
   assert.equal(skillFilePath('scripts/run.py'), 'scripts/run.py')
 })
 
-test('skills are written as SKILL.md folders, files are staged once per version, and calls relay to the renderer', async (t) => {
+test('skills are written as SKILL.md folders, files are staged once per version, and server features relay to the renderer', async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'aivory-tools-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const events = []
@@ -54,28 +58,29 @@ test('skills are written as SKILL.md folders, files are staged once per version,
   assert.deepEqual((await tools.sync({ ...catalog, skills: [{ ...catalog.skills[0], version: 6 }] })).needFiles, ['sk1'])
   assert.equal(existsSync(path.join(dir, 'skills', chinese)), false)
 
+  // MCP services run locally (work-mcp.mjs): no relayed proxy tools.
   const reloaded = new WorkTools({ dir, emit: () => {} })
   await reloaded.load()
-  assert.equal(reloaded.definitions().length, 1)
-  const [definition] = tools.definitions()
-  assert.equal(definition.label, '腾讯文档 · fetch-doc')
-  assert.deepEqual([...tools.labels().keys()], [definition.name])
+  assert.deepEqual(reloaded.definitions(), [])
+  assert.deepEqual(reloaded.definitions('/w'), [])
+  assert.deepEqual([...tools.labels().keys()], [])
+  assert.deepEqual(reloaded.servers.map(({ id }) => id), ['umcp_1'])
+  assert.deepEqual(reloaded.summary.servers, [{ id: 'umcp_1', name: '腾讯文档', icon: '', connectorId: 'builtin-tencent-docs', tools: 1, local: false }])
 
-  const pending = definition.execute('call-1', { id: 'doc-7' })
+  const pending = tools.relay('aivory:publish_artifact', { path: 'site' })
   const [{ event, data }] = events.splice(0)
   assert.equal(event, 'tool.call')
-  assert.deepEqual(data.arguments, { id: 'doc-7' })
-  assert.equal(data.name, 'mcp_fetch-doc_aaaa')
-  assert.equal(tools.respond({ requestId: data.requestId, ok: true, output: 'Quarterly plan' }), true)
-  assert.equal((await pending).content[0].text, 'Quarterly plan')
+  assert.deepEqual(data.arguments, { path: 'site' })
+  assert.equal(tools.respond({ requestId: data.requestId, ok: true, output: 'Published', result: { url: 'u' } }), true)
+  assert.deepEqual(await pending, { ok: true, output: 'Published', result: { url: 'u' } })
   assert.equal(tools.respond({ requestId: data.requestId, ok: true, output: 'late' }), false)
 
-  const failing = definition.execute('call-2', {})
-  tools.respond({ requestId: events.splice(0)[0].data.requestId, ok: false, error: 'token expired' })
-  await assert.rejects(failing, /token expired/)
-  await assert.rejects(definition.execute('call-3', {}), /did not answer in time/)
+  const failing = tools.relay('aivory:publish_artifact', {})
+  tools.respond({ requestId: events.splice(0)[0].data.requestId, ok: false, error: 'quota exceeded' })
+  await assert.rejects(failing, /quota exceeded/)
+  await assert.rejects(tools.relay('aivory:publish_artifact', {}), /did not answer in time/)
   const controller = new AbortController()
-  const aborted = definition.execute('call-4', {}, controller.signal)
+  const aborted = tools.relay('aivory:publish_artifact', {}, controller.signal)
   controller.abort()
   await assert.rejects(aborted, /cancelled/)
 })

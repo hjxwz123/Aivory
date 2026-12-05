@@ -101,6 +101,8 @@ export class ToolPermissions {
     this.guard = true
     /** Tools only plan mode offers (submitting the plan). */
     this.planTools = []
+    /** Labels for tools that register later (MCP servers connecting): name → label or undefined. */
+    this.toolLabel = () => undefined
     this.cwd = manager.getCwd()
     this.notify = notify
     this.mode = initialMode ?? manager.getEntries().findLast((entry) =>
@@ -221,7 +223,7 @@ export class ToolPermissions {
     // What "allow for this task" would cover: this exact command, every file
     // edit inside the workspace, or otherwise this exact call.
     // A connector tool is granted by name.
-    const label = this.#extra.get(toolName)
+    const label = this.#extra.get(toolName) ?? this.toolLabel(toolName)
     const scope = typeof command === 'string' ? 'command'
       : label ? 'tool'
         : EDIT_TOOLS.includes(toolName) && await isWorkspaceWrite(this.cwd, input.path) ? 'edits' : 'exact'

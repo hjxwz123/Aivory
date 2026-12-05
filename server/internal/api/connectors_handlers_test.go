@@ -278,6 +278,12 @@ func TestWorkToolsShareTheMembersOwnMCPAndSkills(t *testing.T) {
 	if strings.Contains(recorder.Body.String(), "Bearer mine") {
 		t.Fatal("catalog leaked a personal MCP header")
 	}
+	// Desktop work mode runs the service itself: the address and the header's
+	// name come along, never its value.
+	if connection := catalog.Servers[0].Connection; connection == nil || connection.URL != bridge.URL+"/mcp" ||
+		len(connection.Fields) != 1 || connection.Fields[0] != (workServerField{Kind: "header", Name: "Authorization"}) {
+		t.Fatalf("connection = %+v", catalog.Servers[0].Connection)
+	}
 	if len(catalog.Skills) != 1 || catalog.Skills[0].Source != "user" || catalog.Skills[0].Name != "weekly-report" ||
 		catalog.Skills[0].Instructions != "Group by project." {
 		t.Fatalf("personal skill missing from work mode: %+v", catalog.Skills)

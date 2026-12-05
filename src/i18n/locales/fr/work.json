@@ -933,5 +933,48 @@
       "not_found": "Dépôt introuvable",
       "not_github": "Ce dossier n’est pas un dépôt GitHub"
     }
+  },
+  "mcp": {
+    "title": "Serveurs MCP",
+    "body": "Le mode travail exécute les serveurs MCP sur cet ordinateur et les appelle directement, sans passer par le serveur Aivory. Les services de votre compte sont copiés ici sans aucune clé ; saisissez les vôtres là où un service en a besoin.",
+    "shared": "Depuis votre compte Aivory",
+    "sharedDetail": "Les services MCP et connecteurs du mode conversation, avec les outils autorisés pour votre groupe",
+    "noShared": "Votre compte n’a aucun service MCP utilisable sur cet ordinateur.",
+    "local": "Sur cet ordinateur",
+    "reload": "Recharger",
+    "exposure": "Utilisation par le modèle",
+    "exposures": {
+      "codemode": "Scripts",
+      "deferred": "À la demande",
+      "direct": "Direct"
+    },
+    "fieldKinds": {
+      "header": "en-tête",
+      "query": "paramètre",
+      "path": "adresse"
+    },
+    "fieldSet": "Enregistré — saisissez pour remplacer",
+    "fieldEmpty": "Non défini",
+    "save": "Enregistrer",
+    "clear": "Effacer",
+    "fieldsBody": "Le serveur n’a pas envoyé ses clés. Saisissez les vôtres ; les champs vides ne sont pas envoyés.",
+    "fieldsPath": "L’adresse de ce service contient une clé. Saisissez-la pour vous connecter.",
+    "tools_one": "{{count}} outil",
+    "tools_other": "{{count}} outils",
+    "enable": "Activer {{name}}",
+    "signIn": "Pour vous connecter, tapez /mcp login {{name}} dans une tâche",
+    "remove": "Retirer {{name}}",
+    "addTitle": "Ajouter un serveur",
+    "addKind": "Type de serveur",
+    "addCommand": "Commande",
+    "addUrl": "URL",
+    "addName": "Nom",
+    "add": "Ajouter",
+    "addHint": "Les commandes s’exécutent sur cet ordinateur ; n’ajoutez que des serveurs de confiance. Pour les variables d’environnement et les en-têtes, modifiez mcp.json ci-dessus.",
+    "failed": "Impossible d’enregistrer les réglages MCP",
+    "loadFailed": "Impossible de lire les serveurs MCP",
+    "saved": "Enregistré. Les tâches ouvertes se reconnectent.",
+    "removed": "Serveur retiré",
+    "added": "Serveur ajouté"
   }
 }

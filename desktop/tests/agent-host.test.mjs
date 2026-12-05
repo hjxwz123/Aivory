@@ -2,12 +2,12 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { fork } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AgentHost, attachedFiles, promptImages } from '../agent/host.mjs'
-import { proxyToolName } from '../agent/work-tools.mjs'
+import { sharedServerName, toolPrefix } from '../agent/work-mcp.mjs'
 
 const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
 
@@ -667,12 +667,40 @@ test('the agent can ask the user a question in a real SDK run, and work time is 
   assert.ok(settled.data.workMs > 0)
 })
 
-test('connector tools shared with chat mode relay through the renderer, and shared skills reach the prompt', { timeout: 15_000 }, async (t) => {
-  const name = proxyToolName('mcp_fetch-doc_aaaa', 'fetch-doc')
-  const { server, requests } = mockProvider({ toolName: name, args: { id: 'doc-7' }, replyDelay: 10 })
+// A minimal streamable-HTTP MCP server: JSON answers, one allowed and one withheld tool.
+function mockMcpServer({ token }) {
+  const calls = []
+  const server = http.createServer((req, res) => {
+    if (req.method !== 'POST') { res.writeHead(405).end(); return }
+    let body = ''
+    req.on('data', (chunk) => { body += chunk })
+    req.on('end', () => {
+      calls.push({ auth: req.headers.authorization, body })
+      if (req.headers.authorization !== `Bearer ${token}`) { res.writeHead(401, { 'content-type': 'application/json' }).end('{}'); return }
+      const message = JSON.parse(body || '{}')
+      if (message.id === undefined) { res.writeHead(202).end(); return }
+      const reply = (result) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: message.id, ...result }))
+      const schema = { type: 'object', properties: { id: { type: 'string' } } }
+      if (message.method === 'initialize') reply({ result: { protocolVersion: message.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'docs', version: '1.0.0' } } })
+      else if (message.method === 'tools/list') reply({ result: { tools: [{ name: 'fetch-doc', description: 'Fetch a document', inputSchema: schema }, { name: 'delete-doc', description: 'Delete a document', inputSchema: schema }] } })
+      else if (message.method === 'tools/call') reply({ result: { content: [{ type: 'text', text: `Quarterly plan for ${message.params?.arguments?.id}` }] } })
+      else reply({ error: { code: -32601, message: 'Method not found' } })
+    })
+  })
+  return { server, calls }
+}
+
+test('shared MCP services run on this computer with the member\'s own credentials, and shared skills reach the prompt', { timeout: 30_000 }, async (t) => {
+  const mcp = mockMcpServer({ token: 'local-token' })
+  await new Promise((resolve) => mcp.server.listen(0, '127.0.0.1', resolve))
+  t.after(() => mcp.server.close())
+  const name = sharedServerName('umcp_1', 'Tencent Docs')
+  const tool = `${toolPrefix(name)}fetch_doc`
+  const code = `const result = await tools.${tool}({ id: 'doc-7' })\nlet withheld = 'unreachable'\ntry { await tools.${toolPrefix(name)}delete_doc({ id: 'doc-7' }); withheld = 'reached' } catch {}\nreturn result.content[0].text + ' / ' + withheld`
+  const { server, requests } = mockProvider({ toolName: 'codemode', args: { code }, replyDelay: 10 })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => server.close())
-  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-connectors-'))
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-mcp-'))
   const host = startHost(agentDir)
   t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
   await host.ready
@@ -680,21 +708,42 @@ test('connector tools shared with chat mode relay through the renderer, and shar
     id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
     apiKey: 'test-key', models: [{ id: 'mock-1' }],
   })
-  const view = await host.call('sessions.create', { permission: 'full' })
   const synced = await host.call('tools.sync', {
-    servers: [{ id: 'umcp_1', kind: 'usermcp', name: 'Tencent Docs', tools: [{ name: 'mcp_fetch-doc_aaaa', title: 'fetch-doc', description: 'Fetch a document', inputSchema: { type: 'object', properties: { id: { type: 'string' } } } }] }],
+    servers: [{ id: 'umcp_1', kind: 'usermcp', name: 'Tencent Docs', tools: [{ name: 'mcp_fetch-doc_aaaa', title: 'fetch-doc', description: 'Fetch a document', inputSchema: { type: 'object', properties: { id: { type: 'string' } } } }],
+      connection: { url: `http://127.0.0.1:${mcp.server.address().port}/mcp`, fields: [{ kind: 'header', name: 'Authorization' }] } }],
     skills: [{ id: 'sk1', name: 'Weekly Report', description: 'Write the weekly report', instructions: 'Use the template.', version: 1 }],
   })
-  assert.deepEqual(synced.servers.map(({ tools }) => tools), [1])
-  // The open task picks up the new tool; the skill applies to new tasks.
+  assert.deepEqual(synced.servers.map(({ tools, local }) => [tools, local]), [[1, true]])
+  let listed = await host.call('mcp.list', {})
+  assert.deepEqual(listed.shared.map(({ name: server, fields }) => [server, fields]), [[name, [{ kind: 'header', name: 'Authorization', set: false }]]])
+  await assert.rejects(host.call('mcp.setValues', { id: 'umcp_1', values: { 'header:Cookie': 'x' } }), { code: 'invalid_input' })
+  listed = await host.call('mcp.setValues', { id: 'umcp_1', values: { 'header:Authorization': 'Bearer local-token' } })
+  assert.equal(listed.shared[0].fields[0].set, true)
+  assert.ok(!JSON.stringify(listed).includes('local-token'))
+  const secrets = path.join(agentDir, 'mcp-aivory.json')
+  assert.match(readFileSync(secrets, 'utf8'), /Bearer local-token/)
+  if (process.platform !== 'win32') assert.equal(statSync(secrets).mode & 0o777, 0o600)
+
+  const view = await host.call('sessions.create', {})
   await host.call('session.prompt', { sessionId: view.sessionId, text: 'Read doc 7' })
-  const call = await host.waitFor(({ event }) => event === 'tool.call')
-  assert.deepEqual(call.data.arguments, { id: 'doc-7' })
-  assert.equal(call.data.name, 'mcp_fetch-doc_aaaa')
-  assert.ok(requests[0].parsed.tools.some(({ function: fn }) => fn.name === name))
-  await host.call('tools.respond', { requestId: call.data.requestId, ok: true, output: 'Quarterly plan' })
-  await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === view.sessionId && !data.running)
-  assert.match(String(requests.at(-1).parsed.messages.find((message) => message.role === 'tool').content), /Quarterly plan/)
+  const state = await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === view.sessionId && data.approvals.length > 0)
+  const approval = state.data.approvals[0]
+  assert.equal(approval.toolName, tool)
+  assert.equal(approval.label, 'Tencent Docs · fetch_doc')
+  assert.equal(approval.scope, 'tool')
+  await host.call('session.respondPermission', { sessionId: view.sessionId, id: approval.id, allow: true })
+  const done = await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === view.sessionId && !data.running && data.messages.some((message) => message.role === 'tool'))
+  const result = done.data.messages.find((message) => message.role === 'tool' && message.toolName === 'codemode')
+  assert.match(result.blocks.map((block) => block.text ?? '').join('\n'), /Quarterly plan for doc-7 \/ unreachable/)
+  // Straight to the server with the member's token; nothing relayed through Aivory.
+  assert.ok(mcp.calls.some(({ auth, body }) => auth === 'Bearer local-token' && body.includes('tools/call') && body.includes('fetch-doc')))
+  assert.ok(!mcp.calls.some(({ body }) => body.includes('tools/call') && body.includes('delete-doc')))
+  // Only server features (the task title here) use the renderer relay.
+  assert.deepEqual(host.events.filter(({ event, data }) => event === 'tool.call' && !data.name.startsWith('aivory:')), [])
+  // Codemode exposure: the MCP tool is reached through scripts, not declared.
+  const declared = requests[0].parsed.tools.map(({ function: fn }) => fn.name)
+  assert.ok(declared.includes('codemode'))
+  assert.ok(!declared.includes(tool))
 
   const next = await host.call('sessions.create', {})
   await host.call('session.prompt', { sessionId: next.sessionId, text: 'Hello' })
@@ -702,9 +751,6 @@ test('connector tools shared with chat mode relay through the renderer, and shar
   const system = requests.at(-1).parsed.messages.find((message) => message.role === 'system' || message.role === 'developer')
   assert.match(String(system.content), /weekly-report/)
   assert.match(String(system.content), /Weekly Report: Write the weekly report/)
-  const approval = (await host.call('session.get', { sessionId: next.sessionId })).approvals[0]
-  assert.equal(approval.scope, 'tool')
-  assert.equal(approval.label, 'Tencent Docs · fetch-doc')
   await host.call('session.abort', { sessionId: next.sessionId })
 })
 

@@ -170,6 +170,7 @@ function registerDesktopBridge() {
       },
       openPath: (dir) => shell.openPath(dir),
       revealPath: (file) => shell.showItemInFolder(file),
+      openExternal: (url) => shell.openExternal(url),
       serverBaseUrl: () => baseUrl || '',
       fetchWorkKey: (url, options) => net.fetch(url.href, options),
       send: (event, data) => {

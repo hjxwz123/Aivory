@@ -1,8 +1,10 @@
 /**
  * Work mode shares chat mode's MCP services, connectors and skills. This
- * module (desktop only) syncs the member's catalog into the local agent host
- * and runs the host's MCP calls through the server, which keeps every
- * credential and re-checks access on each call.
+ * module (desktop only) syncs the member's catalog into the local agent host.
+ * Skills are copied to the computer and MCP services run there, reached
+ * directly with credentials the member enters on the desktop (the server never
+ * sends its own). Only server features (Artifacts, image generation, task
+ * titles) are relayed to the server.
  */
 import { api } from '@/api/client'
 import { webArtifactsApi } from '@/api/web-artifacts'
@@ -18,6 +20,12 @@ export interface WorkToolDef {
   input_schema: unknown
 }
 
+/** A credential a service takes: its name only; the member enters the value on the desktop. */
+export interface WorkServerField {
+  kind: 'header' | 'query' | 'path'
+  name: string
+}
+
 export interface WorkToolServer {
   id: string
   kind: 'mcp' | 'usermcp'
@@ -26,6 +34,8 @@ export interface WorkToolServer {
   description: string
   connector_id?: string
   tools: WorkToolDef[]
+  /** How the desktop reaches the service itself; absent when it cannot. */
+  connection?: { url: string; fields: WorkServerField[] }
 }
 
 export interface WorkSkill {
@@ -137,6 +147,7 @@ async function push(agent: Bridge, value: WorkToolCatalog) {
     id: server.id, kind: server.kind, name: server.name, icon: server.icon, description: server.description,
     connectorId: server.connector_id ?? '',
     tools: server.tools.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.input_schema })),
+    connection: server.connection,
   }))
   const skills = value.skills.filter((skill) => !off.has(skillKey(skill.id)))
   const features = {
@@ -271,10 +282,8 @@ async function relay(agent: Bridge, data: { requestId: string; name: string; arg
       })
       return
     }
-    const result = await api<{ ok: boolean; output?: string; error?: string }>('/work/tools/call', {
-      method: 'POST', body: { name: data.name, arguments: args },
-    })
-    await agent.call('tools.respond', { requestId: data.requestId, ok: result.ok, output: result.output ?? '', error: result.error ?? '' })
+    // MCP services run on this computer; nothing else is relayed.
+    await agent.call('tools.respond', { requestId: data.requestId, ok: false, error: 'Unknown request' })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     await agent.call('tools.respond', { requestId: data.requestId, ok: false, error: message })

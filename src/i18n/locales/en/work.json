@@ -933,5 +933,48 @@
       "not_found": "Repository not found",
       "not_github": "This folder isn’t a GitHub repository"
     }
+  },
+  "mcp": {
+    "title": "MCP servers",
+    "body": "Work mode runs MCP servers on this computer and calls them directly, not through the Aivory server. Services from your account are copied here without any keys; enter your own where a service needs them.",
+    "shared": "From your Aivory account",
+    "sharedDetail": "Chat mode’s MCP services and connectors, with the tools your group allows",
+    "noShared": "Your account has no MCP services that can run on this computer.",
+    "local": "On this computer",
+    "reload": "Reload",
+    "exposure": "How the model uses it",
+    "exposures": {
+      "codemode": "Scripts",
+      "deferred": "On demand",
+      "direct": "Direct"
+    },
+    "fieldKinds": {
+      "header": "header",
+      "query": "query",
+      "path": "address"
+    },
+    "fieldSet": "Saved — type to replace",
+    "fieldEmpty": "Not set",
+    "save": "Save",
+    "clear": "Clear",
+    "fieldsBody": "The server did not send its keys. Enter your own; empty fields are not sent.",
+    "fieldsPath": "This service’s address contains a key. Enter it to connect.",
+    "tools_one": "{{count}} tool",
+    "tools_other": "{{count}} tools",
+    "enable": "Enable {{name}}",
+    "signIn": "To sign in, type /mcp login {{name}} in a task",
+    "remove": "Remove {{name}}",
+    "addTitle": "Add a server",
+    "addKind": "Server type",
+    "addCommand": "Command",
+    "addUrl": "URL",
+    "addName": "Name",
+    "add": "Add",
+    "addHint": "Commands run on this computer; only add servers you trust. For environment variables and headers, edit mcp.json above.",
+    "failed": "Could not save the MCP settings",
+    "loadFailed": "Could not read the MCP servers",
+    "saved": "Saved. Open tasks reconnect.",
+    "removed": "Server removed",
+    "added": "Server added"
   }
 }

@@ -22,6 +22,7 @@ const FORWARDED = new Set([
   'session.steer', 'session.clearQueue', 'session.compact', 'session.image', 'session.answer', 'session.reloadExtensions',
   'session.checkpointPreview', 'session.restoreCheckpoint', 'session.undoRestore', 'github.issues',
   'tools.sync', 'tools.putSkillFiles', 'tools.respond', 'tools.summary',
+  'mcp.list', 'mcp.setValues', 'mcp.setServer', 'mcp.add', 'mcp.remove', 'mcp.reload',
 ])
 const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])
 const MAX_ACCOUNT_MODELS = 100
@@ -63,13 +64,14 @@ function cleanId(value, field = 'id') {
 }
 
 class AgentBridge {
-  constructor({ fork, hostPath, agentDir, homeDir = null, legacySafeStorage, pickDirectory, pickFiles = null, openPath = null, revealPath = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
+  constructor({ fork, hostPath, agentDir, homeDir = null, legacySafeStorage, pickDirectory, pickFiles = null, openPath = null, revealPath = null, openExternal = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
     this.fork = fork
     this.hostPath = hostPath
     this.agentDir = agentDir
     // Aivory's folder (~/.aivory by default): global work-mode memory.
     this.homeDir = homeDir ?? path.dirname(agentDir)
     this.legacySafeStorage = legacySafeStorage
+    this.openExternal = openExternal
     this.pickDirectory = pickDirectory
     this.pickFiles = pickFiles
     this.openPath = openPath
@@ -176,8 +178,17 @@ class AgentBridge {
     } else if (message.type === 'credential') {
       void this.storeHostCredential(message.providerId, message.credential)
     } else if (message.type === 'event' && typeof message.event === 'string') {
+      // An MCP server's sign-in page opens in the default browser.
+      if (message.event === 'mcp.openUrl') this.openSignIn(message.data?.url)
       this.send(message.event, message.data)
     }
+  }
+
+  openSignIn(value) {
+    let url
+    try { url = new URL(String(value ?? '')) } catch { return }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return
+    void Promise.resolve(this.openExternal?.(url.href)).catch((error) => this.log.error?.(`agent: could not open ${url.origin}: ${error?.message ?? error}`))
   }
 
   onHostExit(child, code, rejectReady) {

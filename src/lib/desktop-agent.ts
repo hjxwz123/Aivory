@@ -173,6 +173,41 @@ export interface WorkMessage {
   callsIncomplete?: boolean
 }
 
+export type WorkMcpExposure = 'codemode' | 'deferred' | 'direct' | 'hidden'
+
+/** A service shared from the Aivory account, run on this computer. Values are never sent back. */
+export interface WorkMcpShared {
+  id: string
+  name: string
+  title: string
+  icon: string
+  description: string
+  connectorId: string
+  url: string
+  tools: number
+  fields: { kind: 'header' | 'query' | 'path'; name: string; set: boolean }[]
+  exposure: WorkMcpExposure
+  enabled: boolean
+}
+
+/** A server from the member's own mcp.json. */
+export interface WorkMcpLocal {
+  name: string
+  transport: 'stdio' | 'http'
+  command?: string
+  url?: string
+  description: string
+  exposure: WorkMcpExposure
+  enabled: boolean
+}
+
+export interface WorkMcpView {
+  shared: WorkMcpShared[]
+  local: WorkMcpLocal[]
+  errors: string[]
+  file: string
+}
+
 /** One tool call a codemode script made. Its result stays inside the script. */
 export interface WorkScriptCall {
   id: string

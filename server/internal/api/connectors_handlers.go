@@ -515,6 +515,8 @@ type workServerResponse struct {
 	Description string             `json:"description"`
 	ConnectorID string             `json:"connector_id,omitempty"`
 	Tools       []workToolResponse `json:"tools"`
+	// How the desktop reaches the service itself, without credentials.
+	Connection *workServerConnection `json:"connection,omitempty"`
 }
 
 type workSkillResponse struct {
@@ -646,6 +648,7 @@ func listWorkToolsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 			Name: definition.Name, Title: title, Description: definition.Description, InputSchema: definition.InputSchema,
 		})
 	}
+	workServerConnections(r.Context(), d, authUser(r).ID, servers)
 	skills, _, err := workSkills(d, r)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
