@@ -15,6 +15,22 @@ import UserFiles from '@/pages/files/UserFiles'
 import { useAuth } from '@/store/auth'
 import type { ApiMessage, ApiUser } from '@/api/types'
 
+// Node 25+ has its own `localStorage` global, which is undefined without --localstorage-file
+// and hides jsdom's. The language store reads it on import, so it must exist before the imports
+// above run. Defined directly (not stubbed) so unstubAllGlobals in afterEach keeps it.
+vi.hoisted(() => {
+  const items = new Map<string, string>()
+  const storage = {
+    get length() { return items.size },
+    key: (index: number) => [...items.keys()][index] ?? null,
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => { items.set(key, String(value)) },
+    removeItem: (key: string) => { items.delete(key) },
+    clear: () => items.clear(),
+  }
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true, writable: true })
+})
+
 const mocks = vi.hoisted(() => ({
   siteStatus: vi.fn(),
   me: vi.fn(), conversation: vi.fn(), conversationMessages: vi.fn(), users: vi.fn(),
@@ -81,6 +97,8 @@ let now: number
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  // jsdom has no matchMedia; the pages use it to pick the mobile layout (desktop here).
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }))
   vi.clearAllMocks()
   mocks.siteStatus.mockResolvedValue({ closed: false, message: '' })
   mocks.load.mockResolvedValue(undefined)
