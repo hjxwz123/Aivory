@@ -69,7 +69,7 @@ interface WorkComposerProps {
   /** Controls pinned beside the send button (context, thinking, model). */
   trailing?: ReactNode
   /** Replaces the draft (or adds to it with `append`), e.g. from a suggestion; change `key` to apply again. */
-  prefill?: { text: string; key: number; append?: boolean }
+  prefill?: { text: string; key: number; append?: boolean; images?: WorkImage[] }
   /** Image attachments (paste, drop, attach button); off for text-only targets. */
   attachments?: boolean
   /** Files from this computer the agent may read (desktop only). */
@@ -247,16 +247,25 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
     })
   }
 
+  const appliedPrefill = useRef<number | undefined>(undefined)
   useEffect(() => {
-    if (!prefill) return
-    setValue((current) => prefill.append && current.trim() ? `${prefill.text}\n\n${current}` : prefill.text)
+    if (!prefill || appliedPrefill.current === prefill.key) return
+    appliedPrefill.current = prefill.key
+    setValue((current) => prefill.append ? [prefill.text, current].filter(Boolean).join('\n\n') : prefill.text)
+    if (prefill.images?.length) {
+      const restored = prefill.images.map((image, index): ImageAttachment => ({
+        ...image, kind: 'image', id: crypto.randomUUID(), name: t('session.imageAlt', { index: index + 1 }),
+        size: Math.floor(image.data.replace(/=+$/, '').length * 3 / 4),
+      }))
+      setAttachments((items) => [...restored, ...items])
+    }
     requestAnimationFrame(() => {
       const node = ref.current
       if (!node) return
       node.focus()
       node.setSelectionRange(node.value.length, node.value.length)
     })
-  }, [prefill, setValue])
+  }, [prefill, setValue, t])
 
   const addFiles = async (files: File[]) => {
     if (!allowImages || disabled || (running && !onQueue) || sending || readingRef.current || !files.length) return
@@ -319,6 +328,10 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
     setSending(true)
     try {
       const images = attachments.flatMap((item) => item.kind === 'image' ? [{ data: item.data, mimeType: item.mimeType }] : [])
+      if (images.length > MAX_IMAGES || attachments.reduce((total, item) => total + (item.kind === 'image' ? item.size : 0), 0) > MAX_TOTAL_BYTES) {
+        toast.error(t('attachments.limits'))
+        return
+      }
       const files = attachments.flatMap((item) => item.kind === 'file' ? [item.path] : [])
       if (await send(withAttachedFiles(text, files), images, files)) {
         setValue('')

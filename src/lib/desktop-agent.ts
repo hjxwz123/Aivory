@@ -439,6 +439,11 @@ export interface WorkQueue {
   followUp: string[]
 }
 
+/** Local clear/abort response. Only the text queue is shared in live views. */
+export interface WithdrawnWorkQueue extends WorkQueue {
+  images?: WorkImage[]
+}
+
 export interface WorkMessageBranches {
   siblings: string[]
   index: number

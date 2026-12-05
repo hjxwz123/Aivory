@@ -33,7 +33,7 @@ import { useOpenSettings } from '@/hooks/use-open-settings'
 import { toast } from '@/hooks/use-toast'
 import {
   AgentError, rememberMode, subscribeAgent, workModeAvailable, workspaceName,
-  type WorkImage, type WorkModel, type WorkPermission, type WorkQuestionAnswer, type WorkQueue, type WorkThinkingLevel,
+  type WorkImage, type WorkModel, type WorkPermission, type WorkQuestionAnswer, type WithdrawnWorkQueue, type WorkThinkingLevel,
 } from '@/lib/desktop-agent'
 import { listenForWorkNotificationClicks } from '@/lib/work-notifications'
 import { isLocalPreviewAddress, requestWorkPreview, workPreviewBridge } from '@/lib/work-preview'
@@ -408,7 +408,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
   const stick = useRef(true)
   const ready = Boolean(view) && !view?.readOnly
   const git = useGitSummary(sessionId, ready && !view?.scratch)
-  const [restore, setRestore] = useState<{ text: string; key: number; append?: boolean }>()
+  const [restore, setRestore] = useState<{ text: string; key: number; append?: boolean; images?: WorkImage[] }>()
   const loadImage = useCallback((messageId: string, index: number) => useWork.getState().loadImage(sessionId, messageId, index), [sessionId])
   const loadFile = useCallback(async (path: string) => {
     const file = await workspaceCall<{ kind: string; mimeType?: string; data?: string }>(sessionId, 'files.read', { path })
@@ -461,7 +461,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
         else toast.info(data.message)
       }
     } else if (event === 'session.editorText' && data.sessionId === sessionId) {
-      setRestore({ text: data.text, key: Date.now() })
+      setRestore((previous) => ({ text: data.text, key: (previous?.key ?? 0) + 1 }))
     }
   }), [sessionId, t])
 
@@ -512,9 +512,11 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     navigate(`/work/${encodeURIComponent(id)}`)
   })
   /** Puts withdrawn queued messages back into the composer. */
-  const restoreQueue = (queue: WorkQueue) => {
+  const restoreQueue = (queue: WithdrawnWorkQueue) => {
     const text = [...queue.steering, ...queue.followUp].filter(Boolean).join('\n\n')
-    if (text) setRestore({ text, key: Date.now(), append: true })
+    if (text || queue.images?.length) {
+      setRestore((previous) => ({ text, images: queue.images, key: (previous?.key ?? 0) + 1, append: true }))
+    }
   }
   const queueMessage = async (text: string, images: WorkImage[], files: string[]) => {
     try {

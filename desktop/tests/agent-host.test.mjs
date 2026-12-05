@@ -622,6 +622,11 @@ test('a message steered during the answer reaches the real SDK as the next turn'
   const { sessionId } = await host.call('sessions.create', { cwd: workspace, provider: 'mock', modelId: 'mock-1', permission: 'full' })
   await host.call('session.prompt', { sessionId, text: 'What is in note.txt?' })
   await host.waitFor(({ event, data }) => event === 'session.stream' && data.message?.blocks.some((block) => block.text?.includes('It says')))
+  const image = { data: Buffer.from('89504e470d0a1a0a', 'hex').toString('base64'), mimeType: 'image/png' }
+  await host.call('session.steer', { sessionId, text: '', images: [image] })
+  await host.call('session.steer', { sessionId, text: 'second', images: [image] })
+  assert.deepEqual(await host.call('session.clearQueue', { sessionId }), { steering: ['', 'second'], followUp: [], images: [image, image] })
+  assert.equal(JSON.stringify(host.events.filter(({ event }) => event === 'session.state')).includes(image.data), false)
   assert.deepEqual(await host.call('session.steer', { sessionId, text: 'Also mention the file name.' }), { accepted: true, queued: true })
   await host.waitFor(({ event, data }) => event === 'session.state' && data.queue?.steering[0] === 'Also mention the file name.')
 
