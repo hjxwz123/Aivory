@@ -1,258 +1,332 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Cloud, Globe, KeyRound, Laptop, Loader2, Plus, RefreshCw, ServerCog, Terminal, Trash2, type IconComponent } from '@/components/icons'
-import { SettingsSection } from '@/components/settings/settings-section'
+import { Blocks, Cloud, FileText, Globe, KeyRound, Loader2, Terminal } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/hooks/use-toast'
-import { agentCall, type WorkMcpExposure, type WorkMcpLocal, type WorkMcpShared, type WorkMcpView } from '@/lib/desktop-agent'
-import { cn } from '@/lib/utils'
+import { agentCall, subscribeAgent, type WorkMcpExposure, type WorkMcpLocal, type WorkMcpShared, type WorkMcpView } from '@/lib/desktop-agent'
+import { workLibraryErrorKey } from './work-errors'
 import { splitCommand } from './work-format'
+import { WorkImportDialog, WorkRemoveResource } from './work-library-dialog'
+import { WorkResourceMenu, WorkResourceRow } from './work-library-ui'
+import { WorkEmptyState, WorkNotice } from './work-ui'
 
-const GROUP = 'rounded-[20px] bg-[var(--color-bg-muted)] p-1.5'
-const TILE = 'inline-flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-[var(--color-surface)] text-[var(--color-fg-muted)] shadow-[var(--shadow-xs)]'
-const CARD = 'rounded-[16px] bg-[var(--color-surface)] px-3 py-2.5 shadow-[var(--shadow-xs)]'
-const EXPOSURES: WorkMcpExposure[] = ['codemode', 'deferred', 'direct']
+const EXPOSURES: WorkMcpExposure[] = ['codemode', 'deferred', 'direct', 'hidden']
 
-function Header({ icon: Icon, title, detail, children }: { icon: IconComponent; title: string; detail: string; children?: React.ReactNode }) {
-  return (
-    <div className="flex min-h-10 min-w-0 items-center gap-2.5 px-2 pb-1.5 pt-0.5">
-      <span className={TILE}><Icon size={14} aria-hidden /></span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-medium text-[var(--color-fg)]">{title}</span>
-        <span className="block truncate text-[11.5px] text-[var(--color-fg-subtle)]" title={detail}>{detail}</span>
-      </span>
-      {children}
-    </div>
-  )
-}
+type Connector = { source: 'account'; server: WorkMcpShared } | { source: 'local'; server: WorkMcpLocal }
+type ConnectorKey = { source: Connector['source']; id: string }
 
-function Exposure({ value, disabled, onChange }: { value: WorkMcpExposure; disabled?: boolean; onChange: (value: WorkMcpExposure) => void }) {
-  const { t } = useTranslation('work')
-  return (
-    <div className={cn('flex flex-wrap items-center gap-2 text-[12px] text-[var(--color-fg-muted)]', disabled && 'pointer-events-none opacity-60')}>
-      <span>{t('mcp.exposure')}</span>
-      <SegmentedControl compact label={t('mcp.exposure')} value={EXPOSURES.includes(value) ? value : 'codemode'}
-        options={EXPOSURES.map((item) => ({ value: item, label: t(`mcp.exposures.${item}`) }))} onChange={onChange} />
-    </div>
-  )
-}
-
-/** One credential of a shared service: whether it is set, and a field to enter or replace it. */
-function FieldRow({ server, field, busy, onSave }: {
-  server: WorkMcpShared
+function FieldRow({ field, busy, onSave }: {
   field: WorkMcpShared['fields'][number]
   busy: boolean
   onSave: (key: string, value: string | null) => Promise<boolean>
 }) {
   const { t } = useTranslation('work')
   const [value, setValue] = useState('')
+  const id = useId()
   const key = `${field.kind}:${field.name}`
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (value.trim() && await onSave(key, value.trim())) setValue('')
   }
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center" data-work-mcp-field={key}>
-      <span className="flex min-w-0 items-center gap-1.5 sm:w-44 sm:shrink-0">
-        <KeyRound size={12.5} aria-hidden className={field.set ? 'shrink-0 text-[var(--color-success)]' : 'shrink-0 text-[var(--color-fg-faint)]'} />
-        <span className="truncate font-mono text-[12px] text-[var(--color-fg)]" title={field.name}>{field.name}</span>
-        <span className="shrink-0 rounded-full bg-[var(--color-bg-muted)] px-1.5 text-[10.5px] leading-[18px] text-[var(--color-fg-muted)]">{t(`mcp.fieldKinds.${field.kind}`)}</span>
-      </span>
-      <Input type="password" autoComplete="off" spellCheck={false} value={value} onChange={(event) => setValue(event.target.value)}
-        placeholder={field.set ? t('mcp.fieldSet') : t('mcp.fieldEmpty')} aria-label={`${server.title} · ${field.name}`}
-        wrapperClassName="h-8 min-w-0 flex-1 rounded-[9px] px-2.5" className="text-[12.5px]" />
-      <span className="flex shrink-0 gap-1">
-        <Button type="submit" size="xs" variant="secondary" disabled={busy || !value.trim()}>{t('mcp.save')}</Button>
-        {field.set && <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => void onSave(key, null)}>{t('mcp.clear')}</Button>}
-      </span>
+    <form onSubmit={(event) => void submit(event)} className="space-y-1.5" data-work-mcp-field={key}>
+      <div className="flex min-w-0 items-baseline gap-2">
+        <label htmlFor={id} className="min-w-0 truncate text-[13px] font-medium" title={field.name}>{field.name}</label>
+        <span className="shrink-0 text-xs text-[var(--color-fg-subtle)]">{t(`mcp.fieldKinds.${field.kind}`)}</span>
+        {field.set && <span className="ml-auto shrink-0 text-xs text-[var(--color-fg-muted)]">{t('library.credentialSaved')}</span>}
+      </div>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Input id={id} type="password" autoComplete="off" spellCheck={false} value={value} onChange={(event) => setValue(event.target.value)}
+          placeholder={field.set ? t('library.replaceCredential') : t('mcp.fieldEmpty')} wrapperClassName="min-w-0 flex-1" className="text-[13px]" />
+        <Button type="submit" size="sm" variant="secondary" disabled={busy || !value.trim()}>{t('mcp.save')}</Button>
+        {field.set && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void onSave(key, null)}>{t('mcp.clear')}</Button>}
+      </div>
     </form>
   )
 }
 
-function SharedServer({ server, busy, onValues, onServer }: {
-  server: WorkMcpShared
+function ConnectorDialog({ connector, busy, onClose, onExposure, onValues, onJson }: {
+  connector: Connector
   busy: boolean
+  onClose: () => void
+  onExposure: (exposure: WorkMcpExposure) => void
   onValues: (values: Record<string, string | null>) => Promise<boolean>
-  onServer: (change: { enabled?: boolean; exposure?: WorkMcpExposure }) => void
+  onJson: (name: string) => void
 }) {
   const { t } = useTranslation('work')
-  const missingPath = server.fields.some((field) => field.kind === 'path' && !field.set)
-  const signIn = !server.fields.some((field) => field.kind === 'header' && field.set)
+  const exposureId = useId()
+  const { server } = connector
+  const shared = connector.source === 'account' ? connector.server : null
+  const local = connector.source === 'local' ? connector.server : null
+  const address = server.url ?? local?.command ?? ''
+  const missingPath = shared?.fields.some((field) => field.kind === 'path' && !field.set)
   return (
-    <li className={CARD} data-work-mcp-shared={server.name}>
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-bg-muted)] text-[var(--color-accent)]"><Cloud size={15} aria-hidden /></span>
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[13px] font-medium text-[var(--color-fg)]">{server.title}</span>
-            <span className="shrink-0 text-[11.5px] text-[var(--color-fg-subtle)]">{t('mcp.tools', { count: server.tools })}</span>
-          </span>
-          <span className="block truncate font-mono text-[11px] text-[var(--color-fg-subtle)]" title={server.url}>{server.url}</span>
-        </span>
-        <Switch checked={server.enabled} disabled={busy} onCheckedChange={(enabled) => onServer({ enabled })} aria-label={t('mcp.enable', { name: server.title })} />
-      </div>
-      {server.fields.length > 0 && (
-        <div className="mt-2.5 flex flex-col gap-1.5 rounded-[12px] bg-[var(--color-bg-muted)] p-2">
-          <p className="px-0.5 text-[11.5px] leading-snug text-[var(--color-fg-muted)]">{missingPath ? t('mcp.fieldsPath') : t('mcp.fieldsBody')}</p>
-          {server.fields.map((field) => (
-            <FieldRow key={`${field.kind}:${field.name}`} server={server} field={field} busy={busy}
-              onSave={(key, value) => onValues({ [key]: value })} />
-          ))}
-        </div>
-      )}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <Exposure value={server.exposure} disabled={busy} onChange={(exposure) => onServer({ exposure })} />
-        {signIn && <span className="text-[11.5px] text-[var(--color-fg-subtle)]">{t('mcp.signIn', { name: server.name })}</span>}
-      </div>
-    </li>
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
+      <DialogContent size="md" closeDisabled={busy}>
+        <DialogHeader>
+          <DialogTitle className="[overflow-wrap:anywhere]">{shared?.title ?? server.name}</DialogTitle>
+          <DialogDescription className="[overflow-wrap:anywhere]">{address}</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="space-y-5">
+          {shared?.shadowed && <WorkNotice tone="warning">{t('library.shadowed')}</WorkNotice>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor={exposureId} className="text-[13px] font-medium">{t('mcp.exposure')}</label>
+            <Select value={server.exposure} disabled={busy} onValueChange={(value) => onExposure(value as WorkMcpExposure)}>
+              <SelectTrigger id={exposureId} className="w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>{EXPOSURES.map((value) => <SelectItem key={value} value={value}>{t(`mcp.exposures.${value}`)}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          {shared && shared.fields.length > 0 && (
+            <section className="space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold">{t('library.credentials')}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--color-fg-muted)]">{t(missingPath ? 'mcp.fieldsPath' : 'mcp.fieldsBody')}</p>
+              </div>
+              {shared.fields.map((field) => (
+                <FieldRow key={`${field.kind}:${field.name}`} field={field} busy={busy}
+                  onSave={(key, value) => onValues({ [key]: value })} />
+              ))}
+            </section>
+          )}
+          {shared && !missingPath && !shared.fields.some((field) => field.kind === 'header' && field.set) && (
+            <p className="text-xs leading-relaxed text-[var(--color-fg-muted)]">{t('mcp.signIn', { name: shared.name })}</p>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          {local && <Button variant="ghost" className="mr-auto" disabled={busy} leadingIcon={<FileText size={14} aria-hidden />}
+            onClick={() => onJson(local.name)}>{t('library.editJson')}</Button>}
+          <Button variant="secondary" disabled={busy} onClick={onClose}>{t('library.close')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
-function LocalServer({ server, busy, onServer, onRemove }: {
-  server: WorkMcpLocal
+function AddConnectorDialog({ busy, onAdd, onClose }: {
   busy: boolean
-  onServer: (change: { enabled?: boolean; exposure?: WorkMcpExposure }) => void
-  onRemove: () => void
+  onAdd: (name: string, config: Record<string, unknown>) => Promise<boolean>
+  onClose: () => void
 }) {
-  const { t } = useTranslation('work')
-  const Icon = server.transport === 'stdio' ? Terminal : Globe
-  const detail = server.command ?? server.url ?? ''
-  return (
-    <li className={CARD} data-work-mcp-local={server.name}>
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]"><Icon size={15} aria-hidden /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-mono text-[13px] font-medium text-[var(--color-fg)]">{server.name}</span>
-          <span className="block truncate font-mono text-[11px] text-[var(--color-fg-subtle)]" title={detail}>{detail}</span>
-        </span>
-        <Button size="xs" variant="ghost" disabled={busy} onClick={onRemove} aria-label={t('mcp.remove', { name: server.name })} leadingIcon={<Trash2 size={13} aria-hidden />} />
-        <Switch checked={server.enabled} disabled={busy} onCheckedChange={(enabled) => onServer({ enabled })} aria-label={t('mcp.enable', { name: server.name })} />
-      </div>
-      <div className="mt-2"><Exposure value={server.exposure} disabled={busy} onChange={(exposure) => onServer({ exposure })} /></div>
-    </li>
-  )
-}
-
-function AddServer({ busy, onAdd }: { busy: boolean; onAdd: (name: string, config: Record<string, unknown>) => Promise<boolean> }) {
   const { t } = useTranslation('work')
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'command' | 'url'>('command')
   const [value, setValue] = useState('')
+  const nameId = useId()
+  const valueId = useId()
+  const formId = useId()
   const validName = /^[A-Za-z0-9_-]{1,64}$/.test(name)
+  const transportLabel = t(kind === 'url' ? 'mcp.addUrl' : 'mcp.addCommand')
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!validName || !value.trim()) return
+    if (busy || !validName || !value.trim()) return
     const [command, ...args] = splitCommand(value.trim())
     const config = kind === 'url' ? { url: value.trim() } : { command, ...(args.length ? { args } : {}) }
-    if (await onAdd(name, config)) {
-      setName('')
-      setValue('')
-    }
+    if (await onAdd(name, config)) onClose()
   }
   return (
-    <form onSubmit={(event) => void submit(event)} className={cn(CARD, 'flex flex-col gap-2')} data-work-mcp-add>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[12.5px] font-medium text-[var(--color-fg)]">{t('mcp.addTitle')}</span>
-        <SegmentedControl compact label={t('mcp.addKind')} value={kind} onChange={setKind}
-          options={[{ value: 'command', label: t('mcp.addCommand') }, { value: 'url', label: t('mcp.addUrl') }]} />
-      </div>
-      <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row">
-        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={t('mcp.addName')} aria-label={t('mcp.addName')}
-          invalid={Boolean(name) && !validName} spellCheck={false} wrapperClassName="h-8 rounded-[9px] px-2.5 sm:w-40" className="font-mono text-[12.5px]" />
-        <Input value={value} onChange={(event) => setValue(event.target.value)} spellCheck={false}
-          placeholder={kind === 'url' ? 'https://example.com/mcp' : 'npx -y @modelcontextprotocol/server-filesystem .'}
-          aria-label={kind === 'url' ? t('mcp.addUrl') : t('mcp.addCommand')} wrapperClassName="h-8 min-w-0 flex-1 rounded-[9px] px-2.5" className="font-mono text-[12.5px]" />
-        <Button type="submit" size="sm" variant="secondary" disabled={busy || !validName || !value.trim()} leadingIcon={<Plus size={13} aria-hidden />}>{t('mcp.add')}</Button>
-      </div>
-      <p className="text-[11.5px] leading-snug text-[var(--color-fg-subtle)]">{t('mcp.addHint')}</p>
-    </form>
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
+      <DialogContent size="sm" closeDisabled={busy}>
+        <DialogHeader>
+          <DialogTitle>{t('library.manualConnector')}</DialogTitle>
+          <DialogDescription>{t('library.scope')}</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <form id={formId} onSubmit={(event) => void submit(event)} className="space-y-4" data-work-mcp-add>
+            <div className="space-y-1.5">
+              <label htmlFor={nameId} className="text-[13px] font-medium">{t('mcp.addName')}</label>
+              <Input id={nameId} value={name} onChange={(event) => setName(event.target.value)}
+                invalid={Boolean(name) && !validName} maxLength={64} spellCheck={false} />
+            </div>
+            <div className="space-y-1.5">
+              <SegmentedControl label={t('mcp.addKind')} value={kind} onChange={setKind}
+                options={[{ value: 'command', label: t('mcp.addCommand') }, { value: 'url', label: t('mcp.addUrl') }]} />
+              <Input id={valueId} value={value} onChange={(event) => setValue(event.target.value)} spellCheck={false}
+                placeholder={kind === 'url' ? 'https://example.com/mcp' : 'npx -y @modelcontextprotocol/server-filesystem .'}
+                aria-label={transportLabel} className="font-mono text-[13px]" />
+              {kind === 'command' && <p className="text-xs leading-relaxed text-[var(--color-fg-muted)]">{t('library.localCommandHint')}</p>}
+            </div>
+          </form>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>{t('library.close')}</Button>
+          <Button type="submit" form={formId} loading={busy} disabled={!validName || !value.trim()}>{t('mcp.add')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
-/** Settings → 扩展 (desktop only): MCP servers work mode runs on this computer. */
-export function WorkMcpSettings() {
+export function WorkMcpSettings({ view, onViewChange, query, dialog, onCloseDialog }: {
+  view: WorkMcpView | null
+  onViewChange: (view: WorkMcpView) => void
+  query: string
+  dialog: 'import' | 'add' | null
+  onCloseDialog: () => void
+}) {
   const { t } = useTranslation('work')
-  const [view, setView] = useState<WorkMcpView | null>(null)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [selected, setSelected] = useState<ConnectorKey | null>(null)
+  const [removing, setRemoving] = useState<{ name: string; id?: string; title: string } | null>(null)
+  const [editing, setEditing] = useState<{ name: string; config: string } | null>(null)
 
-  const load = useCallback(async (method = 'mcp.list') => {
+  const load = useCallback(async () => {
     try {
-      setView(await agentCall<WorkMcpView>(method))
+      onViewChange(await agentCall<WorkMcpView>('mcp.list'))
       setFailed(false)
-    } catch {
-      setFailed(true)
-    }
-  }, [])
+    } catch { setFailed(true) }
+  }, [onViewChange])
 
   useEffect(() => {
-    void load()
     const refresh = () => void load()
+    const unsubscribe = subscribeAgent((event) => { if (event.event === 'resources.changed' && event.data.mcp) refresh() })
+    refresh()
     window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
+    return () => { unsubscribe(); window.removeEventListener('focus', refresh) }
   }, [load])
+
+  const edit = async (name: string) => {
+    setBusy(true)
+    try {
+      const config = await agentCall<Record<string, unknown>>('mcp.localConfig', { name })
+      setSelected(null)
+      setEditing({ name, config: JSON.stringify(config, null, 2) })
+    } catch { toast.error(t('mcp.loadFailed')) }
+    finally { setBusy(false) }
+  }
 
   const run = async (method: string, params: Record<string, unknown>, done?: string) => {
     setBusy(true)
     try {
-      setView(await agentCall<WorkMcpView>(method, params))
+      onViewChange(await agentCall<WorkMcpView>(method, params))
+      setFailed(false)
       if (done) toast.success(done)
       return true
     } catch (error) {
-      toast.error(error instanceof Error && error.message ? error.message : t('mcp.failed'))
+      const key = workLibraryErrorKey(error)
+      toast.error(key === 'library.failed' && error instanceof Error && error.message ? error.message : t(key))
       return false
     } finally { setBusy(false) }
   }
 
-  if (failed) {
-    return (
-      <div className="flex items-center justify-between gap-3 rounded-[14px] bg-[var(--color-bg-muted)] px-3.5 py-3 text-[13px] text-[var(--color-fg-muted)]">
-        {t('mcp.loadFailed')}
-        <Button variant="ghost" size="xs" onClick={() => void load()}>{t('memory.retry')}</Button>
-      </div>
-    )
-  }
-  if (!view) {
-    return <div className="flex h-24 items-center justify-center text-[var(--color-fg-faint)]"><Loader2 size={16} aria-hidden className="animate-spin motion-reduce:animate-none" /></div>
-  }
+  const term = query.trim().toLowerCase()
+  const connectors: Connector[] = [
+    ...(view?.shared ?? []).map((server) => ({ source: 'account' as const, server })),
+    ...(view?.local ?? []).map((server) => ({ source: 'local' as const, server })),
+  ]
+  const rows = connectors.filter((connector) => {
+    const { server } = connector
+    const name = connector.source === 'account' ? connector.server.title : server.name
+    return [name, server.description, server.url, connector.source === 'local' ? connector.server.command : undefined]
+      .some((value) => value?.toLowerCase().includes(term))
+  })
+  const details = selected && connectors.find((connector) => connector.source === selected.source &&
+    (connector.source === 'account' ? connector.server.id : connector.server.name) === selected.id)
 
   return (
-    <SettingsSection title={t('mcp.title')} description={t('mcp.body')}>
-      {view.errors.length > 0 && (
-        <ul className="mb-3 flex flex-col gap-1 rounded-[14px] bg-[var(--color-warning-soft,var(--color-bg-muted))] px-3.5 py-2.5 text-[12px] leading-relaxed text-[var(--color-fg-muted)]" data-work-mcp-errors>
-          {view.errors.map((error) => <li key={error} className="[overflow-wrap:anywhere]">{error}</li>)}
-        </ul>
+    <>
+      {failed && !view ? (
+        <WorkNotice tone="danger" action={<Button variant="ghost" size="xs" onClick={() => void load()}>{t('memory.retry')}</Button>}>
+          {t('mcp.loadFailed')}
+        </WorkNotice>
+      ) : !view ? (
+        <div role="status" aria-label={t('tools.loading')} className="flex h-24 items-center justify-center text-[var(--color-fg-faint)]">
+          <Loader2 size={16} aria-hidden className="animate-spin motion-reduce:animate-none" />
+        </div>
+      ) : (
+        <>
+          {view.errors.length > 0 && (
+            <details className="mb-2 rounded-[10px] bg-[var(--color-warning-soft)] px-3 py-2 text-[13px]" data-work-mcp-errors>
+              <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
+                {t('library.connectorErrors')}
+              </summary>
+              <ul className="mt-2 space-y-1 text-xs text-[var(--color-fg-muted)]">
+                {view.errors.map((error) => <li key={error} className="[overflow-wrap:anywhere]">{error}</li>)}
+              </ul>
+            </details>
+          )}
+          {rows.length ? (
+            <ul className="quiet-list" aria-label={t('library.connectorsTab')}>
+              {rows.map((connector) => {
+                const { server } = connector
+                const shared = connector.source === 'account' ? connector.server : null
+                const local = connector.source === 'local' ? connector.server : null
+                const name = shared?.title ?? server.name
+                const id = shared?.id ?? server.name
+                const Icon = shared ? Cloud : local?.transport === 'stdio' ? Terminal : Globe
+                const missingPath = shared?.fields.some((field) => field.kind === 'path' && !field.set)
+                const status = shared?.shadowed ? t('library.connectorConflict') : server.enabled && missingPath ? t('library.needsCredentials') : null
+                const open = () => setSelected({ source: connector.source, id })
+                return (
+                  <WorkResourceRow key={`${connector.source}:${id}`} icon={<Icon size={16} aria-hidden />} name={name}
+                    detail={status ? undefined : server.description || server.url || local?.command}
+                    status={status ? (
+                      <p className="mt-0.5 flex items-center gap-1 text-[12.5px] text-[var(--color-fg-muted)]">
+                        {missingPath && !shared?.shadowed && <KeyRound size={12} aria-hidden className="shrink-0 text-[var(--color-warning)]" />}
+                        <span className="truncate" title={status}>{status}</span>
+                      </p>
+                    ) : undefined}
+                    onOpen={open} data-work-mcp-shared={shared?.name} data-work-mcp-local={local?.name}>
+                    <Switch checked={server.enabled && !shared?.shadowed} disabled={busy || shared?.shadowed}
+                      aria-label={t('mcp.enable', { name })}
+                      onCheckedChange={(enabled) => void run('mcp.setServer', { name: server.name, ...(local ? { local: true } : {}), enabled })} />
+                    <WorkResourceMenu name={name} busy={busy} onConfigure={open}
+                      onRemove={() => setRemoving({ name: server.name, id: shared?.id, title: name })} />
+                  </WorkResourceRow>
+                )
+              })}
+            </ul>
+          ) : <WorkEmptyState icon={Blocks} title={t(term ? 'library.noMatches' : 'library.noConnectors')}
+            description={term ? undefined : t('library.scope')} />}
+        </>
       )}
-      <div className={GROUP} data-work-mcp-shared-group>
-        <Header icon={ServerCog} title={t('mcp.shared')} detail={t('mcp.sharedDetail')} />
-        {view.shared.length ? (
-          <ul className="flex flex-col gap-1.5">
-            {view.shared.map((server) => (
-              <SharedServer key={server.id} server={server} busy={busy}
-                onValues={(values) => run('mcp.setValues', { id: server.id, values }, t('mcp.saved'))}
-                onServer={(change) => void run('mcp.setServer', { name: server.name, ...change })} />
-            ))}
-          </ul>
-        ) : <p className="px-2.5 pb-2 text-[12.5px] text-[var(--color-fg-muted)]">{t('mcp.noShared')}</p>}
-      </div>
-      <div className={cn(GROUP, 'mt-3')} data-work-mcp-local-group>
-        <Header icon={Laptop} title={t('mcp.local')} detail={view.file}>
-          <Button variant="ghost" size="xs" disabled={busy} leadingIcon={<RefreshCw size={13} aria-hidden />} onClick={() => void run('mcp.reload', {})}>{t('mcp.reload')}</Button>
-        </Header>
-        <ul className="flex flex-col gap-1.5">
-          {view.local.map((server) => (
-            <LocalServer key={server.name} server={server} busy={busy}
-              onServer={(change) => void run('mcp.setServer', { name: server.name, ...change })}
-              onRemove={() => void run('mcp.remove', { name: server.name }, t('mcp.removed'))} />
-          ))}
-          <li><AddServer busy={busy} onAdd={(name, config) => run('mcp.add', { name, config }, t('mcp.added'))} /></li>
-        </ul>
-      </div>
-    </SettingsSection>
+      {dialog === 'import' && <WorkImportDialog kind="mcp" installedIds={view?.shared.map(({ id }) => id) ?? []}
+        onImport={(next) => { onViewChange(next); setFailed(false) }} onClose={onCloseDialog} />}
+      {dialog === 'add' && <AddConnectorDialog busy={busy} onClose={onCloseDialog}
+        onAdd={(name, config) => run('mcp.add', { name, config }, t('mcp.added'))} />}
+      {details && (
+        <ConnectorDialog connector={details} busy={busy} onClose={() => setSelected(null)}
+          onExposure={(exposure) => void run('mcp.setServer', {
+            name: details.server.name, ...(details.source === 'local' ? { local: true } : {}), exposure,
+          })}
+          onValues={(values) => details.source === 'account'
+            ? run('mcp.setValues', { id: details.server.id, values }, t('mcp.saved'))
+            : Promise.resolve(false)}
+          onJson={(name) => void edit(name)} />
+      )}
+      {removing && <WorkRemoveResource name={removing.title} busy={busy} onClose={() => setRemoving(null)} onRemove={() => {
+        const action = removing.id ? run('mcp.removeAccount', { id: removing.id }, t('mcp.removed')) : run('mcp.remove', { name: removing.name }, t('mcp.removed'))
+        void action.then((ok) => { if (ok) setRemoving(null) })
+      }} />}
+      {editing && (
+        <Dialog open onOpenChange={(open) => { if (!open && !busy) setEditing(null) }}>
+          <DialogContent size="md" closeDisabled={busy}>
+            <DialogHeader>
+              <DialogTitle>{t('library.edit', { name: editing.name })}</DialogTitle>
+              <DialogDescription>{t('library.scope')}</DialogDescription>
+            </DialogHeader>
+            <DialogBody>
+              <Textarea aria-label={t('library.mcpConfig')} spellCheck={false} value={editing.config}
+                className="min-h-52 resize-y font-mono text-[13px]" disabled={busy} maxLength={256 * 1024}
+                onChange={(event) => setEditing({ ...editing, config: event.target.value })} />
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="ghost" disabled={busy} onClick={() => setEditing(null)}>{t('library.close')}</Button>
+              <Button loading={busy} disabled={!editing.config.trim()} onClick={() => {
+                let config: unknown
+                try { config = JSON.parse(editing.config) } catch { toast.error(t('library.invalidMcp')); return }
+                void run('mcp.editLocal', { name: editing.name, config }, t('mcp.saved')).then((ok) => { if (ok) setEditing(null) })
+              }}>{t('mcp.save')}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   )
 }
-
-export default WorkMcpSettings

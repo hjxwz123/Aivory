@@ -22,3 +22,16 @@ export function workErrorMessage(t: (key: string) => string, error: unknown): st
   }
   return error instanceof Error && error.message ? error.message : t('errors.generic')
 }
+
+export function workLibraryErrorKey(error: unknown) {
+  if (error instanceof AgentError) {
+    switch (error.code) {
+      case 'mcp_exists':
+      case 'skill_exists': return 'library.exists'
+      case 'invalid_skill': return 'library.invalidSkill'
+      case 'invalid_mcp_file': return 'library.invalidMcp'
+      case 'account_changed': return 'library.accountChanged'
+    }
+  }
+  return 'library.failed'
+}

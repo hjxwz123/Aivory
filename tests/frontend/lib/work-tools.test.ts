@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   user: { id: 'u1' } as { id: string } | null,
 }))
+vi.mock('@/store/workspaces', () => ({ useWorkspaces: { getState: () => ({}) } }))
 vi.mock('@/api/client', () => ({ api: mocks.api }))
 vi.mock('@/i18n', () => ({
   default: { resolvedLanguage: 'zh' },
@@ -15,7 +16,7 @@ vi.mock('@/store/auth', () => ({
 }))
 
 describe('work tools', () => {
-  it('syncs the shared catalog without switched-off items, stages skill files, and relays calls through the server', async () => {
+  it('syncs only features, imports account resources on request and preserves the server tool relay', async () => {
     const store: Record<string, string> = {}
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => store[key] ?? null,
@@ -26,7 +27,7 @@ describe('work tools', () => {
     const agent = {
       call: vi.fn(async (method: string, params: Record<string, unknown>) => {
         calls.push({ method, params })
-        return method === 'tools.sync' ? { ok: true, result: { needFiles: params.skills && (params.skills as unknown[]).length ? ['sk1'] : [] } } : { ok: true, result: { ok: true } }
+        return { ok: true, result: method === 'skills.import' ? [{ name: 'report' }] : {} }
       }),
       subscribe: vi.fn((fn: (message: unknown) => void) => { listener = fn; return () => {} }),
     }
@@ -59,27 +60,35 @@ describe('work tools', () => {
     expect(calls).toEqual([])
 
     await tools.activateWorkTools()
-    const synced = calls.find(({ method }) => method === 'tools.sync')!.params as {
-      servers: { id: string; connectorId: string; tools: { inputSchema: unknown }[]; connection?: unknown }[]; features: Record<string, unknown>
-    }
-    expect(synced.features).toMatchObject({ imageGeneration: true, imageInputs: true })
-    expect(synced.servers.map(({ id }) => id)).toEqual(['umcp_1', 'mcp_2'])
-    expect(synced.servers[0].connectorId).toBe('builtin-tencent-docs')
-    expect(synced.servers[0].tools[0].inputSchema).toEqual({ type: 'object' })
-    // The desktop runs the service itself: address and credential names only.
-    expect(synced.servers[0].connection).toEqual({ url: 'https://docs.example/mcp', fields: [{ kind: 'header', name: 'Authorization' }] })
-    expect(calls.find(({ method }) => method === 'tools.putSkillFiles')?.params).toEqual({ id: 'sk1', files: [{ path: 'a.md', data: 'IyBB' }] })
+    expect(calls).toEqual([{ method: 'tools.sync', params: { features: expect.objectContaining({ imageGeneration: true, imageInputs: true }) } }])
+    expect(mocks.api).not.toHaveBeenCalledWith('/work/skills/sk1/files')
     expect(tools.workToolsSnapshot().catalog.servers).toHaveLength(2)
 
-    calls.length = 0
-    tools.setWorkToolEnabled(tools.serverKey('mcp_2'), false)
-    tools.setWorkToolEnabled(tools.skillKey('sk1'), false)
+    await tools.importWorkConnector('umcp_1')
+    expect(calls.at(-1)).toEqual({
+      method: 'mcp.importAccount',
+      params: { server: expect.objectContaining({
+        id: 'umcp_1', connectorId: 'builtin-tencent-docs', tools: ['fetch-doc'],
+        connection: { url: 'https://docs.example/mcp', fields: [{ kind: 'header', name: 'Authorization' }] },
+      }) },
+    })
+    await expect(tools.importWorkSkill('sk1')).resolves.toEqual({ partial: false, installed: [{ name: 'report' }] })
+    expect(mocks.api).toHaveBeenCalledWith('/work/skills/sk1/files')
+    expect(calls.at(-1)).toEqual({
+      method: 'skills.import', params: {
+        source: 'account', skill: expect.objectContaining({ id: 'sk1', instructions: 'Do it' }),
+        files: [{ path: 'a.md', data: 'IyBB' }],
+      },
+    })
+
+    mocks.user = { id: 'u2' }
+    await expect(tools.importWorkSkill('sk1')).rejects.toMatchObject({ code: 'account_changed' })
+    mocks.user = { id: 'u1' }
+    tools.setWorkToolEnabled(tools.builtinKey('image_generation'), false)
     await tools.syncWorkTools()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const last = calls.filter(({ method }) => method === 'tools.sync').at(-1)!.params as { servers: { id: string }[]; skills: unknown[] }
-    expect(last.servers.map(({ id }) => id)).toEqual(['umcp_1'])
-    expect(last.skills).toEqual([])
-    expect(JSON.parse(store['aivory.work.toolsOff'])).toEqual(['server:mcp_2', 'skill:sk1'])
+    expect(calls.filter(({ method }) => method === 'tools.sync').at(-1)?.params)
+      .toEqual({ features: expect.objectContaining({ imageGeneration: false }) })
+    expect(JSON.parse(store['aivory.work.toolsOff'])).toEqual(['builtin:image_generation'])
 
     calls.length = 0
     listener!({ event: 'tool.call', data: { requestId: 'r1', name: 'mcp_fetch-doc_a', arguments: { id: 'doc-7' } } })

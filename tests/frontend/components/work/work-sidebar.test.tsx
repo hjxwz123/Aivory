@@ -19,7 +19,10 @@ vi.mock('@/store/remote-work', () => ({
   useRemoteWork: Object.assign((select: (s: typeof remote) => unknown) => select(remote), { getState: () => remote }),
   listenForDeviceUpdates: vi.fn(),
 }))
-vi.mock('@/components/sidebar/sidebar', () => ({ SidebarNavItem: () => null }))
+vi.mock('@/components/sidebar/sidebar', () => ({
+  SidebarNavItem: ({ label, to, active }: { label: string; to?: string; active?: boolean }) =>
+    to ? <a href={to} aria-current={active ? 'page' : undefined}>{label}</a> : null,
+}))
 vi.mock('@/components/work/mode-switch', () => ({ ModeSwitch: () => null }))
 vi.mock('@/hooks/use-open-settings', () => ({ useOpenSettings: () => vi.fn() }))
 vi.mock('@/i18n/work-resources', () => ({}))
@@ -56,7 +59,7 @@ afterEach(() => {
 })
 
 async function render(sidebar: ReactNode, path: string) {
-  await act(async () => root.render(<TooltipProvider><MemoryRouter initialEntries={[path]}>{sidebar}</MemoryRouter></TooltipProvider>))
+  await act(async () => root.render(<TooltipProvider><MemoryRouter key={path} initialEntries={[path]}>{sidebar}</MemoryRouter></TooltipProvider>))
 }
 
 it('lists local standalone tasks after folders, even with a saved collapsed folderless group', async () => {
@@ -71,7 +74,7 @@ it('lists local standalone tasks after folders, even with a saved collapsed fold
   expect(older.parentElement?.parentElement).toBe(folder.parentElement)
   expect(recent.getAttribute('aria-current')).toBe('page')
   expect(container.textContent).not.toContain('home.noWorkspace')
-  expect([...container.querySelectorAll('a')].map((row) => row.getAttribute('href'))).toEqual(['/work/nested', '/work/recent', '/work/older'])
+  expect([...container.querySelectorAll('.overflow-y-auto a')].map((row) => row.getAttribute('href'))).toEqual(['/work/nested', '/work/recent', '/work/older'])
 
   await act(async () => folder.querySelector('button[aria-expanded]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
   expect(folder.querySelector('a')).toBeNull()
@@ -97,4 +100,11 @@ it('lists mirrored standalone tasks after their device folders', async () => {
   expect([...device.querySelectorAll('a')].map((row) => row.getAttribute('href'))).toEqual([
     '/work/studio/nested', '/work/studio/recent', '/work/studio/older',
   ])
+})
+
+it('shows an active local library link only in the desktop work sidebar', async () => {
+  await render(<WorkSidebar collapsed />, '/work/tools')
+  expect(container.querySelector('a[href="/work/tools"]')?.getAttribute('aria-current')).toBe('page')
+  await render(<RemoteWorkSidebar collapsed />, '/work')
+  expect(container.textContent).not.toContain('library.title')
 })

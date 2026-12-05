@@ -7,7 +7,7 @@ import { fillConnection, normalizeConnection, normalizeServerConfig, sharedServe
 
 const shared = (connection, extra = {}) => ({
   id: 'mcp_1', name: 'Team Docs', icon: 'Book', description: 'Search the handbook', connectorId: '',
-  tools: [{ name: 'mcp_search_aaaa', title: 'search' }, { name: 'mcp_get_bbbb', title: 'get-page' }],
+  tools: ['search', 'get-page'],
   connection, ...extra,
 })
 
@@ -43,14 +43,15 @@ test('shared and local servers become Pi MCP config; group-withheld tools stay h
   const dir = mkdtempSync(path.join(tmpdir(), 'aivory-mcp-unit-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   let codemode = true
-  let catalog = [shared({ url: 'https://docs.example/mcp', fields: [{ kind: 'header', name: 'Authorization' }] })]
   writeFileSync(path.join(dir, 'mcp.json'), JSON.stringify({ $schema: 'https://pi.dev/schemas/mcp.schema.json', mcpServers: {
     files: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '.'] },
     'bad name!': { command: 'x' },
     broken: { url: 'ftp://x' },
   } }))
-  const mcp = new WorkMcp({ agentDir: dir, catalog: () => catalog, codemode: () => codemode })
+  const mcp = new WorkMcp({ agentDir: dir, codemode: () => codemode })
   await mcp.load()
+  assert.equal(mcp.view().shared.length, 0)
+  await mcp.importAccount(shared({ url: 'https://docs.example/mcp', fields: [{ kind: 'header', name: 'Authorization' }] }))
   const name = sharedServerName('mcp_1', 'Team Docs')
 
   let config = mcp.loadConfig()
@@ -90,13 +91,18 @@ test('shared and local servers become Pi MCP config; group-withheld tools stay h
   await assert.rejects(mcp.setServer(name, { exposure: 'loud' }), /Unknown exposure/)
 
   // A key in the address that is not set yet: listed, but nothing to connect to.
-  catalog = [shared({ url: 'https://zap.example/{{path1}}/mcp', fields: [{ kind: 'path', name: 'path1' }] }, { id: 'mcp_2' })]
-  mcp.refresh()
+  await mcp.importAccount(shared({ url: 'https://zap.example/{{path1}}/mcp', fields: [{ kind: 'path', name: 'path1' }] }, { id: 'mcp_2' }))
+  const restarted = new WorkMcp({ agentDir: dir })
+  await restarted.load()
+  assert.equal(restarted.view().shared[0].enabled, false)
+  assert.equal(restarted.view().shared[0].fields[0].set, true)
+  await mcp.removeAccount('mcp_1')
+  assert.ok(!readFileSync(file, 'utf8').includes('Bearer mine'))
   const zap = mcp.loadConfig().servers.find((entry) => entry.source === file)
   assert.equal(zap.config.enabled, false)
   assert.ok(!zap.config.url.includes('{{'))
 
-  // Local servers: added, patched by /mcp, removed; a local name replaces a shared one.
+  // Local servers: added, patched by /mcp, removed.
   await mcp.addLocal('docs', { url: 'https://local.example/mcp' })
   await assert.rejects(mcp.addLocal('bad name', { command: 'x' }), /letters, digits/)
   await assert.rejects(mcp.addLocal('x', { command: 'a', url: 'https://b' }), /both command and url/)
@@ -111,9 +117,25 @@ test('shared and local servers become Pi MCP config; group-withheld tools stay h
   await assert.rejects(mcp.removeLocal('docs'), /Unknown MCP server/)
   assert.equal(JSON.parse(readFileSync(path.join(dir, 'mcp.json'), 'utf8')).mcpServers.docs, undefined)
 
-  await mcp.addLocal(sharedServerName('mcp_2', 'Team Docs'), { command: 'local-docs' })
-  config = mcp.loadConfig()
-  assert.equal(config.servers.filter((entry) => entry.name === sharedServerName('mcp_2', 'Team Docs')).length, 1)
-  assert.match(config.errors.at(-1), /replaces the service shared from Aivory/)
+  await assert.rejects(mcp.addLocal(sharedServerName('mcp_2', 'Team Docs'), { command: 'local-docs' }), { code: 'mcp_exists' })
   assert.deepEqual([...mcp.serverTitles()].find(([prefix]) => prefix === toolPrefix('files')), [toolPrefix('files'), 'files'])
+})
+
+test('local JSON imports are atomic and use the same persistent settings as manually added MCP servers', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'aivory-mcp-import-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const mcp = new WorkMcp({ agentDir: dir })
+  await mcp.load()
+  const docs = { url: 'https://docs.example/mcp' }
+  await assert.rejects(mcp.importLocal({ mcpServers: { docs, invalid: { url: 'file:///tmp/tool.js' } } }), { code: 'invalid_mcp_file' })
+  assert.deepEqual(mcp.view().local, [])
+  await assert.rejects(mcp.importLocal({ mcpServers: { 'my-docs': docs, my_docs: docs } }), { code: 'mcp_exists' })
+  await mcp.importLocal({ mcpServers: { docs, files: { command: 'npx', args: ['-y', 'mcp-files'] } } })
+  await mcp.editLocal('docs', { ...docs, enabled: false })
+  await assert.rejects(mcp.addLocal('docs', docs), { code: 'mcp_exists' })
+  assert.deepEqual(await mcp.localConfig('docs'), { ...docs, enabled: false })
+
+  const local = new WorkMcp({ agentDir: dir })
+  await local.load()
+  assert.deepEqual(local.view().local.map(({ name, enabled }) => [name, enabled]), [['docs', false], ['files', true]])
 })

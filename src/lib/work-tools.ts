@@ -1,17 +1,9 @@
-/**
- * Work mode shares chat mode's MCP services, connectors and skills. This
- * module (desktop only) syncs the member's catalog into the local agent host.
- * Skills are copied to the computer and MCP services run there, reached
- * directly with credentials the member enters on the desktop (the server never
- * sends its own). Only server features (Artifacts, image generation, task
- * titles) are relayed to the server.
- */
 import { api } from '@/api/client'
 import { webArtifactsApi } from '@/api/web-artifacts'
 import i18n, { normalizeLanguage } from '@/i18n'
 import { rewriteRestrictedResources } from '@/lib/html-preview-document'
 import { useAuth } from '@/store/auth'
-import type { WorkEvent } from '@/lib/desktop-agent'
+import { agentCall, AgentError, type WorkEvent, type WorkMcpView, type WorkSkillEntry } from '@/lib/desktop-agent'
 
 export interface WorkToolDef {
   name: string
@@ -77,10 +69,12 @@ const EMPTY: WorkToolCatalog = { servers: [], skills: [], features: {} }
 
 type Bridge = NonNullable<NonNullable<Window['aivoryDesktop']>['agent']>
 type Listener = () => void
+type CatalogState = 'idle' | 'loading' | 'ready' | 'failed'
 
 let catalog: WorkToolCatalog = EMPTY
 let off = readOff()
-let loaded = false
+let catalogState: CatalogState = 'idle'
+let catalogOwner: string | null = null
 /** Set once work mode opens, so a chat-only session never starts the agent process. */
 let active = false
 let syncing: Promise<void> | null = null
@@ -100,16 +94,12 @@ function readOff(): Set<string> {
   }
 }
 
-let snapshot = { catalog, off, loaded }
+let snapshot: { catalog: WorkToolCatalog; off: Set<string>; catalogState: CatalogState } = { catalog, off, catalogState }
 
 function emit() {
-  snapshot = { catalog, off, loaded }
+  snapshot = { catalog, off, catalogState }
   for (const listener of listeners) listener()
 }
-
-/** Toggle key for a service or skill, as stored in the off list. */
-export const serverKey = (id: string) => `server:${id}`
-export const skillKey = (id: string) => `skill:${id}`
 
 /** Stable between changes, for useSyncExternalStore. */
 export function workToolsSnapshot() {
@@ -142,60 +132,73 @@ function localFeatures() {
   }
 }
 
-async function push(agent: Bridge, value: WorkToolCatalog) {
-  const servers = value.servers.filter((server) => !off.has(serverKey(server.id))).map((server) => ({
-    id: server.id, kind: server.kind, name: server.name, icon: server.icon, description: server.description,
-    connectorId: server.connector_id ?? '',
-    tools: server.tools.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.input_schema })),
-    connection: server.connection,
-  }))
-  const skills = value.skills.filter((skill) => !off.has(skillKey(skill.id)))
-  const features = {
-    artifacts: value.features?.artifacts === true && !off.has(builtinKey('artifacts')),
-    imageGeneration: value.features?.image_generation === true && !off.has(builtinKey('image_generation')),
-    imageInputs: value.features?.image_inputs === true,
-    ...localFeatures(),
-  }
-  const reply = await agent.call('tools.sync', { servers, skills, features })
-  if (!reply.ok) return
-  const needFiles = (reply.result as { needFiles?: unknown }).needFiles
-  // Packaged skill files are fetched one skill at a time to keep memory flat.
-  for (const id of Array.isArray(needFiles) ? needFiles.filter((item): item is string => typeof item === 'string') : []) {
-    try {
-      const { files } = await api<{ files: { path: string; data: string }[] }>(`/work/skills/${encodeURIComponent(id)}/files`)
-      await agent.call('tools.putSkillFiles', { id, files })
-    } catch { /* retried on the next sync */ }
-  }
-}
-
 async function runSync() {
   const agent = bridge()
   if (!agent) return
-  if (!useAuth.getState().user) {
-    catalog = EMPTY
-    loaded = false
-    emit()
-    await agent.call('tools.sync', { servers: [], skills: [], features: localFeatures() })
+  const userId = useAuth.getState().user?.id ?? null
+  if (!userId) {
+    await agent.call('tools.sync', { features: localFeatures() })
     return
   }
+  if (catalogState !== 'ready') {
+    catalogState = 'loading'
+    emit()
+  }
   try {
-    // An unexpected reply (an older or proxied server) must not take down the
-    // composer, which counts these lists on every render.
     const value = await api<Partial<WorkToolCatalog> | null>('/work/tools')
+    if (useAuth.getState().user?.id !== userId) return
+    catalogOwner = userId
     catalog = {
       servers: Array.isArray(value?.servers) ? value.servers : [],
       skills: Array.isArray(value?.skills) ? value.skills : [],
       features: value?.features && typeof value.features === 'object' ? value.features : {},
     }
+    catalogState = 'ready'
+    emit()
   } catch {
-    return
+    if (useAuth.getState().user?.id !== userId) return
+    catalogState = 'failed'
+    emit()
   }
-  loaded = true
-  emit()
-  await push(agent, catalog)
+  await agent.call('tools.sync', { features: {
+    artifacts: catalog.features?.artifacts === true && !off.has(builtinKey('artifacts')),
+    imageGeneration: catalog.features?.image_generation === true && !off.has(builtinKey('image_generation')),
+    imageInputs: catalog.features?.image_inputs === true,
+    ...localFeatures(),
+  } })
 }
 
-/** Fetches the catalog and syncs it into the host; concurrent calls coalesce. */
+function requireCatalogOwner() {
+  if (!catalogOwner || catalogOwner !== useAuth.getState().user?.id) throw new AgentError('account_changed', 'The account changed')
+  return catalogOwner
+}
+
+/** Import an account connector's connection template and allowed tools into local storage. */
+export function importWorkConnector(id: string) {
+  requireCatalogOwner()
+  const server = catalog.servers.find((item) => item.id === id)
+  if (!server?.connection) throw new AgentError('invalid_mcp_file', 'The connector has no desktop connection')
+  return agentCall<WorkMcpView>('mcp.importAccount', { server: {
+    id: server.id, name: server.name, icon: server.icon, description: server.description,
+    connectorId: server.connector_id ?? '', connection: server.connection,
+    tools: server.tools.map((tool) => tool.title || tool.name),
+  } })
+}
+
+/** Download a skill's files for a user-initiated import. */
+export async function importWorkSkill(id: string) {
+  const owner = requireCatalogOwner()
+  const skill = catalog.skills.find((item) => item.id === id)
+  if (!skill) throw new AgentError('not_found', 'The skill is no longer available')
+  const pack = skill.files > 0
+    ? await api<{ files: { path: string; data: string }[]; truncated?: boolean }>(`/work/skills/${encodeURIComponent(id)}/files`)
+    : { files: [], truncated: false }
+  if (requireCatalogOwner() !== owner) throw new AgentError('account_changed', 'The account changed')
+  const installed = await agentCall<WorkSkillEntry[]>('skills.import', { source: 'account', skill, files: pack.files })
+  return { installed, partial: pack.truncated === true || pack.files.length < skill.files }
+}
+
+/** Refreshes the import catalog and built-in feature preferences. */
 export function syncWorkTools(): Promise<void> {
   if (!active) return Promise.resolve()
   if (syncing) {
@@ -313,6 +316,10 @@ export function startWorkTools(): void {
     const next = state.user?.id ?? null
     if (next === userId) return
     userId = next
+    catalog = EMPTY
+    catalogOwner = null
+    catalogState = 'idle'
+    emit()
     void syncWorkTools()
   })
 }

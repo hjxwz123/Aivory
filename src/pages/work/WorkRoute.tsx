@@ -5,7 +5,7 @@ import '@/i18n/work-resources'
 import '@/components/work/work.css'
 import { HomeSceneCanvas } from '@/components/chat/home-scene'
 import {
-  ArrowDown, BookOpen, Bug, Files, Folder, FolderOpen, GitBranch, Globe, ListChecks, Loader2, Menu, ShieldCheck, Terminal, Wand2, X, type IconComponent,
+  ArrowDown, BookOpen, Bug, Files, Folder, FolderOpen, GitBranch, Globe, ListChecks, Loader2, ShieldCheck, Terminal, Wand2, X, type IconComponent,
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -25,7 +25,7 @@ import { WorkTimer } from '@/components/work/work-timer'
 import { activateWorkTools } from '@/lib/work-tools'
 import { activateWorkAccount, onWorkAccountModelsChanged } from '@/lib/work-account'
 import { WorkTranscript } from '@/components/work/work-transcript'
-import { WorkIconButton, WorkNotice } from '@/components/work/work-ui'
+import { WorkIconButton, WorkMenuButton, WorkNotice } from '@/components/work/work-ui'
 import type { WorkspaceTab } from '@/components/work/workspace/workspace-panel'
 import { workspaceCall, type FileSearch, type GitStatus } from '@/components/work/workspace/workspace-api'
 import { SceneAppearanceContext } from '@/contexts/scene-appearance'
@@ -38,7 +38,6 @@ import {
 import { listenForWorkNotificationClicks } from '@/lib/work-notifications'
 import { isLocalPreviewAddress, requestWorkPreview, workPreviewBridge } from '@/lib/work-preview'
 import { useAuth } from '@/store/auth'
-import { useUI } from '@/store/ui'
 import { PENDING_ID, rememberModel, rememberedModel, useWork } from '@/store/work'
 import { useWorkspaces } from '@/store/workspaces'
 
@@ -59,7 +58,7 @@ export default function WorkRoute() {
     if (!available) return
     rememberMode('work')
     useWork.getState().init()
-    // Connectors, MCP services and skills shared with chat mode.
+    // Built-in tools and the account catalog for optional imports.
     void activateWorkTools()
     // The account's models (the default), billed in credits through the server.
     const stop = onWorkAccountModelsChanged(() => void useWork.getState().loadModels().catch(() => {}))
@@ -81,20 +80,6 @@ export default function WorkRoute() {
     )
   }
   return sessionId ? <WorkSessionPage key={sessionId} sessionId={sessionId} /> : <WorkHome />
-}
-
-function MenuButton() {
-  const { t } = useTranslation('chat')
-  return (
-    <button
-      type="button"
-      aria-label={t('commandMenu.actions.toggleSidebar')}
-      onClick={() => useUI.getState().setNavOpen(true)}
-      className="interactive inline-flex size-[var(--tap-min)] shrink-0 items-center justify-center rounded-[10px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] lg:hidden max-sm:size-10 max-sm:rounded-[8px]"
-    >
-      <Menu size={17} aria-hidden />
-    </button>
-  )
 }
 
 function readCwd(): string | null {
@@ -255,7 +240,7 @@ function WorkHome() {
     <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden" data-work-home data-window-home data-home-scene={scene}>
       {scene !== 'plain' && <HomeSceneCanvas scene={scene} />}
       <div data-window-home-bar className="relative z-10 flex h-12 shrink-0 items-center justify-center px-3">
-        <div className="absolute left-3 top-1/2 -translate-y-1/2"><MenuButton /></div>
+        <div className="absolute left-3 top-1/2 -translate-y-1/2"><WorkMenuButton /></div>
         <ModeSwitch mode="work" />
       </div>
       {scene === 'plain' && <div aria-hidden
@@ -576,7 +561,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     <div className="relative flex min-h-0 min-w-0 flex-1" data-work-session>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header data-window-main-title className="flex h-12 shrink-0 items-center gap-2 pl-3 pr-2 sm:pl-5 [--aivory-header-padding:1.25rem]">
-          <MenuButton />
+          <WorkMenuButton />
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <h1 className="min-w-0 truncate text-[14px] font-medium text-[var(--color-fg)]" title={view.name || undefined}>{view.name || t('session.untitled')}</h1>
             {view.scratch || view.readOnly ? (

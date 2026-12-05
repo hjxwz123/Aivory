@@ -914,12 +914,19 @@ test('shared MCP services run on this computer with the member\'s own credential
     id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
     apiKey: 'test-key', models: [{ id: 'mock-1' }],
   })
-  const synced = await host.call('tools.sync', {
-    servers: [{ id: 'umcp_1', kind: 'usermcp', name: 'Tencent Docs', tools: [{ name: 'mcp_fetch-doc_aaaa', title: 'fetch-doc', description: 'Fetch a document', inputSchema: { type: 'object', properties: { id: { type: 'string' } } } }],
-      connection: { url: `http://127.0.0.1:${mcp.server.address().port}/mcp`, fields: [{ kind: 'header', name: 'Authorization' }] } }],
-    skills: [{ id: 'sk1', name: 'Weekly Report', description: 'Write the weekly report', instructions: 'Use the template.', version: 1 }],
+  await host.call('tools.sync', {
+    servers: [{ id: 'legacy', name: 'Legacy cached connector' }],
+    skills: [{ id: 'legacy', name: 'Legacy cached skill', instructions: 'Never use this automatically.' }],
   })
-  assert.deepEqual(synced.servers.map(({ tools, local }) => [tools, local]), [[1, true]])
+  assert.deepEqual((await host.call('mcp.list')).shared, [])
+  assert.deepEqual((await host.call('skills.list')).installed, [])
+  await host.call('mcp.importAccount', { server: {
+    id: 'umcp_1', name: 'Tencent Docs', tools: ['fetch-doc'],
+    connection: { url: `http://127.0.0.1:${mcp.server.address().port}/mcp`, fields: [{ kind: 'header', name: 'Authorization' }] },
+  } })
+  await host.call('skills.import', { source: 'account', skill: {
+    id: 'sk1', name: 'Weekly Report', description: 'Write the weekly report', instructions: 'Use the template.',
+  }, files: [] })
   let listed = await host.call('mcp.list', {})
   assert.deepEqual(listed.shared.map(({ name: server, fields }) => [server, fields]), [[name, [{ kind: 'header', name: 'Authorization', set: false }]]])
   await assert.rejects(host.call('mcp.setValues', { id: 'umcp_1', values: { 'header:Cookie': 'x' } }), { code: 'invalid_input' })
@@ -956,7 +963,7 @@ test('shared MCP services run on this computer with the member\'s own credential
   await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === next.sessionId && data.approvals.length > 0)
   const system = requests.at(-1).parsed.messages.find((message) => message.role === 'system' || message.role === 'developer')
   assert.match(String(system.content), /weekly-report/)
-  assert.match(String(system.content), /Weekly Report: Write the weekly report/)
+  assert.match(String(system.content), /Write the weekly report/)
   await host.call('session.abort', { sessionId: next.sessionId })
 })
 
@@ -1025,6 +1032,88 @@ test('reloading and reopening a task retain its attachment grants and replace it
   await host.handle('sessions.delete', { sessionId })
   assert.throws(() => process.kill(pids()[2], 0), { code: 'ESRCH' })
 })
+
+test('a locally installed skill can run in a folderless task and is removed from commands when disabled', async (t) => {
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-skill-host-'))
+  const host = startHost(agentDir)
+  t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
+  await host.ready
+  const view = await host.call('sessions.create', {})
+  assert.equal(view.scratch, true)
+  await host.call('skills.import', {
+    source: 'text',
+    document: '---\nname: report-writer\ndescription: Write a weekly report\n---\nSummarize the week.',
+  })
+  const loaded = await host.call('session.get', { sessionId: view.sessionId })
+  assert.ok(loaded.commands.some(({ name }) => name === 'skill:report-writer'))
+  await host.call('skills.setEnabled', { name: 'report-writer', enabled: false })
+  const disabled = await host.call('session.get', { sessionId: view.sessionId })
+  assert.ok(!disabled.commands.some(({ name }) => name === 'skill:report-writer'))
+})
+
+for (const resource of ['skill', 'mcp']) {
+  test(`a ${resource} written by the agent becomes available without an import request`, { timeout: 15_000 }, async (t) => {
+    const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-local-resource-'))
+    const skill = resource === 'skill'
+    const target = skill ? path.join(agentDir, 'work-skills', 'report-writer', 'SKILL.md') : path.join(agentDir, 'mcp.json')
+    const instructions = 'Include the heading Weekly milestones.'
+    let mcp
+    if (!skill) {
+      mcp = mockMcpServer({ token: 'demo' })
+      await new Promise((resolve) => mcp.server.listen(0, '127.0.0.1', resolve))
+      t.after(() => mcp.server.close())
+    }
+    const content = skill
+      ? `---\nname: report-writer\ndescription: Write a weekly report\n---\n${instructions}\n`
+      : JSON.stringify({ mcpServers: { docs: {
+        url: `http://127.0.0.1:${mcp.server.address().port}/mcp`, headers: { Authorization: 'Bearer demo' }, exposure: 'direct',
+      } } })
+    const title = Promise.withResolvers()
+    const { server, requests } = mockProvider({ toolName: 'write', args: { path: target, content }, replyDelay: 10, title: title.promise })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    t.after(() => server.close())
+    const host = startHost(agentDir)
+    t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
+    await host.ready
+    await host.call('providers.registerCustom', {
+      id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+      apiKey: 'test-key', models: [{ id: 'mock-1' }],
+    })
+    const { sessionId } = await host.call('sessions.create', {})
+    await host.call('session.prompt', { sessionId, text: skill ? 'Install this skill' : 'Configure the docs MCP connector' })
+    const pending = await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === sessionId && data.approvals.length > 0)
+    assert.equal(pending.data.approvals[0].toolName, 'write')
+    const system = requests[0].parsed.messages.find((message) => message.role === 'system' || message.role === 'developer')
+    assert.ok(String(system.content).includes(skill ? path.dirname(path.dirname(target)) : target))
+    await host.call('session.respondPermission', { sessionId, id: pending.data.approvals[0].id, allow: true })
+    await host.waitFor(({ event, data }) => event === 'session.finished' && data.sessionId === sessionId)
+    assert.equal(readFileSync(target, 'utf8'), content)
+    const persisted = await host.call('session.get', { sessionId })
+    title.resolve('Local resource')
+    await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === sessionId && data.name === 'Local resource')
+
+    if (skill) {
+      assert.ok(!existsSync(path.join(path.dirname(target), '.aivory-skill.json')))
+      assert.ok(persisted.commands.some(({ name }) => name === 'skill:report-writer'))
+      assert.deepEqual((await host.call('skills.list', {})).installed.map(({ name }) => name), ['report-writer'])
+      const start = requests.length
+      await host.call('session.prompt', { sessionId, text: '/skill:report-writer Summarize this week' })
+      const previous = host.events.find(({ event, data }) => event === 'session.finished' && data.sessionId === sessionId)
+      await host.waitFor(({ event, data }) => event === 'session.finished' && data.sessionId === sessionId && data.runId !== previous.data.runId)
+      assert.ok(requests.length > start)
+      assert.ok(JSON.stringify(requests.at(-1).parsed.messages).includes(instructions))
+    } else {
+      assert.ok(persisted.commands.some(({ name }) => name === 'mcp'))
+      assert.deepEqual((await host.call('mcp.list', {})).local.map(({ name }) => name), ['docs'])
+      const start = requests.length
+      await host.call('session.prompt', { sessionId, text: 'Read a document' })
+      const previous = host.events.find(({ event, data }) => event === 'session.finished' && data.sessionId === sessionId)
+      await host.waitFor(({ event, data }) => event === 'session.finished' && data.sessionId === sessionId && data.runId !== previous.data.runId)
+      assert.ok(requests.length > start)
+      assert.ok(requests.at(-1).parsed.tools.some(({ function: fn }) => fn.name === 'mcp__docs__fetch_doc'))
+    }
+  })
+}
 
 test('work memory: global and folder memory reach the prompt, the agent saves without asking, and edits apply next turn', { timeout: 30_000 }, async (t) => {
   const { server, requests } = mockProvider({ toolName: 'memory', args: { action: 'add', scope: 'project', text: 'Run tests with pnpm test' }, replyDelay: 10 })

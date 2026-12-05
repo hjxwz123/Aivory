@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Blocks, ChevronRight, ImagePlus, Loader2, Paperclip, Plus } from '@/components/icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { useWorkToolsCount, WorkToolsPanel } from './work-tools-menu'
+import { builtinKey, subscribeWorkTools, workToolsSnapshot } from '@/lib/work-tools'
+import { WORK_TOOL_BUILTINS, workBuiltinAvailable } from './work-tool-builtins'
+import { WorkToolsPanel } from './work-tools-menu'
 
 interface Action {
   onPick: () => void
@@ -57,7 +59,8 @@ export function WorkAddMenu({ disabled, images, files, connectors }: WorkAddMenu
   const { t } = useTranslation('work')
   const [open, setOpen] = useState(false)
   const [panel, setPanel] = useState<'root' | 'tools'>('root')
-  const count = useWorkToolsCount()
+  const { catalog, off } = useSyncExternalStore(subscribeWorkTools, workToolsSnapshot)
+  const count = connectors ? WORK_TOOL_BUILTINS.filter(({ id }) => workBuiltinAvailable(catalog, id) && !off.has(builtinKey(id))).length : 0
   if (!images && !files && !connectors) return null
   const busy = images?.busy || files?.busy
   const pick = (action: Action) => { setOpen(false); action.onPick() }

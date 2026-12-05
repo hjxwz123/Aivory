@@ -34,6 +34,7 @@ import { PLAN_TOOL, TODO_TOOL, planToolDefinition, todoToolDefinition } from './
 import { CHECKPOINT_ENTRY, RESTORE_ENTRY, Checkpoints, checkpointForUser } from './work-checkpoints.mjs'
 import { GitHubIssues, ISSUE_TOOL, githubRepo, issueToolDefinition } from './github-issues.mjs'
 import { CODEMODE_TOOL, TOOL_SEARCH_TOOL, codemodeFactories, declaredTools } from './work-codemode.mjs'
+import { WorkSkills } from './work-skills.mjs'
 import { WorkMcp } from './work-mcp.mjs'
 import { WorkPackages } from './work-packages.mjs'
 import { PRESET_ENTRY, presetName, taskPreset, WorkPresets } from './work-presets.mjs'
@@ -175,7 +176,10 @@ export class AgentHost {
     this.login = new ProviderLoginController((view) => this.emit('auth.update', view))
     this.terminals = new TerminalRegistry(emit)
     this.workTools = new WorkTools({ dir: path.join(agentDir, 'aivory-tools'), emit: (event, data) => this.emit(event, data) })
-    this.mcp = new WorkMcp({ agentDir, catalog: () => this.workTools.servers, codemode: () => this.codemodeEnabled })
+    this.mcp = new WorkMcp({ agentDir, codemode: () => this.codemodeEnabled })
+    this.skills = new WorkSkills({ agentDir, parseFrontmatter: this.sdk.parseFrontmatter })
+    this.skillWrites = Promise.resolve()
+    this.localResourceScan = Promise.resolve()
     this.resourceRefresh = Promise.resolve()
     this.runtimeReloads = new Map()
     this.runtimeCloses = new Map()
@@ -204,6 +208,7 @@ export class AgentHost {
     await mkdir(this.sessionDir, { recursive: true })
     await this.workTools.load()
     await this.mcp.load()
+    await this.skills.load()
     this.modelRuntime = await this.sdk.ModelRuntime.create({
       credentials: this.credentials,
       modelsPath: path.join(this.agentDir, 'models.json'),
@@ -338,9 +343,11 @@ export class AgentHost {
       case 'sessions.create': {
         // Concurrent create requests must not evict each other's new runtimes.
         const openAtRequest = new Set(this.runtimes.values())
+        await this.scanLocalResources()
         return this.createSession(params, openAtRequest)
       }
       case 'sessions.open':
+        await this.scanLocalResources()
         return this.openSession(text(params.sessionId, 'sessionId'))
       case 'sessions.snapshot':
         return this.snapshotSession(text(params.sessionId, 'sessionId'))
@@ -373,17 +380,17 @@ export class AgentHost {
       case 'session.setPreset':
         return this.setPreset(this.require(params.sessionId), params.name == null ? null : text(params.name, 'name', { max: 40 }))
       case 'session.get':
-        return this.view(await this.currentRuntime(params.sessionId))
+        return this.view(await this.currentRuntime(params.sessionId, true))
       case 'session.prompt': {
         const attached = await attachedFiles(params.files)
-        const rt = await this.currentRuntime(params.sessionId)
+        const rt = await this.currentRuntime(params.sessionId, true)
         const images = promptImages(params.images)
         const message = text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 })
         return this.prompt(rt, message, images, { attached })
       }
       case 'session.steer': {
         const attached = await attachedFiles(params.files)
-        const rt = await this.currentRuntime(params.sessionId)
+        const rt = await this.currentRuntime(params.sessionId, true)
         const images = promptImages(params.images)
         const message = text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 })
         return this.steer(rt, message, images, attached)
@@ -396,6 +403,7 @@ export class AgentHost {
       }
       case 'session.compact': return this.compact(this.require(params.sessionId))
       case 'session.reloadExtensions':
+        await this.scanLocalResources()
         await this.runtimeReloads.get(params.sessionId)
         return this.reloadRuntime(this.require(params.sessionId))
       case 'session.image': return this.userImage(this.require(params.sessionId), text(params.messageId, 'messageId'), params.index)
@@ -433,9 +441,9 @@ export class AgentHost {
       case 'session.branch':
         return this.branch(this.require(params.sessionId), text(params.userId, 'userId'))
       case 'session.editPrompt':
-        return this.editPrompt(await this.currentRuntime(params.sessionId), text(params.userId, 'userId'), text(params.text, 'text', { min: 0, max: 100_000 }))
+        return this.editPrompt(await this.currentRuntime(params.sessionId, true), text(params.userId, 'userId'), text(params.text, 'text', { min: 0, max: 100_000 }))
       case 'session.retry':
-        return this.retry(await this.currentRuntime(params.sessionId))
+        return this.retry(await this.currentRuntime(params.sessionId, true))
       case 'github.issues': {
         const rt = this.require(params.sessionId)
         if (!rt.github) return { available: false, reason: 'not_github', issues: [] }
@@ -468,15 +476,22 @@ export class AgentHost {
         return this.state(rt)
       }
       case 'tools.sync': {
-        if (!params || typeof params !== 'object' || !Array.isArray(params.servers) || !Array.isArray(params.skills)) throw new HostError('invalid_input', 'Expected a tool catalog')
-        const before = this.mcpConfigKey()
-        const result = await this.workTools.sync(params)
-        this.mcp.refresh()
+        const before = this.codemodeEnabled
+        await this.workTools.sync(params)
         for (const rt of this.runtimes.values()) this.refreshTools(rt)
-        if (this.mcpConfigKey() !== before) await this.resourcesChanged()
-        return { ...result, ...this.workTools.summary }
+        if (this.codemodeEnabled !== before && this.mcp.configured) await this.resourcesChanged()
+        return { ok: true }
       }
+      case 'skills.list':
+        return this.skillsView()
+      case 'skills.import':
+        return this.changeSkills(() => this.skills.install(params))
+      case 'skills.setEnabled':
+        return this.changeSkills(() => this.skills.setEnabled(params.name, params.enabled))
+      case 'skills.remove':
+        return this.changeSkills(() => this.skills.remove(params.name))
       case 'mcp.list':
+        await this.scanLocalResources()
         return this.mcp.view()
       case 'mcp.setValues': {
         if (typeof params.id !== 'string') throw new HostError('invalid_input', 'Expected a service id')
@@ -485,13 +500,27 @@ export class AgentHost {
       }
       case 'mcp.setServer': {
         if (typeof params.name !== 'string') throw new HostError('invalid_input', 'Expected a server name')
-        await this.mcpCall(() => this.mcp.setServer(params.name, { enabled: params.enabled, exposure: params.exposure }))
+        await this.mcpCall(() => this.mcp.setServer(params.name, { enabled: params.enabled, exposure: params.exposure, local: params.local === true }))
         return this.mcp.view()
       }
       case 'mcp.add': {
         await this.mcpCall(() => this.mcp.addLocal(params.name, params.config))
         return this.mcp.view()
       }
+      case 'mcp.importLocal':
+        await this.mcpCall(() => this.mcp.importLocal(params.config))
+        return this.mcp.view()
+      case 'mcp.importAccount':
+        await this.mcpCall(() => this.mcp.importAccount(params.server))
+        return this.mcp.view()
+      case 'mcp.removeAccount':
+        await this.mcpCall(() => this.mcp.removeAccount(params.id))
+        return this.mcp.view()
+      case 'mcp.localConfig':
+        return this.mcp.localConfig(params.name)
+      case 'mcp.editLocal':
+        await this.mcpCall(() => this.mcp.editLocal(params.name, params.config))
+        return this.mcp.view()
       case 'mcp.remove': {
         if (typeof params.name !== 'string') throw new HostError('invalid_input', 'Expected a server name')
         await this.mcpCall(() => this.mcp.removeLocal(params.name))
@@ -507,16 +536,10 @@ export class AgentHost {
       case 'packages.update':
       case 'packages.remove':
         return this.packageCall(method.slice('packages.'.length), params.source)
-      case 'tools.putSkillFiles': {
-        if (typeof params.id !== 'string' || !Array.isArray(params.files)) throw new HostError('invalid_input', 'Expected skill files')
-        return { ok: await this.workTools.putSkillFiles(params) }
-      }
       case 'tools.respond': {
         if (typeof params.requestId !== 'string') throw new HostError('invalid_input', 'Expected a request id')
         return { ok: this.workTools.respond(params) }
       }
-      case 'tools.summary':
-        return this.workTools.summary
       case 'session.answer': {
         const rt = this.require(params.sessionId)
         if (params.answers !== null && !Array.isArray(params.answers)) throw new HostError('invalid_input', 'Expected answers')
@@ -944,7 +967,7 @@ export class AgentHost {
     permissions.setExtraTools(this.workTools.labels())
     permissions.localReadOnly = github ? [ISSUE_TOOL] : []
     this.setFreeTools(permissions)
-    permissions.readRoots = [this.workTools.skillsDir]
+    permissions.readRoots = this.skills.enabledPaths.map((file) => path.dirname(file))
     permissions.protectedFiles = [path.resolve(trustFile(this.agentDir))]
     permissions.planTools = [PLAN_TOOL]
     permissions.toolLabel = (name) => this.mcpToolLabel(name)
@@ -952,8 +975,12 @@ export class AgentHost {
     const resourceLoader = new ContextLoader({
       cwd, agentDir: this.agentDir, noExtensions: true, noContextFiles: true,
       ...(scratch ? { noSkills: true, noPromptTemplates: true } : {}),
-      // Skills shared with chat mode load in every task, folderless ones included.
-      additionalSkillPaths: [this.workTools.skillsDir],
+      // Installed skills can also be used by tasks without a folder.
+      additionalSkillPaths: this.skills.enabledPaths,
+      appendSystemPromptOverride: (base) => [...base,
+        `When the user asks to install a skill, use the normal file tools to put its SKILL.md and any accompanying files in ${JSON.stringify(this.skills.dir)}/<skill-name>/. Keep each attachment's relative path. Use a YAML name and description followed by the instructions. The directory name must match the YAML name. Aivory Work mode scans these folders between turns.`,
+        `When the user asks to configure a local MCP connector, edit ${JSON.stringify(this.mcp.file)}. Merge the connector into the mcpServers object as a named entry with a URL or a command and its arguments. Preserve the other entries. Changes are picked up between turns.`,
+      ],
       additionalPromptTemplatePaths: [PROMPTS_DIR],
       // A package loads only its entry files; any other extension loads by its path.
       additionalExtensionPaths: plugins.load.flatMap((item) => item.entries ?? [item.path]),
@@ -987,7 +1014,7 @@ export class AgentHost {
       customTools: [askUserTool(() => questions)],
     })
     rt = {
-      session, cwd, scratch, github, permissions, questions, extension, extensionUI, context, contextKey: contextKey(context.files),
+      session, resourceLoader, cwd, scratch, github, permissions, questions, extension, extensionUI, context, contextKey: contextKey(context.files),
       extensions: { enabled: plugins.enabled, loaded: loaded.list, pending: plugins.pending, errors: loaded.errors }, extensionTools: loaded.tools,
       workMs: workTime(manager.getEntries()), runStartedAt: null, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(),
       notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null,
@@ -1130,14 +1157,14 @@ export class AgentHost {
     }
   }
 
-  /** Extension commands and prompt templates the composer offers after "/". */
+  /** Commands, prompt templates and skills the composer offers after "/". */
   commands(rt) {
     const out = []
     const seen = new Set()
     const add = (name, description, kind) => {
       if (typeof name !== 'string' || !name || seen.has(name) || out.length >= MAX_COMMANDS) return
       seen.add(name)
-      out.push({ name: truncate(name, 64), description: truncate(String(description ?? ''), 200), kind })
+      out.push({ name: truncate(name, kind === 'skill' ? 70 : 64), description: truncate(String(description ?? ''), 200), kind })
     }
     if (rt.bound) {
       for (const command of safe(() => rt.session.extensionRunner.getRegisteredCommands(), [])) add(command.invocationName ?? command.name, command.description, 'extension')
@@ -1146,6 +1173,7 @@ export class AgentHost {
       if (prompt.filePath?.startsWith(PROMPTS_DIR) && !this.subagentEnabled) continue
       add(prompt.name, prompt.description, 'prompt')
     }
+    for (const skill of rt.resourceLoader.getSkills().skills) add(`skill:${skill.name}`, skill.description, 'skill')
     return out
   }
 
@@ -1170,7 +1198,8 @@ export class AgentHost {
     this.emitState(rt, true)
     void Promise.resolve().then(() => rt.session.prompt(message)).catch((error) => {
       this.emit('session.extensionNotice', { sessionId: rt.session.sessionId, level: 'error', message: truncate(String(error?.message ?? error), 600) })
-    }).finally(() => {
+    }).finally(async () => {
+      await this.scanLocalResources()
       rt.prompting = false
       this.emit('session.view', this.view(rt))
       this.emit('sessions.changed', {})
@@ -1211,7 +1240,8 @@ export class AgentHost {
     return reload
   }
 
-  async currentRuntime(sessionId) {
+  async currentRuntime(sessionId, scan = false) {
+    if (scan) await this.scanLocalResources()
     await this.runtimeReloads.get(sessionId)
     const rt = this.require(sessionId)
     if (rt.resourcesStale && rt.session.isIdle && !rt.prompting && !rt.navigating && !rt.gitWriting) {
@@ -1326,6 +1356,56 @@ export class AgentHost {
       if (name.startsWith(prefix)) return `${title} · ${name.slice(prefix.length)}`
     }
     return name.slice('mcp__'.length).replace('__', ' · ')
+  }
+
+  async skillsView() {
+    await this.scanLocalResources()
+    const loader = new this.sdk.DefaultResourceLoader({
+      cwd: this.agentDir, agentDir: this.agentDir, noExtensions: true,
+      noContextFiles: true, noPromptTemplates: true, noThemes: true,
+    })
+    await loader.reload()
+    const external = new Map()
+    const add = ({ skills }, cwd = null) => {
+      for (const skill of skills) {
+        if (skill.filePath.startsWith(this.skills.dir + path.sep) || external.has(skill.filePath)) continue
+        external.set(skill.filePath, { name: skill.name, description: skill.description, file: skill.filePath, cwd })
+      }
+    }
+    add(loader.getSkills())
+    for (const rt of this.runtimes.values()) {
+      if (!rt.scratch) add(rt.resourceLoader.getSkills(), rt.cwd)
+    }
+    return { installed: this.skills.view(), external: [...external.values()] }
+  }
+
+  skillWrite(change) {
+    const write = this.skillWrites.then(change)
+    this.skillWrites = write.catch(() => {})
+    return write
+  }
+
+  async changeSkills(change) {
+    await this.skillWrite(change)
+    await this.resourcesChanged()
+    return this.skills.view()
+  }
+
+  /** Re-read files written by the agent or an external editor at task boundaries. */
+  scanLocalResources() {
+    const scan = this.localResourceScan.then(async () => {
+      const before = this.mcpConfigKey()
+      const [skillsChanged] = await Promise.all([
+        this.skillWrite(() => this.skills.load()).catch(() => false),
+        this.mcp.reloadLocal().catch(() => {}),
+      ])
+      const mcpChanged = this.mcpConfigKey() !== before
+      if (!skillsChanged && !mcpChanged) return
+      for (const rt of this.runtimes.values()) rt.resourcesStale = true
+      this.emit('resources.changed', { skills: skillsChanged, mcp: mcpChanged })
+    })
+    this.localResourceScan = scan.catch(() => {})
+    return this.localResourceScan
   }
 
   mcpConfigKey() {
@@ -1672,12 +1752,13 @@ export class AgentHost {
       },
     })).catch((error) => {
       run.error = truncate(String(error?.message ?? error), 2_000)
-    }).finally(() => {
+    }).finally(async () => {
       try {
         this.finishRun(rt, run, request)
       } catch (error) {
         this.emit('session.error', { sessionId: rt.session.sessionId, message: truncate(String(error?.message ?? error), 2_000) })
       } finally {
+        await this.scanLocalResources()
         rt.pendingRun = null
         rt.prompting = false
         rt.runStartedAt = null

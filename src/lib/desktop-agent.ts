@@ -185,6 +185,7 @@ export interface WorkMcpShared {
   connectorId: string
   url: string
   tools: number
+  shadowed?: boolean
   fields: { kind: 'header' | 'query' | 'path'; name: string; set: boolean }[]
   exposure: WorkMcpExposure
   enabled: boolean
@@ -206,6 +207,20 @@ export interface WorkMcpView {
   local: WorkMcpLocal[]
   errors: string[]
   file: string
+}
+
+export interface WorkSkillEntry {
+  name: string
+  title: string
+  description: string
+  source: 'local' | 'account'
+  accountId?: string
+  enabled: boolean
+}
+
+export interface WorkSkillView {
+  installed: WorkSkillEntry[]
+  external: { name: string; description: string; file: string; cwd: string | null }[]
 }
 
 /** One tool call a codemode script made. Its result stays inside the script. */
@@ -396,11 +411,11 @@ export interface WorkTaskExtensions {
   widgets: { key: string; lines: string[]; placement: 'aboveEditor' | 'belowEditor' }[]
 }
 
-/** What "/" offers in the composer: extension commands and prompt templates. */
+/** Extension commands, prompt templates and skills offered in the composer. */
 export interface WorkCommand {
   name: string
   description: string
-  kind: 'extension' | 'prompt'
+  kind: 'extension' | 'prompt' | 'skill'
 }
 
 export interface WorkAgentDefinition {
@@ -586,6 +601,7 @@ export type WorkEvent =
   | { event: 'terminal.exit'; data: { sessionId: string; terminalId: string; exitCode: number; signal?: number } }
   | { event: 'host.exit'; data: { code: number | null } }
   | { event: 'packages.changed'; data: WorkPackagesChange }
+  | { event: 'resources.changed'; data: { skills: boolean; mcp: boolean } }
 
 export class AgentError extends Error {
   readonly code: string

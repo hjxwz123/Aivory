@@ -1,6 +1,8 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { AlertTriangle, ArrowLeft, Info, type IconComponent } from '@/components/icons'
+import { AlertTriangle, ArrowLeft, Info, Menu, type IconComponent } from '@/components/icons'
 import { Tooltip } from '@/components/ui/tooltip'
+import { useTranslation } from 'react-i18next'
+import { useUI } from '@/store/ui'
 import { cn } from '@/lib/utils'
 
 // Small building blocks shared by the work-mode surfaces. They lean on the
@@ -176,3 +178,17 @@ export function WorkSectionLabel({ children, actions }: { children: ReactNode; a
   )
 }
 
+
+export function WorkMenuButton() {
+  const { t } = useTranslation('chat')
+  return (
+    <button
+      type="button"
+      aria-label={t('commandMenu.actions.toggleSidebar')}
+      onClick={() => useUI.getState().setNavOpen(true)}
+      className="interactive inline-flex size-[var(--tap-min)] shrink-0 items-center justify-center rounded-[10px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] lg:hidden max-sm:size-10 max-sm:rounded-[8px]"
+    >
+      <Menu size={17} aria-hidden />
+    </button>
+  )
+}
