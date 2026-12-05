@@ -532,7 +532,7 @@
   },
   "connectors": {
     "title": "Connectors",
-    "intro": "Connect the work and developer services you use. Once connected, the agent can use their tools in chat and in desktop work mode. Credentials stay on the server and are used only for your own requests.",
+    "intro": "Connect the work and developer services you use. Once connected, the agent can use their tools in chat (desktop work mode installs its own connectors on the computer). Credentials stay on the server and are used only for your own requests.",
     "search": "Search connectors",
     "loadFailed": "Connectors could not be loaded. Try again later.",
     "noMatch": "No connectors match.",
@@ -550,7 +550,7 @@
     "connectFailed": "Could not connect",
     "disconnected": "Disconnected",
     "disconnectFailed": "Could not disconnect",
-    "usableIn": "Available in chat and in work mode.",
+    "usableIn": "Available in chat.",
     "getCredential": "Get a credential",
     "optional": "(optional)",
     "hide": "Hide",
@@ -570,6 +570,6 @@
       "custom": "Custom"
     },
     "customTitle": "Add your own MCP service",
-    "customBody": "Connect any service with a remote MCP endpoint. It is saved in your library and works in chat and work mode."
+    "customBody": "Connect any service with a remote MCP endpoint. It is saved in your library for use in chat."
   }
 }

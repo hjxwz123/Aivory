@@ -532,7 +532,7 @@
   },
   "connectors": {
     "title": "Connecteurs",
-    "intro": "Connectez les services de travail et de développement que vous utilisez. Une fois connectés, l'agent peut utiliser leurs outils dans le chat et dans le mode travail de l'application de bureau. Les identifiants restent sur le serveur et ne servent qu'à vos propres requêtes.",
+    "intro": "Connectez les services de travail et de développement que vous utilisez. Une fois connectés, l'agent peut utiliser leurs outils dans le chat (le mode travail de l'application de bureau installe ses propres connecteurs sur l'ordinateur). Les identifiants restent sur le serveur et ne servent qu'à vos propres requêtes.",
     "search": "Rechercher un connecteur",
     "loadFailed": "Impossible de charger les connecteurs. Réessayez plus tard.",
     "noMatch": "Aucun connecteur ne correspond.",
@@ -550,7 +550,7 @@
     "connectFailed": "Connexion impossible",
     "disconnected": "Déconnecté",
     "disconnectFailed": "Déconnexion impossible",
-    "usableIn": "Disponible dans le chat et le mode travail.",
+    "usableIn": "Disponible dans le chat.",
     "getCredential": "Obtenir un identifiant",
     "optional": "(facultatif)",
     "hide": "Masquer",
@@ -570,6 +570,6 @@
       "custom": "Personnalisés"
     },
     "customTitle": "Ajouter votre service MCP",
-    "customBody": "Connectez n'importe quel service doté d'un point d'accès MCP distant. Il est enregistré dans votre bibliothèque et fonctionne dans le chat et le mode travail."
+    "customBody": "Connectez n'importe quel service doté d'un point d'accès MCP distant. Il est enregistré dans votre bibliothèque pour être utilisé dans le chat."
   }
 }

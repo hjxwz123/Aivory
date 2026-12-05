@@ -12,7 +12,6 @@ import { ApiError } from '@/api/client'
 import { connectConnector, disconnectConnector, listConnectors, type ApiConnector } from '@/api/connectors'
 import { toast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
-import { ADD_PERSONAL_MCP_PATH, refreshWorkTools } from '@/lib/work-tools-refresh'
 import { useSettingsModal } from '@/store/settings-modal'
 
 const CATEGORIES = ['all', 'docs', 'office', 'dev', 'life', 'custom'] as const
@@ -46,7 +45,6 @@ export default function Connectors() {
   const replace = (next: ApiConnector) => {
     setConnectors((list) => list?.map((item) => item.id === next.id ? next : item) ?? null)
     setSelected((current) => current?.id === next.id ? next : current)
-    refreshWorkTools()
   }
 
   const present = useMemo(() => new Set((connectors ?? []).map((item) => CATEGORIES.includes(item.category as Category) ? item.category : 'custom')), [connectors])
@@ -114,7 +112,7 @@ function CustomMCPRow() {
   const navigate = useNavigate()
   return (
     <button type="button" data-connector-custom
-      onClick={() => { useSettingsModal.getState().close(); navigate(ADD_PERSONAL_MCP_PATH) }}
+      onClick={() => { useSettingsModal.getState().close(); navigate('/skills?create=mcp') }}
       className="interactive group flex w-full items-center gap-3 rounded-[18px] bg-[var(--color-bg-muted)] p-4 text-left hover:bg-[var(--color-tool-idle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
       <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--color-surface)] text-[var(--color-fg-muted)] shadow-[var(--shadow-xs)] group-hover:text-[var(--color-accent)]">
         <Plus size={18} aria-hidden />

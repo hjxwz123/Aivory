@@ -5,12 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
-const mocks = vi.hoisted(() => ({ refresh: vi.fn(), catalog: { skills: [] as unknown[], prompts: [] as unknown[], mcps: [] as unknown[] } }))
+const mocks = vi.hoisted(() => ({ catalog: { skills: [] as unknown[], prompts: [] as unknown[], mcps: [] as unknown[] } }))
 vi.mock('react-i18next', async (load) => ({
   ...await load<typeof import('react-i18next')>(),
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }))
-vi.mock('@/lib/work-tools-refresh', () => ({ refreshWorkTools: mocks.refresh }))
 vi.mock('@/api', async (load) => {
   const actual = await load<typeof import('@/api')>()
   return {
@@ -55,7 +54,6 @@ beforeEach(async () => {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  mocks.refresh.mockClear()
   mocks.catalog = { skills: [], prompts: [], mcps: [] }
 })
 afterEach(() => {
@@ -76,12 +74,11 @@ async function renderAt(path: string) {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 }
 
-describe('library links from work mode', () => {
-  it('opens the new MCP service editor once, then tells work mode to re-sync', async () => {
+describe('library create links', () => {
+  it('opens the new MCP service editor once', async () => {
     await renderAt('/skills?create=mcp')
     expect(document.body.textContent).toContain('library:mcpEditor.newTitle')
     expect(location).toBe('/skills')
-    expect(mocks.refresh).toHaveBeenCalled()
   }, 20_000)
 
   it('opens the new skill editor', async () => {
