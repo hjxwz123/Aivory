@@ -1,5 +1,5 @@
 const { createReadStream, createWriteStream } = require('node:fs')
-const { cp, mkdir, open, readdir, rename, rm, lstat } = require('node:fs/promises')
+const { cp, lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile } = require('node:fs/promises')
 const { pipeline } = require('node:stream/promises')
 const { randomUUID } = require('node:crypto')
 const path = require('node:path')
@@ -62,4 +62,31 @@ async function migrateUserData(previous, destination) {
   }
 }
 
-module.exports = { migrateUserData }
+/** Install the initial work skills once per profile, preserving local skills and deletions. */
+async function installBundledSkills(userData) {
+  const agent = path.join(userData, 'agent')
+  const marker = path.join(agent, '.bundled-skills-v1')
+  if (await exists(marker)) return
+  const library = path.join(agent, 'work-skills')
+  await mkdir(library, { recursive: true, mode: 0o700 })
+  for (const name of ['find-skills', 'skill-creator', 'frontend-design']) {
+    const target = path.join(library, name)
+    if (await exists(target)) continue
+    const document = await readFile(path.join(__dirname, 'agent', 'bundled-skills', name, 'SKILL.md'))
+    const staged = await mkdtemp(path.join(library, '.bundled-'))
+    try {
+      await writeFile(path.join(staged, 'SKILL.md'), document, { flag: 'wx', mode: 0o600 })
+      try { await rename(staged, target) } catch (error) {
+        // The member can add a skill with this name while startup is in progress.
+        if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(error.code) || !await exists(target)) throw error
+      }
+    } finally {
+      await rm(staged, { recursive: true, force: true })
+    }
+  }
+  await writeFile(marker, '1\n', { flag: 'wx', mode: 0o600 }).catch((error) => {
+    if (error.code !== 'EEXIST') throw error
+  })
+}
+
+module.exports = { installBundledSkills, migrateUserData }

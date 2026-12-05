@@ -37,6 +37,7 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
   }
   // Subagent workflow prompts (/implement, /scout-and-plan, /implement-and-review).
   await cp(path.join(desktopDir, 'agent', 'prompts'), path.join(outputDir, 'agent', 'prompts'), { recursive: true })
+  await cp(path.join(desktopDir, 'agent', 'bundled-skills'), path.join(outputDir, 'agent', 'bundled-skills'), { recursive: true })
   // Installers always carry the frontend. Never fall back to a server website.
   await readFile(path.join(webDir, 'index.html'))
   await rm(path.join(outputDir, 'web'), { recursive: true, force: true })

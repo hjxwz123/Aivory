@@ -1,12 +1,16 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Blocks, ChevronRight, ImagePlus, Loader2, Paperclip, Plus } from '@/components/icons'
+import { Blocks, ChevronRight, Globe, ImagePlus, Loader2, Paperclip, Plus, Settings2, Sparkles, Terminal, type IconComponent } from '@/components/icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip } from '@/components/ui/tooltip'
+import { toast } from '@/hooks/use-toast'
+import { agentCall, type WorkMcpView, type WorkSkillEntry } from '@/lib/desktop-agent'
 import { cn } from '@/lib/utils'
-import { builtinKey, subscribeWorkTools, workToolsSnapshot } from '@/lib/work-tools'
+import { builtinKey, setWorkToolEnabled, subscribeWorkTools, workToolsSnapshot } from '@/lib/work-tools'
+import { useWorkLibrary } from './use-work-library'
+import { WorkCatalogLogo } from './work-market-ui'
 import { WORK_TOOL_BUILTINS, workBuiltinAvailable } from './work-tool-builtins'
-import { WorkToolsPanel } from './work-tools-menu'
+import { WorkToolsPanel, type WorkToolGroupId, type WorkToolMenuGroup } from './work-tools-menu'
 
 interface Action {
   onPick: () => void
@@ -16,57 +20,100 @@ interface Action {
 
 interface WorkAddMenuProps {
   disabled?: boolean
-  /** Attach images from the computer (also by paste and drop). */
   images?: Action
-  /** Attach files the agent may read (desktop only). */
   files?: Action
-  /** Connectors, MCP services, skills and built-in tools. */
   connectors?: boolean
+  onUseSkill?: (name: string) => void
 }
 
-const ITEM = cn(
-  'interactive flex w-full min-w-0 items-center gap-3 rounded-[12px] px-2.5 py-2 text-left',
-  'hover:bg-[var(--color-bg-muted)] focus-visible:bg-[var(--color-bg-muted)] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45',
-)
-const TILE = 'inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]'
-
-function Item({ icon, title, detail, trailing, onClick, disabled, ...rest }: {
-  icon: ReactNode
-  title: string
-  detail?: string
-  trailing?: ReactNode
-  onClick: () => void
+function AddMenuRow({ id, icon: Icon, label, disabled, onClick, children }: {
+  id: 'image' | 'file' | WorkToolGroupId
+  icon: IconComponent
+  label: string
   disabled?: boolean
-  'data-work-add'?: string
+  onClick: () => void
+  children?: ReactNode
 }) {
   return (
-    <button type="button" className={ITEM} onClick={onClick} disabled={disabled} {...rest}>
-      <span className={TILE}>{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-medium text-[var(--color-fg)]">{title}</span>
-        {detail && <span className="block truncate text-[11.5px] text-[var(--color-fg-subtle)]">{detail}</span>}
-      </span>
-      {trailing}
+    <button type="button" data-work-add={id} onClick={onClick} disabled={disabled}
+      className="interactive flex min-h-10 w-full min-w-0 items-center gap-2 rounded-[10px] px-2 text-left hover:bg-[var(--color-bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:opacity-45">
+      <Icon size={17} className="shrink-0 text-[var(--color-fg-muted)]" aria-hidden />
+      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--color-fg)]">{label}</span>
+      {children}
+      <ChevronRight size={14} className="shrink-0 text-[var(--color-fg-subtle)]" aria-hidden />
     </button>
   )
 }
 
-/**
- * The composer's "+": add images or files, and reach the connectors panel
- * (which opens in place, with a way back).
- */
-export function WorkAddMenu({ disabled, images, files, connectors }: WorkAddMenuProps) {
+export function WorkAddMenu({ disabled, images, files, connectors, onUseSkill }: WorkAddMenuProps) {
   const { t } = useTranslation('work')
   const [open, setOpen] = useState(false)
-  const [panel, setPanel] = useState<'root' | 'tools'>('root')
+  const [selectedGroup, setSelectedGroup] = useState<WorkToolGroupId | null>(null)
+  const [updating, setUpdating] = useState(false)
+  const content = useRef<HTMLDivElement>(null)
+  const library = useWorkLibrary(__AIVORY_DESKTOP_AGENT__ && open && Boolean(connectors))
   const { catalog, off } = useSyncExternalStore(subscribeWorkTools, workToolsSnapshot)
-  const count = connectors ? WORK_TOOL_BUILTINS.filter(({ id }) => workBuiltinAvailable(catalog, id) && !off.has(builtinKey(id))).length : 0
+  const groups: WorkToolMenuGroup[] = []
   if (!images && !files && !connectors) return null
-  const busy = images?.busy || files?.busy
-  const pick = (action: Action) => { setOpen(false); action.onPick() }
+
+  const close = () => { setOpen(false); setSelectedGroup(null) }
+  const pick = (action: Action) => { close(); action.onPick() }
+  const back = (id: WorkToolGroupId) => {
+    setSelectedGroup(null)
+    requestAnimationFrame(() => content.current?.querySelector<HTMLButtonElement>(`[data-work-add="${id}"]`)?.focus())
+  }
+  const toggleLocal = async (kind: 'connectors' | 'skills', name: string, enabled: boolean) => {
+    if (updating) return
+    setUpdating(true)
+    try {
+      if (kind === 'connectors') library.setConnectors(await agentCall<WorkMcpView>('mcp.setServer', { name, enabled }))
+      else library.setInstalledSkills(await agentCall<WorkSkillEntry[]>('skills.setEnabled', { name, enabled }))
+    } catch {
+      toast.error(t('tools.toggleFailed'))
+    } finally {
+      setUpdating(false)
+    }
+  }
+
+  if (connectors && __AIVORY_DESKTOP_AGENT__) {
+    groups.push({
+      id: 'connectors', title: t('tools.title'), icon: Blocks, empty: t('library.mineEmptyConnectors'),
+      loading: !library.connectors, failed: library.connectorsFailed,
+      retry: () => { void library.reloadConnectors() },
+      items: (library.connectors?.local ?? []).map((server) => ({
+        id: server.name, name: server.catalog?.title ?? server.name, description: server.description,
+        source: t(server.catalog ? 'library.modelScope' : server.transport === 'stdio' ? 'library.localCommand' : 'library.remoteUrl'),
+        logo: server.catalog?.logo, icon: server.catalog ? undefined : server.transport === 'stdio' ? Terminal : Globe,
+        enabled: server.enabled, busy: updating,
+        onToggle: (enabled) => { void toggleLocal('connectors', server.name, enabled) },
+      })),
+    }, {
+      id: 'skills', title: t('tools.skills'), icon: Sparkles, empty: t('library.mineEmptySkills'),
+      loading: !library.skills, failed: library.skillsFailed,
+      retry: () => { void library.reloadSkills() },
+      items: (library.skills?.installed ?? []).map((skill) => ({
+        id: skill.name, name: skill.title, description: skill.description,
+        source: t(skill.catalog ? 'library.modelScope' : 'library.localSkill'),
+        logo: skill.catalog?.logo, icon: skill.catalog ? undefined : Sparkles,
+        enabled: skill.enabled, busy: updating,
+        onToggle: (enabled) => { void toggleLocal('skills', skill.name, enabled) },
+        onUse: onUseSkill ? () => { close(); onUseSkill(skill.name) } : undefined,
+      })),
+    })
+  }
+  if (connectors) {
+    groups.push({
+      id: 'builtin', title: t('tools.builtin'), icon: Settings2, empty: t('tools.emptyBuiltins'),
+      items: WORK_TOOL_BUILTINS.filter(({ id }) => workBuiltinAvailable(catalog, id)).map(({ id, icon, title, body }) => ({
+        id, icon, name: t(title), source: `Aivory · ${t(body)}`, description: t(body),
+        enabled: !off.has(builtinKey(id)), onToggle: (enabled) => setWorkToolEnabled(builtinKey(id), enabled),
+      })),
+    })
+  }
+  const activeGroup = groups.find((group) => group.id === selectedGroup)
 
   return (
-    <Popover open={open} onOpenChange={(value) => { setOpen(value); if (!value) setPanel('root') }}>
+    <Popover open={open} onOpenChange={(value) => { if (value) setOpen(true); else close() }}>
       <Tooltip content={t('add.title')}>
         <PopoverTrigger asChild disabled={disabled}>
           <button type="button" aria-label={t('add.title')} data-work-add-menu
@@ -74,36 +121,38 @@ export function WorkAddMenu({ disabled, images, files, connectors }: WorkAddMenu
               'interactive inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[var(--color-fg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:pointer-events-none disabled:opacity-40',
               'bg-[var(--color-tool-idle)] hover:text-[var(--color-fg)] data-[state=open]:text-[var(--color-fg)]',
             )}>
-            {busy ? <Loader2 size={15} aria-hidden className="animate-spin motion-reduce:animate-none" />
+            {images?.busy || files?.busy ? <Loader2 size={15} aria-hidden className="animate-spin motion-reduce:animate-none" />
               : <Plus size={16} aria-hidden className="transition-transform duration-200 [[data-state=open]>&]:rotate-45" />}
           </button>
         </PopoverTrigger>
       </Tooltip>
-      <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12}
-        className={cn('max-w-[calc(100vw-2rem)] p-1.5', panel === 'tools' ? 'w-[22.5rem]' : 'w-[18.5rem]')}>
-        {panel === 'tools' ? (
-          <WorkToolsPanel onBack={() => setPanel('root')} onClose={() => { setOpen(false); setPanel('root') }} />
+      <PopoverContent ref={content} side="top" align="start" sideOffset={8} collisionPadding={12}
+        className={cn('max-w-[calc(100vw-1.5rem)] border-0 p-2', activeGroup ? 'w-[23rem]' : 'w-[20.5rem]')}>
+        {activeGroup ? (
+          <WorkToolsPanel group={activeGroup} onBack={() => back(activeGroup.id)} onClose={close} />
         ) : (
-          <div data-work-add-panel className="flex flex-col">
-            {images && (
-              <Item data-work-add="image" icon={<ImagePlus size={15} aria-hidden />} title={t('add.image')} detail={t('add.imageDetail')}
-                onClick={() => pick(images)} disabled={images.disabled} />
-            )}
-            {files && (
-              <Item data-work-add="file" icon={<Paperclip size={15} aria-hidden />} title={t('add.file')} detail={t('add.fileDetail')}
-                onClick={() => pick(files)} disabled={files.disabled} />
-            )}
-            {connectors && (
-              <>
-                {(images || files) && <div aria-hidden className="mx-2.5 my-1 h-px bg-[var(--color-divider)]" />}
-                <Item data-work-add="tools" icon={<Blocks size={15} aria-hidden />} title={t('tools.title')} detail={t('add.toolsDetail')}
-                  onClick={() => setPanel('tools')}
-                  trailing={<span className="inline-flex shrink-0 items-center gap-1 text-[12px] tabular-nums text-[var(--color-fg-subtle)]">
-                    {count > 0 && <span className="rounded-full bg-[var(--color-accent-soft)] px-1.5 py-px text-[11px] font-medium text-[var(--color-accent)]">{count}</span>}
-                    <ChevronRight size={14} aria-hidden />
-                  </span>} />
-              </>
-            )}
+          <div data-work-add-panel className="space-y-0.5">
+            {images && <AddMenuRow id="image" icon={ImagePlus} label={t('add.image')} disabled={images.disabled} onClick={() => pick(images)} />}
+            {files && <AddMenuRow id="file" icon={Paperclip} label={t('add.file')} disabled={files.disabled} onClick={() => pick(files)} />}
+            {groups.map(({ id, title, icon, items, loading, failed }) => (
+              <AddMenuRow key={id} id={id} icon={icon} label={title} onClick={() => setSelectedGroup(id)}>
+                {items.length > 0 && (
+                  <span className="inline-flex shrink-0 -space-x-1.5" aria-hidden>
+                    {items.slice(0, 3).map((item) => (
+                      <WorkCatalogLogo key={item.id} src={item.logo} name={item.name} seed={item.id} icon={item.icon}
+                        className="size-6 rounded-[7px] text-[11px] shadow-[var(--shadow-xs)]" />
+                    ))}
+                  </span>
+                )}
+                {loading && !failed ? (
+                  <Loader2 size={13} aria-label={t('tools.loading')} className="shrink-0 animate-spin text-[var(--color-fg-muted)] motion-reduce:animate-none" />
+                ) : !failed || items.length > 0 ? (
+                  <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--color-fg-muted)]">
+                    {t('add.enabledCount', { count: items.filter((item) => item.enabled).length })}
+                  </span>
+                ) : null}
+              </AddMenuRow>
+            ))}
           </div>
         )}
       </PopoverContent>

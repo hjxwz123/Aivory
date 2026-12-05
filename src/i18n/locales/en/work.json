@@ -105,7 +105,8 @@
       "submit_plan": "Plan",
       "github_issue": "GitHub issue",
       "codemode": "Run script",
-      "tool_search": "Find tools"
+      "tool_search": "Find tools",
+      "search_skills": "Find skills"
     },
     "model": "Model",
     "thinkingLevel": "Thinking",
@@ -633,6 +634,13 @@
     "total": "Worked"
   },
   "tools": {
+    "searchInstalled": "Search installed items",
+    "useSkill": "Use",
+    "useSkillNamed": "Use {{name}}",
+    "loadFailed": "Could not load installed items.",
+    "retry": "Retry",
+    "toggleFailed": "Could not update the switch. Try again.",
+    "emptyBuiltins": "No built-in tools available",
     "title": "Connectors",
     "manage": "Manage",
     "loading": "Loading…",
@@ -694,12 +702,10 @@
     "retry": "Retry"
   },
   "add": {
+    "enabledCount": "{{count}} enabled",
     "title": "Add",
-    "image": "Images",
-    "imageDetail": "Or paste and drop them",
-    "file": "Files",
-    "fileDetail": "Let the agent read files on this computer",
-    "toolsDetail": "Manage work-mode connectors, skills and built-in tools"
+    "image": "Add image",
+    "file": "Add file"
   },
   "outputs": {
     "artifact": "Artifact",

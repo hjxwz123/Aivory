@@ -36,7 +36,7 @@ import { GitHubIssues, ISSUE_TOOL, githubRepo, issueToolDefinition } from './git
 import { CODEMODE_TOOL, TOOL_SEARCH_TOOL, codemodeFactories, declaredTools } from './work-codemode.mjs'
 import { WorkSkills } from './work-skills.mjs'
 import { WorkMcp } from './work-mcp.mjs'
-import { fillMcpConfig, normalizeCatalog, WorkMarket } from './work-market.mjs'
+import { fillMcpConfig, normalizeCatalog, skillSearchTool, SKILL_SEARCH_NAME, SKILL_SEARCH_TOOL, WorkMarket } from './work-market.mjs'
 import { WorkPackages } from './work-packages.mjs'
 import { PRESET_ENTRY, presetName, taskPreset, WorkPresets } from './work-presets.mjs'
 import { handoffRequest, responseText } from './work-handoff.mjs'
@@ -956,6 +956,7 @@ export class AgentHost {
     const github = scratch ? null : await githubRepo(cwd).catch(() => null)
     // MCP servers connect when the session starts (bindExtensions).
     const mcp = this.mcp.configured
+    const skillSearch = this.skills.view().some(({ name, enabled }) => name === SKILL_SEARCH_NAME && enabled)
     const definitions = [
       ...this.workTools.definitions(cwd),
       memoryToolDefinition({ home: this.homeDir, cwd, scratch }),
@@ -965,6 +966,7 @@ export class AgentHost {
       }),
       todoToolDefinition(),
       ...(github ? [issueToolDefinition({ repo: github })] : []),
+      ...(skillSearch ? [skillSearchTool(this.market)] : []),
       // Approving a plan leaves plan mode in the same run: Pi reads the active
       // tools and rebuilds the prompt before the next model call.
       planToolDefinition({
@@ -981,7 +983,7 @@ export class AgentHost {
     // Only extensions the user turned on and approved, with unchanged files.
     const plugins = await this.extensionPlan(cwd, scratch)
     permissions.setExtraTools(this.workTools.labels())
-    permissions.localReadOnly = github ? [ISSUE_TOOL] : []
+    permissions.localReadOnly = [...(github ? [ISSUE_TOOL] : []), ...(skillSearch ? [SKILL_SEARCH_TOOL] : [])]
     this.setFreeTools(permissions)
     permissions.readRoots = this.skills.enabledPaths.map((file) => path.dirname(file))
     permissions.protectedFiles = [path.resolve(trustFile(this.agentDir))]
@@ -1026,7 +1028,7 @@ export class AgentHost {
       resourceLoader,
       // Everything a mode can use stays registered; applyToolPermissions picks
       // the active set, so changing modes or connectors needs no new session.
-      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, SUBAGENT_TOOL, TODO_TOOL, PLAN_TOOL, ISSUE_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, CODEMODE_TOOL, TOOL_SEARCH_TOOL, 'mcp__*', ...MCP_RESOURCE_TOOLS, ...loaded.tools.keys()],
+      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, SUBAGENT_TOOL, TODO_TOOL, PLAN_TOOL, ISSUE_TOOL, SKILL_SEARCH_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, CODEMODE_TOOL, TOOL_SEARCH_TOOL, 'mcp__*', ...MCP_RESOURCE_TOOLS, ...loaded.tools.keys()],
       customTools: [askUserTool(() => questions)],
     })
     rt = {

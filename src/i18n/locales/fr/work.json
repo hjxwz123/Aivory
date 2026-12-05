@@ -105,7 +105,8 @@
       "submit_plan": "Plan",
       "github_issue": "Issue GitHub",
       "codemode": "Exécuter un script",
-      "tool_search": "Rechercher des outils"
+      "tool_search": "Rechercher des outils",
+      "search_skills": "Rechercher des compétences"
     },
     "model": "Modèle",
     "thinkingLevel": "Réflexion",
@@ -633,6 +634,13 @@
     "total": "Temps de travail"
   },
   "tools": {
+    "searchInstalled": "Rechercher parmi les éléments installés",
+    "useSkill": "Utiliser",
+    "useSkillNamed": "Utiliser {{name}}",
+    "loadFailed": "Impossible de charger les éléments installés.",
+    "retry": "Réessayer",
+    "toggleFailed": "Impossible de modifier le réglage. Réessayez.",
+    "emptyBuiltins": "Aucun outil intégré disponible",
     "title": "Connecteurs",
     "manage": "Gérer",
     "loading": "Chargement…",
@@ -694,12 +702,11 @@
     "retry": "Réessayer"
   },
   "add": {
+    "enabledCount_one": "{{count}} activé",
+    "enabledCount_other": "{{count}} activés",
     "title": "Ajouter",
-    "image": "Images",
-    "imageDetail": "Ou collez-les et déposez-les",
-    "file": "Fichiers",
-    "fileDetail": "Laisser l’agent lire des fichiers de cet ordinateur",
-    "toolsDetail": "Gérer les connecteurs, compétences et outils intégrés du mode Travail"
+    "image": "Ajouter une image",
+    "file": "Ajouter un fichier"
   },
   "outputs": {
     "artifact": "Artifact",

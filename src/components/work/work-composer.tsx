@@ -175,6 +175,17 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
     })
   }
 
+  const useSkill = (name: string) => {
+    setValue((text) => `/skill:${name} ${text.replace(/^\s*\/skill:\S* ?/, '')}`)
+    setMention(null)
+    setIssue(null)
+    requestAnimationFrame(() => {
+      const input = ref.current
+      input?.focus()
+      input?.setSelectionRange(input.value.length, input.value.length)
+    })
+  }
+
   const trackMention = (text: string, caret: number | null) => {
     if (!searchRef.current || caret === null) return setMention(null)
     const match = MENTION.exec(text.slice(0, caret))
@@ -568,7 +579,8 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
           <WorkAddMenu disabled={disabled}
             images={allowImages ? { onPick: () => fileInput.current?.click(), disabled: attachDisabled, busy: reading } : undefined}
             files={allowFiles ? { onPick: () => void pickFiles(), disabled: fileDisabled } : undefined}
-            connectors={connectors} />
+            connectors={connectors}
+            onUseSkill={acceptsInput ? useSkill : undefined} />
           {leading}
         </div>
         <div className="flex min-w-0 max-w-[70%] shrink-0 items-center gap-0.5 pl-1">

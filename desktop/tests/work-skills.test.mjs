@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import JSZip from 'jszip'
 import { loadWorkSdk } from '../agent/sdk-identity.mjs'
 import { WorkSkills } from '../agent/work-skills.mjs'
+import { installBundledSkills } from '../user-data.cjs'
 
 const { parseFrontmatter } = await loadWorkSdk()
 const document = '---\nname: weekly-report\ndescription: >-\n  Write the weekly report.\n  Use the shared template.\n---\n\nCheck scripts/run.sh.\n'
@@ -19,6 +20,30 @@ async function fixture(t) {
 }
 
 const archive = (zip) => zip.generateAsync({ type: 'base64', platform: 'UNIX', compression: 'DEFLATE' })
+
+test('first launch registers the three bundled skills and keeps local changes on later launches', async (t) => {
+  const profile = await mkdtemp(path.join(tmpdir(), 'aivory-bundled-skills-'))
+  t.after(() => rm(profile, { recursive: true, force: true }))
+  const agentDir = path.join(profile, 'agent')
+  const library = new WorkSkills({ agentDir, parseFrontmatter })
+  const existing = path.join(library.dir, 'frontend-design', 'SKILL.md')
+  const customized = '---\nname: frontend-design\ndescription: Custom frontend workflow\n---\n\nUse the project theme.\n'
+  await mkdir(path.dirname(existing), { recursive: true })
+  await writeFile(existing, customized)
+
+  await installBundledSkills(profile)
+  await library.load()
+  assert.deepEqual(library.view().map(({ name, enabled }) => [name, enabled]), [
+    ['find-skills', true], ['frontend-design', true], ['skill-creator', true],
+  ])
+  assert.equal(await readFile(existing, 'utf8'), customized)
+  await library.setEnabled('find-skills', false)
+  await library.remove('skill-creator')
+  await installBundledSkills(profile)
+  await library.load()
+  assert.deepEqual(library.view().map(({ name, enabled }) => [name, enabled]), [['find-skills', false], ['frontend-design', true]])
+  assert.equal(await readFile(existing, 'utf8'), customized)
+})
 
 test('ZIP imports preserve the skill document, executable scripts and nested assets', async (t) => {
   const { library, agentDir } = await fixture(t)
