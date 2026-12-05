@@ -22,8 +22,8 @@
     "semver": "^7.7.3"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "node-pty": "1.1.0",
     "ws": "^8.22.0"
   },
