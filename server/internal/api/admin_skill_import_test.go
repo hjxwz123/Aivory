@@ -3,6 +3,7 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
@@ -254,10 +255,15 @@ func importDeps(t *testing.T) Deps {
 // assets resolvable through validateSkillAssets (what the sandbox stager runs).
 func TestImportSkillArchiveEndToEnd(t *testing.T) {
 	d := importDeps(t)
-	data := buildZip(t, map[string]string{
-		"pdf-tools-main/SKILL.md":         sampleSkillMD,
-		"pdf-tools-main/scripts/build.py": "print('build')",
-	})
+	contents := map[string]string{
+		"scripts/build.py":  "print('build')",
+		"images/sample.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR",
+	}
+	archive := map[string]string{"pdf-tools-main/SKILL.md": sampleSkillMD}
+	for name, content := range contents {
+		archive["pdf-tools-main/"+name] = content
+	}
+	data := buildZip(t, archive)
 
 	body, contentType := multipartSkillArchive(t, "pdf-tools.zip", data)
 	req := httptest.NewRequest(http.MethodPost, "/api/admin/skills/import-archive", body)
@@ -268,14 +274,14 @@ func TestImportSkillArchiveEndToEnd(t *testing.T) {
 		t.Fatalf("import=%d %s", rec.Code, rec.Body.String())
 	}
 	preview := decodePreview(t, rec)
-	if preview.Name != "pdf-tools" || preview.Instructions == "" || len(preview.Assets) != 1 {
+	if preview.Name != "pdf-tools" || preview.Instructions == "" || len(preview.Assets) != len(contents) {
 		t.Fatalf("preview=%+v", preview)
 	}
-
-	// The staged asset file really exists where the descriptor claims.
-	asset := preview.Assets[0]
-	if info, err := os.Stat(asset.StoragePath); err != nil || info.Size() != int64(len("print('build')")) {
-		t.Fatalf("asset stat err=%v info=%v path=%s", err, info, asset.StoragePath)
+	for _, asset := range preview.Assets {
+		data, err := os.ReadFile(asset.StoragePath)
+		if want, ok := contents[asset.Filename]; err != nil || !ok || string(data) != want {
+			t.Fatalf("staged asset %s: %v", asset.Filename, err)
+		}
 	}
 
 	// Save via the normal admin endpoint (validateSkillAssets re-check).
@@ -311,8 +317,38 @@ func TestImportSkillArchiveEndToEnd(t *testing.T) {
 
 	// The stager resolves assets exactly like validateSkillAssets does.
 	rows, err := store.ListSkillAssets(t.Context(), d.DB, saved.ID)
-	if err != nil || len(rows) != 1 || rows[0].Filename != "scripts/build.py" {
+	if err != nil || len(rows) != len(contents) {
 		t.Fatalf("listed=%+v err=%v", rows, err)
+	}
+
+	// Work mode downloads scripts and images with the original bytes and paths.
+	mustExec(t, d.DB, `INSERT INTO users(id,email,password_hash,role,status) VALUES('member','member@example.test','h','user','active')`)
+	req = libraryRequestWithPath(t, http.MethodGet, "/api/work/skills/"+saved.ID+"/files", "", "member", saved.ID)
+	type download struct {
+		Files     []workSkillFile `json:"files"`
+		Truncated bool            `json:"truncated"`
+	}
+	files := func() download {
+		rec := httptest.NewRecorder()
+		workSkillFilesHandler(d, rec, req)
+		return decodeMCPAdminResponse[download](t, rec, http.StatusOK)
+	}
+	got := files()
+	if got.Truncated || len(got.Files) != len(contents) {
+		t.Fatalf("work skill download=%+v", got)
+	}
+	for _, file := range got.Files {
+		want, ok := contents[file.Path]
+		if !ok || file.Data != base64.StdEncoding.EncodeToString([]byte(want)) {
+			t.Fatalf("work skill asset=%+v", file)
+		}
+		delete(contents, file.Path)
+	}
+	if err := os.Remove(rows[0].StoragePath); err != nil {
+		t.Fatal(err)
+	}
+	if got := files(); !got.Truncated || len(got.Files) != 1 {
+		t.Fatalf("missing asset not reported: %+v", got)
 	}
 }
 

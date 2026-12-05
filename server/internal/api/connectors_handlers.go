@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"aivory/server/internal/fileguard"
@@ -24,19 +24,17 @@ import (
 // endpoints (Tencent Docs, DingTalk, Feishu, WeCom…) and administrators add
 // more. A member connects one with their own token or personal link, which
 // creates a personal MCP service: chat mode uses it like any other user MCP
-// service, and desktop work mode reaches it through /api/work/tools.
+// service, and desktop work mode discovers it through /api/work/tools.
 
 var (
 	errConnectorField    = errors.New("connector_field_required")
 	errConnectorURL      = errors.New("connector_url_invalid")
 	errConnectorDisabled = errors.New("connector_disabled")
-	errWorkToolNotFound  = errors.New("work_tool_not_found")
 )
 
 const (
 	connectorFieldsMax     = 8
 	connectorValueMaxBytes = 4 << 10
-	workToolCallTimeout    = 3 * time.Minute
 	workSkillFileMaxBytes  = 2 << 20
 	workSkillFilesMaxBytes = 8 << 20
 	workSkillFilesMaxCount = 200
@@ -558,17 +556,12 @@ func workMCPTools(d Deps, r *http.Request) ([]llm.MCPToolDef, error) {
 	return allowed, nil
 }
 
-func workSkillAssets(ctx context.Context, d Deps, skillID string) []store.SkillAsset {
-	assets, _ := store.ListSkillAssets(ctx, d.DB, skillID)
-	return assets
-}
-
 // workSkills lists the administrator skills the member's group allows plus the
 // member's own skills. A personal copy of an administrator skill replaces it.
-func workSkills(d Deps, r *http.Request) ([]workSkillResponse, map[string]string, error) {
+func workSkills(d Deps, r *http.Request) ([]workSkillResponse, map[string][]store.SkillAsset, error) {
 	permissions, err := requestPermissions(d, r)
 	if err != nil || !permissions.AllowSkills {
-		return []workSkillResponse{}, map[string]string{}, nil
+		return []workSkillResponse{}, nil, err
 	}
 	ctx := r.Context()
 	userSkills, err := store.ListUserSkills(ctx, d.DB, authUser(r).ID)
@@ -580,16 +573,18 @@ func workSkills(d Deps, r *http.Request) ([]workSkillResponse, map[string]string
 		return nil, nil, err
 	}
 	copied := map[string]bool{}
-	assetSource := map[string]string{}
+	assetsBySkill := map[string][]store.SkillAsset{}
 	result := []workSkillResponse{}
 	for _, skill := range userSkills {
 		files := 0
 		if skill.SourceSkillID != "" {
 			copied[skill.SourceSkillID] = true
-			if assets := workSkillAssets(ctx, d, skill.SourceSkillID); len(assets) > 0 {
-				files = len(assets)
-				assetSource[skill.ID] = skill.SourceSkillID
+			assets, err := store.ListSkillAssets(ctx, d.DB, skill.SourceSkillID)
+			if err != nil {
+				return nil, nil, err
 			}
+			files = len(assets)
+			assetsBySkill[skill.ID] = assets
 		}
 		result = append(result, workSkillResponse{
 			ID: skill.ID, Source: "user", Name: skill.Name, Description: skill.Description, Icon: skill.Icon,
@@ -600,16 +595,17 @@ func workSkills(d Deps, r *http.Request) ([]workSkillResponse, map[string]string
 		if copied[skill.ID] || !store.ResourcePolicyAllows(permissions.Skills, skill.ID) {
 			continue
 		}
-		files := len(workSkillAssets(ctx, d, skill.ID))
-		if files > 0 {
-			assetSource[skill.ID] = skill.ID
+		assets, err := store.ListSkillAssets(ctx, d.DB, skill.ID)
+		if err != nil {
+			return nil, nil, err
 		}
+		assetsBySkill[skill.ID] = assets
 		result = append(result, workSkillResponse{
 			ID: skill.ID, Source: "admin", Name: skill.Name, Description: skill.Description, Icon: skill.Icon,
-			Instructions: skill.Instructions, Files: files, Version: skill.UpdatedAt,
+			Instructions: skill.Instructions, Files: len(assets), Version: skill.UpdatedAt,
 		})
 	}
-	return result, assetSource, nil
+	return result, assetsBySkill, nil
 }
 
 func listWorkToolsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
@@ -657,99 +653,53 @@ func listWorkToolsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"servers": servers, "skills": skills, "features": workFeatures(r.Context(), d, authUser(r).ID)})
 }
 
-// callWorkToolHandler runs one MCP function for the desktop agent. The tool
-// must be in the member's current catalog; Registry.Run then re-checks the
-// service row, its owner and the group policy before any network request.
-func callWorkToolHandler(d Deps, w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name      string          `json:"name"`
-		Arguments json.RawMessage `json:"arguments"`
-	}
-	if err := decodeJSON(r, &body); err != nil || strings.TrimSpace(body.Name) == "" {
-		writeError(w, http.StatusBadRequest, errInvalidInput)
-		return
-	}
-	arguments := body.Arguments
-	if len(arguments) == 0 || string(arguments) == "null" {
-		arguments = json.RawMessage(`{}`)
-	}
-	var object map[string]json.RawMessage
-	if json.Unmarshal(arguments, &object) != nil {
-		writeError(w, http.StatusBadRequest, errInvalidInput)
-		return
-	}
-	definitions, err := workMCPTools(d, r)
-	if err != nil {
-		writeError(w, http.StatusForbidden, err)
-		return
-	}
-	found := false
-	for _, definition := range definitions {
-		if definition.Name == body.Name {
-			found = true
-			break
-		}
-	}
-	if !found {
-		writeError(w, http.StatusNotFound, errWorkToolNotFound)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), workToolCallTimeout)
-	defer cancel()
-	tc := &llm.ToolContext{UserID: authUser(r).ID, DB: d.DB, BuiltinTools: map[string]bool{body.Name: true}}
-	output, _, err := d.Tools.Run(ctx, body.Name, arguments, tc)
-	if err != nil {
-		// A failed remote call is a normal tool result for the agent, not an HTTP
-		// failure: report it so the model can react.
-		message, _ := truncateRunes(err.Error(), 4000)
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": message})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": output})
-}
-
 type workSkillFile struct {
 	Path string `json:"path"`
 	Data string `json:"data"`
 }
 
 // workSkillFilesHandler returns a skill's packaged files so the desktop can
-// stage them beside SKILL.md. Images and oversized files are left out.
+// stage them beside SKILL.md. Report any assets omitted from the local copy.
 func workSkillFilesHandler(d Deps, w http.ResponseWriter, r *http.Request) {
-	_, assetSource, err := workSkills(d, r)
+	_, assetsBySkill, err := workSkills(d, r)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	sourceID, ok := assetSource[pathParam(r, "id")]
-	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"files": []workSkillFile{}, "truncated": false})
 		return
 	}
 	base := filepath.Join(d.Config.UploadDir, skillAssetsSubdir)
 	files := []workSkillFile{}
 	total := 0
 	truncated := false
-	for _, asset := range workSkillAssets(r.Context(), d, sourceID) {
+	for _, asset := range assetsBySkill[pathParam(r, "id")] {
 		if len(files) >= workSkillFilesMaxCount {
 			truncated = true
 			break
 		}
 		rel, ok := fileguard.SanitizeRelPath(asset.Filename)
-		if !ok || strings.HasPrefix(strings.ToLower(asset.MimeType), "image/") {
+		if !ok {
+			truncated = true
 			continue
 		}
 		safe, err := fileguard.ResolveExisting(asset.StoragePath, base)
 		if err != nil {
-			continue
-		}
-		info, err := os.Stat(safe)
-		if err != nil || info.Size() > workSkillFileMaxBytes || total+int(info.Size()) > workSkillFilesMaxBytes {
 			truncated = true
 			continue
 		}
-		data, err := os.ReadFile(safe)
+		limit := int64(min(workSkillFileMaxBytes, workSkillFilesMaxBytes-total))
+		info, err := os.Stat(safe)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+			truncated = true
+			continue
+		}
+		file, err := os.Open(safe)
 		if err != nil {
+			truncated = true
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(file, limit+1))
+		file.Close()
+		if err != nil || int64(len(data)) > limit {
+			truncated = true
 			continue
 		}
 		total += len(data)

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"aivory/server/internal/config"
+	"aivory/server/internal/llm"
 	"aivory/server/internal/mcp"
 	"aivory/server/internal/store"
 	toolregistry "aivory/server/internal/tools"
@@ -88,7 +89,6 @@ func TestConnectorsSeedAdminManageAndMemberConnect(t *testing.T) {
 	mx.handle(http.MethodPost, "/api/me/connectors/:id/connect", wrap(d, connectMyConnectorHandler))
 	mx.handle(http.MethodDelete, "/api/me/connectors/:id", wrap(d, disconnectMyConnectorHandler))
 	mx.handle(http.MethodGet, "/api/work/tools", wrap(d, listWorkToolsHandler))
-	mx.handle(http.MethodPost, "/api/work/tools/call", wrap(d, callWorkToolHandler))
 	request := func(method, path, body, userID string) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
 		mx.ServeHTTP(recorder, libraryRequest(t, method, path, body, userID))
@@ -170,7 +170,7 @@ func TestConnectorsSeedAdminManageAndMemberConnect(t *testing.T) {
 	}
 	bridge.mu.Unlock()
 
-	// Work mode sees the connected service and calls it through the registry.
+	// Work mode discovers the connector without receiving its saved credentials.
 	var catalog struct {
 		Servers []workServerResponse `json:"servers"`
 	}
@@ -185,22 +185,22 @@ func TestConnectorsSeedAdminManageAndMemberConnect(t *testing.T) {
 	if strings.Contains(catalogRecorder.Body.String(), "secret-1") {
 		t.Fatal("catalog leaked a credential")
 	}
-	toolName := catalog.Servers[0].Tools[0].Name
-	callRecorder := request(http.MethodPost, "/api/work/tools/call", `{"name":"`+toolName+`","arguments":{"id":"doc-7"}}`, "u1")
-	if callRecorder.Code != http.StatusOK || !strings.Contains(callRecorder.Body.String(), `"output":"Quarterly plan"`) {
-		t.Fatalf("call: %d %s", callRecorder.Code, callRecorder.Body.String())
+	// Chat still executes the connector through the server's tool registry.
+	tools := registry.ListMCP("", "u1", "")
+	if len(tools) != 1 {
+		t.Fatalf("chat MCP tools: %+v", tools)
+	}
+	name := tools[0].Name
+	tc := &llm.ToolContext{UserID: "u1", DB: db, BuiltinTools: map[string]bool{name: true}}
+	output, _, err := registry.Run(t.Context(), name, []byte(`{"id":"doc-7"}`), tc)
+	if err != nil || output != "Quarterly plan" {
+		t.Fatalf("chat tool output=%q err=%v", output, err)
 	}
 	bridge.mu.Lock()
 	if len(bridge.calls) != 1 || bridge.calls[0] != `fetch-doc {"id":"doc-7"}` {
 		t.Fatalf("bridge calls: %v", bridge.calls)
 	}
 	bridge.mu.Unlock()
-	if recorder := request(http.MethodPost, "/api/work/tools/call", `{"name":"`+toolName+`","arguments":{}}`, "u2"); recorder.Code != http.StatusNotFound {
-		t.Fatalf("another member called the tool: %d %s", recorder.Code, recorder.Body.String())
-	}
-	if recorder := request(http.MethodPost, "/api/work/tools/call", `{"name":"`+toolName+`","arguments":[1]}`, "u1"); recorder.Code != http.StatusBadRequest {
-		t.Fatalf("non-object arguments: %d", recorder.Code)
-	}
 
 	// Reconnecting replaces the service; disconnecting removes it.
 	again := decodeMCPAdminResponse[memberConnector](t, request(http.MethodPost, "/api/me/connectors/"+created.ID+"/connect", `{"values":{"token":"secret-2"}}`, "u1"), http.StatusOK)
