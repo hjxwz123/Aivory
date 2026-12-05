@@ -416,16 +416,27 @@ class AgentBridge {
     }
   }
 
-  updateCredentials(update) {
+  updateCredentials(update, apply) {
     return this.queueCredentialWrite(async () => {
       const previous = await this.loadCredentials()
       const next = structuredClone(previous)
       // These maps accept provider identifiers such as "__proto__" only as keys.
       next.keys = Object.assign(Object.create(null), next.keys)
       next.oauth = Object.assign(Object.create(null), next.oauth)
-      update(next)
+      await update(next)
       await this.writeCredentials(next)
       this.credentials = Promise.resolve(next)
+      if (apply) {
+        try {
+          await apply(next)
+        } catch (error) {
+          await this.writeCredentials(previous)
+          this.credentials = Promise.resolve(previous)
+          // An IPC timeout can arrive after the host applied the change.
+          await apply(previous).catch(() => this.log.warn?.('agent: could not restore the previous provider in the running host'))
+          throw error
+        }
+      }
     })
   }
 
@@ -462,6 +473,7 @@ class AgentBridge {
   }
 
   async listCustomProviders() {
+    await this.credentialWrites
     const store = await this.loadCredentials()
     return store.custom.map((provider) => ({
       id: provider.id, name: provider.name, baseUrl: provider.baseUrl, api: provider.api,
@@ -480,33 +492,43 @@ class AgentBridge {
       }))
       .filter((model) => model.id)
     if (models.length === 0) throw new BridgeError('invalid_input', 'Add at least one model id')
-    const store = await this.loadCredentials()
-    const previous = store.custom.find((provider) => provider.id === id)
-    const key = typeof params.apiKey === 'string' && params.apiKey.trim() ? cleanKey(params.apiKey) : (previous?.key ?? null)
-    const next = {
+    const provider = {
       id,
       name: typeof params.name === 'string' && params.name.trim() ? params.name.trim().slice(0, 100) : id,
       baseUrl: (typeof params.baseUrl === 'string' ? params.baseUrl.trim().slice(0, 2048) : '') || DEFAULT_URLS[params.api] || '',
       api: params.api,
       models,
-      key,
     }
-    // The host validates the definition (URL, id clashes) before it is stored.
-    await this.hostCall('providers.registerCustom', this.customForHost(next))
-    await this.updateCredentials((current) => {
-      current.custom = [next, ...current.custom.filter((provider) => provider.id !== id)]
-      if (next.key && current.legacy?.custom) delete current.legacy.custom[id]
-    })
+    const key = typeof params.apiKey === 'string' && params.apiKey.trim() ? cleanKey(params.apiKey) : null
+    await this.changeCustom(id, provider, key)
     return { ok: true, persistent: true }
   }
 
   async deleteCustom(id) {
-    await this.updateCredentials((store) => {
-      store.custom = store.custom.filter((provider) => provider.id !== id)
-      if (store.legacy?.custom) delete store.legacy.custom[id]
-    })
-    if (this.child) await this.hostCall('providers.unregisterCustom', { id })
+    await this.changeCustom(id, null)
     return { ok: true }
+  }
+
+  async changeCustom(id, provider, key) {
+    // Startup replays the credential file. Wait for it outside the write queue.
+    const child = await (provider ? this.ensureHost() : this.hostReady?.catch(() => null))
+    await this.updateCredentials(async (store) => {
+      const previous = store.custom.find((item) => item.id === id)
+      store.custom = store.custom.filter((item) => item.id !== id)
+      if (provider) {
+        const next = { ...provider, key: key ?? previous?.key ?? null }
+        await this.send_(child, 'providers.validateCustom', this.customForHost(next))
+        store.custom.unshift(next)
+        if (!next.key) return
+      }
+      if (store.legacy?.custom) delete store.legacy.custom[id]
+    }, async (store) => {
+      // A replacement host waits for this write and replays the committed file.
+      if (!child || child !== this.child) return
+      const saved = store.custom.find((item) => item.id === id)
+      if (saved) await this.send_(child, 'providers.registerCustom', this.customForHost(saved))
+      else await this.send_(child, 'providers.unregisterCustom', { id })
+    })
   }
 
   // ---- Workspaces ---------------------------------------------------------------------

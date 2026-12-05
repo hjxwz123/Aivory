@@ -151,16 +151,20 @@ test('a task started with or switched to a preset takes its model, permission an
   assert.equal(view.preset, 'Review')
   const { sessionId } = view
   await host.ask(sessionId, 'hi')
-  assert.equal(requests.at(-1).model, 'mock-2')
-  assert.match(systemText(requests.at(-1)), /<preset_instructions>\nOnly review\. Never edit files\.\n<\/preset_instructions>/)
+  const lastTurn = () => requests.findLast((request) => request.tools?.length)
+  assert.equal(lastTurn().model, 'mock-2')
+  assert.match(systemText(lastTurn()), /<preset_instructions>\nOnly review\. Never edit files\.\n<\/preset_instructions>/)
 
   // Switching keeps the model when the preset names none.
   const state = await host.call('session.setPreset', { sessionId, name: 'Plan' })
   assert.deepEqual([state.preset, state.permission, state.model.id, state.modelMissing], ['Plan', 'plan', 'mock-2', false])
   await host.ask(sessionId, 'again')
-  assert.match(systemText(requests.at(-1)), /Plan before acting\./)
+  assert.match(systemText(lastTurn()), /Plan before acting\./)
 
   await host.call('presets.save', { name: 'Elsewhere', preset: { provider: 'gone', model: 'x' } })
+  await assert.rejects(host.call('sessions.create', { preset: 'Elsewhere' }), { code: 'model_not_found' })
+  const override = await host.call('sessions.create', { preset: 'Elsewhere', provider: 'mock', modelId: 'mock-1' })
+  assert.deepEqual([override.model.provider, override.model.id], ['mock', 'mock-1'])
   assert.equal((await host.call('session.setPreset', { sessionId, name: 'Elsewhere' })).modelMissing, true)
   assert.equal((await host.call('session.setPreset', { sessionId, name: null })).preset, null)
   await assert.rejects(host.call('session.setPreset', { sessionId, name: 'Missing' }), { code: 'preset_not_found' })

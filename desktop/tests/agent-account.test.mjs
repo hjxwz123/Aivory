@@ -154,6 +154,12 @@ test('account models go to the server relay with the work key and report credits
   // Each request names its task so the relay can keep it on one channel.
   assert.equal(chatRequest.session, chat.sessionId)
 
+  const title = await host.waitFor(({ event, data }) => event === 'tool.call' && data.name === 'aivory:generate_title')
+  assert.deepEqual(title.data.arguments, { text: 'Hello account' })
+  await host.call('tools.respond', { requestId: title.data.requestId, ok: true, result: { title: 'Account greeting' } })
+  await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === chat.sessionId && data.name === 'Account greeting')
+  assert.equal(requests.length, 1)
+
   // Anthropic models use /api/work so the SDK's /v1/messages lands on the relay.
   const claude = await host.call('sessions.create', { provider: 'aivory', modelId: 'aivory-claude', thinkingLevel: 'off' })
   await host.call('session.prompt', { sessionId: claude.sessionId, text: 'Hello Claude' })
@@ -200,6 +206,16 @@ test('account models go to the server relay with the work key and report credits
   await reply(flash.sessionId, 'Gemini says hi')
   const flashRequest = requests.find(({ url }) => url.startsWith('/api/work/v1beta/models/studio-flash:'))
   assert.deepEqual(flashRequest.body.generationConfig.thinkingConfig, { includeThoughts: true, thinkingBudget: 2048 })
+
+  for (const [task, url, answer] of [
+    [chat, chatRequest.url, 'Account hello'],
+    [flash, flashRequest.url, 'Gemini says hi'],
+  ]) {
+    const handoff = await host.call('sessions.handoff', { sessionId: task.sessionId, goal: 'Continue this task' })
+    assert.equal(handoff.draft, answer)
+    assert.equal(requests.at(-1).url, url)
+    assert.equal(requests.at(-1).signed, true)
+  }
 
   // A new key replaces the old one; clearing the account removes its models.
   await host.call('providers.registerAccount', { server: origin, apiKey: 'work-key-2', signingKey, models: [{ id: 'aivory-chat', api: 'openai-completions' }] })

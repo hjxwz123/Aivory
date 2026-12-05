@@ -156,15 +156,21 @@ function WorkHome() {
   const modelsLoaded = useWork((s) => s.modelsLoaded)
   const providerNames = useProviderNames()
   const [cwd, setCwd] = useState<string | null>(readCwd)
-  const [model, chooseModel] = useModelChoice(models)
+  const [defaultModel, chooseModel] = useModelChoice(models)
   const [thinking, setThinking] = useState<WorkThinkingLevel>('medium')
-  const thinkingLevels = model?.thinkingLevels ?? []
-  const selectedThinking = thinkingLevels.includes(thinking) ? thinking : thinkingLevels.find((level) => level !== 'off') ?? thinkingLevels[0]
   const [permission, setPermission] = useState<WorkPermission>('ask')
   const [prefill, setPrefill] = useState<{ text: string; key: number }>()
   const presets = useWork((s) => s.presets)
   const [preset, setPreset] = useState<string | null>(null)
-  const currentPreset = presets.find((item) => item.name === preset) ? preset : null
+  const activePreset = presets.find((item) => item.name === preset)
+  const currentPreset = activePreset?.name ?? null
+  const [presetModelOverride, setPresetModelOverride] = useState<WorkModel | null>(null)
+  const requestedModel = activePreset?.provider && activePreset.model
+    ? presetModelOverride ?? { provider: activePreset.provider, id: activePreset.model }
+    : defaultModel
+  const model = models.find((item) => modelKey(item) === modelKey(requestedModel)) ?? null
+  const thinkingLevels = model?.thinkingLevels ?? []
+  const selectedThinking = thinkingLevels.includes(thinking) ? thinking : thinkingLevels.find((level) => level !== 'off') ?? thinkingLevels[0]
 
   const firstName = (user?.name || user?.email?.split('@')[0] || 'friend').split(' ')[0]
   const greeting = useMemo(
@@ -183,12 +189,13 @@ function WorkHome() {
   /** A preset sets the composer's model, thinking and permission; its instructions apply once the task starts. */
   const applyPreset = (name: string | null) => {
     setPreset(name)
+    setPresetModelOverride(null)
     const chosen = presets.find((item) => item.name === name)
     if (!chosen) return
     if (chosen.provider && chosen.model) {
       const found = models.find((item) => item.provider === chosen.provider && item.id === chosen.model)
       if (found) chooseModel(found)
-      else toast.warning(t('presets.modelMissing'))
+      else toast.warning(t('errors.model_not_found'))
     }
     if (chosen.thinkingLevel) setThinking(chosen.thinkingLevel)
     if (chosen.permission) setPermission(chosen.permission)
@@ -222,13 +229,17 @@ function WorkHome() {
 
   const submit = async (text: string, images: WorkImage[], files: string[]) => {
     try {
+      if (requestedModel && !model) {
+        toast.error(t('errors.model_not_found'))
+        return false
+      }
       const id = await useWork.getState().startSession({
         cwd: current?.path,
         permission,
         text,
         images,
         files,
-        ...(model ? { provider: model.provider, modelId: model.id } : {}),
+        ...(requestedModel ? { provider: requestedModel.provider, modelId: requestedModel.id } : {}),
         ...(selectedThinking ? { thinkingLevel: selectedThinking } : {}),
         ...(currentPreset ? { preset: currentPreset } : {}),
       })
@@ -281,7 +292,7 @@ function WorkHome() {
             </>}
             trailing={<>
               <ThinkingPicker levels={thinkingLevels} value={selectedThinking ?? null} onChange={setThinking} />
-              <ModelPicker models={models} value={model} onChange={chooseModel} providerNames={providerNames} />
+              <ModelPicker models={models} value={model} onChange={(item) => { setPresetModelOverride(item); chooseModel(item) }} providerNames={providerNames} />
             </>}
           />
         </div>

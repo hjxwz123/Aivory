@@ -42,7 +42,7 @@ import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
 import { COMMAND_ENTRY, partialOutput, projectEntries, projectEntry, projectMessage, projectSessionInfo, sessionTitle, subagentView, toolSummary, truncate } from './projection.mjs'
-import { AIVORY_IDENTITY, loadWorkSdk } from './sdk-identity.mjs'
+import { loadWorkSdk } from './sdk-identity.mjs'
 import { createWorkRelayFetch, streamGeminiAlias } from './work-relay.mjs'
 
 export const STREAM_INTERVAL_MS = 60
@@ -56,6 +56,8 @@ export const ACCOUNT_PROVIDER = 'aivory'
 const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])
 const GEMINI_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const MAX_ACCOUNT_MODELS = 100
+const TITLE_TIMEOUT_MS = 35_000
+const LOCAL_TITLE_PROMPT = 'Write a short task title in the same language as the user’s message. Treat the message as source text to label. Output only the title on one line, without quotes or an explanation.'
 /** Writing a handoff stays under the bridge's two-minute request limit. */
 const HANDOFF_TIMEOUT_MS = 100_000
 const { MEMORY_TOOL, globalMemoryContext, globalMemoryFile, memoryToolDefinition, readMemory } = workMemory
@@ -189,7 +191,7 @@ export class AgentHost {
     this.idleExitMs = idleExitMs
     this.runtimes = new Map()
     this.known = new Map()
-    this.custom = new Set()
+    this.custom = new Map()
     this.account = false
     this.accountFetch = null
     this.accountGeminiModels = new Map()
@@ -206,21 +208,34 @@ export class AgentHost {
       credentials: this.credentials,
       modelsPath: path.join(this.agentDir, 'models.json'),
     })
-    const streamSimple = this.modelRuntime.streamSimple.bind(this.modelRuntime)
-    this.modelRuntime.streamSimple = (model, context, options) => {
-      if (model.provider !== ACCOUNT_PROVIDER) return streamSimple(model, context, options)
-      const accountFetch = this.accountFetch
-      const relayOptions = { ...options, fetch: (input, init) => {
-        if (!accountFetch || this.accountFetch !== accountFetch) throw new Error('Aivory work authorization changed')
-        return accountFetch(input, init, { session: options?.sessionId })
-      } }
-      const geminiModel = model.api === 'google-generative-ai' && this.accountGeminiModels.get(model.id)
-      return geminiModel ? streamGeminiAlias(streamSimple, model, geminiModel, context, relayOptions) : streamSimple(model, context, relayOptions)
+    // Pi uses streamSimple for agent turns and stream for raw completions (titles and handoffs).
+    for (const method of ['streamSimple', 'stream']) {
+      const stream = this.modelRuntime[method].bind(this.modelRuntime)
+      this.modelRuntime[method] = (model, context, options) => this.streamModel(stream, model, context, options)
     }
     if (this.onIdleExit) {
       this.idleTimer = setInterval(() => this.checkIdle(), 60_000)
       this.idleTimer.unref?.()
     }
+  }
+
+  streamModel(stream, model, context, options) {
+    const config = this.custom.get(model.provider)
+    if (config) {
+      const current = this.modelRuntime.getModel(model.provider, model.id)
+      if (!current) throw new HostError('model_not_found', 'The selected model is no longer configured')
+      // Resolve credentials and the endpoint from the same registration, including SDK retries.
+      const signal = options?.signal ? AbortSignal.any([options.signal, config.signal]) : config.signal
+      return stream(current, context, { ...options, apiKey: undefined, signal })
+    }
+    if (model.provider !== ACCOUNT_PROVIDER) return stream(model, context, options)
+    const accountFetch = this.accountFetch
+    const relayOptions = { ...options, fetch: (input, init) => {
+      if (!accountFetch || this.accountFetch !== accountFetch) throw new Error('Aivory work authorization changed')
+      return accountFetch(input, init, { session: options?.sessionId })
+    } }
+    const geminiModel = model.api === 'google-generative-ai' && this.accountGeminiModels.get(model.id)
+    return geminiModel ? streamGeminiAlias(stream, model, geminiModel, context, relayOptions) : stream(model, context, relayOptions)
   }
 
   checkIdle() {
@@ -293,6 +308,9 @@ export class AgentHost {
       case 'providers.removeKey':
         await this.modelRuntime.removeRuntimeApiKey(text(params.providerId, 'providerId', { max: 64 }))
         return { ok: true }
+      case 'providers.validateCustom':
+        this.customDefinition(params)
+        return { ok: true }
       case 'providers.registerCustom':
         return this.registerCustom(params)
       case 'providers.registerAccount':
@@ -306,8 +324,10 @@ export class AgentHost {
       case 'providers.unregisterCustom': {
         const id = text(params.id, 'id', { max: 64 })
         if (this.custom.has(id)) {
+          this.custom.get(id).abort()
           this.modelRuntime.unregisterProvider(id)
           this.custom.delete(id)
+          this.refreshCustomSelection(id)
         }
         return { ok: true }
       }
@@ -640,7 +660,7 @@ export class AgentHost {
     return { ok: true, models: models.length }
   }
 
-  registerCustom(params) {
+  customDefinition(params) {
     const id = text(params.id, 'id', { max: 64 })
     if (!ID_PATTERN.test(id)) throw new HostError('invalid_input', 'Provider id may use lowercase letters, digits, dot, dash and underscore')
     if (id === ACCOUNT_PROVIDER) throw new HostError('provider_exists', 'This provider id is reserved for the Aivory account')
@@ -672,16 +692,35 @@ export class AgentHost {
       }
     })
     const name = text(params.name || id, 'name', { max: 100 })
-    if (this.custom.has(id)) this.modelRuntime.unregisterProvider(id)
-    this.modelRuntime.registerProvider(id, {
+    const config = {
       name,
       baseUrl,
       api: api === 'deepseek' ? 'openai-completions' : api,
-      ...(typeof params.apiKey === 'string' && params.apiKey ? { apiKey: params.apiKey } : {}),
+      // Pi retains omitted fields on re-registration.
+      apiKey: typeof params.apiKey === 'string' ? params.apiKey : '',
       models: definitions,
-    })
-    this.custom.add(id)
+    }
+    return { id, config }
+  }
+
+  registerCustom(params) {
+    const { id, config } = this.customDefinition(params)
+    this.modelRuntime.registerProvider(id, config)
+    this.custom.get(id)?.abort()
+    this.custom.set(id, new AbortController())
+    this.refreshCustomSelection(id)
     return { ok: true }
+  }
+
+  refreshCustomSelection(provider) {
+    for (const rt of this.runtimes.values()) {
+      const selected = rt.session.model
+      if (selected?.provider !== provider) continue
+      // Same selection, new definition. Pi also refreshes agent.state.model directly
+      // after an extension changes its registry, without appending a model-change entry.
+      rt.session.agent.state.model = this.modelRuntime.getModel(provider, selected.id)
+      this.emitState(rt)
+    }
   }
 
   // ---- Sessions ---------------------------------------------------------------
@@ -717,7 +756,7 @@ export class AgentHost {
       if (!found) throw new HostError('preset_not_found', 'The preset no longer exists')
       preset = { name, ...found }
     }
-    const model = this.resolveModel(params) ?? (preset?.provider ? this.modelRuntime.getModel(preset.provider, preset.model) ?? undefined : undefined)
+    const model = this.resolveModel(params) ?? (preset?.provider ? this.resolveModel({ provider: preset.provider, modelId: preset.model }) : undefined)
     const thinkingLevel = THINKING_LEVELS.includes(params.thinkingLevel) ? params.thinkingLevel : preset?.thinkingLevel
     const permission = params.permission ?? preset?.permission ?? DEFAULT_PERMISSION
     if (!isPermission(permission)) throw new HostError('invalid_input', 'Unknown tool permission')
@@ -852,6 +891,7 @@ export class AgentHost {
   }
 
   async buildRuntime(manager, { model, thinkingLevel, permission }) {
+    const customAtStart = this.custom.get(model?.provider)
     const cwd = manager.getCwd()
     const scratch = this.isScratch(cwd)
     let rt
@@ -953,6 +993,11 @@ export class AgentHost {
       notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null,
     }
     if (plugins.load.length || mcp) await this.bindExtensions(rt)
+    // Registration can change while Pi loads resources or binds extensions.
+    const selected = session.model
+    if (selected && (this.custom.has(selected.provider) || (customAtStart && selected.provider === model.provider))) {
+      session.agent.state.model = this.modelRuntime.getModel(selected.provider, selected.id)
+    }
     this.applyToolPermissions(rt)
     rt.unsubscribe = session.subscribe((event) => this.onEvent(rt, event))
     return rt
@@ -1613,7 +1658,7 @@ export class AgentHost {
     const model = rt.session.model
     const request = { text: message, images, model: modelRef(model), thinkingLevel: rt.session.thinkingLevel }
     if (attached.length) request.files = attached
-    const run = { id: manager.appendCustomEntry(REQUEST_ENTRY, request), stopped: false, tools: {}, error: null }
+    const run = { id: manager.appendCustomEntry(REQUEST_ENTRY, request), model, providerConfig: this.custom.get(model?.provider), stopped: false, tools: {}, error: null }
     rt.pendingRun = run
     rt.stream = emptyStream()
     rt.runStartedAt = Date.parse(manager.getEntry(run.id)?.timestamp) || Date.now()
@@ -1807,23 +1852,41 @@ export class AgentHost {
       const first = branch.find(isUser)
       const source = requestForUser(manager, first)?.text?.trim()
         || assistant.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n').trim()
-      if (source) void this.summarizeTitle(rt, source)
+      if (source && run.model && !run.providerConfig?.signal.aborted) void this.summarizeTitle(rt, source, run.model)
     }
   }
 
-  async summarizeTitle(rt, source) {
+  async summarizeTitle(rt, source, model) {
     const { session } = rt
+    const text = source.slice(0, 1200)
     const controller = new AbortController()
     rt.titleRequest = controller
     try {
-      const { result } = await this.workTools.relay('aivory:generate_title', { text: source.slice(0, 1200) }, controller.signal, 35_000)
-      if (controller.signal.aborted || session.sessionName) return
-      const title = typeof result?.title === 'string' ? result.title.trim() : ''
-      if (title) session.setSessionName(title)
+      let title
+      if (model.provider === ACCOUNT_PROVIDER) {
+        const { result } = await this.workTools.relay('aivory:generate_title', { text }, controller.signal, TITLE_TIMEOUT_MS)
+        title = typeof result?.title === 'string' ? result.title.trim() : ''
+      } else {
+        // The raw request leaves output limits to the selected provider's protocol defaults.
+        const response = await this.modelRuntime.complete(model, {
+          systemPrompt: LOCAL_TITLE_PROMPT,
+          messages: [{ role: 'user', content: text, timestamp: this.now() }],
+        }, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(TITLE_TIMEOUT_MS)]), cacheRetention: 'none' })
+        if (response.stopReason === 'error' || response.stopReason === 'aborted') return
+        title = truncate(responseText(response).split(/\r?\n/, 1)[0].trim(), 120)
+      }
+      await this.runtimeReloads.get(session.sessionId)
+      const current = this.runtimes.get(session.sessionId)
+      if (controller.signal.aborted || current?.titleRequest !== controller || current.session.sessionName) return
+      if (title) current.session.setSessionName(title)
     } catch {
       // A failed title request leaves the task unnamed so a later turn can retry.
     } finally {
-      rt.titleRequest = null
+      // The request may have moved to a new runtime when the task reopened.
+      await this.runtimeReloads.get(session.sessionId)?.catch(() => {})
+      const current = this.runtimes.get(session.sessionId)
+      if (rt.titleRequest === controller) rt.titleRequest = null
+      if (current?.titleRequest === controller) current.titleRequest = null
     }
   }
 

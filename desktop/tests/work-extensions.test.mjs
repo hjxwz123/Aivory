@@ -327,10 +327,11 @@ test('extensions load only when on and approved; their tools, commands and UI re
   assert.ok(toolNames(requests[0]).includes('greet'))
   await host.call('session.respondPermission', { sessionId, id: asked.data.approvals[0].id, allow: true })
   await host.waitFor(({ event, data }) => event === 'session.finished' && data.sessionId === sessionId)
-  assert.equal(String(toolResults(requests.at(-1))[0].content), 'Hello Ada')
+  const greetTurns = () => requests.filter((request) => toolNames(request).includes('greet'))
+  assert.equal(String(toolResults(greetTurns().at(-1))[0].content), 'Hello Ada')
 
   // A command asks through a card, notifies through a toast, and adds its message to the transcript.
-  const before = requests.length
+  const before = greetTurns().length
   const accepted = await host.call('session.prompt', { sessionId, text: '/wave Grace' })
   assert.equal(accepted.command, true)
   const dialog = await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === sessionId && data.questions.length > 0)
@@ -342,7 +343,7 @@ test('extensions load only when on and approved; their tools, commands and UI re
   const done = await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === sessionId && data.messages.some((message) => message.kind === 'custom'))
   const notices = done.data.messages.filter((message) => message.role === 'notice')
   assert.deepEqual(notices.map(({ kind, source, blocks }) => [kind, source ?? null, blocks[0].text]), [['command', null, '/wave Grace'], ['custom', 'greeter', 'Waved at Grace']])
-  assert.equal(requests.length, before, 'a command is not sent to the model')
+  assert.equal(greetTurns().length, before, 'a command is not sent to the model')
 
   // Edited files stop loading until reviewed again; read-only tasks leave extension tools out.
   writeFileSync(file, GREETER.replace('Hello', 'Bye'))
@@ -428,7 +429,8 @@ test('a subagent works in its own context, inside the task\'s permissions, and r
   assert.match(systemText(child), /Use tabs\./, 'the folder\'s instructions reach the subagent')
   assert.ok(!JSON.stringify(child.messages).includes('Ask a scout'), 'the subagent does not see the conversation')
   assert.ok(!host.events.some(({ event, data }) => event === 'session.state' && data.approvals?.length), 'reading the workspace needs no approval')
-  assert.match(String(toolResults(requests.at(-1))[0].content), /Scout says: secret plans/)
+  const lastParentTurn = requests.findLast((request) => toolNames(request).includes('subagent'))
+  assert.match(String(toolResults(lastParentTurn)[0].content), /Scout says: secret plans/)
 
   const settled = await host.call('session.get', { sessionId: view.sessionId })
   const result = settled.messages.find((message) => message.role === 'tool' && message.toolName === 'subagent')
