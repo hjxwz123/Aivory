@@ -99,7 +99,9 @@
       "subagent": "Subagent",
       "todo": "To-do",
       "submit_plan": "Plan",
-      "github_issue": "GitHub issue"
+      "github_issue": "GitHub issue",
+      "codemode": "Run script",
+      "tool_search": "Find tools"
     },
     "model": "Model",
     "thinkingLevel": "Thinking",
@@ -162,7 +164,10 @@
     "tokenBreakdown": "{{input}} in · {{output}} out",
     "elapsed": "Time taken",
     "commandRan": "Command you ran",
-    "extensionMessage": "Extension message"
+    "extensionMessage": "Extension message",
+    "scriptCalls_one": "Called {{count}} tool",
+    "scriptCalls_other": "Called {{count}} tools",
+    "scriptCallsIncomplete": "some calls not recorded"
   },
   "settings": {
     "title": "Work models and keys",
@@ -847,7 +852,11 @@
     "folderAgentsHint": "These agents come from the folder itself. In Ask mode you confirm each one before it first runs.",
     "agentTools": "Tools: {{tools}}",
     "agentAllTools": "Tools: same as the task",
-    "workflows": "Type / in the message box to run a workflow:"
+    "workflows": "Type / in the message box to run a workflow:",
+    "codemodeTitle": "Scripts (codemode)",
+    "codemodeBody": "The agent can write a JavaScript script that calls several tools at once, runs them in parallel and filters their results before the model sees them. Scripts run in a sandbox and can only call this task’s tools; every call follows the task’s permission mode and approvals.",
+    "codemodeEnabled": "Enable scripts",
+    "codemodeEnabledBody": "With many MCP tools, the agent finds the ones it needs through scripts or tool search."
   },
   "todo": {
     "title": "To-do",

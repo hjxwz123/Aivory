@@ -32,7 +32,7 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
   await mkdir(path.join(outputDir, 'agent'), { recursive: true })
   for (const file of ['host.mjs', 'projection.mjs', 'workspace-git.mjs', 'workspace-files.mjs',
     'terminals.mjs', 'credential-store.mjs', 'provider-login.mjs', 'tool-permissions.mjs', 'session-tree.mjs', 'sdk-identity.mjs', 'work-relay.mjs',
-    'ask-user.mjs', 'work-tools.mjs', 'work-builtins.mjs', 'work-memory.cjs', 'work-extensions.cjs', 'extension-ui.mjs', 'work-subagents.mjs', 'work-guard.mjs', 'work-plan.mjs', 'work-checkpoints.mjs', 'github-issues.mjs']) {
+    'ask-user.mjs', 'work-tools.mjs', 'work-builtins.mjs', 'work-memory.cjs', 'work-extensions.cjs', 'extension-ui.mjs', 'work-subagents.mjs', 'work-guard.mjs', 'work-plan.mjs', 'work-checkpoints.mjs', 'github-issues.mjs', 'work-codemode.mjs']) {
     await copyFile(path.join(desktopDir, 'agent', file), path.join(outputDir, 'agent', file))
   }
   // Subagent workflow prompts (/implement, /scout-and-plan, /implement-and-review).

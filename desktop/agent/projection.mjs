@@ -3,6 +3,8 @@
 // its own. Payload limits keep IPC and renderer memory bounded — the complete
 // transcript always stays in the session file.
 
+import { scriptSummary } from './work-codemode.mjs'
+
 export const COMMAND_ENTRY = 'aivory.command'
 const CHECKPOINT_ENTRY = 'aivory.checkpoint'
 const RESTORE_ENTRY = 'aivory.restore'
@@ -43,6 +45,8 @@ export function toolSummary(args) {
   if (typeof question === 'string' && question.trim()) return truncate(question.replace(/\s+/g, ' ').trim(), LIMITS.summary)
   // github_issue: the issue number.
   if (Number.isInteger(args.number) && Object.keys(args).length === 1) return `#${args.number}`
+  // codemode: the script's first statement.
+  if (typeof args.code === 'string' && Object.keys(args).length === 1) return truncate(scriptSummary(args.code), LIMITS.summary)
   // subagent: the agents it runs, side by side or one after another.
   const runs = Array.isArray(args.chain) ? args.chain : Array.isArray(args.tasks) ? args.tasks : null
   const agents = runs?.map((run) => run?.agent).filter((name) => typeof name === 'string' && name.trim())
@@ -185,10 +189,27 @@ export function projectMessage(message, id, timestamp) {
       isError: Boolean(message.isError),
       ...(message.toolName === 'edit' && typeof message.details?.patch === 'string'
         ? { patch: truncate(message.details.patch, 64 * 1024) } : {}),
+      ...nestedCallsView(message.nestedCalls),
       ...builtinDetails(message),
     }
   }
   return null
+}
+
+/** The calls a codemode script made (names and status only; their results stay in the script). */
+export function nestedCallsView(record) {
+  const calls = Array.isArray(record?.calls) ? record.calls : []
+  if (!calls.length) return {}
+  return {
+    calls: calls.slice(-40).map((call) => ({
+      id: String(call?.id ?? ''),
+      toolName: truncate(String(call?.name ?? ''), 128),
+      status: call?.status === 'ok' ? 'done' : call?.status === 'error' ? 'error' : 'running',
+      summary: toolSummary(call?.arguments),
+      ...(typeof call?.error === 'string' && call.error ? { error: truncate(call.error, 400) } : {}),
+    })),
+    ...(calls.length > 40 || record.complete === false ? { callsIncomplete: true } : {}),
+  }
 }
 
 /** One session entry → a view message (or null for bookkeeping entries). */

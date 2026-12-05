@@ -60,6 +60,7 @@ export function WorkExtensionsSettings() {
   const [busy, setBusy] = useState<string | null>(null)
   const { off } = useSyncExternalStore(subscribeWorkTools, workToolsSnapshot)
   const subagents = !off.has(builtinKey('subagent'))
+  const codemode = !off.has(builtinKey('codemode'))
 
   const load = useCallback(async () => {
     try {
@@ -186,6 +187,12 @@ export function WorkExtensionsSettings() {
             <code key={name} className="rounded-full bg-[var(--color-bg-muted)] px-2 py-0.5 font-mono text-[11.5px] text-[var(--color-fg)]">/{name}</code>
           ))}
         </div>
+      </SettingsSection>
+
+      <SettingsSection title={t('extensions.codemodeTitle')} description={t('extensions.codemodeBody')}>
+        <SettingsRow label={t('extensions.codemodeEnabled')} description={t('extensions.codemodeEnabledBody')}>
+          <Switch checked={codemode} onCheckedChange={(value) => setWorkToolEnabled(builtinKey('codemode'), value)} aria-label={t('extensions.codemodeEnabled')} data-work-codemode-switch />
+        </SettingsRow>
       </SettingsSection>
     </>
   )

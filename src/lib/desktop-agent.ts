@@ -167,6 +167,19 @@ export interface WorkMessage {
   memory?: WorkMemoryChange
   /** subagent: the agents that ran and what each returned. */
   subagent?: WorkSubagentRun
+  /** codemode: the calls the script made (the last 40). */
+  calls?: WorkScriptCall[]
+  /** Some calls were left out or did not finish. */
+  callsIncomplete?: boolean
+}
+
+/** One tool call a codemode script made. Its result stays inside the script. */
+export interface WorkScriptCall {
+  id: string
+  toolName: string
+  status: 'running' | 'done' | 'error'
+  summary: string
+  error?: string
 }
 
 export type WorkSubagentStatus = 'pending' | 'running' | 'done' | 'error' | 'aborted' | 'skipped'
@@ -246,6 +259,8 @@ export interface WorkStreamTool {
   durationMs?: number
   /** A subagent run in progress. */
   subagent?: WorkSubagentRun
+  /** A codemode script's calls so far. */
+  calls?: WorkScriptCall[]
 }
 
 export interface WorkStream {

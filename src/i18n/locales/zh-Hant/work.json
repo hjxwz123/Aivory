@@ -99,7 +99,9 @@
       "subagent": "子代理",
       "todo": "待辦",
       "submit_plan": "提交計畫",
-      "github_issue": "GitHub Issue"
+      "github_issue": "GitHub Issue",
+      "codemode": "執行腳本",
+      "tool_search": "搜尋工具"
     },
     "model": "模型",
     "thinkingLevel": "思考強度",
@@ -158,7 +160,9 @@
     "tokenBreakdown": "輸入 {{input}} · 輸出 {{output}}",
     "elapsed": "用時",
     "commandRan": "執行的命令",
-    "extensionMessage": "擴充功能訊息"
+    "extensionMessage": "擴充功能訊息",
+    "scriptCalls": "呼叫了 {{count}} 個工具",
+    "scriptCallsIncomplete": "部分呼叫未記錄"
   },
   "settings": {
     "title": "工作模型與金鑰",
@@ -829,7 +833,11 @@
     "folderAgentsHint": "這些代理來自資料夾本身，詢問模式下第一次執行前會請你確認。",
     "agentTools": "工具：{{tools}}",
     "agentAllTools": "工具：與任務相同",
-    "workflows": "在輸入框輸入 / 可以執行工作流程："
+    "workflows": "在輸入框輸入 / 可以執行工作流程：",
+    "codemodeTitle": "腳本工具（Codemode）",
+    "codemodeBody": "智慧體可以寫一段 JavaScript 腳本，一次呼叫多個工具、平行執行，並在結果交給模型前先篩選。腳本在沙箱中執行，只能呼叫這個任務的工具，每次呼叫都遵循任務的權限模式和審批。",
+    "codemodeEnabled": "啟用腳本工具",
+    "codemodeEnabledBody": "MCP 工具較多時，智慧體會透過腳本或工具搜尋按需找到它們。"
   },
   "todo": {
     "title": "待辦",

@@ -772,3 +772,57 @@ test('work memory: global and folder memory reach the prompt, the agent saves wi
   assert.match(systemText(requests[offStart]), /Use tabs\./, 'the folder\'s AGENTS.md / CLAUDE.md still loads')
   assert.ok(!requests[offStart].parsed.tools.some(({ function: fn }) => fn.name === 'memory'))
 })
+
+test('codemode scripts call the task tools through the same approvals, and read-only mode keeps writes out of reach', { timeout: 30_000 }, async (t) => {
+  const code = "// @options: {\"timeout_ms\": 20000}\nconst result = await tools.write({ path: 'from-script.txt', content: 'written by a script' })\nreturn 'done'"
+  const { server, requests } = mockProvider({ toolName: 'codemode', args: { code }, replyDelay: 10 })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-codemode-'))
+  const host = startHost(agentDir)
+  t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'mock-1' }],
+  })
+  const declared = (request) => request.parsed.tools.map(({ function: fn }) => fn.name)
+
+  const view = await host.call('sessions.create', {})
+  await host.call('session.prompt', { sessionId: view.sessionId, text: 'Write the file with a script' })
+  const state = await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === view.sessionId && data.approvals.length > 0)
+  assert.ok(declared(requests[0]).includes('codemode'))
+  // Nothing to search for without deferred tools.
+  assert.ok(!declared(requests[0]).includes('tool_search'))
+  const approval = state.data.approvals[0]
+  assert.equal(approval.toolName, 'write')
+  assert.match(approval.details, /from-script\.txt/)
+  assert.equal(existsSync(path.join(view.cwd, 'from-script.txt')), false)
+  await host.call('session.respondPermission', { sessionId: view.sessionId, id: approval.id, allow: true })
+  const done = await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === view.sessionId && !data.running)
+  assert.equal(readFileSync(path.join(view.cwd, 'from-script.txt'), 'utf8'), 'written by a script')
+  const result = done.data.messages.find((message) => message.role === 'tool' && message.toolName === 'codemode')
+  assert.equal(result.isError, false)
+  assert.deepEqual(result.calls.map(({ toolName, status, summary }) => ({ toolName, status, summary })), [{ toolName: 'write', status: 'done', summary: 'from-script.txt' }])
+  const call = done.data.messages.flatMap((message) => message.blocks ?? []).find((block) => block.kind === 'toolCall' && block.toolName === 'codemode')
+  assert.equal(call.summary, "const result = await tools.write({ path: 'from-script.txt', content: 'written by a script' })")
+
+  const readOnly = await host.call('sessions.create', { permission: 'read-only' })
+  const before = requests.length
+  await host.call('session.prompt', { sessionId: readOnly.sessionId, text: 'Write the file with a script' })
+  const settled = await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === readOnly.sessionId && !data.running && data.messages.some((message) => message.role === 'tool'))
+  assert.ok(declared(requests[before]).includes('codemode'))
+  assert.ok(!declared(requests[before]).includes('write'))
+  assert.equal(existsSync(path.join(readOnly.cwd, 'from-script.txt')), false)
+  const failed = settled.data.messages.find((message) => message.role === 'tool' && message.toolName === 'codemode')
+  assert.match(failed.blocks.map((block) => block.text ?? '').join('\n'), /write/)
+  assert.ok(!host.events.some(({ event, data }) => event === 'session.state' && data.sessionId === readOnly.sessionId && data.approvals.length))
+
+  // Switched off in settings: no longer declared.
+  await host.call('tools.sync', { servers: [], skills: [], features: { codemode: false } })
+  const off = await host.call('sessions.create', { permission: 'full' })
+  const count = requests.length
+  await host.call('session.prompt', { sessionId: off.sessionId, text: 'Hello' })
+  await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === off.sessionId && !data.running && data.messages.some((message) => message.role === 'tool'))
+  assert.ok(!declared(requests[count]).includes('codemode'))
+})

@@ -82,6 +82,8 @@ export function normalizeCatalog(input) {
     memory: input?.features?.memory !== false,
     subagent: input?.features?.subagent !== false,
     todo: input?.features?.todo !== false,
+    // Scripts that call tools (Pi's codemode); on unless switched off.
+    codemode: input?.features?.codemode !== false,
     // Safety features, on unless the user turned them off.
     guard: input?.features?.guard !== false,
     checkpoints: input?.features?.checkpoints !== false,
@@ -109,7 +111,7 @@ async function writeAtomic(file, data) {
   await rename(temporary, file)
 }
 
-const DEFAULT_FEATURES = Object.freeze({ memory: true, subagent: true, todo: true, guard: true, checkpoints: true })
+const DEFAULT_FEATURES = Object.freeze({ memory: true, subagent: true, todo: true, codemode: true, guard: true, checkpoints: true })
 
 export class WorkTools {
   #catalog = { servers: [], skills: [], features: DEFAULT_FEATURES }

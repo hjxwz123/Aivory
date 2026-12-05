@@ -182,6 +182,40 @@ describe('work transcript', () => {
     expect(onOpenChanges).toHaveBeenCalledOnce()
   })
 
+  it('shows a codemode script with the calls it made, live and once finished', async () => {
+    const code = 'const [a, b] = await Promise.all([tools.read({ path: "a.txt" }), tools.bash({ command: "ls" })])\nreturn a'
+    const call = { kind: 'toolCall' as const, text: JSON.stringify({ code }), toolCallId: 'c1', toolName: 'codemode', summary: 'const [a, b] = …' }
+    const running: WorkSessionView = { ...base, running: true, messages: [base.messages[0], { id: 'a1', role: 'assistant', timestamp: '', blocks: [call] }] }
+    const stream = { message: null, tools: [{ toolCallId: 'c1', toolName: 'codemode', status: 'running' as const, output: '', summary: call.summary,
+      calls: [{ id: 'c1/1', toolName: 'read', status: 'done' as const, summary: 'a.txt' }, { id: 'c1/2', toolName: 'bash', status: 'running' as const, summary: 'ls' }] }] }
+    await act(async () => root.render(createElement(WorkTranscript, { view: running, stream })))
+    const row = container.querySelector('[data-work-tool="codemode"]')!
+    expect(row.querySelector('button > span.font-medium')?.textContent).toBe('session.toolNames.codemode')
+    await act(async () => row.querySelector('button')!.click())
+    expect(row.querySelector('[data-work-script] pre')?.textContent).toBe(code)
+    expect([...row.querySelectorAll('[data-work-script-call]')].map((item) => [item.getAttribute('data-work-script-call'), item.getAttribute('data-state')]))
+      .toEqual([['read', 'done'], ['bash', 'running']])
+
+    const finished: WorkSessionView = { ...base, messages: [
+      base.messages[0],
+      { id: 'a1', role: 'assistant', timestamp: '', blocks: [call] },
+      { id: 'r1', role: 'tool', timestamp: '', toolCallId: 'c1', toolName: 'codemode', blocks: [{ kind: 'text', text: 'Script completed' }],
+        calls: [{ id: 'c1/1', toolName: 'read', status: 'done', summary: 'a.txt' }, { id: 'c1/2', toolName: 'bash', status: 'error', summary: 'ls', error: 'Tool execution was not approved.' }], callsIncomplete: true },
+      { id: 'a2', role: 'assistant', timestamp: '', blocks: [{ kind: 'text', text: 'Done.' }] },
+    ] }
+    await act(async () => root.render(createElement(WorkTranscript, { view: finished, stream: finished.stream })))
+    const log = container.querySelector<HTMLButtonElement>('[data-work-log] button[aria-expanded="false"]')
+    if (log) await act(async () => log.click())
+    const done = container.querySelector('[data-work-tool="codemode"]')!
+    const toggle = done.querySelector('button')!
+    if (toggle.getAttribute('aria-expanded') === 'false') await act(async () => toggle.click())
+    const failed = done.querySelector('[data-work-script-call="bash"]')!
+    expect(failed.getAttribute('data-state')).toBe('error')
+    expect(failed.textContent).toContain('Tool execution was not approved.')
+    expect(done.textContent).toContain('session.scriptCallsIncomplete')
+    expect(done.textContent).toContain('Script completed')
+  })
+
   it('keeps the process open and marks a running tool while the agent works', async () => {
     const running: WorkSessionView = { ...base, running: true, messages: base.messages.slice(0, 2) }
     const stream = { message: null, tools: [{ toolCallId: 't1', toolName: 'read', status: 'running' as const, output: '', summary: 'a.txt' }] }

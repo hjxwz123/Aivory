@@ -99,7 +99,9 @@
       "subagent": "Sous-agent",
       "todo": "À faire",
       "submit_plan": "Plan",
-      "github_issue": "Issue GitHub"
+      "github_issue": "Issue GitHub",
+      "codemode": "Exécuter un script",
+      "tool_search": "Rechercher des outils"
     },
     "model": "Modèle",
     "thinkingLevel": "Réflexion",
@@ -162,7 +164,10 @@
     "tokenBreakdown": "{{input}} en entrée · {{output}} en sortie",
     "elapsed": "Durée",
     "commandRan": "Commande lancée",
-    "extensionMessage": "Message d’extension"
+    "extensionMessage": "Message d’extension",
+    "scriptCalls_one": "{{count}} outil appelé",
+    "scriptCalls_other": "{{count}} outils appelés",
+    "scriptCallsIncomplete": "certains appels non enregistrés"
   },
   "settings": {
     "title": "Modèles de travail et clés",
@@ -847,7 +852,11 @@
     "folderAgentsHint": "Ces agents viennent du dossier lui-même. En mode Demander, vous confirmez chacun avant sa première exécution.",
     "agentTools": "Outils : {{tools}}",
     "agentAllTools": "Outils : ceux de la tâche",
-    "workflows": "Tapez / dans la zone de message pour lancer un workflow :"
+    "workflows": "Tapez / dans la zone de message pour lancer un workflow :",
+    "codemodeTitle": "Scripts (codemode)",
+    "codemodeBody": "L’agent peut écrire un script JavaScript qui appelle plusieurs outils à la fois, les exécute en parallèle et filtre leurs résultats avant que le modèle ne les voie. Les scripts s’exécutent dans un bac à sable et ne peuvent appeler que les outils de cette tâche ; chaque appel suit le mode d’autorisation et les approbations de la tâche.",
+    "codemodeEnabled": "Activer les scripts",
+    "codemodeEnabledBody": "Avec beaucoup d’outils MCP, l’agent trouve ceux dont il a besoin par script ou par recherche d’outils."
   },
   "todo": {
     "title": "À faire",

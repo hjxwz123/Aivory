@@ -59,7 +59,7 @@ export interface WorkToolCatalog {
  * image generation are local to this computer, so they do not depend on the
  * server's features (and apply when signed out).
  */
-export type WorkBuiltin = 'artifacts' | 'image_generation' | 'memory' | 'subagent' | 'todo' | 'guard' | 'checkpoints'
+export type WorkBuiltin = 'artifacts' | 'image_generation' | 'memory' | 'subagent' | 'todo' | 'codemode' | 'guard' | 'checkpoints'
 export const builtinKey = (id: WorkBuiltin) => `builtin:${id}`
 
 const OFF_KEY = 'aivory.work.toolsOff'
@@ -126,6 +126,7 @@ function localFeatures() {
     memory: !off.has(builtinKey('memory')),
     subagent: !off.has(builtinKey('subagent')),
     todo: !off.has(builtinKey('todo')),
+    codemode: !off.has(builtinKey('codemode')),
     guard: !off.has(builtinKey('guard')),
     checkpoints: !off.has(builtinKey('checkpoints')),
   }

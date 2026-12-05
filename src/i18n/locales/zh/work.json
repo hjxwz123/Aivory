@@ -99,7 +99,9 @@
       "subagent": "子代理",
       "todo": "待办",
       "submit_plan": "提交计划",
-      "github_issue": "GitHub Issue"
+      "github_issue": "GitHub Issue",
+      "codemode": "运行脚本",
+      "tool_search": "搜索工具"
     },
     "model": "模型",
     "thinkingLevel": "思考强度",
@@ -158,7 +160,9 @@
     "tokenBreakdown": "输入 {{input}} · 输出 {{output}}",
     "elapsed": "用时",
     "commandRan": "运行的命令",
-    "extensionMessage": "扩展消息"
+    "extensionMessage": "扩展消息",
+    "scriptCalls": "调用了 {{count}} 个工具",
+    "scriptCallsIncomplete": "部分调用未记录"
   },
   "settings": {
     "title": "工作模型与密钥",
@@ -829,7 +833,11 @@
     "folderAgentsHint": "这些代理来自文件夹本身，询问模式下第一次运行前会请你确认。",
     "agentTools": "工具：{{tools}}",
     "agentAllTools": "工具：与任务相同",
-    "workflows": "在输入框输入 / 可以运行工作流："
+    "workflows": "在输入框输入 / 可以运行工作流：",
+    "codemodeTitle": "脚本工具（Codemode）",
+    "codemodeBody": "智能体可以写一段 JavaScript 脚本，一次调用多个工具、并行运行，并在结果交给模型前先筛选。脚本在沙箱里运行，只能调用这个任务的工具，每次调用都遵循任务的权限模式和审批。",
+    "codemodeEnabled": "启用脚本工具",
+    "codemodeEnabledBody": "MCP 工具较多时，智能体会通过脚本或工具搜索按需找到它们。"
   },
   "todo": {
     "title": "待办",
