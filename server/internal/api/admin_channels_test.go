@@ -148,6 +148,51 @@ func TestRemovedChannelModelIsDeletedAcrossSubsequentSaves(t *testing.T) {
 	}
 }
 
+func TestReplaceChannelModelsAssignsIDsPerChannel(t *testing.T) {
+	fx := newChannelAdminFixture(t)
+	first, err := store.CreateChannel(t.Context(), fx.db, "First", "openai", "chat", "https://first.example.test/v1", "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := store.CreateChannel(t.Context(), fx.db, "Second", "openai", "chat", "https://second.example.test/v1", "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Older clients saved an ID derived only from the upstream model name.
+	const legacyID = "new-gemini-demo"
+	if _, err := fx.db.Exec(`INSERT INTO channel_models(id, channel_id, request_id, label, kind, enabled, source)
+		VALUES(?, ?, 'gemini-demo', 'Gemini', 'chat', 1, 'upstream')`, legacyID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	save := func(channelID, body string) []store.ChannelModel {
+		t.Helper()
+		rec := fx.request(t, http.MethodPut, "/api/admin/channels/"+channelID+"/models", body)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("replace models: status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var saved []store.ChannelModel
+		if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	models := save(second.ID, `[
+		{"id":"new-gemini-demo","request_id":"gemini-demo","label":"Gemini","source":"upstream"},
+		{"id":"new-gemini-demo","request_id":"other-model","label":"Other","source":"upstream"}
+	]`)
+	if len(models) != 2 || models[0].ID == "" || models[1].ID == "" || models[0].ID == legacyID || models[0].ID == models[1].ID {
+		t.Fatalf("new model IDs were not assigned independently: %+v", models)
+	}
+	resaved := save(second.ID, `[{"request_id":" GEMINI-DEMO ","label":"Renamed","source":"upstream"}]`)
+	if len(resaved) != 1 || resaved[0].ID != models[0].ID || resaved[0].Label != "Renamed" {
+		t.Fatalf("resave changed the existing model identity or kept an omitted row: %+v", resaved)
+	}
+	resavedFirst := save(first.ID, `[{"request_id":"gemini-demo","label":"Gemini","source":"upstream"}]`)
+	if len(resavedFirst) != 1 || resavedFirst[0].ID != legacyID {
+		t.Fatalf("resave changed the original channel's model identity: %+v", resavedFirst)
+	}
+}
+
 func TestModelChannelRecoveryLeavesGlobalChannelQuarantine(t *testing.T) {
 	fx := newChannelAdminFixture(t)
 	if _, err := fx.db.Exec(`INSERT INTO channels(id,name,type,api_key,enabled,auto_disabled_until) VALUES('recover-ch','Recover','openai','key',1,?)`, time.Now().Unix()+300); err != nil {

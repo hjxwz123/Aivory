@@ -354,7 +354,24 @@ func ReplaceChannelModels(ctx context.Context, db *sql.DB, channelID string, mod
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM channel_models WHERE channel_id=?`, channelID); err != nil {
+	// Serialize replacements for a channel, even when it has no models yet.
+	if _, err := tx.ExecContext(ctx, `UPDATE channels SET id=id WHERE id=?`, channelID); err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `DELETE FROM channel_models WHERE channel_id=? RETURNING id, request_id`, channelID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	previousIDs := map[string]string{}
+	for rows.Next() {
+		var id, requestID string
+		if err := rows.Scan(&id, &requestID); err != nil {
+			return nil, err
+		}
+		previousIDs[strings.ToLower(strings.TrimSpace(requestID))] = id
+	}
+	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	seen := map[string]bool{}
@@ -371,10 +388,14 @@ func ReplaceChannelModels(ctx context.Context, db *sql.DB, channelID string, mod
 		if model.Source == "" {
 			model.Source = "manual"
 		}
+		id := previousIDs[key]
+		if id == "" {
+			id = genID("cm")
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO channel_models(id, channel_id, request_id, label, description, kind, enabled, source, updated_at)
 			VALUES(?, ?, ?, ?, ?, ?, 1, ?, ?)
 			ON CONFLICT(channel_id, lower(trim(request_id))) DO UPDATE SET label=excluded.label, description=excluded.description, kind=excluded.kind, enabled=1, source=excluded.source, updated_at=excluded.updated_at`,
-			model.IDOrNew(), channelID, requestID, strings.TrimSpace(model.Label), strings.TrimSpace(model.Description), model.Kind, model.Source, time.Now().Unix()); err != nil {
+			id, channelID, requestID, strings.TrimSpace(model.Label), strings.TrimSpace(model.Description), model.Kind, model.Source, time.Now().Unix()); err != nil {
 			return nil, err
 		}
 	}
@@ -382,13 +403,6 @@ func ReplaceChannelModels(ctx context.Context, db *sql.DB, channelID string, mod
 		return nil, err
 	}
 	return ListChannelModels(ctx, db, channelID, true)
-}
-
-func (m ChannelModel) IDOrNew() string {
-	if strings.TrimSpace(m.ID) != "" {
-		return m.ID
-	}
-	return genID("cm")
 }
 
 // ListModelChannelBindings includes channel metadata for the admin editor.
