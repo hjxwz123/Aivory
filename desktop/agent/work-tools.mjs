@@ -2,12 +2,15 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { builtinDefinitions, GENERATE_IMAGE_TOOL, PUBLISH_ARTIFACT_TOOL } from './work-builtins.mjs'
+import { normalizeConnection } from './work-mcp.mjs'
 
 /**
- * The MCP tools and skills work mode shares with chat mode. The renderer
+ * The MCP services and skills work mode shares with chat mode. The renderer
  * fetches the member's catalog from the server and syncs it here; credentials
- * never reach this process. An MCP call is relayed back to the renderer, which
- * runs it through the server, so the server re-checks access on every call.
+ * never reach this process. Skills are copied into a local folder. MCP
+ * services run on this computer (work-mcp.mjs), with credentials the member
+ * enters here. Only Artifacts and image generation, which are server
+ * features, still go through the renderer to the server.
  */
 
 const MAX_SERVERS = 40
@@ -17,7 +20,6 @@ const MAX_SKILLS = 100
 const MAX_INSTRUCTIONS = 200_000
 const MAX_SKILL_FILES = 200
 const MAX_SKILL_BYTES = 8 * 1024 * 1024
-const MAX_OUTPUT = 100_000
 const CALL_TIMEOUT_MS = 200_000
 const SKILL_MARKER = '.aivory-skill.json'
 
@@ -26,12 +28,6 @@ const hash = (value) => createHash('sha256').update(value).digest('hex')
 
 function slug(value, max) {
   return value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, max).replace(/-+$/, '')
-}
-
-/** Pi lets `mcp__…` tools past its allowlist; the hash keeps names unique and stable. */
-export function proxyToolName(serverToolName, title) {
-  const base = (title || 'tool').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'tool'
-  return `mcp__${base}_${hash(serverToolName).slice(0, 8)}`
 }
 
 function normalizeSchema(schema) {
@@ -49,6 +45,7 @@ export function normalizeCatalog(input) {
     const entry = {
       id, kind: server.kind === 'usermcp' ? 'usermcp' : 'mcp', name: text(server.name, 200) || id,
       icon: text(server.icon, 100), description: text(server.description, 2_000), connectorId: text(server.connectorId, 128), tools: [],
+      connection: normalizeConnection(server.connection),
     }
     for (const tool of Array.isArray(server.tools) ? server.tools : []) {
       if (tools >= MAX_TOOLS) break
@@ -137,41 +134,28 @@ export class WorkTools {
     return this.#catalog.features
   }
 
+  /** The shared MCP services the member left on, with how to reach them. */
+  get servers() {
+    return this.#catalog.servers
+  }
+
   get summary() {
     return {
-      servers: this.#catalog.servers.map(({ id, name, icon, connectorId, tools }) => ({ id, name, icon, connectorId, tools: tools.length })),
+      servers: this.#catalog.servers.map(({ id, name, icon, connectorId, tools, connection }) => ({ id, name, icon, connectorId, tools: tools.length, local: Boolean(connection) })),
       skills: this.#catalog.skills.map(({ id, name, description }) => ({ id, name, description })),
     }
   }
 
-  /**
-   * Tool definitions for Pi: one proxy per MCP function, plus the server-backed
-   * tools (Artifacts, image generation) for the task in `cwd`.
-   */
+  /** Tool definitions for Pi: the server-backed tools (Artifacts, image generation) for the task in `cwd`. */
   definitions(cwd = '') {
-    const result = cwd
+    return cwd
       ? builtinDefinitions({ features: this.#catalog.features, cwd: () => cwd, relay: (name, payload, signal, timeoutMs) => this.relay(name, payload, signal, timeoutMs) })
       : []
-    for (const server of this.#catalog.servers) {
-      for (const tool of server.tools) {
-        const name = proxyToolName(tool.name, tool.title)
-        const label = `${server.name} · ${tool.title}`
-        result.push({
-          name,
-          label,
-          description: `[${server.name}] ${tool.description || tool.title}`.slice(0, 4_000),
-          parameters: tool.inputSchema,
-          executionMode: 'sequential',
-          execute: (_toolCallId, params, signal) => this.call(tool.name, params, signal),
-        })
-      }
-    }
-    return result
   }
 
   /** Tool name → what the approval card shows. */
   labels() {
-    const labels = new Map(this.definitions().map(({ name, label }) => [name, label]))
+    const labels = new Map()
     if (this.#catalog.features?.artifacts) labels.set(PUBLISH_ARTIFACT_TOOL, 'Publish Artifact')
     if (this.#catalog.features?.imageGeneration) labels.set(GENERATE_IMAGE_TOOL, 'Generate image')
     return labels
@@ -226,14 +210,6 @@ export class WorkTools {
     }
     await writeAtomic(path.join(dir, SKILL_MARKER), JSON.stringify({ id, version: skill.version, filesVersion: skill.version }))
     return true
-  }
-
-  /** Relays one MCP call to the renderer and waits for its text answer. */
-  async call(name, params, signal) {
-    const answer = await this.relay(name, params ?? {}, signal)
-    const value = typeof answer.output === 'string' ? answer.output : ''
-    const output = value.length > MAX_OUTPUT ? `${value.slice(0, MAX_OUTPUT)}\n…[output truncated]` : value || '(no output)'
-    return { content: [{ type: 'text', text: output }], details: { tool: name } }
   }
 
   /**

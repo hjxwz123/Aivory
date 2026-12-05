@@ -33,6 +33,7 @@ import { PLAN_TOOL, TODO_TOOL, planToolDefinition, todoToolDefinition } from './
 import { CHECKPOINT_ENTRY, RESTORE_ENTRY, Checkpoints, checkpointForUser } from './work-checkpoints.mjs'
 import { GitHubIssues, ISSUE_TOOL, githubRepo, issueToolDefinition } from './github-issues.mjs'
 import { CODEMODE_TOOL, TOOL_SEARCH_TOOL, codemodeFactories, declaredTools } from './work-codemode.mjs'
+import { WorkMcp } from './work-mcp.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
@@ -55,6 +56,9 @@ const { MEMORY_TOOL, globalMemoryContext, globalMemoryFile, memoryToolDefinition
 const { discoverAgents, discoverExtensions, extensionView, readTrust, trustFile, trustStatus } = workExtensions
 // Workflow prompts for subagents (/implement, /scout-and-plan, /implement-and-review).
 const PROMPTS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'prompts')
+/** Pi's MCP resource tools, registered by the MCP extension beside the servers' tools. */
+const MCP_RESOURCE_TOOLS = ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource']
+const isMcpTool = (name) => name.startsWith('mcp__') || MCP_RESOURCE_TOOLS.includes(name)
 const MAX_COMMANDS = 60
 const NO_EXTENSIONS = Object.freeze({ enabled: false, loaded: [], pending: [], errors: [] })
 const NO_EXTENSION_UI = Object.freeze({ statuses: [], widgets: [] })
@@ -162,6 +166,7 @@ export class AgentHost {
     this.login = new ProviderLoginController((view) => this.emit('auth.update', view))
     this.terminals = new TerminalRegistry(emit)
     this.workTools = new WorkTools({ dir: path.join(agentDir, 'aivory-tools'), emit: (event, data) => this.emit(event, data) })
+    this.mcp = new WorkMcp({ agentDir, catalog: () => this.workTools.servers, codemode: () => this.codemodeEnabled })
     this.checkpoints = new Checkpoints({ dir: path.join(agentDir, 'checkpoints') })
     this.issues = new GitHubIssues()
     this.now = now
@@ -181,6 +186,7 @@ export class AgentHost {
   async init() {
     await mkdir(this.sessionDir, { recursive: true })
     await this.workTools.load()
+    await this.mcp.load()
     this.modelRuntime = await this.sdk.ModelRuntime.create({
       credentials: this.credentials,
       modelsPath: path.join(this.agentDir, 'models.json'),
@@ -406,9 +412,37 @@ export class AgentHost {
       }
       case 'tools.sync': {
         if (!params || typeof params !== 'object' || !Array.isArray(params.servers) || !Array.isArray(params.skills)) throw new HostError('invalid_input', 'Expected a tool catalog')
+        const before = this.mcpConfigKey()
         const result = await this.workTools.sync(params)
+        this.mcp.refresh()
         for (const rt of this.runtimes.values()) this.refreshTools(rt)
+        if (this.mcpConfigKey() !== before) await this.mcpChanged()
         return { ...result, ...this.workTools.summary }
+      }
+      case 'mcp.list':
+        return this.mcp.view()
+      case 'mcp.setValues': {
+        if (typeof params.id !== 'string') throw new HostError('invalid_input', 'Expected a service id')
+        await this.mcpCall(() => this.mcp.setValues(params.id, params.values))
+        return this.mcp.view()
+      }
+      case 'mcp.setServer': {
+        if (typeof params.name !== 'string') throw new HostError('invalid_input', 'Expected a server name')
+        await this.mcpCall(() => this.mcp.setServer(params.name, { enabled: params.enabled, exposure: params.exposure }))
+        return this.mcp.view()
+      }
+      case 'mcp.add': {
+        await this.mcpCall(() => this.mcp.addLocal(params.name, params.config))
+        return this.mcp.view()
+      }
+      case 'mcp.remove': {
+        if (typeof params.name !== 'string') throw new HostError('invalid_input', 'Expected a server name')
+        await this.mcpCall(() => this.mcp.removeLocal(params.name))
+        return this.mcp.view()
+      }
+      case 'mcp.reload': {
+        await this.mcpCall(() => this.mcp.reloadLocal())
+        return this.mcp.view()
       }
       case 'tools.putSkillFiles': {
         if (typeof params.id !== 'string' || !Array.isArray(params.files)) throw new HostError('invalid_input', 'Expected skill files')
@@ -743,6 +777,8 @@ export class AgentHost {
     const agents = await discoverAgents({ agentDir: this.agentDir, cwd: scratch ? null : cwd })
     // A GitHub repository: "#" lists its issues and the agent can read them.
     const github = scratch ? null : await githubRepo(cwd).catch(() => null)
+    // MCP servers connect when the session starts (bindExtensions).
+    const mcp = this.mcp.configured
     const definitions = [
       ...this.workTools.definitions(cwd),
       memoryToolDefinition({ home: this.homeDir, cwd, scratch }),
@@ -773,6 +809,7 @@ export class AgentHost {
     permissions.readRoots = [this.workTools.skillsDir]
     permissions.protectedFiles = [path.resolve(trustFile(this.agentDir))]
     permissions.planTools = [PLAN_TOOL]
+    permissions.toolLabel = (name) => this.mcpToolLabel(name)
     const extension = { api: null }
     const resourceLoader = new ContextLoader({
       cwd, agentDir: this.agentDir, noExtensions: true, noContextFiles: true,
@@ -783,7 +820,7 @@ export class AgentHost {
       additionalExtensionPaths: plugins.load.map((item) => item.path),
       // Runs after the extensions above, so the approval check sees the final input of every call.
       // Calls made from codemode scripts pass through the same check.
-      extensionFactories: [...codemodeFactories(this.sdk), (pi) => {
+      extensionFactories: [...codemodeFactories(this.sdk), ...this.mcpFactories(), (pi) => {
         pi.on('tool_call', (event) => permissions.check(event))
         extension.api = pi
         for (const definition of definitions) pi.registerTool(definition)
@@ -802,7 +839,7 @@ export class AgentHost {
       resourceLoader,
       // Everything a mode can use stays registered; applyToolPermissions picks
       // the active set, so changing modes or connectors needs no new session.
-      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, SUBAGENT_TOOL, TODO_TOOL, PLAN_TOOL, ISSUE_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, CODEMODE_TOOL, TOOL_SEARCH_TOOL, 'mcp__*', ...loaded.tools.keys()],
+      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, SUBAGENT_TOOL, TODO_TOOL, PLAN_TOOL, ISSUE_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, CODEMODE_TOOL, TOOL_SEARCH_TOOL, 'mcp__*', ...MCP_RESOURCE_TOOLS, ...loaded.tools.keys()],
       customTools: [askUserTool(() => questions)],
     })
     rt = {
@@ -811,7 +848,7 @@ export class AgentHost {
       workMs: workTime(manager.getEntries()), runStartedAt: null, stream: emptyStream(), streamTimer: null, lastStreamAt: 0, lastUsed: this.now(),
       notice: modelFallbackMessage ? truncate(String(modelFallbackMessage), 400) : null,
     }
-    if (plugins.load.length) await this.bindExtensions(rt)
+    if (plugins.load.length || mcp) await this.bindExtensions(rt)
     this.applyToolPermissions(rt)
     rt.unsubscribe = session.subscribe((event) => this.onEvent(rt, event))
     this.runtimes.set(session.sessionId, rt)
@@ -920,6 +957,7 @@ export class AgentHost {
   async bindExtensions(rt) {
     const sessionId = rt.session.sessionId
     const unsupported = () => ({ cancelled: true })
+    rt.bound = true
     try {
       await rt.session.bindExtensions({
         uiContext: rt.extensionUI.context,
@@ -954,7 +992,7 @@ export class AgentHost {
       seen.add(name)
       out.push({ name: truncate(name, 64), description: truncate(String(description ?? ''), 200), kind })
     }
-    if (rt.extensions?.loaded.length) {
+    if (rt.bound) {
       for (const command of safe(() => rt.session.extensionRunner.getRegisteredCommands(), [])) add(command.invocationName ?? command.name, command.description, 'extension')
     }
     for (const prompt of safe(() => rt.session.resourceLoader?.getPrompts?.().prompts, null) ?? []) {
@@ -965,7 +1003,7 @@ export class AgentHost {
   }
 
   isExtensionCommand(rt, message) {
-    if (!rt.extensions?.loaded.length || !message.startsWith('/')) return false
+    if (!rt.bound || !message.startsWith('/')) return false
     const name = message.slice(1).split(/\s/, 1)[0]
     return Boolean(name) && Boolean(safe(() => rt.session.extensionRunner.getCommand(name), null))
   }
@@ -1083,7 +1121,57 @@ export class AgentHost {
   applyToolPermissions(rt) {
     const all = rt.session.getAllTools()
     const active = safe(() => rt.session.getActiveToolNames(), [])
-    rt.session.setActiveToolsByName(declaredTools(all, active, rt.permissions.tools))
+    // MCP tools register as their servers connect; read-only and plan mode leave them out.
+    const mcp = rt.permissions.readOnly ? [] : all.map(({ name }) => name).filter(isMcpTool)
+    rt.session.setActiveToolsByName(declaredTools(all, active, [...rt.permissions.tools, ...mcp]))
+  }
+
+  /** Pi's MCP extension, connecting the servers of work-mcp.mjs on this computer. */
+  mcpFactories() {
+    if (typeof this.sdk.createMcpExtension !== 'function') return []
+    return [this.sdk.createMcpExtension({
+      loadConfig: () => this.mcp.loadConfig(),
+      updateConfig: (entry, patch) => { void this.mcp.updateConfig(entry, patch).catch(() => {}) },
+      // Sign-in pages open in the default browser through the main process.
+      openUrl: (url) => this.emit('mcp.openUrl', { url: String(url) }),
+      logPath: path.join(this.agentDir, 'mcp.log'),
+    })]
+  }
+
+  /** "Server · tool" for an MCP tool on approval cards. */
+  mcpToolLabel(name) {
+    if (MCP_RESOURCE_TOOLS.includes(name)) return `MCP · ${name}`
+    if (!isMcpTool(name)) return undefined
+    for (const [prefix, title] of this.mcp.serverTitles()) {
+      if (name.startsWith(prefix)) return `${title} · ${name.slice(prefix.length)}`
+    }
+    return name.slice('mcp__'.length).replace('__', ' · ')
+  }
+
+  mcpConfigKey() {
+    return JSON.stringify(this.mcp.loadConfig())
+  }
+
+  /** Runs a settings change and reconnects open tasks if the servers changed. */
+  async mcpCall(change) {
+    const before = this.mcpConfigKey()
+    try {
+      await change()
+    } catch (error) {
+      throw new HostError(error?.code ?? 'invalid_input', truncate(String(error?.message ?? error), 400))
+    }
+    if (this.mcpConfigKey() !== before) await this.mcpChanged()
+  }
+
+  /**
+   * Servers connect when a task opens, so open tasks are reopened to pick up
+   * new servers or credentials: idle ones now, busy ones once their run ends.
+   */
+  async mcpChanged() {
+    for (const rt of [...this.runtimes.values()]) {
+      if (rt.prompting || !rt.session.isIdle || rt.navigating || rt.gitWriting) rt.mcpStale = true
+      else await this.reloadRuntime(rt).catch(() => {})
+    }
   }
 
   closeRuntime(rt) {
@@ -1266,6 +1354,10 @@ export class AgentHost {
         this.emit('session.view', this.view(rt))
         this.emit('session.finished', { sessionId: rt.session.sessionId, runId: run.id, status: run.status ?? (run.stopped ? 'aborted' : run.error ? 'error' : 'done') })
         this.emit('sessions.changed', {})
+        if (rt.mcpStale) {
+          rt.mcpStale = false
+          void Promise.resolve().then(() => this.reloadRuntime(rt)).catch(() => {})
+        }
       }
     })
     if (replaceView) this.emit('session.view', this.view(rt))
@@ -1623,6 +1715,8 @@ async function main() {
   if (!agentDir) throw new Error('AIVORY_AGENT_DIR is required')
   // No automatic requests to pi.dev; the only traffic is to configured providers.
   process.env.PI_OFFLINE = '1'
+  // Pi's own files (MCP sign-ins, logs) live in Aivory's agent folder, never ~/.pi.
+  process.env.PI_CODING_AGENT_DIR = agentDir
   process.on('unhandledRejection', (reason) => console.error('agent host: unhandled rejection', reason))
   const sdk = await loadWorkSdk()
   const transport = createTransport()

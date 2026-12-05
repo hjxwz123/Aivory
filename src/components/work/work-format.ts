@@ -123,8 +123,21 @@ export function mentionText(path: string): string {
   return /\s/.test(path) ? `@"${path}"` : `@${path}`
 }
 
-/** A connector tool's readable name: `mcp__fetch-doc_1a2b3c4d` → `fetch-doc`. */
+/**
+ * An MCP tool's readable name: `mcp__team_docs_1a2b__search` → `search` (run
+ * on this computer), or `mcp__fetch-doc_1a2b3c4d` → `fetch-doc` (relayed by
+ * earlier versions, still in older transcripts).
+ */
 export function connectorToolName(name: string): string | null {
+  const local = /^mcp__[A-Za-z0-9_]+?__(.+)$/.exec(name)
+  if (local) return local[1]
   const match = /^mcp__(.+)_[0-9a-f]{8}$/.exec(name)
   return match ? match[1] : null
+}
+
+/** Splits a command line into the program and its arguments; quotes keep spaces. */
+export function splitCommand(line: string): string[] {
+  const parts: string[] = []
+  for (const match of line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) parts.push(match[1] ?? match[2] ?? match[3])
+  return parts
 }

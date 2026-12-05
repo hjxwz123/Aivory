@@ -908,5 +908,47 @@
       "not_found": "找不到這個儲存庫",
       "not_github": "這個資料夾不是 GitHub 儲存庫"
     }
+  },
+  "mcp": {
+    "title": "MCP 服務",
+    "body": "工作模式在這台電腦上執行 MCP 服務，呼叫直接送往服務本身，不經過 Aivory 伺服器。帳號裡的服務會複製過來，但不帶任何金鑰：需要時在這裡填入你自己的。",
+    "shared": "來自 Aivory 帳號",
+    "sharedDetail": "對話模式裡的 MCP 服務和連接器，依你所在使用者群組允許的工具",
+    "noShared": "帳號裡沒有可在本機執行的 MCP 服務。",
+    "local": "本機服務",
+    "reload": "重新讀取",
+    "exposure": "模型如何使用",
+    "exposures": {
+      "codemode": "腳本",
+      "deferred": "按需載入",
+      "direct": "直接提供"
+    },
+    "fieldKinds": {
+      "header": "請求標頭",
+      "query": "查詢參數",
+      "path": "網址片段"
+    },
+    "fieldSet": "已儲存，輸入新值可取代",
+    "fieldEmpty": "未設定",
+    "save": "儲存",
+    "clear": "清除",
+    "fieldsBody": "伺服器沒有送來金鑰，請填入你自己的。留空的項目不會送出。",
+    "fieldsPath": "這個服務的網址裡含有金鑰，填好後才能連線。",
+    "tools": "{{count}} 個工具",
+    "enable": "啟用 {{name}}",
+    "signIn": "需要登入時，在任務裡輸入 /mcp login {{name}}",
+    "remove": "移除 {{name}}",
+    "addTitle": "新增服務",
+    "addKind": "服務類型",
+    "addCommand": "指令",
+    "addUrl": "網址",
+    "addName": "名稱",
+    "add": "新增",
+    "addHint": "指令會在這台電腦上執行，只新增你信任的服務。環境變數和請求標頭可直接編輯上方的 mcp.json。",
+    "failed": "無法儲存 MCP 設定",
+    "loadFailed": "無法讀取 MCP 服務",
+    "saved": "已儲存，已開啟的任務會重新連線",
+    "removed": "已移除服務",
+    "added": "已新增服務"
   }
 }
