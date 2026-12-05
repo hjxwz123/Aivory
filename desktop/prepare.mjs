@@ -32,7 +32,7 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
   await mkdir(path.join(outputDir, 'agent'), { recursive: true })
   for (const file of ['host.mjs', 'projection.mjs', 'workspace-git.mjs', 'workspace-files.mjs',
     'terminals.mjs', 'credential-store.mjs', 'provider-login.mjs', 'tool-permissions.mjs', 'session-tree.mjs', 'sdk-identity.mjs', 'work-relay.mjs',
-    'ask-user.mjs', 'work-tools.mjs', 'work-builtins.mjs', 'work-memory.cjs', 'work-extensions.cjs', 'extension-ui.mjs', 'work-subagents.mjs', 'work-guard.mjs', 'work-plan.mjs', 'work-checkpoints.mjs', 'github-issues.mjs', 'work-codemode.mjs', 'work-mcp.mjs', 'work-packages.mjs', 'package-worker.mjs', 'work-presets.mjs', 'work-handoff.mjs']) {
+    'ask-user.mjs', 'work-tools.mjs', 'work-skills.mjs', 'work-builtins.mjs', 'work-memory.cjs', 'work-extensions.cjs', 'extension-ui.mjs', 'work-subagents.mjs', 'work-guard.mjs', 'work-plan.mjs', 'work-checkpoints.mjs', 'github-issues.mjs', 'work-codemode.mjs', 'work-mcp.mjs', 'work-packages.mjs', 'package-worker.mjs', 'work-presets.mjs', 'work-handoff.mjs']) {
     await copyFile(path.join(desktopDir, 'agent', file), path.join(outputDir, 'agent', file))
   }
   // Subagent workflow prompts (/implement, /scout-and-plan, /implement-and-review).
@@ -64,7 +64,7 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
     await cp(directory, path.join(outputDir, 'node_modules', name), { recursive: true })
     dependencies[name] = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8')).version
   }
-  const agentDependencies = [AGENT_SDK, AGENT_AI, PTY]
+  const agentDependencies = [AGENT_SDK, AGENT_AI, PTY, 'yauzl']
   await copyDependencyClosure(agentDependencies, desktopDir, outputDir)
   for (const name of agentDependencies) {
     dependencies[name] = JSON.parse(await readFile(path.join(outputDir, 'node_modules', name, 'package.json'), 'utf8')).version
