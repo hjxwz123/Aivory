@@ -25,7 +25,8 @@
     "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "node-pty": "1.1.0",
-    "ws": "^8.22.0"
+    "ws": "^8.22.0",
+    "yauzl": "3.4.0"
   },
   "allowScripts": {
     "node-pty@1.1.0": true
