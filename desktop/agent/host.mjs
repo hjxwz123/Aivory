@@ -115,6 +115,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_IMAGES_BYTES = 20 * 1024 * 1024
 
 const MAX_ATTACHED_FILES = 20
+const ATTACHMENTS_ENTRY = 'aivory.attachedFiles'
 
 /**
  * Files the user attached from the composer (absolute paths). Only the local
@@ -173,6 +174,12 @@ export class AgentHost {
     this.terminals = new TerminalRegistry(emit)
     this.workTools = new WorkTools({ dir: path.join(agentDir, 'aivory-tools'), emit: (event, data) => this.emit(event, data) })
     this.mcp = new WorkMcp({ agentDir, catalog: () => this.workTools.servers, codemode: () => this.codemodeEnabled })
+    this.resourceRefresh = Promise.resolve()
+    this.runtimeReloads = new Map()
+    this.runtimeCloses = new Map()
+    this.runtimeOpens = new Map()
+    this.runtimeAttaches = new Set()
+    this.disposing = false
     this.packages = new WorkPackages({ agentDir })
     this.presets = new WorkPresets({ agentDir })
     this.checkpoints = new Checkpoints({ dir: path.join(agentDir, 'checkpoints') })
@@ -217,18 +224,21 @@ export class AgentHost {
   }
 
   checkIdle() {
-    const busy = [...this.runtimes.values()].some((rt) => !rt.session.isIdle || rt.prompting || rt.navigating || rt.gitWriting || rt.titleRequest)
+    const busy = this.runtimeAttaches.size || this.runtimeReloads.size || this.runtimeOpens.size || this.runtimeCloses.size || [...this.runtimes.values()].some((rt) => !rt.session.isIdle || rt.prompting || rt.navigating || rt.gitWriting || rt.titleRequest)
     if (busy || this.terminals.running || this.login.active || this.now() - this.lastActivity < this.idleExitMs) return
     return this.dispose().finally(() => this.onIdleExit?.())
   }
 
   async dispose() {
+    this.disposing = true
     clearInterval(this.idleTimer)
     this.login.close()
+    await Promise.allSettled([...this.runtimeOpens.values(), ...this.runtimeReloads.values(), ...this.runtimeAttaches])
     await Promise.all([
+      ...this.runtimeCloses.values(),
       ...[...this.runtimes.values()].map(async (rt) => {
         try { if (rt.pendingRun || rt.session.isStreaming) await this.abortRuntime(rt) }
-        finally { this.closeRuntime(rt) }
+        finally { await this.closeRuntime(rt) }
       }),
       this.terminals.dispose(),
       this.modelRuntime?.settleCredentialWrites?.(),
@@ -239,13 +249,8 @@ export class AgentHost {
     this.lastActivity = this.now()
   }
 
-  /** Lets the agent read files the user attached to this message. */
-  async grantAttached(rt, files) {
-    const attached = await attachedFiles(files)
-    if (attached.length) rt.permissions.allowRead(attached)
-  }
-
   async handle(method, params = {}) {
+    if (this.disposing) throw new HostError('host_closed', 'The agent host is shutting down')
     this.touch()
     switch (method) {
       case 'host.status':
@@ -310,15 +315,22 @@ export class AgentHost {
         return this.listModels()
       case 'sessions.list':
         return this.listSessions()
-      case 'sessions.create':
-        return this.createSession(params)
+      case 'sessions.create': {
+        // Concurrent create requests must not evict each other's new runtimes.
+        const openAtRequest = new Set(this.runtimes.values())
+        return this.createSession(params, openAtRequest)
+      }
       case 'sessions.open':
         return this.openSession(text(params.sessionId, 'sessionId'))
       case 'sessions.snapshot':
         return this.snapshotSession(text(params.sessionId, 'sessionId'))
       case 'sessions.close': {
-        const rt = this.runtimes.get(text(params.sessionId, 'sessionId'))
-        if (rt && !rt.session.isStreaming && !rt.prompting && !rt.navigating && !rt.gitWriting) this.closeRuntime(rt)
+        const sessionId = text(params.sessionId, 'sessionId')
+        await this.runtimeOpens.get(sessionId)
+        await this.runtimeReloads.get(sessionId)
+        const rt = this.runtimes.get(sessionId)
+        if (rt && !rt.session.isStreaming && !rt.prompting && !rt.navigating && !rt.gitWriting) await this.closeRuntime(rt)
+        else await this.runtimeCloses.get(sessionId)
         return { ok: true }
       }
       case 'sessions.delete':
@@ -341,20 +353,20 @@ export class AgentHost {
       case 'session.setPreset':
         return this.setPreset(this.require(params.sessionId), params.name == null ? null : text(params.name, 'name', { max: 40 }))
       case 'session.get':
-        return this.view(this.require(params.sessionId))
+        return this.view(await this.currentRuntime(params.sessionId))
       case 'session.prompt': {
-        const rt = this.require(params.sessionId)
+        const attached = await attachedFiles(params.files)
+        const rt = await this.currentRuntime(params.sessionId)
         const images = promptImages(params.images)
         const message = text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 })
-        await this.grantAttached(rt, params.files)
-        return this.prompt(rt, message, images)
+        return this.prompt(rt, message, images, { attached })
       }
       case 'session.steer': {
-        const rt = this.require(params.sessionId)
+        const attached = await attachedFiles(params.files)
+        const rt = await this.currentRuntime(params.sessionId)
         const images = promptImages(params.images)
         const message = text(params.text, 'text', { min: images.length ? 0 : 1, max: 100_000 })
-        await this.grantAttached(rt, params.files)
-        return this.steer(rt, message, images)
+        return this.steer(rt, message, images, attached)
       }
       case 'session.clearQueue': {
         const rt = this.require(params.sessionId)
@@ -363,7 +375,9 @@ export class AgentHost {
         return queue
       }
       case 'session.compact': return this.compact(this.require(params.sessionId))
-      case 'session.reloadExtensions': return this.reloadRuntime(this.require(params.sessionId))
+      case 'session.reloadExtensions':
+        await this.runtimeReloads.get(params.sessionId)
+        return this.reloadRuntime(this.require(params.sessionId))
       case 'session.image': return this.userImage(this.require(params.sessionId), text(params.messageId, 'messageId'), params.index)
       case 'git.status': return git.gitStatus(this.require(params.sessionId).cwd)
       case 'git.control': return git.gitControl(this.require(params.sessionId).cwd)
@@ -399,9 +413,9 @@ export class AgentHost {
       case 'session.branch':
         return this.branch(this.require(params.sessionId), text(params.userId, 'userId'))
       case 'session.editPrompt':
-        return this.editPrompt(this.require(params.sessionId), text(params.userId, 'userId'), text(params.text, 'text', { min: 0, max: 100_000 }))
+        return this.editPrompt(await this.currentRuntime(params.sessionId), text(params.userId, 'userId'), text(params.text, 'text', { min: 0, max: 100_000 }))
       case 'session.retry':
-        return this.retry(this.require(params.sessionId))
+        return this.retry(await this.currentRuntime(params.sessionId))
       case 'github.issues': {
         const rt = this.require(params.sessionId)
         if (!rt.github) return { available: false, reason: 'not_github', issues: [] }
@@ -694,7 +708,7 @@ export class AgentHost {
     return typeof cwd === 'string' && path.dirname(cwd) === this.scratchDir && path.basename(cwd).startsWith('task-')
   }
 
-  async createSession(params) {
+  async createSession(params, openAtRequest) {
     // A preset fills in what the request leaves out; its instructions apply to the whole task.
     let preset = null
     if (params.preset != null) {
@@ -721,7 +735,7 @@ export class AgentHost {
     try {
       const manager = this.sdk.SessionManager.create(cwd, this.sessionDir)
       if (preset) manager.appendCustomEntry(PRESET_ENTRY, { name: preset.name, instructions: preset.instructions ?? '' })
-      const rt = await this.attach(manager, { model, thinkingLevel, permission })
+      const rt = await this.attach(manager, { model, thinkingLevel, permission, openAtRequest })
       return this.view(rt)
     } catch (error) {
       if (scratch) await rm(cwd, { recursive: true, force: true })
@@ -752,10 +766,20 @@ export class AgentHost {
   }
 
   async openSession(sessionId) {
+    const opening = this.runtimeOpens.get(sessionId)
+    if (opening) return opening
+    const result = this.openSessionRuntime(sessionId).finally(() => this.runtimeOpens.delete(sessionId))
+    this.runtimeOpens.set(sessionId, result)
+    return result
+  }
+
+  async openSessionRuntime(sessionId) {
+    await this.runtimeCloses.get(sessionId)
+    await this.runtimeReloads.get(sessionId)
     const open = this.runtimes.get(sessionId)
     if (open) {
       open.lastUsed = this.now()
-      return this.view(open)
+      return this.view(await this.currentRuntime(sessionId))
     }
     const known = await this.locate(sessionId)
     const file = await this.insideSessionDir(known.path)
@@ -798,11 +822,47 @@ export class AgentHost {
     }
   }
 
-  async attach(manager, { model, thinkingLevel, permission }) {
+  attach(manager, { openAtRequest, replacing, ...options }) {
+    if (this.disposing) throw new HostError('host_closed', 'The agent host is shutting down')
+    // Reserve a slot before loading resources or starting any MCP processes.
+    let closing
+    if (replacing) {
+      // Reserve the same slot while the old MCP processes shut down.
+      closing = this.closeRuntime(replacing, 'reload')
+    } else if (this.runtimes.size + this.runtimeAttaches.size >= MAX_OPEN_SESSIONS) {
+      const idle = [...this.runtimes.values()]
+        .filter((rt) => rt.session.isIdle && !rt.prompting && !rt.navigating && !rt.gitWriting && !rt.deleting
+          && !this.runtimeReloads.has(rt.session.sessionId) && (!openAtRequest || openAtRequest.has(rt)))
+        .sort((a, b) => a.lastUsed - b.lastUsed)[0]
+      if (!idle) throw new HostError('session_limit', 'All open tasks are busy')
+      closing = this.closeRuntime(idle)
+    }
+    const pending = (async () => {
+      try {
+        await closing
+        const rt = await this.buildRuntime(manager, options)
+        this.runtimes.set(rt.session.sessionId, rt)
+        return rt
+      } finally {
+        this.runtimeAttaches.delete(pending)
+      }
+    })()
+    this.runtimeAttaches.add(pending)
+    return pending
+  }
+
+  async buildRuntime(manager, { model, thinkingLevel, permission }) {
     const cwd = manager.getCwd()
     const scratch = this.isScratch(cwd)
     let rt
     const permissions = new ToolPermissions(manager, () => { if (rt) this.emitState(rt) }, permission)
+    // Grants belong to the task. Only restore explicitly attached canonical paths.
+    for (const entry of manager.getEntries()) {
+      if (entry.type !== 'custom') continue
+      if (entry.customType === REQUEST_ENTRY || entry.customType === ATTACHMENTS_ENTRY) {
+        if (Array.isArray(entry.data?.files)) permissions.allowRead(entry.data.files)
+      }
+    }
     const questions = new UserQuestions(() => { if (rt) this.emitState(rt) })
     const extensionUI = createExtensionUI({
       questions,
@@ -895,8 +955,6 @@ export class AgentHost {
     if (plugins.load.length || mcp) await this.bindExtensions(rt)
     this.applyToolPermissions(rt)
     rt.unsubscribe = session.subscribe((event) => this.onEvent(rt, event))
-    this.runtimes.set(session.sessionId, rt)
-    this.evict()
     return rt
   }
 
@@ -1071,22 +1129,55 @@ export class AgentHost {
       rt.prompting = false
       this.emit('session.view', this.view(rt))
       this.emit('sessions.changed', {})
+      this.reloadStaleRuntime(rt)
     })
     return { accepted: true, command: true }
   }
 
-  /** Opens the task again so newly approved (or revoked) extensions take effect. */
-  async reloadRuntime(rt) {
+  /** Opens the task again with the latest extensions and local resources. */
+  reloadRuntime(rt) {
+    if (this.disposing || rt.deleting) throw new HostError('session_closed', 'The session is closing')
+    const sessionId = rt.session.sessionId
+    const pending = this.runtimeReloads.get(sessionId)
+    if (pending) return pending
     this.assertIdle(rt)
-    // The same manager: Pi writes a new task's file only after its first reply.
-    const manager = rt.session.sessionManager
-    const model = rt.session.model
-    const thinkingLevel = rt.session.thinkingLevel
-    this.closeRuntime(rt)
-    const next = await this.attach(manager, { model, thinkingLevel })
-    const view = this.view(next)
-    this.emit('session.view', view)
-    return view
+    if (this.runtimes.get(sessionId) !== rt) return Promise.resolve(this.view(this.require(sessionId)))
+    const reload = Promise.resolve().then(async () => {
+      this.assertIdle(rt)
+      // Keep the manager: Pi writes a new task's file only after its first reply.
+      const manager = rt.session.sessionManager
+      const model = rt.session.model
+      const thinkingLevel = rt.session.thinkingLevel
+      // A title request belongs to the task and survives reopening its runtime.
+      const titleRequest = rt.titleRequest
+      rt.titleRequest = null
+      try {
+        const next = await this.attach(manager, { model, thinkingLevel, replacing: rt })
+        next.titleRequest = titleRequest
+        const view = this.view(next)
+        this.emit('session.view', view)
+        return view
+      } catch (error) {
+        titleRequest?.abort()
+        throw error
+      }
+    }).finally(() => this.runtimeReloads.delete(sessionId))
+    this.runtimeReloads.set(sessionId, reload)
+    return reload
+  }
+
+  async currentRuntime(sessionId) {
+    await this.runtimeReloads.get(sessionId)
+    const rt = this.require(sessionId)
+    if (rt.resourcesStale && rt.session.isIdle && !rt.prompting && !rt.navigating && !rt.gitWriting) {
+      await this.reloadRuntime(rt)
+      return this.require(sessionId)
+    }
+    return rt
+  }
+
+  reloadStaleRuntime(rt) {
+    if (!this.disposing && !rt.deleting && rt.resourcesStale && this.runtimes.get(rt.session.sessionId) === rt) void this.reloadRuntime(rt).catch(() => {})
   }
 
   /**
@@ -1232,28 +1323,37 @@ export class AgentHost {
    * opens, so open tasks are reopened to pick up new servers, credentials or
    * packages: idle ones now, busy ones once their run ends.
    */
-  async resourcesChanged() {
-    for (const rt of [...this.runtimes.values()]) {
-      if (rt.prompting || !rt.session.isIdle || rt.navigating || rt.gitWriting) rt.resourcesStale = true
-      else await this.reloadRuntime(rt).catch(() => {})
-    }
+  resourcesChanged() {
+    const refresh = this.resourceRefresh.then(async () => {
+      for (const rt of [...this.runtimes.values()]) {
+        if (this.runtimes.get(rt.session.sessionId) !== rt) continue
+        if (rt.prompting || !rt.session.isIdle || rt.navigating || rt.gitWriting) rt.resourcesStale = true
+        else await this.reloadRuntime(rt).catch(() => {})
+      }
+    })
+    this.resourceRefresh = refresh.catch(() => {})
+    return refresh
   }
 
-  closeRuntime(rt) {
+  closeRuntime(rt, reason = 'quit') {
+    const id = rt.session.sessionId
+    if (this.runtimes.get(id) !== rt) return this.runtimeCloses.get(id)
+    this.runtimes.delete(id)
     rt.titleRequest?.abort()
     rt.permissions.stop()
     rt.questions?.stop()
     rt.extensionUI?.clear()
     clearTimeout(rt.streamTimer)
     safe(() => rt.unsubscribe?.(), null)
-    safe(() => rt.session.dispose(), null)
-    this.runtimes.delete(rt.session.sessionId)
-  }
-
-  evict() {
-    if (this.runtimes.size <= MAX_OPEN_SESSIONS) return
-    const idle = [...this.runtimes.values()].filter((rt) => !rt.session.isStreaming && !rt.prompting && !rt.navigating && !rt.gitWriting).sort((a, b) => a.lastUsed - b.lastUsed)
-    while (this.runtimes.size > MAX_OPEN_SESSIONS && idle.length) this.closeRuntime(idle.shift())
+    const closing = Promise.resolve().then(async () => {
+      try {
+        if (rt.bound) await rt.session.extensionRunner.emit({ type: 'session_shutdown', reason })
+      } finally {
+        rt.session.dispose()
+      }
+    }).finally(() => this.runtimeCloses.delete(id))
+    this.runtimeCloses.set(id, closing)
+    return closing
   }
 
   require(sessionId) {
@@ -1264,13 +1364,17 @@ export class AgentHost {
   }
 
   async deleteSession(sessionId) {
+    await this.runtimeOpens.get(sessionId)?.catch(() => {})
+    await this.runtimeCloses.get(sessionId)
+    await this.runtimeReloads.get(sessionId)?.catch(() => {})
     await this.terminals.closeSession(sessionId)
     const rt = this.runtimes.get(sessionId)
     let file = rt?.session.sessionFile ?? this.known.get(sessionId)?.path
     if (!file) file = (await this.locate(sessionId).catch(() => null))?.path
     if (rt) {
+      rt.deleting = true
       if (rt.session.isStreaming || rt.prompting) await this.abortRuntime(rt)
-      this.closeRuntime(rt)
+      await this.closeRuntime(rt)
     }
     if (file) {
       const real = await this.insideSessionDir(file).catch((error) => {
@@ -1495,20 +1599,26 @@ export class AgentHost {
     } finally {
       rt.navigating = false
     }
-    const reply = this.prompt(rt, message, request.images, { replaceView: true })
+    const reply = this.prompt(rt, message, request.images, { replaceView: true, attached: request.files ?? [] })
     return { ...reply, view: this.view(rt) }
   }
 
-  prompt(rt, message, images, { replaceView = false } = {}) {
+  prompt(rt, message, images, { replaceView = false, attached = [] } = {}) {
     this.assertIdle(rt)
-    if (!images.length && this.isExtensionCommand(rt, message)) return this.runCommand(rt, message)
+    if (!images.length && this.isExtensionCommand(rt, message)) {
+      this.recordAttached(rt, attached)
+      return this.runCommand(rt, message)
+    }
     const manager = rt.session.sessionManager
-    const request = { text: message, images, model: modelRef(rt.session.model), thinkingLevel: rt.session.thinkingLevel }
+    const model = rt.session.model
+    const request = { text: message, images, model: modelRef(model), thinkingLevel: rt.session.thinkingLevel }
+    if (attached.length) request.files = attached
     const run = { id: manager.appendCustomEntry(REQUEST_ENTRY, request), stopped: false, tools: {}, error: null }
     rt.pendingRun = run
     rt.stream = emptyStream()
     rt.runStartedAt = Date.parse(manager.getEntry(run.id)?.timestamp) || Date.now()
     rt.permissions.beginTurn()
+    if (attached.length) rt.permissions.allowRead(attached)
     rt.prompting = true
     run.done = Promise.resolve().then(() => this.refreshContext(rt)).then(() => this.saveCheckpoint(rt, run)).then(() => rt.session.prompt(message, {
       images,
@@ -1532,10 +1642,7 @@ export class AgentHost {
         this.emit('session.view', this.view(rt))
         this.emit('session.finished', { sessionId: rt.session.sessionId, runId: run.id, status: run.status ?? (run.stopped ? 'aborted' : run.error ? 'error' : 'done') })
         this.emit('sessions.changed', {})
-        if (rt.resourcesStale) {
-          rt.resourcesStale = false
-          void Promise.resolve().then(() => this.reloadRuntime(rt)).catch(() => {})
-        }
+        this.reloadStaleRuntime(rt)
       }
     })
     if (replaceView) this.emit('session.view', this.view(rt))
@@ -1601,12 +1708,19 @@ export class AgentHost {
    * delivered after the current tool calls, before the next model call. When
    * the turn has already ended it starts a new one instead.
    */
-  async steer(rt, message, images) {
-    if (!rt.prompting && !rt.session.isStreaming) return this.prompt(rt, message, images)
+  async steer(rt, message, images, attached) {
+    if (!rt.prompting && !rt.session.isStreaming) return this.prompt(rt, message, images, { attached })
     if (!rt.session.isStreaming || rt.pendingRun?.stopped) throw new HostError('session_busy', 'The agent is still starting or stopping')
     await rt.session.steer(message, images)
+    this.recordAttached(rt, attached)
     this.emitState(rt)
     return { accepted: true, queued: true }
+  }
+
+  recordAttached(rt, attached = []) {
+    if (!attached.length) return
+    rt.session.sessionManager.appendCustomEntry(ATTACHMENTS_ENTRY, { files: attached })
+    rt.permissions.allowRead(attached)
   }
 
   clearQueue(rt) {

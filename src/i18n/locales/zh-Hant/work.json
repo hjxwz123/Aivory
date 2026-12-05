@@ -219,6 +219,7 @@
     "invalid_input": "輸入無效",
     "workspace_not_allowed": "請重新選擇這個資料夾",
     "cwd_missing": "資料夾不存在",
+    "session_limit": "已有 6 個任務正在執行，請等其中一個完成後再試。",
     "checkpoint_conflict": "還原會覆寫檢查點未儲存的檔案。請先移走衝突的檔案，再試一次。",
     "session_busy": "Agent 還在處理上一則訊息",
     "session_not_found": "找不到這個任務",

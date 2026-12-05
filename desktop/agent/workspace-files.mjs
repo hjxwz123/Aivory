@@ -12,6 +12,8 @@ import path from 'node:path'
 import { git, gitRepository } from './workspace-git.mjs'
 
 const MAX_ENTRIES = 1000
+// One host serves all work sessions. Hard links can have different canonical paths.
+const saving = new Set()
 /** Bounds for previews that render every line (untracked-file diffs). */
 export const PREVIEW_LIMITS = Object.freeze({ bytes: 512 * 1024, lines: 10_000 })
 /** The editor renders only visible lines, so it opens and saves larger files. */
@@ -219,18 +221,24 @@ export async function writeFile(cwd, file, text, version) {
     const target = await workspacePath(cwd, file)
     if (!(await stat(target)).isFile()) throw new FileError('not_file', 'Only existing regular files can be saved')
     const handle = await open(target, constants.O_RDWR | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0))
+    let lock
     try {
-      const info = await handle.stat()
+      const info = await handle.stat({ bigint: true })
       if (!info.isFile()) throw new FileError('not_file', 'Only existing regular files can be saved')
+      const id = info.ino ? `${info.dev}:${info.ino}` : target
+      if (saving.has(id)) throw new FileError('conflict', 'Another save is in progress', 409)
+      saving.add(id)
+      lock = id
       if (info.size > EDITOR_LIMITS.bytes) throw new FileError('conflict', 'The file changed on disk; reload it before saving', 409)
-      const current = await readAll(handle, info.size, EDITOR_LIMITS.bytes)
+      const current = await readAll(handle, Number(info.size), EDITOR_LIMITS.bytes)
       if (current.length > info.size || digest(current) !== version) throw new FileError('conflict', 'The file changed on disk; reload it before saving', 409)
-      await handle.truncate(0)
       let written = 0
       while (written < next.length) written += (await handle.write(next, written, next.length - written, written)).bytesWritten
+      if (next.length < info.size) await handle.truncate(next.length)
       await handle.sync()
       return { path: file, size: next.length, version: digest(next) }
     } finally {
+      if (lock !== undefined) saving.delete(lock)
       await handle.close()
     }
   })

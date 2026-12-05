@@ -219,6 +219,7 @@
     "invalid_input": "输入无效",
     "workspace_not_allowed": "请重新选择这个文件夹",
     "cwd_missing": "文件夹不存在",
+    "session_limit": "已有 6 个任务正在工作，请等其中一个完成后再试。",
     "checkpoint_conflict": "还原会覆盖检查点未保存的文件。请先移走冲突的文件，再试一次。",
     "session_busy": "Agent 还在处理上一条消息",
     "session_not_found": "找不到这个任务",

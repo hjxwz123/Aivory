@@ -224,6 +224,7 @@
     "invalid_input": "Invalid input",
     "workspace_not_allowed": "Choose this folder again",
     "cwd_missing": "The folder does not exist",
+    "session_limit": "All six task slots are in use. Wait for a task to finish and try again.",
     "checkpoint_conflict": "Restoring would overwrite files outside the checkpoint. Move the conflicting files and try again.",
     "session_busy": "The agent is still working on the last message",
     "session_not_found": "Task not found",
