@@ -16,6 +16,8 @@ import path from 'node:path'
 export const MODELSCOPE_API = 'https://modelscope.cn/openapi/v1'
 export const MODELSCOPE_SITE = 'https://www.modelscope.cn'
 export const MARKET_PAGE_SIZE = 20
+export const SKILL_SEARCH_NAME = 'find-skills'
+export const SKILL_SEARCH_TOOL = 'search_skills'
 /** The MCP list answers only while page_number × page_size ≤ 100. */
 export const MCP_LIST_WINDOW = 100
 const TOKEN_FILE = 'modelscope.json'
@@ -267,9 +269,12 @@ export class WorkMarket {
     const secret = token ? await this.#token() : ''
     if (secret) headers.Authorization = `Bearer ${secret}`
     let response
+    const deadline = AbortSignal.timeout(timeout)
+    const signal = init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline
     try {
-      response = await this.fetch(url, { ...init, headers, redirect: 'follow', signal: AbortSignal.timeout(timeout) })
+      response = await this.fetch(url, { ...init, headers, redirect: 'follow', signal })
     } catch (error) {
+      init?.signal?.throwIfAborted()
       throw failure('market_unreachable', `ModelScope is unreachable: ${clean(String(error?.message ?? error), 200)}`)
     }
     if (response.status === 404) throw failure('not_found', 'ModelScope does not have this item')
@@ -289,7 +294,7 @@ export class WorkMarket {
   }
 
   /** One page of skills or MCP servers in ModelScope's order, or of matches for `search`. */
-  async list({ kind, search, page, locale } = {}) {
+  async list({ kind, search, page, locale, signal } = {}) {
     const query = clean(search, 100)
     const number = Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1
     const language = locale === 'en' ? 'en' : 'zh'
@@ -298,7 +303,7 @@ export class WorkMarket {
       url.searchParams.set('page_number', String(number))
       url.searchParams.set('page_size', String(MARKET_PAGE_SIZE))
       if (query) url.searchParams.set('search', query)
-      const data = await this.#json(url.href)
+      const data = await this.#json(url.href, { signal })
       const items = (Array.isArray(data.skills) ? data.skills : []).slice(0, 100).map((raw) => skillItem(raw, language)).filter(Boolean)
       const total = count(data.total)
       return { kind, items, total, page: number, more: number * MARKET_PAGE_SIZE < total, capped: false }
@@ -333,5 +338,32 @@ export class WorkMarket {
     const bytes = await this.#request(`${MODELSCOPE_SITE}/skills/${id}/archive/zip/master`, { headers: { Accept: 'application/zip' } },
       { timeout: ARCHIVE_TIMEOUT_MS, limit: MAX_SKILL_ARCHIVE + 64 * 1024, token: false })
     return trimZip(bytes)
+  }
+}
+
+/** Search the same public catalog from a work task, without installing anything. */
+export function skillSearchTool(market) {
+  return {
+    name: SKILL_SEARCH_TOOL,
+    label: 'Find skills',
+    description: 'Search or browse published Agent Skills on ModelScope when the user asks to find a skill. Use short search terms from the request.',
+    promptSnippet: 'Find published Agent Skills in the ModelScope catalog',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', maxLength: 100, description: 'A short search term. Leave it empty to browse.' },
+        page: { type: 'integer', minimum: 1, maximum: 10000 },
+        locale: { type: 'string', enum: ['zh', 'en'], description: 'Preferred language for catalog descriptions.' },
+      },
+    },
+    async execute(_id, params, signal) {
+      const query = clean(params?.query, 100)
+      const result = await market.list({ kind: 'skill', search: query, page: params?.page, locale: params?.locale, signal })
+      const items = result.items.slice(0, MARKET_PAGE_SIZE).map(({ id, name, author, description, url }) => ({
+        id, name, author, description: description.slice(0, 300), url,
+      }))
+      const text = JSON.stringify({ query, page: result.page, total: result.total, more: result.more, items })
+      return { content: [{ type: 'text', text }], details: { count: items.length } }
+    },
   }
 }

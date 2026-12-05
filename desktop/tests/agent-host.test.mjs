@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { loadWorkSdk } from '../agent/sdk-identity.mjs'
 import { AgentHost, attachedFiles, promptImages } from '../agent/host.mjs'
 import { toolPrefix } from '../agent/work-mcp.mjs'
+import { installBundledSkills } from '../user-data.cjs'
 
 const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
 
@@ -1032,6 +1033,51 @@ test('reloading and reopening a task retain its attachment grants and replace it
   await assertAttached()
   await host.handle('sessions.delete', { sessionId })
   assert.throws(() => process.kill(pids()[2], 0), { code: 'ESRCH' })
+})
+
+test('the bundled find-skills skill exposes a working catalog search in a folderless task', { timeout: 20_000 }, async (t) => {
+  const profile = mkdtempSync(path.join(tmpdir(), 'aivory-skill-search-'))
+  const agentDir = path.join(profile, 'agent')
+  const { server, requests } = mockProvider({ toolName: 'search_skills', args: { query: 'Word', locale: 'zh' }, replyDelay: 1 })
+  const events = []
+  const host = new AgentHost({ sdk: await loadWorkSdk(), agentDir, emit: (event, data) => events.push({ event, data }) })
+  t.after(async () => {
+    await host.dispose()
+    server.closeAllConnections()
+    server.close()
+    rmSync(profile, { recursive: true, force: true })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  await installBundledSkills(profile)
+  const urls = []
+  host.market.env = {}
+  host.market.fetch = async (url) => {
+    urls.push(url)
+    return Response.json({ success: true, data: {
+      skills: [{ id: 'example/word-review', display_name: 'Word 审校', description: 'Review Word documents' }],
+      total: 1,
+    } })
+  }
+  await host.init()
+  await host.handle('providers.registerCustom', {
+    id: 'mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, apiKey: 'k', models: [{ id: 'm' }],
+  })
+  const { sessionId, commands, scratch } = await host.handle('sessions.create', { provider: 'mock', modelId: 'm', permission: 'read-only' })
+  assert.equal(scratch, true)
+  for (const name of ['find-skills', 'skill-creator', 'frontend-design']) {
+    assert.ok(commands.some((command) => command.name === `skill:${name}`))
+  }
+  assert.deepEqual(urls, [])
+  await host.handle('session.prompt', { sessionId, text: '/skill:find-skills 帮我找一个 Word 技能' })
+  await host.require(sessionId).pendingRun.done
+  assert.deepEqual(urls, ['https://modelscope.cn/openapi/v1/skills?page_number=1&page_size=20&search=Word'])
+  assert.ok(requests[0].parsed.tools.some(({ function: fn }) => fn.name === 'search_skills'))
+  assert.match(JSON.stringify(requests[0].parsed.messages), /Use Aivory's/)
+  assert.match(JSON.stringify(requests[1].parsed.messages.find(({ role }) => role === 'tool')), /https:\/\/www\.modelscope\.cn\/skills\/example\/word-review/)
+  assert.ok(!events.some(({ event, data }) => event === 'session.state' && data.approvals.length > 0))
+
+  await host.handle('skills.setEnabled', { name: 'find-skills', enabled: false })
+  assert.ok(!host.require(sessionId).session.getActiveToolNames().includes('search_skills'))
 })
 
 test('a locally installed skill can run in a folderless task and is removed from commands when disabled', async (t) => {

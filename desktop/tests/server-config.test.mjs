@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { accessSync, constants, existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import settings from '../server-config.cjs'
 import { prepareApp } from '../prepare.mjs'
 
@@ -63,6 +64,14 @@ test('empty build URL prepares a generic app with local setup and retina tray as
   assert.equal(pkg.dependencies['node-pty'], '1.1.0')
   for (const file of ['shell-env.cjs', 'agent/workspace-files.mjs', 'agent/workspace-git.mjs', 'agent/terminals.mjs',
     'agent/credential-store.mjs', 'agent/provider-login.mjs', 'agent/tool-permissions.mjs', 'agent/session-tree.mjs', 'user-data.cjs']) assert.ok(existsSync(path.join(dir, file)))
+  const profile = directory(t)
+  const { installBundledSkills } = await import(pathToFileURL(path.join(dir, 'user-data.cjs')).href)
+  await installBundledSkills(profile)
+  for (const name of ['find-skills', 'skill-creator', 'frontend-design']) {
+    const bundled = path.join(dir, 'agent', 'bundled-skills', name, 'SKILL.md')
+    const installed = path.join(profile, 'agent', 'work-skills', name, 'SKILL.md')
+    assert.deepEqual(readFileSync(installed), readFileSync(bundled))
+  }
   for (const file of ['src', 'scripts', 'deps', 'third_party', 'prebuilds/win32-x64']) assert.equal(existsSync(path.join(pty, file)), false)
   const helper = path.join(pty, 'prebuilds', 'darwin-arm64', 'spawn-helper')
   if (existsSync(helper) && process.platform !== 'win32') accessSync(helper, constants.X_OK)

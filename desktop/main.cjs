@@ -16,7 +16,7 @@ const { registerAudioSocketBridge } = require('./audio-socket.cjs')
 const { ApiRequests } = require('./api-requests.cjs')
 const { ReplyNotifications } = require('./reply-notifications.cjs')
 const { AgentBridge, registerAgentBridge } = require('./agent-bridge.cjs')
-const { migrateUserData } = require('./user-data.cjs')
+const { installBundledSkills, migrateUserData } = require('./user-data.cjs')
 const { loadDeviceIdentity } = require('./device-identity.cjs')
 const { WebPreview, previewSession } = require('./web-preview.cjs')
 
@@ -427,6 +427,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!app.commandLine.hasSwitch('user-data-dir')) {
       await migrateUserData(oldUserData, userData).catch((error) => console.warn('Could not import the previous desktop profile:', error.message))
     }
+    await installBundledSkills(userData).catch((error) => console.warn('Could not install the bundled work skills:', error.message))
     messages = getMessages(app.getLocale())
     let config = {}
     try {

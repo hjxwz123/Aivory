@@ -37,7 +37,7 @@ const TOOL_ICONS: Record<string, IconComponent> = {
   bash: Terminal, pwsh: Terminal, powershell: Terminal, read: FileText, write: Pencil, edit: Pencil,
   grep: Search, find: FileSearch, glob: FileSearch, ls: Folder, fetch: Globe, web_fetch: Globe, web_search: Globe,
   publish_artifact: AppWindow, generate_image: ImageIcon, memory: Brain, subagent: Bot,
-  todo: ListChecks, submit_plan: Waypoints, github_issue: Github, codemode: CodeXml, tool_search: Search,
+  todo: ListChecks, submit_plan: Waypoints, github_issue: Github, codemode: CodeXml, tool_search: Search, search_skills: Search,
 }
 const SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell'])
 const OUTPUT_TOOLS = new Set(['read', 'grep', 'find', 'glob', 'ls'])

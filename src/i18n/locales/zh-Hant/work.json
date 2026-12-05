@@ -105,7 +105,8 @@
       "submit_plan": "提交計畫",
       "github_issue": "GitHub Issue",
       "codemode": "執行腳本",
-      "tool_search": "搜尋工具"
+      "tool_search": "搜尋工具",
+      "search_skills": "搜尋技能"
     },
     "model": "模型",
     "thinkingLevel": "思考強度",
@@ -625,6 +626,13 @@
     "total": "累計工作"
   },
   "tools": {
+    "searchInstalled": "搜尋已安裝的項目",
+    "useSkill": "使用",
+    "useSkillNamed": "使用 {{name}}",
+    "loadFailed": "無法讀取已安裝的項目。",
+    "retry": "重試",
+    "toggleFailed": "無法更新開關，請重試。",
+    "emptyBuiltins": "目前沒有可用的內建工具",
     "title": "連接器",
     "manage": "管理",
     "loading": "載入中…",
@@ -686,12 +694,10 @@
     "retry": "重試"
   },
   "add": {
+    "enabledCount": "{{count}} 個已開啟",
     "title": "新增",
-    "image": "圖片",
-    "imageDetail": "也可直接貼上或拖入",
-    "file": "檔案",
-    "fileDetail": "讓 Agent 讀取這台電腦上的檔案",
-    "toolsDetail": "管理工作模式的連接器、技能和內建工具"
+    "image": "新增圖片",
+    "file": "新增檔案"
   },
   "outputs": {
     "artifact": "Artifact",
