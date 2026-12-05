@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, opendir, realpath, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { workspacePath } from './workspace-files.mjs'
+import { FileError, imageType, readImageInput, workspacePath } from './workspace-files.mjs'
 
 /**
  * Work-mode tools backed by the Aivory server rather than by an MCP service:
@@ -32,6 +32,11 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', '__pycache__']
 const MAX_WALK = 5000
 const IMAGE_DIR = 'generated-images'
 const IMAGE_TIMEOUT_MS = 330_000
+// Input images (references, or the image to edit). Mirrors the server's limits
+// (work_media_handlers.go); the formats are the ones every image provider takes.
+export const IMAGE_INPUT_LIMITS = Object.freeze({ count: 4, bytes: 8 * 1024 * 1024, totalBytes: 12 * 1024 * 1024 })
+const IMAGE_INPUT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
+const ATTACHMENT = /^attachment:(\d+)$/i
 
 const isHtml = (file) => /\.html?$/i.test(file)
 const extension = (file) => path.posix.extname(file).toLowerCase()
@@ -252,10 +257,15 @@ const ARTIFACT_DESCRIPTION = [
 ].join(' ')
 
 const IMAGE_DESCRIPTION = [
-  'Generate images with the image model configured in Aivory — the same one chat mode uses; it may use the user\'s credits and',
-  'daily image limit. Use it when the work needs new artwork (illustrations, hero images, icons, textures, mockup photos), not for',
-  'charts or diagrams you can draw in code. Write a detailed visual prompt. The images are saved into the workspace (save_dir,',
-  `default "${IMAGE_DIR}") and in the user's Aivory file space; the result lists their paths.`,
+  'Generate or edit images with the image model configured in Aivory — the same one chat mode uses; it may use the user\'s credits',
+  'and daily image limit. Use it when the work needs new artwork (illustrations, hero images, icons, textures, mockup photos) or a',
+  'change to an existing picture, not for charts or diagrams you can draw in code. action=generate draws a new image; any images',
+  'you pass are visual references. action=edit changes the first image in images and keeps everything else; describe only the',
+  'change. images takes workspace paths, or attachment:N for the N-th image in the user\'s most recent message that has images.',
+  `Inputs must be PNG, JPEG or WebP, at most ${IMAGE_INPUT_LIMITS.count}, ${IMAGE_INPUT_LIMITS.bytes / 1024 / 1024} MB each and`,
+  `${IMAGE_INPUT_LIMITS.totalBytes / 1024 / 1024} MB in total; convert or shrink other files first. The results are saved as new`,
+  `files in the workspace (save_dir, default "${IMAGE_DIR}"; inputs are never overwritten) and in the user's Aivory file space;`,
+  'the result lists their paths.',
 ].join(' ')
 
 export function builtinDefinitions({ features, cwd, relay }) {
@@ -303,7 +313,14 @@ export function builtinDefinitions({ features, cwd, relay }) {
       parameters: {
         type: 'object',
         properties: {
-          prompt: { type: 'string', description: 'What to draw: subject, style, composition, colors, text to include.' },
+          prompt: { type: 'string', description: 'What to draw (subject, style, composition, colors, text to include), or for edit the change to make.' },
+          action: { type: 'string', enum: ['generate', 'edit'], description: 'generate (default) makes a new image; edit changes the first image in images.' },
+          images: {
+            type: 'array',
+            maxItems: IMAGE_INPUT_LIMITS.count,
+            items: { type: 'string' },
+            description: 'Input images in order: workspace paths or attachment:N. For edit the first is the image to change; the rest are references.',
+          },
           n: { type: 'integer', minimum: 1, maximum: 4, description: 'How many images (default: the user\'s image setting).' },
           size: { type: 'string', description: 'Optional size or aspect ratio, e.g. 1024x1024, 1536x1024, 16:9.' },
           save_dir: { type: 'string', description: `Workspace folder for the images. Defaults to ${IMAGE_DIR}.` },
@@ -311,20 +328,35 @@ export function builtinDefinitions({ features, cwd, relay }) {
         required: ['prompt'],
       },
       executionMode: 'sequential',
-      execute: async (_toolCallId, params, signal) => {
+      execute: async (_toolCallId, params, signal, _onUpdate, ctx) => {
         const prompt = typeof params?.prompt === 'string' ? params.prompt.trim() : ''
         if (!prompt) throw new BuiltinError('prompt is required')
+        const action = params?.action ?? 'generate'
+        if (action !== 'generate' && action !== 'edit') throw new BuiltinError('action must be generate or edit.')
+        // Refuse before generating: an older server would ignore the inputs and still charge for an unrelated image.
+        if ((action === 'edit' || (Array.isArray(params?.images) && params.images.length)) && !features.imageInputs) {
+          throw new BuiltinError('This Aivory server cannot use input images yet; it needs to be updated before images can be edited or used as references.')
+        }
+        const inputs = await imageInputs(cwd(), params?.images, ctx?.sessionManager)
+        if (action === 'edit' && !inputs.length) {
+          throw new BuiltinError('edit needs the image to change: put its workspace path or attachment:N first in images.')
+        }
         const dir = await imageDirectory(cwd(), params?.save_dir)
-        const request = { prompt: prompt.slice(0, 8000) }
+        const request = { prompt: prompt.slice(0, 8000), action }
         if (Number.isInteger(params?.n)) request.n = Math.min(4, Math.max(1, params.n))
         if (typeof params?.size === 'string' && params.size.trim()) request.size = params.size.trim().slice(0, 40)
+        if (inputs.length) request.images = inputs
         const answer = await relay(IMAGE_RELAY, request, signal, IMAGE_TIMEOUT_MS)
+        // A server without input-image support would quietly ignore them.
+        if (inputs.length && (answer.result?.inputs !== inputs.length || answer.result?.action !== action)) {
+          throw new BuiltinError('This Aivory server cannot use input images yet; it needs to be updated before images can be edited.')
+        }
         const images = Array.isArray(answer.result?.images) ? answer.result.images : []
         if (!images.length) throw new BuiltinError('No image was generated.')
         const saved = await saveImages(dir, images)
         const credits = Number(answer.result?.credits) || 0
         const lines = [
-          `Generated ${saved.length} image${saved.length === 1 ? '' : 's'}:`,
+          `${action === 'edit' ? 'Edited' : 'Generated'} ${saved.length} image${saved.length === 1 ? '' : 's'}:`,
           ...saved.map((image) => `- ${image.path}`),
           credits > 0 ? `Used ${Number(credits.toFixed(4))} credits.` : '',
         ].filter(Boolean)
@@ -333,6 +365,72 @@ export function builtinDefinitions({ features, cwd, relay }) {
     })
   }
   return result
+}
+
+/**
+ * Reads the input images named in `images`: workspace files, or attachment:N
+ * for the N-th image in the user's most recent message that has images. Each
+ * must be PNG, JPEG or WebP by its bytes, within IMAGE_INPUT_LIMITS.
+ */
+async function imageInputs(cwd, list, sessionManager) {
+  if (list === undefined || list === null) return []
+  if (!Array.isArray(list)) throw new BuiltinError('images must be a list of workspace paths or attachment:N.')
+  if (list.length > IMAGE_INPUT_LIMITS.count) throw new BuiltinError(`Use at most ${IMAGE_INPUT_LIMITS.count} input images.`)
+  const megabytes = (bytes) => `${bytes / 1024 / 1024} MB`
+  let attached = null
+  let total = 0
+  const result = []
+  for (const [index, item] of list.entries()) {
+    const name = typeof item === 'string' ? item.trim() : ''
+    if (!name) throw new BuiltinError(`images[${index}] must be a workspace path or attachment:N.`)
+    const match = ATTACHMENT.exec(name)
+    let bytes
+    if (match) {
+      attached ??= latestUserImages(sessionManager)
+      const image = attached[Number(match[1]) - 1]
+      if (!image) {
+        throw new BuiltinError(attached.length
+          ? `${name} does not exist: the user's most recent message with images has ${attached.length}.`
+          : `${name} does not exist: the user has not attached any images.`)
+      }
+      bytes = Buffer.from(image.data, 'base64')
+    } else {
+      try {
+        bytes = await readImageInput(cwd, name, IMAGE_INPUT_LIMITS.bytes)
+      } catch (error) {
+        if (!(error instanceof FileError)) throw error
+        if (error.code === 'too_large') bytes = null
+        else if (error.code === 'invalid_path' || error.code === 'outside') throw new BuiltinError(`${name}: images must be inside the workspace.`)
+        else if (error.code === 'not_found') throw new BuiltinError(`${name}: not found in the workspace.`)
+        else throw new BuiltinError(`${name}: ${error.message}`)
+      }
+    }
+    if (!bytes || bytes.length > IMAGE_INPUT_LIMITS.bytes) {
+      throw new BuiltinError(`${name} is larger than ${megabytes(IMAGE_INPUT_LIMITS.bytes)}; save a smaller copy (resize or compress it) and use that.`)
+    }
+    total += bytes.length
+    if (total > IMAGE_INPUT_LIMITS.totalBytes) {
+      throw new BuiltinError(`The input images add up to more than ${megabytes(IMAGE_INPUT_LIMITS.totalBytes)}; use fewer or smaller images.`)
+    }
+    const mimeType = imageType(bytes)
+    if (!IMAGE_INPUT_TYPES.has(mimeType)) {
+      throw new BuiltinError(`${name} is not a PNG, JPEG or WebP image${mimeType ? ` (it is ${mimeType})` : ''}; convert it first.`)
+    }
+    result.push({ data: bytes.toString('base64'), mimeType })
+  }
+  return result
+}
+
+/** The images of the user's most recent message on this branch that has any. */
+function latestUserImages(sessionManager) {
+  const branch = typeof sessionManager?.getBranch === 'function' ? sessionManager.getBranch() : []
+  for (let i = branch.length - 1; i >= 0; i--) {
+    const message = branch[i]?.type === 'message' ? branch[i].message : null
+    if (message?.role !== 'user' || !Array.isArray(message.content)) continue
+    const images = message.content.filter((part) => part?.type === 'image' && typeof part.data === 'string')
+    if (images.length) return images
+  }
+  return []
 }
 
 async function imageDirectory(cwd, requested) {

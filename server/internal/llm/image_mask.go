@@ -17,6 +17,13 @@ type ImageEditRequest struct {
 	MaskFileID     string `json:"mask_file_id"`
 }
 
+// ImageInput is an input image carried as bytes (ToolContext.ImageInputData).
+// image_generate re-checks the bytes and uses the type they show, not MimeType.
+type ImageInput struct {
+	Data     []byte
+	MimeType string
+}
+
 var ErrImageMaskEdit = errors.New("invalid_image_mask_edit")
 
 func SupportsImageMaskEdit(model *store.Model, channel *store.Channel) bool {

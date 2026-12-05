@@ -94,6 +94,7 @@
       "ask_user": "質問",
       "publish_artifact": "Artifact を公開",
       "generate_image": "画像を生成",
+      "edit_image": "画像を編集",
       "memory": "メモリ",
       "subagent": "サブエージェント",
       "todo": "ToDo",

@@ -77,6 +77,8 @@ export function normalizeCatalog(input) {
   const features = {
     artifacts: input?.features?.artifacts === true,
     imageGeneration: input?.features?.imageGeneration === true,
+    // The server takes input images for generate_image (references, edits).
+    imageInputs: input?.features?.imageInputs === true,
     memory: input?.features?.memory !== false,
     subagent: input?.features?.subagent !== false,
     todo: input?.features?.todo !== false,

@@ -172,6 +172,11 @@ type ToolContext struct {
 	// server-bound while image_generate selects one by its 1-based position only
 	// after the model explicitly chooses an edit operation and base source.
 	ImageInputIDs []string
+	// ImageInputData are current-turn images supplied as bytes by callers that
+	// have no stored upload to point at (work mode reads them from the member's
+	// computer). When set they take the place of ImageInputIDs, and an edit
+	// selects its base by the same 1-based position.
+	ImageInputData []ImageInput
 	// ImageUserPrompt preserves the exact current-turn instruction for attached-
 	// image edits. The chat model may elaborate a generation prompt, but it must
 	// not translate or paraphrase source text the user asked to change literally.

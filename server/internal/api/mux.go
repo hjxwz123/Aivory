@@ -146,7 +146,14 @@ func writeError(w http.ResponseWriter, status int, err error) {
 // Body reads are capped at 4 MB to prevent memory exhaustion (§ FIX-2).
 // Backup import has its own 2 GB limit in admin_backup_handlers.go.
 func decodeJSON(r *http.Request, dst any) error {
-	r.Body = http.MaxBytesReader(nil, r.Body, jsonRequestBodySizeCap) // 4 MB
+	return decodeJSONLimit(r, dst, jsonRequestBodySizeCap) // 4 MB
+}
+
+// decodeJSONLimit is decodeJSON with a caller-chosen body cap, for the few
+// endpoints whose JSON legitimately carries file data (work-mode image inputs).
+// A body over the cap fails with *http.MaxBytesError.
+func decodeJSONLimit(r *http.Request, dst any, limit int64) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, limit)
 	defer r.Body.Close()
 	body, err := io.ReadAll(r.Body)
 	if err != nil {

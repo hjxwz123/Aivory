@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { ARTIFACT_RELAY, builtinDefinitions, collectArtifact, GENERATE_IMAGE_TOOL, IMAGE_RELAY, PUBLISH_ARTIFACT_TOOL } from '../agent/work-builtins.mjs'
+import { ARTIFACT_RELAY, builtinDefinitions, collectArtifact, GENERATE_IMAGE_TOOL, IMAGE_INPUT_LIMITS, IMAGE_RELAY, PUBLISH_ARTIFACT_TOOL } from '../agent/work-builtins.mjs'
 import { WorkTools } from '../agent/work-tools.mjs'
 
 function workspace(t, files) {
@@ -96,13 +96,82 @@ test('publish_artifact uploads through the renderer and generate_image saves ima
 
   const generated = await definitions[1].execute('c2', { prompt: 'a red fox', n: 9 })
   assert.equal(calls[1].name, IMAGE_RELAY)
-  assert.deepEqual(calls[1].payload, { prompt: 'a red fox', n: 4 })
+  assert.deepEqual(calls[1].payload, { prompt: 'a red fox', action: 'generate', n: 4 })
   assert.deepEqual(generated.details.images.map((image) => image.path), ['generated-images/fox-2.png', 'generated-images/evil.png'])
   assert.equal(readFileSync(path.join(root, 'generated-images', 'fox.png'), 'utf8'), 'existing')
   assert.equal(readFileSync(path.join(root, 'generated-images', 'fox-2.png'), 'utf8'), 'one')
   assert.deepEqual(readdirSync(root).sort(), ['generated-images', 'web'])
   assert.match(generated.content[0].text, /Used 0\.5 credits/)
   await assert.rejects(definitions[1].execute('c3', { prompt: 'x', save_dir: '../out' }), /inside the workspace/)
+})
+
+test('generate_image edits workspace images and pasted attachments, checking every input', async (t) => {
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.from('png body')])
+  const jpeg = Buffer.concat([Buffer.from([255, 216, 255, 224]), Buffer.from('jpeg body')])
+  const gif = Buffer.from('GIF89a gif body')
+  const root = workspace(t, { 'art/logo.png': png, 'art/anim.gif': gif, 'art/fake.png': 'not really an image', 'big.png': Buffer.concat([png, Buffer.alloc(IMAGE_INPUT_LIMITS.bytes)]) })
+  writeFileSync(path.join(path.dirname(root), `${path.basename(root)}-outside.png`), png)
+  t.after(() => rmSync(path.join(path.dirname(root), `${path.basename(root)}-outside.png`), { force: true }))
+  const calls = []
+  let echo = true
+  const relay = async (name, payload) => {
+    calls.push(payload)
+    const result = { credits: 0, images: [{ name: 'out.png', mimeType: 'image/png', data: png.toString('base64') }] }
+    return { ok: true, result: echo ? { ...result, action: payload.action, inputs: payload.images?.length ?? 0 } : result }
+  }
+  const [tool] = builtinDefinitions({ features: { imageGeneration: true, imageInputs: true }, cwd: () => root, relay })
+  // The pasted images come from the user's most recent message that has any.
+  const sessionManager = { getBranch: () => [
+    { type: 'message', message: { role: 'user', content: [{ type: 'text', text: 'old' }, { type: 'image', data: gif.toString('base64'), mimeType: 'image/gif' }] } },
+    { type: 'message', message: { role: 'user', content: [{ type: 'text', text: 'make the logo blue' }, { type: 'image', data: jpeg.toString('base64'), mimeType: 'image/jpeg' }] } },
+    { type: 'message', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } },
+    { type: 'message', message: { role: 'user', content: [{ type: 'text', text: 'and keep the font' }] } },
+  ] }
+
+  const edited = await tool.execute('e1', { prompt: 'make it blue', action: 'edit', images: ['art/logo.png', 'attachment:1'] }, undefined, undefined, { sessionManager })
+  assert.deepEqual(calls[0], {
+    prompt: 'make it blue', action: 'edit',
+    images: [{ data: png.toString('base64'), mimeType: 'image/png' }, { data: jpeg.toString('base64'), mimeType: 'image/jpeg' }],
+  })
+  assert.match(edited.content[0].text, /^Edited 1 image:\n- generated-images\/out\.png/)
+  assert.equal(readFileSync(path.join(root, 'art', 'logo.png')).equals(png), true)
+
+  // References for a new image are sent as-is with action=generate.
+  await tool.execute('g1', { prompt: 'a poster in this style', images: ['art/logo.png'] }, undefined, undefined, { sessionManager })
+  assert.equal(calls[1].action, 'generate')
+  assert.equal(calls[1].images.length, 1)
+
+  const refused = {
+    'edit without images': [{ prompt: 'x', action: 'edit' }, /edit needs the image to change/],
+    'unknown action': [{ prompt: 'x', action: 'redraw' }, /action must be generate or edit/],
+    'gif input': [{ prompt: 'x', images: ['art/anim.gif'] }, /not a PNG, JPEG or WebP image \(it is image\/gif\)/],
+    'wrong bytes': [{ prompt: 'x', images: ['art/fake.png'] }, /art\/fake\.png is not a PNG, JPEG or WebP image; convert/],
+    'too large': [{ prompt: 'x', images: ['big.png'] }, /larger than 8 MB/],
+    'outside the folder': [{ prompt: 'x', images: [`../${path.basename(root)}-outside.png`] }, /inside the workspace/],
+    'absolute path': [{ prompt: 'x', images: ['/etc/passwd'] }, /inside the workspace/],
+    'missing file': [{ prompt: 'x', images: ['art/none.png'] }, /not found in the workspace/],
+    'missing attachment': [{ prompt: 'x', images: ['attachment:2'] }, /has 1\./],
+    'too many': [{ prompt: 'x', images: Array(5).fill('art/logo.png') }, /at most 4 input images/],
+    'not a list': [{ prompt: 'x', images: 'art/logo.png' }, /must be a list/],
+  }
+  for (const [name, [params, pattern]] of Object.entries(refused)) {
+    await assert.rejects(tool.execute('r', params, undefined, undefined, { sessionManager }), pattern, name)
+  }
+  await assert.rejects(tool.execute('r', { prompt: 'x', images: ['attachment:1'] }, undefined, undefined, {}), /not attached any images/)
+  assert.equal(calls.length, 2)
+
+  // A server that does not advertise input images is refused before anything is generated or charged.
+  const [legacy] = builtinDefinitions({ features: { imageGeneration: true }, cwd: () => root, relay })
+  await assert.rejects(legacy.execute('l1', { prompt: 'x', action: 'edit', images: ['art/logo.png'] }, undefined, undefined, { sessionManager }), /needs to be updated/)
+  await assert.rejects(legacy.execute('l2', { prompt: 'x', images: ['attachment:1'] }, undefined, undefined, { sessionManager }), /needs to be updated/)
+  assert.equal(calls.length, 2)
+  await legacy.execute('l3', { prompt: 'a plain new image' }, undefined, undefined, { sessionManager })
+  assert.equal(calls.length, 3)
+
+  // A server that advertises them but ignores them anyway is reported, not silently used.
+  echo = false
+  await assert.rejects(tool.execute('o', { prompt: 'x', action: 'edit', images: ['art/logo.png'] }, undefined, undefined, { sessionManager }), /needs to be updated/)
+  await tool.execute('o2', { prompt: 'a plain new image' }, undefined, undefined, { sessionManager })
 })
 
 test('the work tools catalog turns the server-backed tools on per task folder', async (t) => {

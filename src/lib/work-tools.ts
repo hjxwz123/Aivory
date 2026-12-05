@@ -43,6 +43,8 @@ export interface WorkSkill {
 export interface WorkToolFeatures {
   artifacts?: boolean
   image_generation?: boolean
+  /** The server takes input images for generate_image (references, edits). */
+  image_inputs?: boolean
 }
 
 export interface WorkToolCatalog {
@@ -139,6 +141,7 @@ async function push(agent: Bridge, value: WorkToolCatalog) {
   const features = {
     artifacts: value.features?.artifacts === true && !off.has(builtinKey('artifacts')),
     imageGeneration: value.features?.image_generation === true && !off.has(builtinKey('image_generation')),
+    imageInputs: value.features?.image_inputs === true,
     ...localFeatures(),
   }
   const reply = await agent.call('tools.sync', { servers, skills, features })
@@ -245,15 +248,26 @@ async function relay(agent: Bridge, data: { requestId: string; name: string; arg
       return
     }
     if (data.name === 'aivory:generate_image') {
-      const reply = await api<{ ok: boolean; error?: string; images?: { name: string; mime_type: string; data: string }[]; credits?: number }>('/work/images', {
-        method: 'POST', body: { prompt: args.prompt, n: args.n, size: args.size },
+      // Input images arrive from the agent as { data, mimeType } (already checked
+      // on the desktop); the server's JSON uses snake_case.
+      const inputs = Array.isArray(args.images)
+        ? (args.images as { data?: unknown; mimeType?: unknown }[]).map((image) => ({ data: image?.data, mime_type: image?.mimeType }))
+        : undefined
+      const reply = await api<{
+        ok: boolean; error?: string; images?: { name: string; mime_type: string; data: string }[]; credits?: number
+        action?: string; inputs?: number
+      }>('/work/images', {
+        method: 'POST', body: { prompt: args.prompt, n: args.n, size: args.size, action: args.action, images: inputs },
       })
       if (!reply.ok) {
         await agent.call('tools.respond', { requestId: data.requestId, ok: false, error: reply.error ?? '' })
         return
       }
       const images = (reply.images ?? []).map((image) => ({ name: image.name, mimeType: image.mime_type, data: image.data }))
-      await agent.call('tools.respond', { requestId: data.requestId, ok: true, result: { images, credits: reply.credits ?? 0 } })
+      await agent.call('tools.respond', {
+        requestId: data.requestId, ok: true,
+        result: { images, credits: reply.credits ?? 0, action: reply.action, inputs: reply.inputs ?? 0 },
+      })
       return
     }
     const result = await api<{ ok: boolean; output?: string; error?: string }>('/work/tools/call', {

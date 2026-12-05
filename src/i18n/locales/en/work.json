@@ -94,6 +94,7 @@
       "ask_user": "Asked you",
       "publish_artifact": "Publish Artifact",
       "generate_image": "Generate image",
+      "edit_image": "Edit image",
       "memory": "Memory",
       "subagent": "Subagent",
       "todo": "To-do",

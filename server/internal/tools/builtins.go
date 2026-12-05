@@ -2567,6 +2567,9 @@ func validateImageOperation(in imgInput) error {
 }
 
 func (t *imageGenerateTool) resolveImageOperationInputs(ctx context.Context, tc *llm.ToolContext, in imgInput, limit int) ([]imageBytes, error) {
+	if tc != nil && len(tc.ImageInputData) > 0 {
+		return resolveSuppliedImageInputs(tc.ImageInputData, in, limit)
+	}
 	currentIDs := in.InputImages
 	if tc != nil {
 		currentIDs = mergeImageInputIDs(tc.ImageInputIDs, currentIDs)
@@ -2635,6 +2638,42 @@ func (t *imageGenerateTool) resolveImageOperationInputs(ctx context.Context, tc 
 		return nil, &llm.ToolUserError{Message: fmt.Sprintf("the selected image model accepts at most %d input image(s)", limit)}
 	}
 	return inputs, nil
+}
+
+// resolveSuppliedImageInputs applies the attachment rules to images supplied as
+// bytes (work mode): generate uses all of them as references; edit takes the
+// image at base_image_index as the canvas and the rest as references. There is
+// no conversation branch here, so previous_generation is not available.
+func resolveSuppliedImageInputs(supplied []llm.ImageInput, in imgInput, limit int) ([]imageBytes, error) {
+	images := make([]imageBytes, 0, len(supplied))
+	for position, item := range supplied {
+		mime := verifiedImageMIMEFromBytes(item.Data)
+		if mime == "" {
+			return nil, &llm.ToolUserError{Message: fmt.Sprintf("input image %d is not a readable image", position+1)}
+		}
+		images = append(images, imageBytes{data: item.Data, mime: mime})
+	}
+	if limit > 0 && len(images) > limit {
+		return nil, &llm.ToolUserError{Message: fmt.Sprintf("the selected image model accepts at most %d input image(s)", limit)}
+	}
+	if in.Action == "generate" {
+		return images, nil
+	}
+	if in.BaseImage != "current_attachment" {
+		return nil, &llm.ToolUserError{Message: "choose one of the supplied images as the edit base"}
+	}
+	index := in.BaseImageIndex
+	if index == 0 && len(images) == 1 {
+		index = 1
+	}
+	if index < 1 || index > len(images) {
+		return nil, &llm.ToolUserError{Message: fmt.Sprintf("base_image_index must select one of the %d supplied image(s)", len(images))}
+	}
+	ordered := make([]imageBytes, 0, len(images))
+	ordered = append(ordered, images[index-1])
+	ordered = append(ordered, images[:index-1]...)
+	ordered = append(ordered, images[index:]...)
+	return ordered, nil
 }
 
 func referenceImageGenerationPrompt(instruction string, databases ...*sql.DB) string {

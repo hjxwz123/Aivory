@@ -15,7 +15,7 @@ import { continuousRadius } from '@/lib/continuous-corners'
 import type { WorkBlock, WorkFileChange, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkModel, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
 import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
-import { argPath, connectorToolName, fileName, formatDuration, isEditTool, patchStats, splitAttachedFiles, withAttachedFiles } from './work-format'
+import { argPath, connectorToolName, fileName, formatDuration, isEditTool, isImageEdit, patchStats, splitAttachedFiles, withAttachedFiles } from './work-format'
 import { buildTurns, modelKey, splitTurn, turnUsage, type TurnUsage, type WorkStep, type WorkTurn } from './work-model'
 import { formatWorkCredits, isAccountModel, useWorkAccount } from '@/lib/work-account-state'
 import { WorkPathLabel } from './work-ui'
@@ -466,7 +466,7 @@ function ToolStep({ block, result, live, turnRunning }: {
   const id = useId()
   const name = block.toolName ?? ''
   const status = result ? (result.isError ? 'error' : 'done') : live?.status ?? (turnRunning ? 'running' : 'idle')
-  const title = connectorToolName(name) ?? t(`session.toolNames.${name}`, { defaultValue: name })
+  const title = connectorToolName(name) ?? t(`session.toolNames.${isImageEdit(name, block.text) ? 'edit_image' : name}`, { defaultValue: name })
   const path = isEditTool(name) || name === 'read' ? argPath(block.text, block.summary) : ''
   const stats = result?.patch ? patchStats(result.patch) : null
 
