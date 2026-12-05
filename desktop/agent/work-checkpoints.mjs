@@ -11,11 +11,11 @@
 // dependency folders, files over 10 MB, or folders with too many new files.
 //
 // Git runs without the user's or the system's config (no hooks, filters or
-// fsmonitor from there) and only plumbing commands that run no hooks.
+// fsmonitor from there) and with hooks disabled, including on checkout.
 
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFile, lstat, mkdir, readdir, realpath, rm, rmdir, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 export const CHECKPOINT_ENTRY = 'aivory.checkpoint'
@@ -41,13 +41,9 @@ export class CheckpointError extends Error {
   }
 }
 
-const inside = (root, target) => {
-  const relative = path.relative(root, target)
-  return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+function ifMissing(error) {
+  if (error.code !== 'ENOENT') throw error
 }
-
-/** A line of a Git exclude file that matches exactly this path (relative, with / separators). */
-const excludeLine = (file) => `/${file.replace(/[\\*?[\]!#\s]/g, (char) => `\\${char}`)}`
 
 export class Checkpoints {
   constructor({ dir, env = process.env }) {
@@ -70,7 +66,7 @@ export class Checkpoints {
     return new Promise((resolve, reject) => {
       const child = execFile('git', [
         '--no-pager', '--literal-pathspecs', ...(init ? [] : [`--git-dir=${repo}`, `--work-tree=${root}`]),
-        '-c', 'core.fsmonitor=false', '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.quotepath=false',
+        '-c', `core.hooksPath=${path.join(repo, 'disabled-hooks')}`, '-c', 'core.fsmonitor=false', '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.quotepath=false',
         '-c', 'core.symlinks=true', '-c', 'core.longpaths=true', '-c', 'gc.auto=0', ...args,
       ], {
         cwd: root, encoding: 'utf8', timeout, maxBuffer: limit, windowsHide: true,
@@ -83,7 +79,7 @@ export class Checkpoints {
         if (!error) return resolve(stdout)
         if (error.code === 'ENOENT') return reject(new CheckpointError('git_unavailable', 'Git is not installed'))
         if (error.killed) return reject(new CheckpointError('timeout', 'Saving the checkpoint took too long'))
-        reject(new CheckpointError('git_failed', String(stderr || error.message).trim().split('\n').slice(-2).join('\n')))
+        reject(new CheckpointError('git_failed', String(stderr || error.message).trim().slice(0, 600)))
       })
       child.stdin?.on('error', () => {})
       if (input !== undefined) child.stdin?.end(input)
@@ -102,7 +98,6 @@ export class Checkpoints {
       await writeFile(path.join(repo, 'empty-config'), '')
       await this.#git(repo, root, ['init', '--quiet', '--bare', repo], { init: true })
       await mkdir(path.join(repo, 'info'), { recursive: true })
-      await writeFile(path.join(repo, 'info', 'exclude'), `${DEFAULT_EXCLUDES.join('\n')}\n`)
       await writeFile(path.join(repo, 'aivory-folder'), `${root}\n`)
     }
     return { repo, root }
@@ -110,19 +105,21 @@ export class Checkpoints {
 
   /** Stages the folder as it is now and returns its tree, skipping very large new files. */
   async #stage(repo, root) {
+    // Older repositories appended large paths to info/exclude permanently.
+    const exclude = path.join(repo, 'info', 'exclude')
+    const defaults = DEFAULT_EXCLUDES.join('\n') + '\n'
+    const previous = await readFile(exclude, 'utf8').catch(ifMissing)
+    if (previous !== defaults) await writeFile(exclude, defaults)
     const fresh = (await this.#git(repo, root, ['ls-files', '-z', '--others', '--exclude-standard'])).split('\0').filter(Boolean)
     if (fresh.length > MAX_NEW_FILES) throw new CheckpointError('too_many_files', 'The folder has too many files for checkpoints')
-    const large = []
+    const added = []
     for (const file of fresh) {
-      try {
-        const info = await lstat(path.join(root, file))
-        if (info.isFile() && info.size > MAX_FILE_BYTES) large.push(file)
-      } catch { /* gone already */ }
+      const info = await lstat(path.join(root, file)).catch(ifMissing)
+      if (info?.isSymbolicLink() || (info?.isFile() && info.size <= MAX_FILE_BYTES)) added.push(file)
     }
-    if (large.length) await appendFile(path.join(repo, 'info', 'exclude'), `${large.map(excludeLine).join('\n')}\n`)
-    await this.#git(repo, root, ['add', '--all', '--ignore-errors', '--', '.'], { timeout: 60_000 }).catch((error) => {
-      // --ignore-errors still exits non-zero when a file could not be read; the rest is staged.
-      if (error.code !== 'git_failed') throw error
+    await this.#git(repo, root, ['add', '-u'], { timeout: 60_000 })
+    if (added.length) await this.#git(repo, root, ['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
+      input: added.join('\0') + '\0', timeout: 60_000,
     })
     return (await this.#git(repo, root, ['write-tree'])).trim()
   }
@@ -195,8 +192,42 @@ export class Checkpoints {
       await this.#commit(repo, root, commit)
       const tree = await this.#stage(repo, root)
       const files = await this.#changes(repo, root, commit, tree)
+      await this.#checkReplacements(root, files)
       return { files: files.slice(0, MAX_LISTED), total: files.length }
     })
+  }
+
+  // Git skips some entries (such as nested .git metadata) even when checking
+  // for untracked files. Every file under a replaced directory must be in undo.
+  async #checkReplacements(root, files) {
+    const removable = new Set(files.filter((item) => item.status === 'added').map((item) => item.path))
+    const conflict = (file) => { throw new CheckpointError('checkpoint_conflict', file) }
+    const checkDirectory = async (dir) => {
+      for (const entry of await readdir(path.join(root, dir), { withFileTypes: true })) {
+        const file = dir + '/' + entry.name
+        if (entry.name.toLowerCase() === '.git') conflict(file)
+        if (entry.isDirectory()) await checkDirectory(file)
+        else if (!removable.has(file)) conflict(file)
+      }
+    }
+    const directories = new Set()
+    for (const item of files) {
+      if (item.status === 'added') continue
+      const parts = item.path.split('/')
+      let file = ''
+      for (const part of parts) {
+        file = file ? file + '/' + part : part
+        if (directories.has(file)) continue
+        const info = await lstat(path.join(root, file)).catch(ifMissing)
+        if (!info) break
+        if (!info.isDirectory()) {
+          if (!(file === item.path && item.status === 'modified') && !removable.has(file)) conflict(file)
+          break
+        }
+        if (file === item.path) await checkDirectory(file)
+        else directories.add(file)
+      }
+    }
   }
 
   /**
@@ -212,32 +243,22 @@ export class Checkpoints {
       const undo = (await this.#git(repo, root, ['commit-tree', tree, '-m', 'Aivory checkpoint (before restore)'])).trim()
       await this.#git(repo, root, ['update-ref', `refs/aivory/checkpoints/${Date.now()}-${undo.slice(0, 12)}`, undo])
       const files = await this.#changes(repo, root, commit, undo)
-      const back = files.filter((file) => file.status !== 'added').map((file) => file.path)
-      if (back.length) {
-        await this.#git(repo, root, ['checkout', commit, '--pathspec-from-file=-', '--pathspec-file-nul'], { input: `${back.join('\0')}\0`, timeout: 60_000 })
+      await this.#checkReplacements(root, files)
+      // A two-tree checkout checks all file/directory conflicts before writing.
+      // HEAD and the index belong to the private repository. Starting at undo
+      // makes Git treat everything omitted from the snapshot as untracked.
+      await this.#git(repo, root, ['update-ref', '--no-deref', 'HEAD', undo])
+      try {
+        await this.#git(repo, root, ['checkout', '--quiet', '--detach', '--no-overwrite-ignore', commit], { timeout: 60_000 })
+      } catch (error) {
+        if (error.code === 'git_failed' && /untracked|would be overwritten/i.test(error.message)) {
+          throw new CheckpointError('checkpoint_conflict', error.message)
+        }
+        throw error
       }
-      for (const file of files.filter((item) => item.status === 'added')) await this.#remove(root, file.path)
       await this.#git(repo, root, ['update-ref', 'refs/aivory/head', undo])
       return { files: files.slice(0, MAX_LISTED), total: files.length, undo }
     })
-  }
-
-  /** Removes a file added since the checkpoint, and folders it leaves empty. */
-  async #remove(root, file) {
-    const target = path.resolve(root, file)
-    if (!inside(root, target)) return
-    try {
-      // The parent must still resolve inside the folder (no symlinked folder pointing out).
-      const parent = await realpath(path.dirname(target))
-      if (parent !== root && !inside(root, parent)) return
-      await rm(path.join(parent, path.basename(target)), { force: true })
-    } catch { return }
-    for (let dir = path.dirname(target); inside(root, dir); dir = path.dirname(dir)) {
-      try {
-        if ((await readdir(dir)).length) break
-        await rmdir(dir)
-      } catch { break }
-    }
   }
 }
 

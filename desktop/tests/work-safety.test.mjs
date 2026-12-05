@@ -2,7 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { fork } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -339,6 +339,82 @@ test('checkpoints save a folder outside its own Git, honour .gitignore, rewind a
 
   await assert.rejects(checkpoints.restore(project, 'f'.repeat(40)), { code: 'checkpoint_missing' })
   await assert.rejects(checkpoints.preview(project, '--help'), { code: 'checkpoint_missing' })
+})
+
+test('rewind and undo preserve ignored data at conflicting paths before changing any file', async () => {
+  const checkpoints = new Checkpoints({ dir: tempDir('conflict-store') })
+  const project = tempDir('conflict-project')
+  const config = path.join(project, 'config')
+  const other = path.join(project, 'a.txt')
+  const marker = path.join(config, 'notes.local')
+  writeFileSync(path.join(project, '.gitignore'), '*.local\n')
+  writeFileSync(config, 'file')
+  writeFileSync(other, 'before')
+  const fileState = await checkpoints.snapshot(project)
+  rmSync(config)
+  mkdirSync(config)
+  writeFileSync(path.join(config, 'tracked'), 'inside')
+  writeFileSync(other, 'after')
+  writeFileSync(marker, 'private')
+  await assert.rejects(checkpoints.preview(project, fileState), { code: 'checkpoint_conflict' })
+  await assert.rejects(checkpoints.restore(project, fileState), { code: 'checkpoint_conflict' })
+  assert.equal(readFileSync(marker, 'utf8'), 'private')
+  assert.equal(readFileSync(other, 'utf8'), 'after')
+
+  rmSync(marker)
+  // Git itself skips this metadata when checking for untracked files.
+  const metadata = path.join(config, '.git')
+  mkdirSync(metadata)
+  writeFileSync(path.join(metadata, 'local-data'), 'keep')
+  await assert.rejects(checkpoints.restore(project, fileState), { code: 'checkpoint_conflict' })
+  assert.equal(readFileSync(path.join(metadata, 'local-data'), 'utf8'), 'keep')
+  rmSync(metadata, { recursive: true })
+  const { undo: directoryState } = await checkpoints.restore(project, fileState)
+  assert.equal(readFileSync(config, 'utf8'), 'file')
+  const { undo } = await checkpoints.restore(project, directoryState)
+  assert.equal(readFileSync(path.join(config, 'tracked'), 'utf8'), 'inside')
+  writeFileSync(marker, 'private again')
+  await assert.rejects(checkpoints.restore(project, undo), { code: 'checkpoint_conflict' })
+  assert.equal(readFileSync(marker, 'utf8'), 'private again')
+  assert.equal(readFileSync(other, 'utf8'), 'after')
+})
+
+test('restoring a directory refuses an ignored symlink in its place', async () => {
+  const project = tempDir('conflict-parent')
+  const outside = tempDir('conflict-outside')
+  const checkpoints = new Checkpoints({ dir: tempDir('conflict-checkpoints') })
+  const config = path.join(project, 'config')
+  mkdirSync(config)
+  writeFileSync(path.join(config, 'notes'), 'tracked')
+  const first = await checkpoints.snapshot(project)
+  rmSync(config, { recursive: true })
+  writeFileSync(path.join(project, '.gitignore'), 'config\n')
+  writeFileSync(path.join(outside, 'notes'), 'private')
+  symlinkSync(outside, config)
+  await assert.rejects(checkpoints.restore(project, first), { code: 'checkpoint_conflict' })
+  assert.equal(realpathSync(config), outside)
+  assert.equal(readFileSync(path.join(outside, 'notes'), 'utf8'), 'private')
+})
+
+test('a previously oversized file becomes eligible again, including with a legacy exclusion', async () => {
+  const dir = tempDir('large-store')
+  const project = tempDir('large-project')
+  const checkpoints = new Checkpoints({ dir })
+  const file = path.join(project, 'big [asset]')
+  const first = await checkpoints.snapshot(project)
+  writeFileSync(file, Buffer.alloc(10 * 1024 * 1024 + 1))
+  assert.equal(await checkpoints.snapshot(project), first)
+  const exclude = path.join(dir, readdirSync(dir)[0], 'info', 'exclude')
+  writeFileSync(exclude, readFileSync(exclude, 'utf8') + '/big\\ \\[asset\\]\n')
+  writeFileSync(file, 'small now')
+  assert.deepEqual((await checkpoints.preview(project, first)).files, [{ path: 'big [asset]', status: 'added' }])
+  const small = await checkpoints.snapshot(project)
+  assert.notEqual(small, first)
+  await checkpoints.restore(project, first)
+  assert.equal(existsSync(file), false)
+  writeFileSync(file, Buffer.alloc(10 * 1024 * 1024 + 1))
+  await assert.rejects(checkpoints.restore(project, small), { code: 'checkpoint_conflict' })
+  assert.equal(readFileSync(file).length, 10 * 1024 * 1024 + 1)
 })
 
 test('a request saves a checkpoint; the transcript can rewind its files and undo that', { timeout: 60_000 }, async (t) => {
