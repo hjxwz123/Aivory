@@ -167,7 +167,9 @@ export default function SkillsPrompts() {
   const [loadError, setLoadError] = useState('')
   const [query, setQuery] = useState('')
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
-  const [tab, setTab] = useState<'mine' | 'catalog'>('mine')
+  // The public catalog comes first; the member's own items are one tab away.
+  const [tab, setTab] = useState<'mine' | 'catalog'>('catalog')
+  const tabChosenRef = useRef(false)
   const [editor, setEditor] = useState<EditorState>(() => ({
     ...newEditor('skill'),
     open: false,
@@ -298,6 +300,9 @@ export default function SkillsPrompts() {
       setPrompts(userPrompts)
       setMcps(userMcps)
       setCatalog(publicCatalog)
+      // Nothing public to browse: open on the member's own items instead.
+      const publicCount = (resourceEnabled.skill ? publicCatalog.skills?.length ?? 0 : 0) + (resourceEnabled.prompt ? publicCatalog.prompts?.length ?? 0 : 0)
+      if (!tabChosenRef.current && publicCount === 0) setTab('mine')
     } catch (error) {
       if (requestID !== libraryLoadRequestRef.current || workspaceIdRef.current !== requestedWorkspaceID) return
       const message = error instanceof ApiError ? error.message : t('common:common.error')
@@ -545,6 +550,7 @@ export default function SkillsPrompts() {
     setMcpSaving(true)
     try {
       await libraryApi.createMCP(body, workspaceId)
+      showMine()
       if (!operationIsCurrent('mcp', operationEpoch, requestedWorkspaceID)) return
       toast.success(t('library:editor.created'))
       setMcpEditor((current) => ({ ...current, open: false, row: undefined }))
@@ -704,6 +710,12 @@ export default function SkillsPrompts() {
     toast.success(t('library:editor.imported'))
   }
 
+  /** A newly created item is the member's own: switch to where it appears. */
+  function showMine() {
+    tabChosenRef.current = true
+    setTab('mine')
+  }
+
   async function saveEditor() {
     if (savingRef.current) return
     const canCreate = editor.kind === 'skill' ? canCreateSkill : canCreatePrompt
@@ -745,10 +757,12 @@ export default function SkillsPrompts() {
         const body = { name, description, instructions: content }
         if (editor.id) await libraryApi.updateSkill(editor.id, body, workspaceId)
         else await libraryApi.createSkill(body, workspaceId)
+        if (!editor.id) showMine()
       } else {
         const body = { name, description, content }
         if (editor.id) await libraryApi.updatePrompt(editor.id, body, workspaceId)
         else await libraryApi.createPrompt(body, workspaceId)
+        if (!editor.id) showMine()
       }
       if (!operationIsCurrent(operationKind, operationEpoch, requestedWorkspaceID)) return
       toast.success(editor.id ? t('library:editor.updated') : t('library:editor.created'))
@@ -924,17 +938,18 @@ export default function SkillsPrompts() {
             value={tab}
             onValueChange={(value) => {
               const nextTab = value as typeof tab
+              tabChosenRef.current = true
               setTab(nextTab)
               if (nextTab === 'catalog' && kindFilter === 'mcp') setKindFilter('all')
             }}
           >
             <div className="flex flex-col gap-3 pb-4 md:flex-row md:items-center md:justify-between">
               <TabsList variant="segmented" className="self-start border-0">
-                <TabsTrigger value="mine" variant="segmented">
-                  {t('library:tabs.mine')}
-                </TabsTrigger>
                 <TabsTrigger value="catalog" variant="segmented">
                   {t('library:tabs.catalog')}
+                </TabsTrigger>
+                <TabsTrigger value="mine" variant="segmented">
+                  {t('library:tabs.mine')}
                 </TabsTrigger>
               </TabsList>
               <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">

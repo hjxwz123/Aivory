@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
-const mocks = vi.hoisted(() => ({ refresh: vi.fn() }))
+const mocks = vi.hoisted(() => ({ refresh: vi.fn(), catalog: { skills: [] as unknown[], prompts: [] as unknown[], mcps: [] as unknown[] } }))
 vi.mock('react-i18next', async (load) => ({
   ...await load<typeof import('react-i18next')>(),
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
@@ -18,7 +18,7 @@ vi.mock('@/api', async (load) => {
     libraryApi: {
       ...actual.libraryApi,
       skills: vi.fn(async () => []), prompts: vi.fn(async () => []), mcps: vi.fn(async () => []),
-      catalog: vi.fn(async () => ({ skills: [], prompts: [], mcps: [] })),
+      catalog: vi.fn(async () => mocks.catalog),
     },
   }
 })
@@ -56,6 +56,7 @@ beforeEach(async () => {
   document.body.append(host)
   root = createRoot(host)
   mocks.refresh.mockClear()
+  mocks.catalog = { skills: [], prompts: [], mcps: [] }
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -87,5 +88,21 @@ describe('library links from work mode', () => {
     await renderAt('/skills?create=skill')
     expect(document.body.textContent).toContain('library:editor.newSkill')
     expect(location).toBe('/skills')
+  }, 20_000)
+})
+
+describe('library tab order', () => {
+  const tabs = () => [...document.querySelectorAll('[role="tab"]')].map((tab) => [tab.textContent, tab.getAttribute('aria-selected')])
+
+  it('shows the public catalog first and opens on it', async () => {
+    mocks.catalog = { skills: [{ id: 's1', name: 'Release notes', description: 'Public skill', added: false }], prompts: [], mcps: [] }
+    await renderAt('/skills')
+    expect(tabs()).toEqual([['library:tabs.catalog', 'true'], ['library:tabs.mine', 'false']])
+    expect(document.body.textContent).toContain('Release notes')
+  }, 20_000)
+
+  it('opens on the member\'s own items when there is nothing public', async () => {
+    await renderAt('/skills')
+    expect(tabs()).toEqual([['library:tabs.catalog', 'false'], ['library:tabs.mine', 'true']])
   }, 20_000)
 })

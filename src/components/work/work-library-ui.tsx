@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react'
+import { useId, type HTMLAttributes, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MoreHorizontal, Settings2, Trash2 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,33 @@ export function WorkResourceRow({ icon, name, detail, status, onOpen, children, 
       </div>
       {children && <div className="flex shrink-0 items-center gap-1 sm:gap-2">{children}</div>}
     </li>
+  )
+}
+
+/** A titled group in the work library (官方, 我的, folder skills), with an optional count. */
+export function WorkLibrarySection({ title, count, children, ...props }: Omit<HTMLAttributes<HTMLElement>, 'title'> & {
+  title: string
+  count?: number
+}) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} {...props}>
+      <h2 id={id} className="mb-1 flex items-baseline gap-1.5 px-0.5 text-[13px] font-medium text-[var(--color-fg-muted)] sm:px-2">
+        {title}
+        {count ? <span className="text-[12px] font-normal tabular-nums text-[var(--color-fg-subtle)]">{count}</span> : null}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+/** A quiet one-line state inside a library section (empty, signed out, failed), with an optional action. */
+export function WorkLibraryLine({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5 py-2 text-[13px] leading-relaxed text-[var(--color-fg-subtle)] sm:px-2">
+      <span className="min-w-0 text-pretty">{children}</span>
+      {action}
+    </div>
   )
 }
 

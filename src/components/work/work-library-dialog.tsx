@@ -10,6 +10,7 @@ import { toast } from '@/hooks/use-toast'
 import { agentCall, AgentError, type WorkMcpView, type WorkSkillEntry } from '@/lib/desktop-agent'
 import { activateWorkTools, importWorkConnector, importWorkSkill, subscribeWorkTools, workToolsSnapshot } from '@/lib/work-tools'
 import { useAuth } from '@/store/auth'
+import { isPersonalCatalogItem } from './use-work-official'
 import { workLibraryErrorKey } from './work-errors'
 import { WorkResourceRow } from './work-library-ui'
 
@@ -83,7 +84,8 @@ export function WorkImportDialog(props: ImportProps) {
     finally { setBusy(null) }
   }
 
-  const items = skills ? catalog.skills : catalog.servers
+  // Official items are added from the library page itself; the account source holds the member's own.
+  const items = (skills ? catalog.skills : catalog.servers).filter(isPersonalCatalogItem)
   return (
     <Dialog open onOpenChange={(open) => { if (!open && busy === null) props.onClose() }}>
       <DialogContent size="md" closeDisabled={busy !== null}>

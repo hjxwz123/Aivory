@@ -9,6 +9,7 @@ import type { WorkSkillEntry } from '@/lib/desktop-agent'
 const mocks = vi.hoisted(() => ({
   call: vi.fn(),
   importConnector: vi.fn(),
+  importSkill: vi.fn(),
   userId: 'u1',
   personal: true,
 }))
@@ -32,14 +33,23 @@ vi.mock('@/lib/desktop-agent', async (load) => ({
 vi.mock('@/lib/work-tools', () => {
   const snapshot = {
     catalogState: 'ready',
-    catalog: { skills: [], servers: [
-      { id: 'server1', name: 'Docs', description: 'Documents', connection: { url: 'https://docs.example/mcp' } },
-      { id: 'server2', name: 'Cloud-only', description: '' },
-    ] },
+    catalog: {
+      skills: [
+        { id: 'skill-admin', source: 'admin', name: 'Release notes', description: 'Official skill', files: 0 },
+        { id: 'skill-user', source: 'user', name: 'My notes', description: 'Personal skill', files: 0 },
+      ],
+      servers: [
+        { id: 'official1', kind: 'mcp', name: 'Team Docs', description: 'Official documents', connection: { url: 'https://team.example/mcp' } },
+        { id: 'official2', kind: 'mcp', name: 'Server-only', description: '' },
+        { id: 'server1', kind: 'usermcp', name: 'Docs', description: 'Documents', connection: { url: 'https://docs.example/mcp' } },
+        { id: 'server2', kind: 'usermcp', name: 'Cloud-only', description: '' },
+      ],
+    },
   }
   return {
     activateWorkTools: vi.fn(),
     importWorkConnector: mocks.importConnector,
+    importWorkSkill: mocks.importSkill,
     subscribeWorkTools: () => () => {},
     workToolsSnapshot: () => snapshot,
   }
@@ -111,7 +121,46 @@ it('opens the local collections and changes a skill through desktop IPC', async 
   await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click())
   await click('library.remove')
   expect(mocks.call).toHaveBeenCalledWith('skills.remove', { name: 'weekly-report' })
-  expect(host.textContent).toContain('library.noSkills')
+  expect(host.textContent).toContain('library.mineNoSkills')
+})
+
+it('lists official connectors first and adds one to Mine; the import dialog keeps to personal items', async () => {
+  const added = { shared: [{ id: 'official1', name: 'team-docs', title: 'Team Docs', icon: '', description: 'Official documents', connectorId: '',
+    url: 'https://team.example/mcp', tools: 0, fields: [], exposure: 'codemode', enabled: true }], local: [], errors: [], file: '/agent/mcp.json' }
+  mocks.importConnector.mockReset().mockResolvedValue(added)
+  await renderPage()
+  const sections = [...host.querySelectorAll('section')]
+  expect(sections.map((section) => section.querySelector('h2')?.textContent)).toEqual(['library.official2', 'library.mine'])
+  const official = host.querySelector('[data-work-official="mcp"]')!
+  expect(official.textContent).toContain('Team Docs')
+  expect(official.textContent).not.toContain('Cloud-only')
+  expect(official.querySelector('[data-work-official-item="official2"]')?.textContent).toContain('library.unavailable')
+  expect(host.querySelector('[data-work-mine="mcp"]')?.textContent).toContain('library.mineNoConnectors')
+
+  await click('library.addNamed Team Docs')
+  expect(mocks.importConnector).toHaveBeenCalledWith('official1')
+  expect(official.querySelector('[data-work-official-item="official1"] [data-work-official-added]')).not.toBeNull()
+  expect(host.querySelector('[data-work-mine="mcp"]')?.textContent).toContain('Team Docs')
+
+  await act(async () => root.render(<WorkImportDialog kind="mcp" installedIds={[]} onImport={vi.fn()} onClose={vi.fn()} />))
+  const dialog = document.querySelector('[role="dialog"]')!
+  expect(dialog.textContent).toContain('Docs')
+  expect(dialog.textContent).not.toContain('Team Docs')
+})
+
+it('adds an official skill from the skills tab and leaves personal skills to the import dialog', async () => {
+  mocks.importSkill.mockReset().mockResolvedValue({ installed: [skill, { name: 'release-notes', title: 'Release notes', description: 'Official skill',
+    enabled: true, source: 'account', accountId: 'skill-admin' }], partial: false })
+  await renderPage()
+  await act(async () => document.querySelector<HTMLButtonElement>('[role="tab"][id$="trigger-skills"]')!
+    .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
+  const official = host.querySelector('[data-work-official="skill"]')!
+  expect(official.textContent).toContain('Release notes')
+  expect(official.textContent).not.toContain('My notes')
+  await click('library.addNamed Release notes')
+  expect(mocks.importSkill).toHaveBeenCalledWith('skill-admin')
+  expect(official.querySelector('[data-work-official-added]')).not.toBeNull()
+  expect(host.querySelector('[data-work-mine="skill"]')?.textContent).toContain('Release notes')
 })
 
 it('reloads the connector list from the page header', async () => {

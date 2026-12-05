@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate } from 'react-router-dom'
 import '@/i18n/work-resources'
@@ -13,6 +13,8 @@ import { WorkMcpSettings } from '@/components/work/work-mcp-settings'
 import { WorkSkillsSettings } from '@/components/work/work-skills-settings'
 import { toast } from '@/hooks/use-toast'
 import { agentCall, workModeAvailable, type WorkMcpView } from '@/lib/desktop-agent'
+import { activateWorkTools } from '@/lib/work-tools'
+import { useAuth } from '@/store/auth'
 import { useWorkspaces } from '@/store/workspaces'
 
 export default function WorkToolsRoute() {
@@ -23,12 +25,20 @@ export default function WorkToolsRoute() {
   const [dialog, setDialog] = useState<'import' | 'add' | null>(null)
   const [connectors, setConnectors] = useState<WorkMcpView | null>(null)
   const [reloading, setReloading] = useState(false)
+  const signedIn = useAuth((state) => Boolean(state.user))
+  const available = personal && workModeAvailable()
+
+  // The official connectors and skills come from the account catalog.
+  useEffect(() => {
+    if (available && signedIn) void activateWorkTools()
+  }, [available, signedIn])
 
   if (!personal) return <Navigate to="/" replace />
   if (!workModeAvailable()) return <Navigate to="/work" replace />
 
   const reload = async () => {
     setReloading(true)
+    if (signedIn) void activateWorkTools()
     try { setConnectors(await agentCall<WorkMcpView>('mcp.reload')) }
     catch { toast.error(t('mcp.loadFailed')) }
     finally { setReloading(false) }
