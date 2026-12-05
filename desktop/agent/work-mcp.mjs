@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 /**
  * MCP servers in work mode run on this computer, through Pi's MCP extension.
  *
  * Two sources feed it:
- * - Services shared from the Aivory account (chat mode's MCP services and
+ * - Services explicitly imported from the Aivory account (chat mode's MCP services and
  *   connectors). The server sends their address and the names of the
  *   credentials they take, never the values (server/internal/api/work_mcp_connection.go).
  *   The member enters their own values here; they are kept in
@@ -26,6 +26,8 @@ const MAX_SERVERS = 60
 const MAX_VALUE = 8_000
 const MAX_FIELDS = 32
 const NAME = /^[A-Za-z0-9_-]{1,64}$/
+const prefixKey = (name) => name.replace(/-/g, '_').toLowerCase()
+const failure = (code, message) => Object.assign(new Error(message), { code })
 const HEADER = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/
 
 const hash = (value) => createHash('sha256').update(String(value)).digest('hex')
@@ -58,6 +60,10 @@ export function normalizeConnection(input) {
     if (kind === 'path' && !/^path\d{1,2}$/.test(name)) continue
     seen.add(`${kind}:${name}`)
     fields.push({ kind, name })
+  }
+  const template = value.url.matchAll(/\{\{([^{}]+)\}\}/g)
+  for (const [token, name] of template) {
+    if (!url.pathname.includes(encodeURIComponent(token)) || !seen.has(`path:${name}`)) return null
   }
   return { url: value.url, fields }
 }
@@ -141,9 +147,11 @@ export function fillConnection(connection, values = {}) {
 async function writePrivate(file, data) {
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
   const temporary = `${file}.${randomUUID()}.tmp`
-  await writeFile(temporary, data, { mode: 0o600, flag: 'wx' })
-  await rename(temporary, file)
-  await chmod(file, 0o600).catch(() => {})
+  try {
+    await writeFile(temporary, data, { mode: 0o600, flag: 'wx' })
+    await rename(temporary, file)
+    await chmod(file, 0o600).catch(() => {})
+  } finally { await rm(temporary, { force: true }).catch(() => {}) }
 }
 
 async function readJson(file) {
@@ -155,35 +163,50 @@ async function readJson(file) {
   }
 }
 
+function accountServer(input) {
+  const id = text(input?.id, 128)
+  const title = text(input?.name, 200)
+  const connection = normalizeConnection(input?.connection)
+  const tools = Array.isArray(input?.tools)
+    ? [...new Set(input.tools.slice(0, 300).filter((tool) => typeof tool === 'string' && tool.length <= 128 && tool && !tool.includes('*')))]
+    : []
+  if (!id || !title || !connection || !tools.length) return null
+  return { id, name: sharedServerName(id, title), title, connection, tools,
+    icon: text(input.icon, 100), description: text(input.description, 1000), connectorId: text(input.connectorId, 128) }
+}
+
 export class WorkMcp {
   #shared = []
   #prefs = { servers: {} }
   #local = { servers: [], errors: [] }
   #localRaw = {}
+  #localReadError = false
+  #writes = Promise.resolve()
 
-  /**
-   * `catalog()` returns the shared services the member left on (with their
-   * connection), `codemode()` whether codemode scripts are on.
-   */
-  constructor({ agentDir, catalog = () => [], codemode = () => true }) {
-    this.agentDir = agentDir
+  constructor({ agentDir, codemode = () => true }) {
     this.file = path.join(agentDir, MCP_FILE)
     this.aivoryFile = path.join(agentDir, AIVORY_MCP_FILE)
-    this.catalog = catalog
     this.codemode = codemode
+  }
+
+  #write(action) {
+    const run = this.#writes.then(action)
+    this.#writes = run.catch(() => {})
+    return run
   }
 
   async load() {
     const prefs = plain(await readJson(this.aivoryFile).catch(() => null))
     this.#prefs = { servers: plain(prefs?.servers) ?? {} }
     await this.#loadLocal()
-    this.refresh()
+    this.#refresh()
   }
 
   async #loadLocal() {
     const servers = []
     const errors = []
     let raw = {}
+    this.#localReadError = false
     try {
       const value = await readJson(this.file)
       if (value !== null) {
@@ -192,6 +215,7 @@ export class WorkMcp {
       }
     } catch (error) {
       errors.push(`${MCP_FILE}: ${String(error?.message ?? error).slice(0, 300)}`)
+      this.#localReadError = true
       raw = {}
     }
     this.#localRaw = raw ?? {}
@@ -207,19 +231,39 @@ export class WorkMcp {
     this.#local = { servers, errors }
   }
 
-  /** Re-reads the shared services from the catalog (after a sync). */
-  refresh() {
-    this.#shared = []
-    for (const server of this.catalog()) {
-      const connection = normalizeConnection(server.connection)
-      if (!connection) continue
-      this.#shared.push({
-        id: server.id, name: sharedServerName(server.id, server.name), title: server.name, icon: server.icon ?? '',
-        description: server.description ?? '', connectorId: server.connectorId ?? '', connection,
-        // The functions the member's group allows; the rest stay hidden.
-        tools: (server.tools ?? []).map((tool) => tool.title).filter((name) => typeof name === 'string' && name),
-      })
-    }
+  #refresh() {
+    this.#shared = Object.entries(this.#prefs.servers).flatMap(([id, prefs]) => {
+      const server = accountServer(prefs?.imported)
+      return server?.id === id ? [server] : []
+    })
+  }
+
+  importAccount(input) {
+    return this.#write(async () => {
+      const server = accountServer(input)
+      if (!server) throw failure('invalid_input', 'Invalid account connector')
+      if (this.#shared.length >= MAX_SERVERS) throw failure('invalid_input', 'Too many installed connectors')
+      if (this.#shared.some(({ id }) => id === server.id)) throw failure('mcp_exists', 'This connector is already installed')
+      await this.#loadLocal()
+      this.#checkName(server.name)
+      const prefs = plain(Object.hasOwn(this.#prefs.servers, server.id) ? this.#prefs.servers[server.id] : null) ?? {}
+      const values = Object.fromEntries(server.connection.fields.flatMap(({ kind, name }) => {
+        const key = `${kind}:${name}`
+        const value = prefs.values?.[key]
+        return typeof value === 'string' && value.length <= MAX_VALUE && !/[\r\n\0]/.test(value) ? [[key, value]] : []
+      }))
+      const imported = { ...server, name: server.title }
+      await this.#savePrefs({ ...this.#prefs.servers, [server.id]: { ...prefs, values, imported } })
+    })
+  }
+
+  removeAccount(id) {
+    return this.#write(async () => {
+      if (!this.#shared.some((server) => server.id === id)) throw failure('not_found', 'Unknown MCP service')
+      const servers = { ...this.#prefs.servers }
+      delete servers[id]
+      await this.#savePrefs(servers)
+    })
   }
 
   #exposure(value) {
@@ -233,20 +277,19 @@ export class WorkMcp {
     const servers = []
     const errors = [...this.#local.errors]
     const taken = new Set()
-    const key = (name) => name.replace(/-/g, '_').toLowerCase()
     for (const { name, config } of this.#local.servers) {
-      taken.add(key(name))
+      taken.add(prefixKey(name))
       const entry = { ...config }
       if (entry.exposure === undefined || entry.exposure === 'codemode') entry.exposure = this.#exposure(entry.exposure)
       if (entry.toolExposure) entry.toolExposure = Object.fromEntries(Object.entries(entry.toolExposure).map(([tool, item]) => [tool, this.#exposure(item)]))
       servers.push({ name, config: entry, source: this.file, scope: 'global' })
     }
     for (const server of this.#shared) {
-      if (taken.has(key(server.name))) {
+      if (taken.has(prefixKey(server.name))) {
         errors.push(`"${server.name}" in ${MCP_FILE} replaces the service shared from Aivory.`)
         continue
       }
-      taken.add(key(server.name))
+      taken.add(prefixKey(server.name))
       const prefs = plain(this.#prefs.servers[server.id]) ?? {}
       const filled = fillConnection(server.connection, plain(prefs.values) ?? {})
       const exposure = this.#exposure(prefs.exposure)
@@ -265,8 +308,12 @@ export class WorkMcp {
   }
 
   /** Saves `/mcp` changes (enabled, exposure) for a server. */
-  async updateConfig(entry, patch) {
-    const shared = this.#shared.find((server) => server.name === entry?.name)
+  updateConfig(entry, patch) {
+    return this.#write(() => this.#updateConfig(entry, patch))
+  }
+
+  async #updateConfig(entry, patch) {
+    const shared = entry?.source === this.file ? undefined : this.#shared.find((server) => server.name === entry?.name)
     if (shared) {
       const prefs = { ...(plain(this.#prefs.servers[shared.id]) ?? {}) }
       if (patch?.enabled !== undefined) prefs.enabled = patch.enabled !== false
@@ -274,7 +321,9 @@ export class WorkMcp {
       await this.#savePrefs({ ...this.#prefs.servers, [shared.id]: prefs })
       return
     }
-    const raw = plain(plain(this.#localRaw.mcpServers)?.[entry?.name])
+    await this.#loadLocal()
+    const servers = plain(this.#localRaw.mcpServers) ?? {}
+    const raw = Object.hasOwn(servers, entry?.name) ? plain(servers[entry.name]) : null
     if (!raw) return
     const next = { ...raw }
     for (const field of ['enabled', 'exposure', 'toolExposure']) {
@@ -286,11 +335,13 @@ export class WorkMcp {
   }
 
   async #savePrefs(servers) {
+    await writePrivate(this.aivoryFile, `${JSON.stringify({ version: 2, servers }, null, 2)}\n`)
     this.#prefs = { servers }
-    await writePrivate(this.aivoryFile, `${JSON.stringify({ version: 1, servers }, null, 2)}\n`)
+    this.#refresh()
   }
 
   async #saveLocal(mcpServers) {
+    if (this.#localReadError) throw failure('invalid_input', 'Fix mcp.json before saving changes')
     await writePrivate(this.file, `${JSON.stringify({ ...this.#localRaw, mcpServers }, null, 2)}\n`)
     await this.#loadLocal()
   }
@@ -299,7 +350,7 @@ export class WorkMcp {
   serverTitles() {
     const titles = new Map()
     for (const { name } of this.#local.servers) titles.set(toolPrefix(name), name)
-    for (const server of this.#shared) titles.set(toolPrefix(server.name), server.title)
+    for (const server of this.#shared) if (!titles.has(toolPrefix(server.name))) titles.set(toolPrefix(server.name), server.title)
     return titles
   }
 
@@ -318,6 +369,7 @@ export class WorkMcp {
         fields: server.connection.fields.map((field) => ({ ...field, set: Boolean(values[`${field.kind}:${field.name}`]) })),
         exposure: EXPOSURES.has(prefs.exposure) ? prefs.exposure : 'codemode',
         enabled: prefs.enabled !== false,
+        shadowed: this.#local.servers.some(({ name }) => prefixKey(name) === prefixKey(server.name)),
       }
     })
     const local = this.#local.servers.map(({ name, config }) => ({
@@ -329,7 +381,11 @@ export class WorkMcp {
   }
 
   /** Stores the member's values for a shared service's fields; an empty value clears one. */
-  async setValues(id, values) {
+  setValues(id, values) {
+    return this.#write(() => this.#setValues(id, values))
+  }
+
+  async #setValues(id, values) {
     const server = this.#shared.find((item) => item.id === id)
     if (!server) throw Object.assign(new Error('Unknown MCP service'), { code: 'not_found' })
     const input = plain(values)
@@ -349,33 +405,79 @@ export class WorkMcp {
   }
 
   /** Enables, disables or changes the exposure of a server from either source. */
-  async setServer(name, { enabled, exposure } = {}) {
+  async setServer(name, { enabled, exposure, local } = {}) {
     if (exposure !== undefined && !EXPOSURES.has(exposure)) throw Object.assign(new Error('Unknown exposure'), { code: 'invalid_input' })
     if (enabled !== undefined && typeof enabled !== 'boolean') throw Object.assign(new Error('enabled must be true or false'), { code: 'invalid_input' })
     const known = this.#shared.some((server) => server.name === name) || this.#local.servers.some((server) => server.name === name)
     if (!known) throw Object.assign(new Error('Unknown MCP server'), { code: 'not_found' })
-    await this.updateConfig({ name }, { enabled, exposure })
+    await this.updateConfig({ name, ...(local ? { source: this.file } : {}) }, { enabled, exposure })
   }
 
-  /** Adds or replaces a server in `mcp.json`. */
-  async addLocal(name, input) {
-    if (typeof name !== 'string' || !NAME.test(name)) throw Object.assign(new Error('Names may contain only letters, digits, _ and -'), { code: 'invalid_input' })
-    const { config, error } = normalizeServerConfig(input)
-    if (error) throw Object.assign(new Error(error), { code: 'invalid_input' })
-    await this.#loadLocal()
-    await this.#saveLocal({ ...plain(this.#localRaw.mcpServers), [name]: config })
+  #checkName(name, reserved = []) {
+    if (typeof name !== 'string' || !NAME.test(name)) throw failure('invalid_input', 'Names may contain only letters, digits, _ and -')
+    const used = [...reserved, ...this.#shared.map((server) => server.name)]
+    if (used.some((item) => prefixKey(item) === prefixKey(name)) ||
+      Object.keys(plain(this.#localRaw.mcpServers) ?? {}).some((item) => prefixKey(item) === prefixKey(name))) {
+      throw failure('mcp_exists', 'A connector already uses this name')
+    }
   }
 
-  async removeLocal(name) {
+  addLocal(name, input) {
+    return this.#write(() => this.#importLocal([[name, input]]))
+  }
+
+  importLocal(input) {
+    const servers = plain(input?.mcpServers)
+    if (!servers || !Object.keys(servers).length) throw failure('invalid_mcp_file', 'Expected a nonempty mcpServers object')
+    return this.#write(() => this.#importLocal(Object.entries(servers)))
+  }
+
+  async #importLocal(entries) {
     await this.#loadLocal()
-    const servers = { ...plain(this.#localRaw.mcpServers) }
-    if (!(name in servers)) throw Object.assign(new Error('Unknown MCP server'), { code: 'not_found' })
-    delete servers[name]
-    await this.#saveLocal(servers)
+    const servers = plain(this.#localRaw.mcpServers) ?? {}
+    if (Object.keys(servers).length + entries.length > MAX_SERVERS) throw failure('invalid_mcp_file', 'Too many installed connectors')
+    const additions = []
+    for (const [name, input] of entries) {
+      this.#checkName(name, additions.map(([existing]) => existing))
+      const { config, error } = normalizeServerConfig(input)
+      if (error) throw failure('invalid_mcp_file', `${name}: ${error}`)
+      additions.push([name, config])
+    }
+    await this.#saveLocal({ ...servers, ...Object.fromEntries(additions) })
+  }
+
+  async localConfig(name) {
+    return this.#write(async () => {
+      await this.#loadLocal()
+      const servers = plain(this.#localRaw.mcpServers) ?? {}
+      if (!Object.hasOwn(servers, name)) throw failure('not_found', 'Unknown MCP server')
+      return servers[name]
+    })
+  }
+
+  editLocal(name, input) {
+    return this.#write(async () => {
+      await this.#loadLocal()
+      const servers = plain(this.#localRaw.mcpServers) ?? {}
+      if (!Object.hasOwn(servers, name)) throw failure('not_found', 'Unknown MCP server')
+      const { config, error } = normalizeServerConfig(input)
+      if (error) throw failure('invalid_mcp_file', error)
+      await this.#saveLocal({ ...servers, [name]: config })
+    })
+  }
+
+  removeLocal(name) {
+    return this.#write(async () => {
+      await this.#loadLocal()
+      const servers = { ...plain(this.#localRaw.mcpServers) }
+      if (!Object.hasOwn(servers, name)) throw failure('not_found', 'Unknown MCP server')
+      delete servers[name]
+      await this.#saveLocal(servers)
+    })
   }
 
   /** Reads `mcp.json` again after the member edited it. */
-  async reloadLocal() {
-    await this.#loadLocal()
+  reloadLocal() {
+    return this.#write(() => this.#loadLocal())
   }
 }

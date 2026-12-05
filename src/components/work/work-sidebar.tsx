@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
 import './work.css'
-import { ChevronRight, Copy, ExternalLink, Folder, FolderOpen, Loader2, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, X } from '@/components/icons'
+import { Blocks, ChevronRight, Copy, ExternalLink, Folder, FolderOpen, Loader2, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, X } from '@/components/icons'
 import { SidebarNavItem } from '@/components/sidebar/sidebar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -48,7 +48,8 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   const [handingOff, setHandingOff] = useState<WorkSessionRow | null>(null)
   const [query, setQuery] = useState('')
   const [closedGroups, setClosedGroups] = useState<string[]>(readCollapsed)
-  const activeId = location.pathname.startsWith('/work/') ? decodeURIComponent(location.pathname.slice('/work/'.length)) : null
+  const toolsActive = location.pathname.replace(/\/+$/, '') === '/work/tools'
+  const activeId = !toolsActive && location.pathname.startsWith('/work/') ? decodeURIComponent(location.pathname.slice('/work/'.length)) : null
 
   useEffect(() => {
     const store = useWork.getState()
@@ -116,6 +117,14 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
           collapsed={collapsed}
           active={location.pathname === '/work'}
           to="/work"
+          onClick={onClose}
+        />
+        <SidebarNavItem
+          icon={Blocks}
+          label={t('library.title')}
+          collapsed={collapsed}
+          active={toolsActive}
+          to="/work/tools"
           onClick={onClose}
         />
         {!collapsed && sessions.length > 0 && (

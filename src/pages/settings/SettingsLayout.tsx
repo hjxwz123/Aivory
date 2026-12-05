@@ -79,9 +79,11 @@ void preloadSettingsTabs()
 // (state-driven now, no route-unmount hack needed). The file keeps its
 // pages/settings home because the tab pages and their shared SettingsSection/
 // SettingsRow helpers live here.
-export default function SettingsDialog() {
+export default function SettingsDialog({ inDesktopWork = false }: { inDesktopWork?: boolean }) {
   const open = useSettingsModal((s) => s.open)
-  const tab = useSettingsModal((s) => s.tab)
+  const requestedTab = useSettingsModal((s) => s.tab)
+  const tab = inDesktopWork && requestedTab === 'connectors' ? 'account' : requestedTab
+  const visibleTabs = inDesktopWork ? tabDefs.filter(({ key }) => key !== 'connectors') : tabDefs
   const setTab = useSettingsModal((s) => s.setTab)
   const close = useSettingsModal((s) => s.close)
   const { t } = useTranslation(['settings', 'common'])
@@ -208,7 +210,7 @@ export default function SettingsDialog() {
                   )}
                   aria-label={t('settings:title')}
                 >
-                  {tabDefs.map((def) => {
+                  {visibleTabs.map((def) => {
                     const active = def.key === tab
                     // Rail groups: personal → features → data → about. The divider is
                     // decorative; screen readers hear the same flat list as before.
@@ -286,6 +288,7 @@ export default function SettingsDialog() {
                 >
                   <RouteFade dep={tab} className="flex min-h-full flex-1 flex-col">
                     {Array.from(visitedTabsRef.current, (visitedTab) => {
+                      if (inDesktopWork && visitedTab === 'connectors') return null
                       const TabPage = tabPages[visitedTab]
                       const active = visitedTab === tab
                       return (

@@ -35,6 +35,7 @@ const ChatLayout = lazy(() => import('@/pages/chat/ChatLayout'))
 const ChatRoute = lazy(() => import('@/pages/chat/ChatRoute'))
 // Desktop work mode; the literal flag removes this chunk from the web build.
 const WorkRoute = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/pages/work/WorkRoute')) : null
+const WorkToolsRoute = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/pages/work/WorkToolsRoute')) : null
 // Web work mode: tasks of the account's desktop devices (display and relayed text only).
 const RemoteWorkRoute = __AIVORY_DESKTOP_AGENT__ ? null : lazy(() => import('@/pages/work/RemoteWorkRoute'))
 const ProjectsList = lazy(() => import('@/pages/projects/ProjectsList'))
@@ -239,7 +240,7 @@ function AppContent() {
   useEffect(() => {
     if (!__AIVORY_DESKTOP_AGENT__ || !window.aivoryDesktop?.agent) return
     void import('@/lib/device-sync').then((sync) => sync.startDeviceSync()).catch(() => {})
-    // Relays the agent's connector calls through the server (credentials stay there).
+    // Relays the server-backed work features.
     void import('@/lib/work-tools').then((tools) => tools.startWorkTools()).catch(() => {})
   }, [])
   useEffect(() => {
@@ -283,6 +284,7 @@ function AppContent() {
             {WorkRoute ? (
               <Route path="/work" element={<ChatLayout />}>
                 <Route index element={<WorkRoute />} />
+                {WorkToolsRoute && <Route path="tools" element={<WorkToolsRoute />} />}
                 <Route path=":sessionId" element={<WorkRoute />} />
               </Route>
             ) : null}
@@ -398,7 +400,7 @@ function AppContent() {
         </RouteErrorBoundary>
         {/* Portaled dialog floating above whatever the Routes rendered; renders
             nothing while closed (tab chunks stay unloaded until first open). */}
-        <SettingsDialog />
+        <SettingsDialog inDesktopWork={__AIVORY_DESKTOP_AGENT__ && isWorkPath(location.pathname) && Boolean(window.aivoryDesktop?.agent)} />
         <CommandMenu />
         <SetPasswordGate />
         <WelcomeCard />

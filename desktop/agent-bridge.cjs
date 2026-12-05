@@ -21,8 +21,10 @@ const FORWARDED = new Set([
   'session.setPermission', 'session.respondPermission', 'session.branch', 'session.editPrompt', 'session.retry',
   'session.steer', 'session.clearQueue', 'session.compact', 'session.image', 'session.answer', 'session.reloadExtensions',
   'session.checkpointPreview', 'session.restoreCheckpoint', 'session.undoRestore', 'github.issues',
-  'tools.sync', 'tools.putSkillFiles', 'tools.respond', 'tools.summary',
+  'tools.sync', 'tools.respond',
+  'skills.list', 'skills.import', 'skills.setEnabled', 'skills.remove',
   'mcp.list', 'mcp.setValues', 'mcp.setServer', 'mcp.add', 'mcp.remove', 'mcp.reload',
+  'mcp.importLocal', 'mcp.importAccount', 'mcp.removeAccount', 'mcp.localConfig', 'mcp.editLocal',
   'packages.list', 'packages.install', 'packages.update', 'packages.remove',
   'sessions.fork', 'sessions.handoff', 'presets.list', 'presets.save', 'presets.remove', 'session.setPreset',
 ])

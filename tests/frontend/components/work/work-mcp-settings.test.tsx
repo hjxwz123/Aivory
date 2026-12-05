@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react'
+import { act, createElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkMcpView } from '@/lib/desktop-agent'
@@ -14,10 +14,15 @@ vi.mock('react-i18next', async (load) => ({
   useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => values ? `${key}:${JSON.stringify(values)}` : key }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ toast }))
-vi.mock('@/lib/desktop-agent', () => ({ agentCall }))
+vi.mock('@/lib/desktop-agent', async (load) => ({
+  ...await load<typeof import('@/lib/desktop-agent')>(),
+  agentCall,
+}))
 
 const { WorkMcpSettings } = await import('@/components/work/work-mcp-settings')
 const { connectorToolName, splitCommand } = await import('@/components/work/work-format')
+
+const props = { query: '', dialog: null, onCloseDialog: vi.fn() }
 
 const view: WorkMcpView = {
   shared: [{
@@ -30,11 +35,17 @@ const view: WorkMcpView = {
   file: '/agent/mcp.json',
 }
 
+function TestSettings(overrides: { dialog?: 'add' | null }) {
+  const [current, setCurrent] = useState<WorkMcpView | null>(null)
+  return createElement(WorkMcpSettings, { ...props, ...overrides, view: current, onViewChange: setCurrent })
+}
+
 let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
-  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-reduced-motion'), addEventListener() {}, removeEventListener() {} }))
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -44,6 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  vi.unstubAllGlobals()
 })
 
 const type = (input: HTMLInputElement, value: string) => {
@@ -54,40 +66,52 @@ const type = (input: HTMLInputElement, value: string) => {
 
 describe('work MCP settings', () => {
   it('lists shared services with which keys are set (never their values) and saves a key the member enters', async () => {
-    await act(async () => root.render(createElement(WorkMcpSettings)))
+    await act(async () => root.render(createElement(TestSettings)))
     expect(agentCall).toHaveBeenCalledWith('mcp.list')
     const shared = container.querySelector('[data-work-mcp-shared="team-docs-1a2b"]')!
     expect(shared.textContent).toContain('Team Docs')
-    expect(shared.textContent).toContain('mcp.fieldsPath')
+    expect(shared.textContent).toContain('library.needsCredentials')
+    expect(document.querySelector('[data-work-mcp-field]')).toBeNull()
+    await act(async () => [...shared.querySelectorAll('button')].find((button) => button.textContent === 'Team Docs')!.click())
+    const detail = document.querySelector('[role="dialog"]')!
+    expect(detail.textContent).toContain('mcp.fieldsPath')
     expect(container.querySelector('[data-work-mcp-errors]')?.textContent).toContain('needs a command or a url')
-    const authorization = shared.querySelector<HTMLInputElement>('[data-work-mcp-field="header:Authorization"] input')!
+    const authorization = detail.querySelector<HTMLInputElement>('[data-work-mcp-field="header:Authorization"] input')!
     expect(authorization.type).toBe('password')
     expect(authorization.value).toBe('')
-    expect(authorization.placeholder).toBe('mcp.fieldSet')
+    expect(authorization.placeholder).toBe('library.replaceCredential')
+    expect(detail.textContent).toContain('library.credentialSaved')
 
-    const path = shared.querySelector<HTMLFormElement>('[data-work-mcp-field="path:path1"]')!
+    const path = detail.querySelector<HTMLFormElement>('[data-work-mcp-field="path:path1"]')!
     await act(async () => type(path.querySelector('input')!, '  sk-123  '))
     await act(async () => path.requestSubmit())
     expect(agentCall).toHaveBeenCalledWith('mcp.setValues', { id: 'umcp_1', values: { 'path:path1': 'sk-123' } })
     expect(toast.success).toHaveBeenCalledWith('mcp.saved')
 
-    const clear = [...shared.querySelectorAll('[data-work-mcp-field="header:Authorization"] button')].find((button) => button.textContent === 'mcp.clear')!
+    const clear = [...detail.querySelectorAll<HTMLButtonElement>('[data-work-mcp-field="header:Authorization"] button')].find((button) => button.textContent === 'mcp.clear')!
     await act(async () => clear.click())
     expect(agentCall).toHaveBeenCalledWith('mcp.setValues', { id: 'umcp_1', values: { 'header:Authorization': null } })
   })
 
   it('adds a local command server, switches and removes servers', async () => {
-    await act(async () => root.render(createElement(WorkMcpSettings)))
-    const form = container.querySelector<HTMLFormElement>('[data-work-mcp-add]')!
+    await act(async () => root.render(createElement(TestSettings, { dialog: 'add' })))
+    const form = document.querySelector<HTMLFormElement>('[data-work-mcp-add]')!
     const [name, value] = form.querySelectorAll('input')
     await act(async () => { type(name, 'github'); type(value, 'npx -y "@scope/server github" --read-only') })
     await act(async () => form.requestSubmit())
     expect(agentCall).toHaveBeenCalledWith('mcp.add', { name: 'github', config: { command: 'npx', args: ['-y', '@scope/server github', '--read-only'] } })
 
+    expect(props.onCloseDialog).toHaveBeenCalled()
+    await act(async () => root.render(createElement(TestSettings)))
     const local = container.querySelector('[data-work-mcp-local="files"]')!
     await act(async () => local.querySelector<HTMLButtonElement>('[role="switch"]')!.click())
-    expect(agentCall).toHaveBeenCalledWith('mcp.setServer', { name: 'files', enabled: false })
-    await act(async () => local.querySelector<HTMLButtonElement>('button[aria-label^="mcp.remove"]')!.click())
+    expect(agentCall).toHaveBeenCalledWith('mcp.setServer', { name: 'files', local: true, enabled: false })
+    const actions = local.querySelector<HTMLButtonElement>('button[aria-label^="library.rowActions"]')!
+    await act(async () => actions.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })))
+    await act(async () => document.querySelector<HTMLElement>('[role="menuitem"][data-destructive], [role="menuitem"]:last-child')!.click())
+    expect(agentCall).not.toHaveBeenCalledWith('mcp.remove', { name: 'files' })
+    const confirm = [...document.querySelectorAll('button')].find((button) => button.textContent === 'library.remove')!
+    await act(async () => confirm.click())
     expect(agentCall).toHaveBeenCalledWith('mcp.remove', { name: 'files' })
   })
 
