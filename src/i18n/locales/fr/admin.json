@@ -3401,7 +3401,7 @@
   },
   "connectors": {
     "title": "Connecteurs",
-    "lead": "Gérez les services que les membres peuvent connecter. Les connecteurs intégrés (Tencent Docs, DingTalk, Feishu, WeCom…) peuvent être modifiés ou désactivés, et vous pouvez ajouter tout service doté d'un point d'accès MCP distant. Les membres se connectent avec leurs propres identifiants et utilisent les outils dans le chat et le mode travail.",
+    "lead": "Gérez les services que les membres peuvent connecter. Les connecteurs intégrés (Tencent Docs, DingTalk, Feishu, WeCom…) peuvent être modifiés ou désactivés, et vous pouvez ajouter tout service doté d'un point d'accès MCP distant. Les membres se connectent avec leurs propres identifiants et utilisent les outils dans le chat. Le mode travail de l'application de bureau n'utilise pas cette configuration.",
     "new": "Ajouter un connecteur",
     "loadFailed": "Impossible de charger les connecteurs",
     "emptyTitle": "Aucun connecteur",

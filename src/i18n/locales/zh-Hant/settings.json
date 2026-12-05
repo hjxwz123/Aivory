@@ -530,7 +530,7 @@
   },
   "connectors": {
     "title": "連接器",
-    "intro": "把常用的辦公和開發服務連接到 Aivory。連接後，對話和桌面版工作模式中的 Agent 都能使用它們的工具。憑證儲存在伺服器上，只用於你本人的請求。",
+    "intro": "把常用的辦公和開發服務連接到 Aivory。連接後，對話中的 Agent 就能使用它們的工具（桌面版工作模式在本機另行安裝連接器）。憑證儲存在伺服器上，只用於你本人的請求。",
     "search": "搜尋連接器",
     "loadFailed": "無法載入連接器，請稍後再試。",
     "noMatch": "沒有符合的連接器。",
@@ -547,7 +547,7 @@
     "connectFailed": "連接失敗",
     "disconnected": "已中斷連接",
     "disconnectFailed": "中斷失敗",
-    "usableIn": "可在對話和工作模式中使用。",
+    "usableIn": "可在對話中使用。",
     "getCredential": "取得授權憑證",
     "optional": "（選填）",
     "hide": "隱藏",
@@ -567,6 +567,6 @@
       "custom": "自訂"
     },
     "customTitle": "新增自己的 MCP 服務",
-    "customBody": "接入任何支援遠端 MCP 的服務。它會儲存在你的資源庫中，對話和工作模式都能使用。"
+    "customBody": "接入任何支援遠端 MCP 的服務。它會儲存在你的資源庫中，供對話使用。"
   }
 }

@@ -32,8 +32,8 @@ type ConnectorField struct {
 }
 
 // MCPConnector is a remote MCP service template. Members connect it with their
-// own credentials, which creates a personal MCP service usable in chat and in
-// desktop work mode.
+// own credentials, which creates a personal MCP service used in chat mode.
+// Desktop work mode does not read connectors.
 type MCPConnector struct {
 	ID          string           `json:"id"`
 	Name        string           `json:"name"`

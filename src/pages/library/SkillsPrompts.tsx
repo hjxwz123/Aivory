@@ -65,7 +65,6 @@ import {
   workspacePolicyResolvedForScope,
 } from '@/lib/workspace-permissions'
 import { revokedLibraryResourceKinds } from '@/lib/library-resource-state'
-import { refreshWorkTools } from '@/lib/work-tools-refresh'
 
 type ItemKind = 'skill' | 'prompt' | 'mcp'
 type KindFilter = 'all' | ItemKind
@@ -260,11 +259,6 @@ export default function SkillsPrompts() {
     if (createRequest === 'mcp' && resourceEnabled.mcp && canCreateMCP) setMcpEditor({ open: true, draft: newMCPDraft() })
     if (createRequest === 'skill' && resourceEnabled.skill && canCreateSkill) setEditor(newEditor('skill'))
   }, [loading, createRequest, setSearchParams, resourceEnabled.mcp, resourceEnabled.skill, canCreateMCP, canCreateSkill])
-
-  // Personal skills and MCP services are shared with desktop work mode.
-  useEffect(() => {
-    if (!loading && !workspaceId) refreshWorkTools()
-  }, [loading, workspaceId, skills, mcps])
 
   function operationIsCurrent(kind: ItemKind, epoch: number, requestedWorkspaceID: string | undefined) {
     return (

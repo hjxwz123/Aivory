@@ -3401,7 +3401,7 @@
   },
   "connectors": {
     "title": "Connectors",
-    "lead": "Manage the services members can connect. Built-ins such as Tencent Docs, DingTalk, Feishu and WeCom can be edited or turned off, and you can add any service with a remote MCP endpoint. Members connect with their own credentials and use the tools in chat and work mode.",
+    "lead": "Manage the services members can connect. Built-ins such as Tencent Docs, DingTalk, Feishu and WeCom can be edited or turned off, and you can add any service with a remote MCP endpoint. Members connect with their own credentials and use the tools in chat. Desktop work mode does not use this configuration.",
     "new": "Add connector",
     "loadFailed": "Connectors could not be loaded",
     "emptyTitle": "No connectors",
