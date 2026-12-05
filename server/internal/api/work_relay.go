@@ -36,8 +36,8 @@ const (
 	workDefaultFirstByte  = 180 * time.Second
 	workDefaultOutputCap  = 16_384
 	workRelayErrorBodyCap = 16 << 10
-	workResponsesTailTime = 2 * time.Second
-	workResponsesTailCap  = 1 << 20
+	workStreamTailTime    = 2 * time.Second
+	workStreamTailCap     = 1 << 20
 )
 
 // Relay endpoints, keyed by the path suffix appended to a channel's base URL.
@@ -59,11 +59,26 @@ var workRelayTransport = &http.Transport{
 
 // workRelayClient has no overall timeout: an agent turn can stream for
 // minutes. The wait for the first byte is bounded per channel instead.
-func workRelayClient(d Deps) *http.Client {
+func workRelayClient(d Deps, endpoint string) *http.Client {
+	client := http.Client{Transport: workRelayTransport}
 	if d.WorkHTTPClient != nil {
-		return d.WorkHTTPClient
+		client = *d.WorkHTTPClient
 	}
-	return &http.Client{Transport: workRelayTransport}
+	checkRedirect := client.CheckRedirect
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		origin := via[0].URL
+		if endpoint == workEndpointGemini || req.URL.Scheme != origin.Scheme || !strings.EqualFold(req.URL.Host, origin.Host) {
+			return http.ErrUseLastResponse
+		}
+		if checkRedirect != nil {
+			return checkRedirect(req, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
+	return &client
 }
 
 // workEndpointServes reports whether a model's wire format is served on endpoint.
@@ -298,8 +313,8 @@ func workRetryable(status int) bool {
 		status == http.StatusTooManyRequests || status >= 500
 }
 
-func workUpstreamContext(client context.Context, responsesStream bool) (context.Context, context.CancelFunc, func() bool) {
-	if !responsesStream {
+func workUpstreamContext(client context.Context, drainAfterTerminal bool) (context.Context, context.CancelFunc, func() bool) {
+	if !drainAfterTerminal {
 		ctx, cancel := context.WithCancel(client)
 		return ctx, cancel, nil
 	}
@@ -510,13 +525,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			}
 		}
 
-		client := workRelayClient(d)
-		if endpoint == workEndpointGemini {
-			// Redirecting could send the channel's x-goog-api-key to another host.
-			geminiClient := *client
-			geminiClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-			client = &geminiClient
-		}
+		client := workRelayClient(d, endpoint)
 		lastStatus, lastError := http.StatusBadGateway, "no upstream response"
 		for _, route := range routes {
 			if r.Context().Err() != nil {
@@ -530,7 +539,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 					break
 				}
 			}
-			ctx, cancel, stopClientCancel := workUpstreamContext(r.Context(), endpoint == workEndpointResponses && stream)
+			ctx, cancel, stopClientCancel := workUpstreamContext(r.Context(), stream && (endpoint == workEndpointResponses || endpoint == workEndpointChat))
 			req, err := workUpstreamRequest(ctx, route, endpoint, upstreamBody, r, stream)
 			if err != nil {
 				cancel()
@@ -552,7 +561,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 				}
 				continue
 			}
-			if workRetryable(resp.StatusCode) || (endpoint == workEndpointGemini && resp.StatusCode >= 300 && resp.StatusCode < 400) {
+			if workRetryable(resp.StatusCode) || (resp.StatusCode >= 300 && resp.StatusCode < 400) {
 				detail, _ := io.ReadAll(io.LimitReader(resp.Body, workRelayErrorBodyCap))
 				_ = resp.Body.Close()
 				cancel()
@@ -564,31 +573,25 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			meter := newWorkMeter(endpoint, strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream"))
 			var tailTimer *time.Timer
 			var endedNormally bool
-			var onResponsesComplete func() bool
+			var onStreamComplete func() bool
 			if stopClientCancel != nil && resp.StatusCode < 400 {
-				onResponsesComplete = func() bool {
+				onStreamComplete = func() bool {
 					// The SDK can close its HTTP stream at [DONE] while the upstream
 					// is still writing trailers or finalizing its request record.
 					endedNormally = stopClientCancel()
 					if endedNormally {
-						tailTimer = time.AfterFunc(workResponsesTailTime, cancel)
+						tailTimer = time.AfterFunc(workStreamTailTime, cancel)
 					}
 					return endedNormally
 				}
 			}
-			workCopyResponse(w, resp, meter, &usage, started, onResponsesComplete)
+			clientGone, readErr := workCopyResponse(w, resp, meter, &usage, started, onStreamComplete)
 			if tailTimer != nil {
 				tailTimer.Stop()
 			}
 			_ = resp.Body.Close()
 			cancel()
-			aborted := r.Context().Err() != nil && !endedNormally
-			if resp.StatusCode < 400 {
-				store.RecordWorkRouteResult(context.WithoutCancel(r.Context()), d.DB, model.ID, route.Channel, true)
-				if affinity {
-					store.TouchWorkAffinity(context.WithoutCancel(r.Context()), d.DB, user.ID, model.ID, session, route.Channel.ID, affinityTTL, time.Now())
-				}
-			}
+			aborted := (clientGone || r.Context().Err() != nil) && !endedNormally
 
 			tokens, measured := meter.tokens, meter.seen
 			if !measured && resp.StatusCode < 400 && meter.contentBytes > 0 {
@@ -603,13 +606,25 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			switch {
 			case resp.StatusCode >= 400:
 				usage.Status, usage.Error = "error", workUpstreamMessage(resp.StatusCode, meter.raw.Bytes())
+			case meter.failure != "":
+				usage.Status, usage.Error = "error", meter.failure
 			case aborted:
 				usage.Status = "aborted"
+			case readErr != nil && !meter.finished:
+				usage.Status, usage.Error = "error", "upstream read: "+readErr.Error()
+			case meter.sse && !meter.finished:
+				usage.Status, usage.Error = "error", "upstream stream ended before its final event"
 			default:
 				usage.Status = "ok"
 			}
 			usage.DurationMS = time.Since(started).Milliseconds()
 			ctxBG, cancelBG := background()
+			if resp.StatusCode < 400 && usage.Status != "aborted" {
+				store.RecordWorkRouteResult(ctxBG, d.DB, model.ID, route.Channel, usage.Status == "ok")
+				if affinity && usage.Status == "ok" {
+					store.TouchWorkAffinity(ctxBG, d.DB, user.ID, model.ID, session, route.Channel.ID, affinityTTL, time.Now())
+				}
+			}
 			if charge {
 				usage.Credits = settleWorkCredits(ctxBG, d, requestID, usage.Cost*ratio, reserved)
 			}
@@ -638,7 +653,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 }
 
 // workCopyResponse streams the upstream answer to the client while metering it.
-func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMeter, usage *store.WorkUsage, started time.Time, onResponsesComplete func() bool) {
+func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMeter, usage *store.WorkUsage, started time.Time, onStreamComplete func() bool) (clientGone bool, readErr error) {
 	defer meter.Close()
 	header := w.Header()
 	for _, name := range []string{"Content-Type", "Retry-After", "X-Request-Id", "Request-Id"} {
@@ -661,22 +676,22 @@ func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMet
 		if n > 0 {
 			if keepReading {
 				tailBytes += n
-				if tailBytes > workResponsesTailCap {
-					return
+				if tailBytes > workStreamTailCap {
+					return false, nil
 				}
 			}
 			if usage.FirstByteMS == 0 {
 				usage.FirstByteMS = max(time.Since(started).Milliseconds(), 1)
 			}
 			meter.Write(buf[:n])
-			if meter.responsesComplete && onResponsesComplete != nil {
-				keepReading = onResponsesComplete()
-				onResponsesComplete = nil
+			if meter.streamComplete && onStreamComplete != nil {
+				keepReading = onStreamComplete()
+				onStreamComplete = nil
 			}
 			if downstreamOpen {
 				if _, writeErr := w.Write(buf[:n]); writeErr != nil {
 					if !keepReading {
-						return
+						return true, nil
 					}
 					downstreamOpen = false
 				} else if flusher != nil {
@@ -684,8 +699,11 @@ func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMet
 				}
 			}
 		}
+		if err == io.EOF {
+			return false, nil
+		}
 		if err != nil {
-			return
+			return false, err
 		}
 	}
 }
@@ -695,16 +713,19 @@ func workCopyResponse(w http.ResponseWriter, resp *http.Response, meter *workMet
 // workMeter reads token usage out of the upstream answer as it streams by: SSE
 // events for streamed answers, the JSON document otherwise.
 type workMeter struct {
-	endpoint               string
-	sse                    bool
-	pending                []byte
-	raw                    bytes.Buffer
-	tokens                 workTokens
-	seen                   bool
-	contentBytes           int
-	gemini                 workGeminiUsage
-	responsesTerminalFrame bool
-	responsesComplete      bool
+	endpoint         string
+	sse              bool
+	pending          []byte
+	raw              bytes.Buffer
+	tokens           workTokens
+	seen             bool
+	finished         bool
+	failure          string
+	contentBytes     int
+	gemini           workGeminiUsage
+	terminalFrame    bool
+	chatFrameHasData bool
+	streamComplete   bool
 }
 
 func newWorkMeter(endpoint string, sse bool) *workMeter {
@@ -747,19 +768,48 @@ func (m *workMeter) Close() {
 }
 
 func (m *workMeter) line(line []byte) {
-	if len(line) == 0 && m.responsesTerminalFrame {
-		m.responsesComplete = true
-		m.responsesTerminalFrame = false
+	if len(line) == 0 {
+		if m.terminalFrame {
+			m.streamComplete = true
+			m.finished = true
+		}
+		m.terminalFrame = false
+		m.chatFrameHasData = false
+		return
 	}
 	data, ok := bytes.CutPrefix(line, []byte("data:"))
 	if !ok {
 		return
 	}
 	data = bytes.TrimSpace(data)
-	if len(data) == 0 || bytes.Equal(data, []byte("[DONE]")) {
+	if m.endpoint == workEndpointChat {
+		// The SDK disconnects at a standalone [DONE] frame. A finish_reason
+		// can precede the usage chunk and still permits a normal user abort.
+		m.terminalFrame = !m.chatFrameHasData && bytes.Equal(data, []byte("[DONE]"))
+		m.chatFrameHasData = true
+	}
+	if bytes.Equal(data, []byte("[DONE]")) {
+		return
+	}
+	if len(data) == 0 {
 		return
 	}
 	m.event(data, false)
+}
+
+// Stream errors can arrive after HTTP 200. Keep only the upstream error message.
+func (m *workMeter) frameError(raw json.RawMessage, failed bool, message string) {
+	if !failed && (len(raw) == 0 || string(raw) == "null") {
+		return
+	}
+	var detail struct{ Message string }
+	if json.Unmarshal(raw, &detail) == nil && detail.Message != "" {
+		message = detail.Message
+	}
+	if message == "" {
+		message = "upstream stream reported an error"
+	}
+	m.failure, _ = truncateRunes(message, 500)
 }
 
 type workChatUsage struct {
@@ -826,9 +876,11 @@ func (m *workMeter) event(data []byte, document bool) {
 		m.geminiEvent(data)
 	case workEndpointChat:
 		var chunk struct {
-			Usage   *workChatUsage `json:"usage"`
+			Error   json.RawMessage `json:"error"`
+			Usage   *workChatUsage  `json:"usage"`
 			Choices []struct {
-				Delta struct {
+				FinishReason string `json:"finish_reason"`
+				Delta        struct {
 					Content          string `json:"content"`
 					ReasoningContent string `json:"reasoning_content"`
 					Reasoning        string `json:"reasoning"`
@@ -838,26 +890,38 @@ func (m *workMeter) event(data []byte, document bool) {
 		if json.Unmarshal(data, &chunk) != nil {
 			return
 		}
+		m.frameError(chunk.Error, false, "")
 		if chunk.Usage != nil && (chunk.Usage.PromptTokens > 0 || chunk.Usage.CompletionTokens > 0) {
 			m.tokens, m.seen = chunk.Usage.tokens(), true
 		}
 		for _, choice := range chunk.Choices {
+			if choice.FinishReason != "" {
+				m.finished = true
+			}
 			m.contentBytes += len(choice.Delta.Content) + len(choice.Delta.ReasoningContent) + len(choice.Delta.Reasoning)
 		}
 	case workEndpointResponses:
 		var event struct {
 			Type     string              `json:"type"`
+			Error    json.RawMessage     `json:"error"`
+			Message  string              `json:"message"`
 			Delta    json.RawMessage     `json:"delta"`
 			Usage    *workResponsesUsage `json:"usage"`
 			Response *struct {
+				Error json.RawMessage     `json:"error"`
 				Usage *workResponsesUsage `json:"usage"`
 			} `json:"response"`
 		}
 		if json.Unmarshal(data, &event) != nil {
 			return
 		}
-		if !document && event.Response != nil && (event.Type == "response.completed" || event.Type == "response.incomplete") {
-			m.responsesTerminalFrame = true
+		failed := event.Type == "response.failed" || event.Type == "error"
+		if failed && event.Response != nil && len(event.Response.Error) != 0 {
+			event.Error = event.Response.Error
+		}
+		m.frameError(event.Error, failed, event.Message)
+		if !document && event.Response != nil && (failed || event.Type == "response.completed" || event.Type == "response.incomplete") {
+			m.terminalFrame = true
 		}
 		if event.Response != nil && event.Response.Usage != nil {
 			m.tokens, m.seen = event.Response.Usage.tokens(), true
@@ -868,6 +932,7 @@ func (m *workMeter) event(data []byte, document bool) {
 	case workEndpointMessages:
 		var event struct {
 			Type    string             `json:"type"`
+			Error   json.RawMessage    `json:"error"`
 			Usage   *workMessagesUsage `json:"usage"`
 			Message *struct {
 				Usage *workMessagesUsage `json:"usage"`
@@ -880,6 +945,10 @@ func (m *workMeter) event(data []byte, document bool) {
 		}
 		if json.Unmarshal(data, &event) != nil {
 			return
+		}
+		m.frameError(event.Error, event.Type == "error", "")
+		if event.Type == "message_stop" {
+			m.finished = true
 		}
 		if event.Message != nil {
 			m.applyMessagesUsage(event.Message.Usage)
