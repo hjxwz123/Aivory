@@ -99,7 +99,9 @@
       "subagent": "サブエージェント",
       "todo": "ToDo",
       "submit_plan": "プラン",
-      "github_issue": "GitHub Issue"
+      "github_issue": "GitHub Issue",
+      "codemode": "スクリプトを実行",
+      "tool_search": "ツールを検索"
     },
     "model": "モデル",
     "thinkingLevel": "思考レベル",
@@ -158,7 +160,9 @@
     "tokenBreakdown": "入力 {{input}} · 出力 {{output}}",
     "elapsed": "所要時間",
     "commandRan": "実行したコマンド",
-    "extensionMessage": "拡張機能のメッセージ"
+    "extensionMessage": "拡張機能のメッセージ",
+    "scriptCalls": "{{count}} 個のツールを呼び出しました",
+    "scriptCallsIncomplete": "一部の呼び出しは記録されていません"
   },
   "settings": {
     "title": "作業モードのモデルとキー",
@@ -829,7 +833,11 @@
     "folderAgentsHint": "これらはフォルダ自体のエージェントです。確認モードでは初回実行前に確認を求めます。",
     "agentTools": "ツール：{{tools}}",
     "agentAllTools": "ツール：タスクと同じ",
-    "workflows": "入力欄で / を入力するとワークフローを実行できます："
+    "workflows": "入力欄で / を入力するとワークフローを実行できます：",
+    "codemodeTitle": "スクリプト（Codemode）",
+    "codemodeBody": "エージェントは JavaScript のスクリプトを書いて、複数のツールを一度に並列で呼び出し、結果をモデルに渡す前に絞り込めます。スクリプトはサンドボックスで実行され、このタスクのツールしか呼び出せません。各呼び出しはタスクの権限モードと承認に従います。",
+    "codemodeEnabled": "スクリプトを有効にする",
+    "codemodeEnabledBody": "MCP ツールが多いときは、スクリプトやツール検索で必要なものを見つけます。"
   },
   "todo": {
     "title": "ToDo",

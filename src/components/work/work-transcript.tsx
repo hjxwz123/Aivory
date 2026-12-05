@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  AlertTriangle, AppWindow, Bot, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Coins, Command, Copy, FileSearch, FileText, Folder, GitBranch,
+  AlertTriangle, AppWindow, Bot, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, CodeXml, Coins, Command, Copy, FileSearch, FileText, Folder, GitBranch,
   Github, Globe, History, Image as ImageIcon, ListChecks, Loader2, Pencil, Puzzle, RefreshCw, Search, Terminal, Undo2, Waypoints, Wrench, type IconComponent,
 } from '@/components/icons'
 import { ImageLightbox } from '@/components/chat/image-lightbox'
@@ -12,7 +12,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import actionStyles from '@/components/chat/message-actions.module.css'
 import { useCopy } from '@/hooks/use-clipboard'
 import { continuousRadius } from '@/lib/continuous-corners'
-import type { WorkBlock, WorkFileChange, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkModel, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
+import type { WorkBlock, WorkFileChange, WorkImage, WorkInterruptedTurn, WorkMessage, WorkMessageBranches, WorkModel, WorkScriptCall, WorkSessionView, WorkStream, WorkStreamTool } from '@/lib/desktop-agent'
 import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
 import { argPath, connectorToolName, fileName, formatDuration, isEditTool, isImageEdit, patchStats, splitAttachedFiles, withAttachedFiles } from './work-format'
@@ -37,7 +37,7 @@ const TOOL_ICONS: Record<string, IconComponent> = {
   bash: Terminal, pwsh: Terminal, powershell: Terminal, read: FileText, write: Pencil, edit: Pencil,
   grep: Search, find: FileSearch, glob: FileSearch, ls: Folder, fetch: Globe, web_fetch: Globe, web_search: Globe,
   publish_artifact: AppWindow, generate_image: ImageIcon, memory: Brain, subagent: Bot,
-  todo: ListChecks, submit_plan: Waypoints, github_issue: Github,
+  todo: ListChecks, submit_plan: Waypoints, github_issue: Github, codemode: CodeXml, tool_search: Search,
 }
 const SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell'])
 const OUTPUT_TOOLS = new Set(['read', 'grep', 'find', 'glob', 'ls'])
@@ -497,6 +497,34 @@ function ToolStep({ block, result, live, turnRunning }: {
   )
 }
 
+/** The tools a codemode script called, in order, with how each went. */
+function ScriptCalls({ calls, incomplete }: { calls: WorkScriptCall[]; incomplete: boolean }) {
+  const { t } = useTranslation('work')
+  return (
+    <div className="rounded-[10px] bg-[var(--color-code-bg)] px-1.5 py-1.5">
+      <p className="px-1.5 pb-1 text-[11.5px] text-[var(--color-fg-muted)]">
+        {t('session.scriptCalls', { count: calls.length })}{incomplete ? ` · ${t('session.scriptCallsIncomplete')}` : ''}
+      </p>
+      <ul className="flex flex-col">
+        {calls.map((call) => {
+          const Icon = TOOL_ICONS[call.toolName] ?? Wrench
+          const title = connectorToolName(call.toolName) ?? t(`session.toolNames.${call.toolName}`, { defaultValue: call.toolName })
+          return (
+            <li key={call.id} data-work-script-call={call.toolName} data-state={call.status} title={call.error || undefined}
+              className="flex min-w-0 items-center gap-2 rounded-[7px] px-1.5 py-1 text-[12px]">
+              <Icon size={12.5} aria-hidden className={call.status === 'error' ? 'shrink-0 text-[var(--color-danger)]' : 'shrink-0 text-[var(--color-fg-faint)]'} />
+              <span className="shrink-0 text-[var(--color-fg)]">{title}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-[var(--color-fg-muted)]">{call.error || call.summary}</span>
+              {call.status === 'running' ? <Loader2 size={12} aria-label={t('session.tool.running')} className="shrink-0 animate-spin text-[var(--color-accent)]" />
+                : call.status === 'error' ? <CircleX size={12.5} aria-label={t('session.tool.failed')} className="shrink-0 text-[var(--color-danger)]" /> : null}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 const PRE = 'max-h-80 overflow-auto whitespace-pre-wrap rounded-[10px] bg-[var(--color-code-bg)] px-3 py-2 font-mono text-[11.5px] leading-relaxed [overflow-wrap:anywhere]'
 
 function ToolDetail({ block, result, live, status, path }: {
@@ -525,6 +553,17 @@ function ToolDetail({ block, result, live, status, path }: {
   }
 
   if (result?.patch) return <GitDiffView variant="inline" path={path || undefined} value={{ kind: 'text', patch: result.patch }} />
+
+  if (name === 'codemode') {
+    const calls = result?.calls ?? live?.calls ?? []
+    return (
+      <div className="flex flex-col gap-2" data-work-script>
+        {typeof args?.code === 'string' ? <pre className={cn(PRE, 'max-h-56 text-[var(--color-code-fg)]')}>{args.code}</pre> : null}
+        {calls.length ? <ScriptCalls calls={calls} incomplete={result?.callsIncomplete === true} /> : null}
+        <pre className={cn(PRE, failed ? 'text-[var(--color-danger)]' : 'text-[var(--color-fg-muted)]')}>{output || empty}</pre>
+      </div>
+    )
+  }
 
   if (name === 'write' && typeof args?.content === 'string' && !failed) {
     return (

@@ -32,6 +32,7 @@ import { SUBAGENT_TOOL, subagentToolDefinition } from './work-subagents.mjs'
 import { PLAN_TOOL, TODO_TOOL, planToolDefinition, todoToolDefinition } from './work-plan.mjs'
 import { CHECKPOINT_ENTRY, RESTORE_ENTRY, Checkpoints, checkpointForUser } from './work-checkpoints.mjs'
 import { GitHubIssues, ISSUE_TOOL, githubRepo, issueToolDefinition } from './github-issues.mjs'
+import { CODEMODE_TOOL, TOOL_SEARCH_TOOL, codemodeFactories, declaredTools } from './work-codemode.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
@@ -781,7 +782,8 @@ export class AgentHost {
       additionalPromptTemplatePaths: [PROMPTS_DIR],
       additionalExtensionPaths: plugins.load.map((item) => item.path),
       // Runs after the extensions above, so the approval check sees the final input of every call.
-      extensionFactories: [(pi) => {
+      // Calls made from codemode scripts pass through the same check.
+      extensionFactories: [...codemodeFactories(this.sdk), (pi) => {
         pi.on('tool_call', (event) => permissions.check(event))
         extension.api = pi
         for (const definition of definitions) pi.registerTool(definition)
@@ -800,7 +802,7 @@ export class AgentHost {
       resourceLoader,
       // Everything a mode can use stays registered; applyToolPermissions picks
       // the active set, so changing modes or connectors needs no new session.
-      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, SUBAGENT_TOOL, TODO_TOOL, PLAN_TOOL, ISSUE_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, 'mcp__*', ...loaded.tools.keys()],
+      tools: [...WORK_TOOLS, ASK_USER_TOOL, MEMORY_TOOL, SUBAGENT_TOOL, TODO_TOOL, PLAN_TOOL, ISSUE_TOOL, PUBLISH_ARTIFACT_TOOL, GENERATE_IMAGE_TOOL, CODEMODE_TOOL, TOOL_SEARCH_TOOL, 'mcp__*', ...loaded.tools.keys()],
       customTools: [askUserTool(() => questions)],
     })
     rt = {
@@ -841,15 +843,22 @@ export class AgentHost {
     return this.workTools.features?.subagent !== false
   }
 
+  get codemodeEnabled() {
+    return this.workTools.features?.codemode !== false
+  }
+
   /**
    * Memory needs no approval outside read-only mode; subagents (whose calls are
    * checked) and the todo list (which only changes what the task shows) none in
-   * any mode. Also applies the guardrails setting.
+   * any mode. Codemode scripts likewise need no approval, since each call they
+   * make is checked; tool search only changes which tools are declared.
+   * Also applies the guardrails setting.
    */
   setFreeTools(permissions) {
     const features = this.workTools.features ?? {}
-    permissions.setFreeTools(this.memoryEnabled ? [MEMORY_TOOL] : [], [
+    permissions.setFreeTools([...(this.memoryEnabled ? [MEMORY_TOOL] : []), TOOL_SEARCH_TOOL], [
       ...(this.subagentEnabled ? [SUBAGENT_TOOL] : []),
+      ...(this.codemodeEnabled ? [CODEMODE_TOOL] : []),
       ...(features.todo !== false ? [TODO_TOOL] : []),
       ...(permissions.localReadOnly ?? []),
     ])
@@ -1052,9 +1061,29 @@ export class AgentHost {
     } catch { /* keep the instructions the task has */ }
   }
 
+  /** Records a call a codemode script made on the script's live card (the last 40). */
+  nestedCall(rt, event, status) {
+    const parent = rt.stream.tools[String(event.parentToolCallId).split('/')[0]]
+    if (!parent) return
+    const calls = parent.calls ??= []
+    const found = calls.find((call) => call.id === event.toolCallId)
+    if (found) found.status = status
+    else {
+      calls.push({ id: String(event.toolCallId), toolName: String(event.toolName ?? ''), status, summary: toolSummary(event.args) })
+      if (calls.length > 40) calls.splice(0, calls.length - 40)
+    }
+    this.scheduleStream(rt)
+  }
+
+  /**
+   * Declares the tools the permission mode offers. Tools meant to be found
+   * first (codemode or deferred exposure) stay undeclared until tool search
+   * loads them, and stay declared afterwards while the mode allows them.
+   */
   applyToolPermissions(rt) {
-    const tools = new Set(rt.session.getAllTools().map(({ name }) => name))
-    rt.session.setActiveToolsByName(rt.permissions.tools.filter((name) => tools.has(name)))
+    const all = rt.session.getAllTools()
+    const active = safe(() => rt.session.getActiveToolNames(), [])
+    rt.session.setActiveToolsByName(declaredTools(all, active, rt.permissions.tools))
   }
 
   closeRuntime(rt) {
@@ -1494,10 +1523,16 @@ export class AgentHost {
         break
       }
       case 'tool_execution_start':
+        // A call made by a codemode script: listed on the script's card.
+        if (event.parentToolCallId) {
+          this.nestedCall(rt, event, 'running')
+          break
+        }
         rt.stream.tools[event.toolCallId] = { toolCallId: event.toolCallId, toolName: event.toolName, status: 'running', output: '', summary: toolSummary(event.args) }
         this.scheduleStream(rt, true)
         break
       case 'tool_execution_update': {
+        if (event.parentToolCallId) break
         const tool = rt.stream.tools[event.toolCallId]
         if (tool) {
           tool.output = partialOutput(event.partialResult)
@@ -1509,6 +1544,11 @@ export class AgentHost {
         break
       }
       case 'tool_execution_end': {
+        if (event.parentToolCallId) {
+          this.nestedCall(rt, event, event.isError ? 'error' : 'done')
+          this.emit('workspace.changed', { sessionId })
+          break
+        }
         const tool = rt.stream.tools[event.toolCallId] ?? { toolCallId: event.toolCallId, toolName: event.toolName, output: '', summary: '' }
         tool.status = event.isError ? 'error' : 'done'
         if (typeof event.durationMs === 'number') tool.durationMs = Math.round(event.durationMs)
