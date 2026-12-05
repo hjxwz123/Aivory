@@ -576,11 +576,13 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
             void addFiles(Array.from(event.target.files ?? []))
             event.target.value = ''
           }} />
-          <WorkAddMenu disabled={disabled}
-            images={allowImages ? { onPick: () => fileInput.current?.click(), disabled: attachDisabled, busy: reading } : undefined}
-            files={allowFiles ? { onPick: () => void pickFiles(), disabled: fileDisabled } : undefined}
-            connectors={connectors}
-            onUseSkill={acceptsInput ? useSkill : undefined} />
+          {__AIVORY_DESKTOP_AGENT__ && (
+            <WorkAddMenu disabled={disabled}
+              images={allowImages ? { onPick: () => fileInput.current?.click(), disabled: attachDisabled, busy: reading } : undefined}
+              files={allowFiles ? { onPick: () => void pickFiles(), disabled: fileDisabled } : undefined}
+              connectors={connectors}
+              onUseSkill={acceptsInput ? useSkill : undefined} />
+          )}
           {leading}
         </div>
         <div className="flex min-w-0 max-w-[70%] shrink-0 items-center gap-0.5 pl-1">

@@ -363,7 +363,7 @@ describe('work composer drafts and mentions', () => {
     expect(container.querySelector('[data-work-commands]')).toBeNull()
   })
 
-  it('keeps images, files and connectors behind the "+" and sends attached files with the message', async () => {
+  it.skipIf(!__AIVORY_DESKTOP_AGENT__)('keeps images, files and connectors behind the "+" and sends attached files with the message', async () => {
     voice.agentCall.mockResolvedValue([{ path: '/Users/me/Reports/q3 plan.pdf', name: 'q3 plan.pdf', size: 2048 }])
     const onSubmit = vi.fn(async () => true)
     await render(createElement(WorkComposer, { placeholder: 'p', onSubmit, files: true }))

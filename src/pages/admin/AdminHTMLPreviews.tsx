@@ -175,13 +175,13 @@ export default function AdminHTMLPreviews() {
               columns={[
                 { id: 'artifact', header: t('admin:htmlPreviews.table.artifact'), width: 340, render: (item) => (
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]"><AppWindow size={16} aria-hidden /></span>
+                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]"><AppWindow size={16} aria-hidden /></span>
                     <div className="min-w-0">
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span className="truncate font-medium" title={item.title}>{item.title || t('admin:htmlPreviews.untitled')}</span>
-                        {item.kind === 'legacy' && <span className="shrink-0 rounded-full bg-[var(--color-bg-muted)] px-1.5 py-px text-[11px] text-[var(--color-fg-muted)]">{t('admin:htmlPreviews.legacy')}</span>}
+                        {item.kind === 'legacy' && <span className="shrink-0 rounded-full bg-[var(--color-bg-muted)] px-1.5 py-px text-[12px] text-[var(--color-fg-muted)]">{t('admin:htmlPreviews.legacy')}</span>}
                       </span>
-                      <code className="block truncate font-mono text-[11.5px] text-[var(--color-fg-subtle)]" title={previewUrl(item)}>{previewUrl(item)}</code>
+                      <code className="block truncate font-mono text-[12px] text-[var(--color-fg-subtle)]" title={previewUrl(item)}>{previewUrl(item)}</code>
                     </div>
                   </div>
                 ) },
