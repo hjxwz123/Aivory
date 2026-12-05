@@ -4,22 +4,21 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { WorkSkillEntry } from '@/lib/desktop-agent'
+import type { WorkMarketItem, WorkMcpView, WorkSkillEntry } from '@/lib/desktop-agent'
 
 const mocks = vi.hoisted(() => ({
   call: vi.fn(),
-  importConnector: vi.fn(),
-  importSkill: vi.fn(),
-  userId: 'u1',
   personal: true,
 }))
 vi.mock('react-i18next', async (load) => ({
   ...await load<typeof import('react-i18next')>(),
-  useTranslation: () => ({ t: (key: string, args?: { name?: string }) => args?.name ? `${key} ${args.name}` : key }),
+  useTranslation: () => ({
+    t: (key: string, args?: { name?: string }) => args?.name ? `${key} ${args.name}` : key,
+    i18n: { resolvedLanguage: 'zh', language: 'zh' },
+  }),
 }))
 vi.mock('@/i18n/work-resources', () => ({}))
 vi.mock('@/components/ui/theme-toggle', () => ({ ThemeToggle: () => null }))
-vi.mock('@/store/auth', () => ({ useAuth: (select: (state: { user: { id: string } }) => unknown) => select({ user: { id: mocks.userId } }) }))
 vi.mock('@/store/workspaces', () => ({
   useWorkspaces: (select: (state: { activeId: string | null; lockedWorkspaceId: null }) => unknown) =>
     select({ activeId: mocks.personal ? null : 'workspace', lockedWorkspaceId: null }),
@@ -30,37 +29,27 @@ vi.mock('@/lib/desktop-agent', async (load) => ({
   workModeAvailable: () => true,
   subscribeAgent: () => () => {},
 }))
-vi.mock('@/lib/work-tools', () => {
-  const snapshot = {
-    catalogState: 'ready',
-    catalog: {
-      skills: [
-        { id: 'skill-admin', source: 'admin', name: 'Release notes', description: 'Official skill', files: 0 },
-        { id: 'skill-user', source: 'user', name: 'My notes', description: 'Personal skill', files: 0 },
-      ],
-      servers: [
-        { id: 'official1', kind: 'mcp', name: 'Team Docs', description: 'Official documents', connection: { url: 'https://team.example/mcp' } },
-        { id: 'official2', kind: 'mcp', name: 'Server-only', description: '' },
-        { id: 'server1', kind: 'usermcp', name: 'Docs', description: 'Documents', connection: { url: 'https://docs.example/mcp' } },
-        { id: 'server2', kind: 'usermcp', name: 'Cloud-only', description: '' },
-      ],
-    },
-  }
-  return {
-    activateWorkTools: vi.fn(),
-    importWorkConnector: mocks.importConnector,
-    importWorkSkill: mocks.importSkill,
-    subscribeWorkTools: () => () => {},
-    workToolsSnapshot: () => snapshot,
-  }
-})
 
 const { default: WorkToolsRoute } = await import('@/pages/work/WorkToolsRoute')
 const { WorkImportDialog } = await import('@/components/work/work-library-dialog')
+const { clearWorkMarketCache } = await import('@/components/work/use-work-market')
+
+const item = (id: string, name: string, extra: Partial<WorkMarketItem> = {}): WorkMarketItem => ({
+  id, name, description: `${name} description`, logo: '', author: id.split('/')[0].replace('@', ''), category: '',
+  downloads: 1200, views: 34000, url: `https://www.modelscope.cn/skills/${id}`, ...extra,
+})
+const skillItems = [item('@anthropics/skill-creator', 'skill-creator'), item('iic/fun-denoise', 'fun-denoise')]
+const connectorItems = [item('@amap/amap-maps', '高德地图', { verified: true, downloads: 0 }), item('@x/hosted', 'Hosted only', { downloads: 0 })]
+const local: WorkSkillEntry = { name: 'weekly-report', title: 'weekly-report', description: 'Write the report', enabled: true }
+const installedFromCatalog: WorkSkillEntry = {
+  name: 'fun-denoise', title: 'fun-denoise', description: '降噪', enabled: true,
+  catalog: { source: 'modelscope', id: 'iic/fun-denoise', title: 'fun-denoise', logo: '' },
+}
+const emptyConnectors: WorkMcpView = { local: [], errors: [], file: '/agent/mcp.json' }
 
 let host: HTMLDivElement
 let root: Root
-const skill: WorkSkillEntry = { name: 'weekly-report', title: 'Weekly report', description: 'Write the report', enabled: true, source: 'local' }
+let skillsInstalled: WorkSkillEntry[]
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -69,14 +58,20 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   mocks.personal = true
-  mocks.call.mockReset().mockImplementation(async (method: string) => {
-    if (method === 'mcp.list') return { shared: [], local: [], errors: [], file: '/agent/mcp.json' }
-    if (method === 'mcp.reload') return {
-      shared: [], local: [{ name: 'Documentation', transport: 'http', url: 'https://docs.example/mcp', exposure: 'direct', enabled: true }],
-      errors: [], file: '/agent/mcp.json',
+  clearWorkMarketCache()
+  skillsInstalled = [local, installedFromCatalog]
+  mocks.call.mockReset().mockImplementation(async (method: string, params: Record<string, unknown> = {}) => {
+    if (method === 'mcp.list') return emptyConnectors
+    if (method === 'skills.list') return { installed: skillsInstalled, external: [] }
+    if (method === 'skills.setEnabled') return skillsInstalled.map((skill) => skill.name === params.name ? { ...skill, enabled: params.enabled } : skill)
+    if (method === 'skills.remove') return skillsInstalled.filter((skill) => skill.name !== params.name)
+    if (method === 'market.list') {
+      const items = params.kind === 'skill' ? skillItems : connectorItems
+      const found = params.search ? items.filter((entry) => entry.name.includes(String(params.search))) : items
+      return { kind: params.kind, items: found, total: params.kind === 'skill' ? 89311 : 13083, page: params.page, more: !params.search && params.page === 1, capped: params.kind === 'mcp' }
     }
-    if (method === 'skills.list') return { installed: [skill], external: [] }
-    if (method === 'skills.setEnabled') return [{ ...skill, enabled: false }]
+    if (method === 'market.installSkill') return [...skillsInstalled, { name: 'skill-creator', title: 'skill-creator', description: '', enabled: true,
+      catalog: { source: 'modelscope', id: params.id, title: params.title, logo: '' } }]
     return []
   })
 })
@@ -86,11 +81,25 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const click = async (label: string) => {
-  const button = [...document.querySelectorAll('button')].find((item) =>
-    item.getAttribute('aria-label') === label || item.textContent?.trim() === label)
-  expect(button).toBeDefined()
+const find = (label: string, scope: ParentNode = document) => [...scope.querySelectorAll('button')].find((button) =>
+  button.getAttribute('aria-label') === label || button.textContent?.trim() === label)
+const click = async (label: string, scope?: ParentNode) => {
+  const button = find(label, scope)
+  expect(button, label).toBeDefined()
   await act(async () => button!.click())
+}
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!
+const tab = async (id: string) => {
+  const trigger = document.querySelector<HTMLButtonElement>(`[role="tab"][id$="trigger-${id}"]`)
+  expect(trigger, id).not.toBeNull()
+  await act(async () => trigger!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
+}
+const type = async (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+  const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(field, value)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
 }
 
 async function renderPage() {
@@ -104,101 +113,158 @@ async function renderPage() {
       </MemoryRouter>
     </TooltipProvider>,
   ))
+  await vi.waitFor(() => expect(host.querySelector('[data-work-discover] [data-work-market-item]')).not.toBeNull())
 }
 
-it('opens the local collections and changes a skill through desktop IPC', async () => {
+it('opens on ModelScope skills as cards and installs one into Mine', async () => {
   await renderPage()
-  expect(mocks.call).toHaveBeenCalledWith('mcp.list')
-  await act(async () => document.querySelector<HTMLButtonElement>('[role="tab"][id$="trigger-skills"]')!
-    .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
-  expect(mocks.call).toHaveBeenCalledWith('skills.list')
-  expect(host.textContent).toContain('Weekly report')
-  await click('mcp.enable Weekly report')
+  expect(mocks.call).toHaveBeenCalledWith('market.list', { kind: 'skill', search: '', page: 1, locale: 'zh' })
+  const cards = [...host.querySelectorAll('[data-work-market-item]')]
+  expect(cards.map((card) => card.getAttribute('data-work-market-item'))).toEqual(['@anthropics/skill-creator', 'iic/fun-denoise'])
+  expect(cards[0].querySelector('h3')?.textContent).toBe('skill-creator')
+  expect(cards[0].textContent).toContain('skill-creator description')
+  // Already installed from ModelScope: marked instead of offered again.
+  expect(cards[1].querySelector('[data-work-market-installed]')).not.toBeNull()
+  expect(cards[0].querySelector('a[href="https://www.modelscope.cn/skills/@anthropics/skill-creator"]')).not.toBeNull()
+
+  await click('library.installNamed skill-creator')
+  expect(mocks.call).toHaveBeenCalledWith('market.installSkill', { id: '@anthropics/skill-creator', title: 'skill-creator', logo: '' })
+  expect(host.querySelector('[data-work-market-item="@anthropics/skill-creator"] [data-work-market-installed]')).not.toBeNull()
+
+  await tab('mine')
+  const mine = host.querySelector('[data-work-mine="skill"]')!
+  expect([...mine.querySelectorAll('[data-work-skill]')].map((card) => card.getAttribute('data-work-skill'))).toEqual(['weekly-report', 'fun-denoise', 'skill-creator'])
+  expect(mine.querySelector('[data-work-skill="fun-denoise"]')?.textContent).toContain('library.modelScope · iic')
+  expect(mine.querySelector('[data-work-skill="weekly-report"]')?.textContent).toContain('library.localSkill')
+  // Nothing about the Aivory account is asked for.
+  expect(mocks.call.mock.calls.map(([method]) => method)).not.toContain('tools.sync')
+})
+
+it('searches ModelScope, loads more pages and notes the MCP window', async () => {
+  await renderPage()
+  await tab('mcp')
+  await vi.waitFor(() => expect(host.querySelector('[data-work-market-item="@amap/amap-maps"]')).not.toBeNull())
+  expect(mocks.call).toHaveBeenCalledWith('market.list', { kind: 'mcp', search: '', page: 1, locale: 'zh' })
+  expect(host.querySelector('[data-work-market-item="@amap/amap-maps"]')?.textContent).toContain('library.verified')
+  await click('library.loadMore')
+  expect(mocks.call).toHaveBeenCalledWith('market.list', { kind: 'mcp', search: '', page: 2, locale: 'zh' })
+  expect(host.textContent).toContain('library.mcpCapped')
+
+  const search = host.querySelector<HTMLInputElement>('input[type="search"]')!
+  expect(search.placeholder).toBe('library.searchMarketConnectors')
+  await type(search, '高德')
+  await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledWith('market.list', { kind: 'mcp', search: '高德', page: 1, locale: 'zh' }))
+  await vi.waitFor(() => expect(host.querySelectorAll('[data-work-market-item]')).toHaveLength(1))
+  expect(host.textContent).toContain('library.results')
+  await type(search, '')
+  await vi.waitFor(() => expect(host.querySelectorAll('[data-work-market-item]')).toHaveLength(2))
+})
+
+it('installs a ModelScope connector with the values its config leaves open', async () => {
+  const draft = {
+    item: connectorItems[0], name: 'amap-maps',
+    config: { command: 'npx', args: ['-y', '@amap/amap-maps-mcp-server'], env: { AMAP_MAPS_API_KEY: '' } },
+    fields: [{ key: 'AMAP_MAPS_API_KEY', description: '高德 Key', required: true, secret: true, value: '' }],
+  }
+  const installed: WorkMcpView = { ...emptyConnectors, local: [{ name: 'amap-maps', transport: 'stdio', command: 'npx -y @amap/amap-maps-mcp-server',
+    description: '高德地图 description', exposure: 'codemode', enabled: true, catalog: { source: 'modelscope', id: '@amap/amap-maps', title: '高德地图', logo: '' } }] }
+  const base = mocks.call.getMockImplementation()!
+  mocks.call.mockImplementation(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'market.mcpDraft') return params?.id === '@x/hosted' ? { item: connectorItems[1], name: '', config: null, fields: [] } : draft
+    if (method === 'market.installMcp') return installed
+    return base(method, params)
+  })
+  await renderPage()
+  await tab('mcp')
+  await vi.waitFor(() => expect(host.querySelector('[data-work-market-item="@amap/amap-maps"]')).not.toBeNull())
+
+  await click('library.installNamed Hosted only')
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain('library.noRunnableConfig'))
+  expect(find('library.install', dialog())).toBeUndefined()
+  await click('library.close', dialog())
+
+  await click('library.installNamed 高德地图')
+  await vi.waitFor(() => expect(document.querySelector('[data-work-mcp-install-summary]')?.textContent).toBe('npx -y @amap/amap-maps-mcp-server'))
+  expect(dialog().textContent).toContain('library.commandWarning')
+  const key = dialog().querySelector<HTMLInputElement>('[data-work-mcp-install-field="AMAP_MAPS_API_KEY"] input')!
+  expect(key.type).toBe('password')
+  await type(key, 'amap-key')
+  await click('library.install', dialog())
+  expect(mocks.call).toHaveBeenCalledWith('market.installMcp', {
+    id: '@amap/amap-maps', title: '高德地图', logo: '', description: '高德地图 description',
+    name: 'amap-maps', config: draft.config, values: { AMAP_MAPS_API_KEY: 'amap-key' },
+  })
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  expect(host.querySelector('[data-work-market-item="@amap/amap-maps"] [data-work-market-installed]')).not.toBeNull()
+  await tab('mine')
+  expect(host.querySelector('[data-work-mcp-local="amap-maps"]')?.textContent).toContain('高德地图')
+})
+
+it('shows a retry when ModelScope cannot be reached', async () => {
+  const base = mocks.call.getMockImplementation()!
+  let fail = true
+  mocks.call.mockImplementation(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'market.list' && params?.kind === 'mcp' && fail) throw new Error('offline')
+    return base(method, params)
+  })
+  await renderPage()
+  await tab('mcp')
+  await vi.waitFor(() => expect(host.textContent).toContain('library.marketFailed'))
+  fail = false
+  await click('memory.retry')
+  await vi.waitFor(() => expect(host.querySelector('[data-work-market-item="@amap/amap-maps"]')).not.toBeNull())
+})
+
+it('switches and removes installed skills through desktop IPC', async () => {
+  await renderPage()
+  await tab('mine')
+  await click('mcp.enable weekly-report')
   expect(mocks.call).toHaveBeenCalledWith('skills.setEnabled', { name: 'weekly-report', enabled: false })
-  expect(host.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false')
-  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="library.rowActions Weekly report"]')!
+  expect(host.querySelector('[data-work-skill="weekly-report"] [role="switch"]')?.getAttribute('aria-checked')).toBe('false')
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="library.rowActions weekly-report"]')!
     .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })))
   await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click())
   await click('library.remove')
   expect(mocks.call).toHaveBeenCalledWith('skills.remove', { name: 'weekly-report' })
-  expect(host.textContent).toContain('library.mineNoSkills')
+  expect(host.querySelector('[data-work-skill="weekly-report"]')).toBeNull()
 })
 
-it('lists official connectors first and adds one to Mine; the import dialog keeps to personal items', async () => {
-  const added = { shared: [{ id: 'official1', name: 'team-docs', title: 'Team Docs', icon: '', description: 'Official documents', connectorId: '',
-    url: 'https://team.example/mcp', tools: 0, fields: [], exposure: 'codemode', enabled: true }], local: [], errors: [], file: '/agent/mcp.json' }
-  mocks.importConnector.mockReset().mockResolvedValue(added)
+it('offers Discover from an empty Mine and reloads the list from the header', async () => {
+  skillsInstalled = []
   await renderPage()
-  const sections = [...host.querySelectorAll('section')]
-  expect(sections.map((section) => section.querySelector('h2')?.textContent)).toEqual(['library.official2', 'library.mine'])
-  const official = host.querySelector('[data-work-official="mcp"]')!
-  expect(official.textContent).toContain('Team Docs')
-  expect(official.textContent).not.toContain('Cloud-only')
-  expect(official.querySelector('[data-work-official-item="official2"]')?.textContent).toContain('library.unavailable')
-  expect(host.querySelector('[data-work-mine="mcp"]')?.textContent).toContain('library.mineNoConnectors')
-
-  await click('library.addNamed Team Docs')
-  expect(mocks.importConnector).toHaveBeenCalledWith('official1')
-  expect(official.querySelector('[data-work-official-item="official1"] [data-work-official-added]')).not.toBeNull()
-  expect(host.querySelector('[data-work-mine="mcp"]')?.textContent).toContain('Team Docs')
-
-  await act(async () => root.render(<WorkImportDialog kind="mcp" installedIds={[]} onImport={vi.fn()} onClose={vi.fn()} />))
-  const dialog = document.querySelector('[role="dialog"]')!
-  expect(dialog.textContent).toContain('Docs')
-  expect(dialog.textContent).not.toContain('Team Docs')
-})
-
-it('adds an official skill from the skills tab and leaves personal skills to the import dialog', async () => {
-  mocks.importSkill.mockReset().mockResolvedValue({ installed: [skill, { name: 'release-notes', title: 'Release notes', description: 'Official skill',
-    enabled: true, source: 'account', accountId: 'skill-admin' }], partial: false })
-  await renderPage()
-  await act(async () => document.querySelector<HTMLButtonElement>('[role="tab"][id$="trigger-skills"]')!
-    .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
-  const official = host.querySelector('[data-work-official="skill"]')!
-  expect(official.textContent).toContain('Release notes')
-  expect(official.textContent).not.toContain('My notes')
-  await click('library.addNamed Release notes')
-  expect(mocks.importSkill).toHaveBeenCalledWith('skill-admin')
-  expect(official.querySelector('[data-work-official-added]')).not.toBeNull()
-  expect(host.querySelector('[data-work-mine="skill"]')?.textContent).toContain('Release notes')
-})
-
-it('reloads the connector list from the page header', async () => {
-  await renderPage()
+  await tab('mine')
+  expect(host.textContent).toContain('library.mineEmptySkills')
+  const calls = mocks.call.mock.calls.filter(([method]) => method === 'skills.list').length
   await click('mcp.reload')
-  expect(mocks.call).toHaveBeenCalledWith('mcp.reload')
-  expect(host.textContent).toContain('Documentation')
+  expect(mocks.call.mock.calls.filter(([method]) => method === 'skills.list').length).toBe(calls + 1)
+  await click('library.goDiscover')
+  expect(host.querySelector('[data-work-discover="skill"]')).not.toBeNull()
 })
 
 it('does not call desktop IPC outside the personal space', async () => {
   mocks.personal = false
-  await renderPage()
+  await act(async () => root.render(
+    <MemoryRouter initialEntries={['/work/tools']}>
+      <Routes>
+        <Route path="/work/tools" element={<WorkToolsRoute />} />
+        <Route path="/" element={<p>Conversation home</p>} />
+      </Routes>
+    </MemoryRouter>,
+  ))
   expect(host.textContent).toBe('Conversation home')
   expect(mocks.call).not.toHaveBeenCalled()
 })
 
-it('only copies an account connector after the user picks it and prevents unavailable imports', async () => {
-  const onImport = vi.fn()
-  const view = { shared: [], local: [], errors: [], file: '/agent/mcp.json' }
-  mocks.importConnector.mockReset().mockResolvedValue(view)
-  await act(async () => root.render(<WorkImportDialog kind="mcp" installedIds={[]} onImport={onImport} onClose={vi.fn()} />))
-  expect(mocks.importConnector).not.toHaveBeenCalled()
-  expect(document.querySelector<HTMLButtonElement>('button[aria-label="library.importNamed Cloud-only"]')?.disabled).toBe(true)
-  await click('library.importNamed Docs')
-  expect(mocks.importConnector).toHaveBeenCalledWith('server1')
-  expect(onImport).toHaveBeenCalledWith(view)
-})
+it('imports the member\'s own files only: a connector JSON without an account source, or pasted SKILL.md', async () => {
+  await act(async () => root.render(<WorkImportDialog kind="mcp" onImport={vi.fn()} onClose={vi.fn()} />))
+  expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('library.account')
+  expect(document.querySelector('[role="radiogroup"], [role="tablist"]')).toBeNull()
 
-it('imports pasted SKILL.md via desktop IPC', async () => {
   const onClose = vi.fn()
-  await act(async () => root.render(<WorkImportDialog kind="skill" installedIds={[]} onImport={vi.fn()} onClose={onClose} />))
+  await act(async () => root.render(<WorkImportDialog kind="skill" onImport={vi.fn()} onClose={onClose} />))
   await click('library.paste')
   const documentText = '---\nname: weekly-report\ndescription: Report\n---\nSummarize the week.'
-  const field = document.querySelector('textarea')!
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, documentText)
-    field.dispatchEvent(new Event('input', { bubbles: true }))
-  })
+  await type(document.querySelector('textarea')!, documentText)
   await click('library.import')
   expect(mocks.call).toHaveBeenCalledWith('skills.import', { source: 'text', document: documentText })
   expect(onClose).toHaveBeenCalled()

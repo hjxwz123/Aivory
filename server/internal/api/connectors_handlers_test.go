@@ -170,20 +170,11 @@ func TestConnectorsSeedAdminManageAndMemberConnect(t *testing.T) {
 	}
 	bridge.mu.Unlock()
 
-	// Work mode discovers the connector without receiving its saved credentials.
-	var catalog struct {
-		Servers []workServerResponse `json:"servers"`
-	}
+	// Work mode receives none of it: connectors stay in chat mode.
 	catalogRecorder := request(http.MethodGet, "/api/work/tools", "", "u1")
-	if err := json.Unmarshal(catalogRecorder.Body.Bytes(), &catalog); err != nil || catalogRecorder.Code != http.StatusOK {
-		t.Fatalf("catalog: %d %s", catalogRecorder.Code, catalogRecorder.Body.String())
-	}
-	if len(catalog.Servers) != 1 || catalog.Servers[0].ConnectorID != created.ID || catalog.Servers[0].Kind != "usermcp" ||
-		len(catalog.Servers[0].Tools) != 1 || catalog.Servers[0].Tools[0].Title != "fetch-doc" {
-		t.Fatalf("catalog servers: %+v", catalog.Servers)
-	}
-	if strings.Contains(catalogRecorder.Body.String(), "secret-1") {
-		t.Fatal("catalog leaked a credential")
+	if catalogRecorder.Code != http.StatusOK || strings.Contains(catalogRecorder.Body.String(), created.ID) ||
+		strings.Contains(catalogRecorder.Body.String(), "servers") || strings.Contains(catalogRecorder.Body.String(), "secret-1") {
+		t.Fatalf("work catalog: %d %s", catalogRecorder.Code, catalogRecorder.Body.String())
 	}
 	// Chat still executes the connector through the server's tool registry.
 	tools := registry.ListMCP("", "u1", "")
@@ -235,9 +226,9 @@ func TestConnectorEndpointMovesURLKeysIntoTheQueryCredential(t *testing.T) {
 	}
 }
 
-// Personal MCP services and skills added in chat mode's library are the same
-// rows work mode reads: nothing has to be configured twice.
-func TestWorkToolsShareTheMembersOwnMCPAndSkills(t *testing.T) {
+// Personal MCP services and skills added in chat mode's library stay in chat
+// mode: desktop work mode installs its own and is sent only feature switches.
+func TestWorkToolsSendOnlyFeaturesNotTheMembersMCPOrSkills(t *testing.T) {
 	db := openMigrated(t, filepath.Join(t.TempDir(), "work-tools.db"))
 	t.Cleanup(func() { _ = db.Close() })
 	mustExec(t, db, `INSERT INTO users(id,email,password_hash,role,status) VALUES
@@ -263,35 +254,21 @@ func TestWorkToolsShareTheMembersOwnMCPAndSkills(t *testing.T) {
 		t.Fatalf("create personal skill: %d %s", recorder.Code, recorder.Body.String())
 	}
 
-	var catalog struct {
-		Servers []workServerResponse `json:"servers"`
-		Skills  []workSkillResponse  `json:"skills"`
-	}
 	recorder := request(http.MethodGet, "/api/work/tools", "", "u1")
+	var catalog map[string]json.RawMessage
 	if err := json.Unmarshal(recorder.Body.Bytes(), &catalog); err != nil || recorder.Code != http.StatusOK {
 		t.Fatalf("catalog: %d %s", recorder.Code, recorder.Body.String())
 	}
-	if len(catalog.Servers) != 1 || catalog.Servers[0].Name != "My Notes" || catalog.Servers[0].Kind != "usermcp" ||
-		catalog.Servers[0].ConnectorID != "" || len(catalog.Servers[0].Tools) != 1 {
-		t.Fatalf("personal MCP missing from work mode: %+v", catalog.Servers)
+	if _, ok := catalog["features"]; !ok || len(catalog) != 1 {
+		t.Fatalf("work catalog carries more than features: %s", recorder.Body.String())
 	}
-	if strings.Contains(recorder.Body.String(), "Bearer mine") {
-		t.Fatal("catalog leaked a personal MCP header")
+	for _, private := range []string{"My Notes", "weekly-report", "Group by project.", "Bearer mine", bridge.URL} {
+		if strings.Contains(recorder.Body.String(), private) {
+			t.Fatalf("work catalog leaked %q: %s", private, recorder.Body.String())
+		}
 	}
-	// Desktop work mode runs the service itself: the address and the header's
-	// name come along, never its value.
-	if connection := catalog.Servers[0].Connection; connection == nil || connection.URL != bridge.URL+"/mcp" ||
-		len(connection.Fields) != 1 || connection.Fields[0] != (workServerField{Kind: "header", Name: "Authorization"}) {
-		t.Fatalf("connection = %+v", catalog.Servers[0].Connection)
-	}
-	if len(catalog.Skills) != 1 || catalog.Skills[0].Source != "user" || catalog.Skills[0].Name != "weekly-report" ||
-		catalog.Skills[0].Instructions != "Group by project." {
-		t.Fatalf("personal skill missing from work mode: %+v", catalog.Skills)
-	}
-
-	// Another member sees none of it.
-	other := request(http.MethodGet, "/api/work/tools", "", "u2")
-	if other.Code != http.StatusOK || strings.Contains(other.Body.String(), "My Notes") || strings.Contains(other.Body.String(), "weekly-report") {
-		t.Fatalf("another member saw personal items: %s", other.Body.String())
+	// Chat mode still offers the personal MCP service.
+	if tools := registry.ListMCP("", "u1", ""); len(tools) != 1 {
+		t.Fatalf("chat MCP tools: %+v", tools)
 	}
 }

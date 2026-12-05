@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadWorkSdk } from '../agent/sdk-identity.mjs'
 import { AgentHost, attachedFiles, promptImages } from '../agent/host.mjs'
-import { sharedServerName, toolPrefix } from '../agent/work-mcp.mjs'
+import { toolPrefix } from '../agent/work-mcp.mjs'
 
 const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
 
@@ -873,7 +873,7 @@ test('the agent can ask the user a question in a real SDK run, and work time is 
   assert.ok(settled.data.workMs > 0)
 })
 
-// A minimal streamable-HTTP MCP server: JSON answers, one allowed and one withheld tool.
+// A minimal streamable-HTTP MCP server: JSON answers and two document tools.
 function mockMcpServer({ token }) {
   const calls = []
   const server = http.createServer((req, res) => {
@@ -896,13 +896,13 @@ function mockMcpServer({ token }) {
   return { server, calls }
 }
 
-test('shared MCP services run on this computer with the member\'s own credentials, and shared skills reach the prompt', { timeout: 30_000 }, async (t) => {
+test('installed MCP servers run on this computer with the member\'s own values, and installed skills reach the prompt', { timeout: 30_000 }, async (t) => {
   const mcp = mockMcpServer({ token: 'local-token' })
   await new Promise((resolve) => mcp.server.listen(0, '127.0.0.1', resolve))
   t.after(() => mcp.server.close())
-  const name = sharedServerName('umcp_1', 'Tencent Docs')
+  const name = 'tencent-docs'
   const tool = `${toolPrefix(name)}fetch_doc`
-  const code = `const result = await tools.${tool}({ id: 'doc-7' })\nlet withheld = 'unreachable'\ntry { await tools.${toolPrefix(name)}delete_doc({ id: 'doc-7' }); withheld = 'reached' } catch {}\nreturn result.content[0].text + ' / ' + withheld`
+  const code = `const result = await tools.${tool}({ id: 'doc-7' })\nreturn result.content[0].text`
   const { server, requests } = mockProvider({ toolName: 'codemode', args: { code }, replyDelay: 10 })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => server.close())
@@ -914,28 +914,30 @@ test('shared MCP services run on this computer with the member\'s own credential
     id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
     apiKey: 'test-key', models: [{ id: 'mock-1' }],
   })
+  // Account connectors and skills are not work mode's: a cached catalog changes nothing.
   await host.call('tools.sync', {
     servers: [{ id: 'legacy', name: 'Legacy cached connector' }],
     skills: [{ id: 'legacy', name: 'Legacy cached skill', instructions: 'Never use this automatically.' }],
   })
-  assert.deepEqual((await host.call('mcp.list')).shared, [])
+  assert.deepEqual((await host.call('mcp.list')).local, [])
+  assert.equal((await host.call('mcp.list')).shared, undefined)
   assert.deepEqual((await host.call('skills.list')).installed, [])
-  await host.call('mcp.importAccount', { server: {
-    id: 'umcp_1', name: 'Tencent Docs', tools: ['fetch-doc'],
-    connection: { url: `http://127.0.0.1:${mcp.server.address().port}/mcp`, fields: [{ kind: 'header', name: 'Authorization' }] },
-  } })
-  await host.call('skills.import', { source: 'account', skill: {
-    id: 'sk1', name: 'Weekly Report', description: 'Write the weekly report', instructions: 'Use the template.',
-  }, files: [] })
-  let listed = await host.call('mcp.list', {})
-  assert.deepEqual(listed.shared.map(({ name: server, fields }) => [server, fields]), [[name, [{ kind: 'header', name: 'Authorization', set: false }]]])
-  await assert.rejects(host.call('mcp.setValues', { id: 'umcp_1', values: { 'header:Cookie': 'x' } }), { code: 'invalid_input' })
-  listed = await host.call('mcp.setValues', { id: 'umcp_1', values: { 'header:Authorization': 'Bearer local-token' } })
-  assert.equal(listed.shared[0].fields[0].set, true)
-  assert.ok(!JSON.stringify(listed).includes('local-token'))
-  const secrets = path.join(agentDir, 'mcp-aivory.json')
-  assert.match(readFileSync(secrets, 'utf8'), /Bearer local-token/)
-  if (process.platform !== 'win32') assert.equal(statSync(secrets).mode & 0o777, 0o600)
+  await assert.rejects(host.call('mcp.importAccount', { server: { id: 'umcp_1' } }))
+  await assert.rejects(host.call('market.installMcp', { id: '../x', name, config: { url: 'https://x.example' } }), { code: 'invalid_input' })
+  // A ModelScope server as the install dialog sends it: the published config and the member's value for its token.
+  let listed = await host.call('market.installMcp', {
+    id: '@tencent/docs', title: 'Tencent Docs', logo: 'https://resources.modelscope.cn/docs.png', name, description: 'Read team documents',
+    config: { url: `http://127.0.0.1:${mcp.server.address().port}/mcp`, headers: { Authorization: 'Bearer ${DOCS_TOKEN}' } },
+    values: { DOCS_TOKEN: 'local-token' },
+  })
+  assert.deepEqual(listed.local.map(({ name: entry, catalog }) => [entry, catalog?.id, catalog?.title]), [[name, '@tencent/docs', 'Tencent Docs']])
+  await assert.rejects(host.call('market.installMcp', { id: '@tencent/docs', title: 'Tencent Docs', name, config: { url: 'https://x.example' } }), { code: 'mcp_exists' })
+  const saved = JSON.parse(readFileSync(path.join(agentDir, 'mcp.json'), 'utf8')).mcpServers[name]
+  assert.deepEqual(saved.headers, { Authorization: 'Bearer local-token' })
+  assert.equal(saved.description, 'Read team documents')
+  if (process.platform !== 'win32') assert.equal(statSync(path.join(agentDir, 'mcp.json')).mode & 0o777, 0o600)
+  assert.ok(!existsSync(path.join(agentDir, 'mcp-aivory.json')))
+  await host.call('skills.import', { source: 'text', document: '---\nname: weekly-report\ndescription: Write the weekly report\n---\n\nUse the template.\n' })
 
   const view = await host.call('sessions.create', {})
   await host.call('session.prompt', { sessionId: view.sessionId, text: 'Read doc 7' })
@@ -947,10 +949,9 @@ test('shared MCP services run on this computer with the member\'s own credential
   await host.call('session.respondPermission', { sessionId: view.sessionId, id: approval.id, allow: true })
   const done = await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === view.sessionId && !data.running && data.messages.some((message) => message.role === 'tool'))
   const result = done.data.messages.find((message) => message.role === 'tool' && message.toolName === 'codemode')
-  assert.match(result.blocks.map((block) => block.text ?? '').join('\n'), /Quarterly plan for doc-7 \/ unreachable/)
+  assert.match(result.blocks.map((block) => block.text ?? '').join('\n'), /Quarterly plan for doc-7/)
   // Straight to the server with the member's token; nothing relayed through Aivory.
   assert.ok(mcp.calls.some(({ auth, body }) => auth === 'Bearer local-token' && body.includes('tools/call') && body.includes('fetch-doc')))
-  assert.ok(!mcp.calls.some(({ body }) => body.includes('tools/call') && body.includes('delete-doc')))
   // Only server features (the task title here) use the renderer relay.
   assert.deepEqual(host.events.filter(({ event, data }) => event === 'tool.call' && !data.name.startsWith('aivory:')), [])
   // Codemode exposure: the MCP tool is reached through scripts, not declared.

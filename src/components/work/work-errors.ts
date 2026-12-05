@@ -30,7 +30,11 @@ export function workLibraryErrorKey(error: unknown) {
       case 'skill_exists': return 'library.exists'
       case 'invalid_skill': return 'library.invalidSkill'
       case 'invalid_mcp_file': return 'library.invalidMcp'
-      case 'account_changed': return 'library.accountChanged'
+      case 'market_unreachable': return 'library.marketUnreachable'
+      case 'market_denied': return 'library.marketDenied'
+      case 'market_too_large': return 'library.marketTooLarge'
+      case 'market_failed':
+      case 'not_found': return 'library.marketFailed'
     }
   }
   return 'library.failed'

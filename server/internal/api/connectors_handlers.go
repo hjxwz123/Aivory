@@ -2,20 +2,14 @@ package api
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
-	"aivory/server/internal/fileguard"
-	"aivory/server/internal/llm"
 	"aivory/server/internal/mcp"
 	"aivory/server/internal/store"
 )
@@ -23,8 +17,9 @@ import (
 // Connectors are remote MCP service templates. Aivory ships a few vendor
 // endpoints (Tencent Docs, DingTalk, Feishu, WeCom…) and administrators add
 // more. A member connects one with their own token or personal link, which
-// creates a personal MCP service: chat mode uses it like any other user MCP
-// service, and desktop work mode discovers it through /api/work/tools.
+// creates a personal MCP service that chat mode uses like any other user MCP
+// service. Desktop work mode does not use connectors or skills from the
+// account: it installs its own on the member's computer.
 
 var (
 	errConnectorField    = errors.New("connector_field_required")
@@ -35,9 +30,6 @@ var (
 const (
 	connectorFieldsMax     = 8
 	connectorValueMaxBytes = 4 << 10
-	workSkillFileMaxBytes  = 2 << 20
-	workSkillFilesMaxBytes = 8 << 20
-	workSkillFilesMaxCount = 200
 )
 
 // ---------------------------------------------------------------- admin
@@ -498,212 +490,10 @@ func disconnectMyConnectorHandler(d Deps, w http.ResponseWriter, r *http.Request
 
 // ---------------------------------------------------------------- work mode
 
-type workToolResponse struct {
-	Name        string          `json:"name"`
-	Title       string          `json:"title"`
-	Description string          `json:"description"`
-	InputSchema json.RawMessage `json:"input_schema"`
-}
-
-type workServerResponse struct {
-	ID          string             `json:"id"`
-	Kind        string             `json:"kind"`
-	Name        string             `json:"name"`
-	Icon        string             `json:"icon"`
-	Description string             `json:"description"`
-	ConnectorID string             `json:"connector_id,omitempty"`
-	Tools       []workToolResponse `json:"tools"`
-	// How the desktop reaches the service itself, without credentials.
-	Connection *workServerConnection `json:"connection,omitempty"`
-}
-
-type workSkillResponse struct {
-	ID           string `json:"id"`
-	Source       string `json:"source"`
-	Name         string `json:"name"`
-	Description  string `json:"description"`
-	Icon         string `json:"icon"`
-	Instructions string `json:"instructions"`
-	Files        int    `json:"files"`
-	Version      int64  `json:"version"`
-}
-
-func workToolCatalogID(definition llm.MCPToolDef) string {
-	if definition.UserOwned {
-		return userMCPToolIDPrefix + definition.ServerID
-	}
-	return "mcp:" + definition.ServerID
-}
-
-// workMCPTools lists the MCP functions this member may call in the personal
-// space: the same administrator and personal services chat mode offers,
-// filtered by the member's group tool policy.
-func workMCPTools(d Deps, r *http.Request) ([]llm.MCPToolDef, error) {
-	if d.Tools == nil {
-		return nil, nil
-	}
-	permissions, err := requestPermissions(d, r)
-	if err != nil {
-		return nil, errPermissionDenied
-	}
-	definitions := d.Tools.ListMCP("", authUser(r).ID, "")
-	allowed := make([]llm.MCPToolDef, 0, len(definitions))
-	for _, definition := range definitions {
-		if toolPolicyAllowsID(permissions, workToolCatalogID(definition)) {
-			allowed = append(allowed, definition)
-		}
-	}
-	return allowed, nil
-}
-
-// workSkills lists the administrator skills the member's group allows plus the
-// member's own skills. A personal copy of an administrator skill replaces it.
-func workSkills(d Deps, r *http.Request) ([]workSkillResponse, map[string][]store.SkillAsset, error) {
-	permissions, err := requestPermissions(d, r)
-	if err != nil || !permissions.AllowSkills {
-		return []workSkillResponse{}, nil, err
-	}
-	ctx := r.Context()
-	userSkills, err := store.ListUserSkills(ctx, d.DB, authUser(r).ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	adminSkills, err := store.ListSkills(ctx, d.DB, true)
-	if err != nil {
-		return nil, nil, err
-	}
-	copied := map[string]bool{}
-	assetsBySkill := map[string][]store.SkillAsset{}
-	result := []workSkillResponse{}
-	for _, skill := range userSkills {
-		files := 0
-		if skill.SourceSkillID != "" {
-			copied[skill.SourceSkillID] = true
-			assets, err := store.ListSkillAssets(ctx, d.DB, skill.SourceSkillID)
-			if err != nil {
-				return nil, nil, err
-			}
-			files = len(assets)
-			assetsBySkill[skill.ID] = assets
-		}
-		result = append(result, workSkillResponse{
-			ID: skill.ID, Source: "user", Name: skill.Name, Description: skill.Description, Icon: skill.Icon,
-			Instructions: skill.Instructions, Files: files, Version: skill.UpdatedAt,
-		})
-	}
-	for _, skill := range adminSkills {
-		if copied[skill.ID] || !store.ResourcePolicyAllows(permissions.Skills, skill.ID) {
-			continue
-		}
-		assets, err := store.ListSkillAssets(ctx, d.DB, skill.ID)
-		if err != nil {
-			return nil, nil, err
-		}
-		assetsBySkill[skill.ID] = assets
-		result = append(result, workSkillResponse{
-			ID: skill.ID, Source: "admin", Name: skill.Name, Description: skill.Description, Icon: skill.Icon,
-			Instructions: skill.Instructions, Files: len(assets), Version: skill.UpdatedAt,
-		})
-	}
-	return result, assetsBySkill, nil
-}
-
+// listWorkToolsHandler tells desktop work mode which server-backed built-ins
+// (artifacts, image generation) the member's group offers. Connectors and
+// skills stay in chat mode: work mode installs its own on the computer and
+// receives none of the account's, administrator or personal.
 func listWorkToolsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
-	definitions, err := workMCPTools(d, r)
-	if err != nil {
-		writeError(w, http.StatusForbidden, err)
-		return
-	}
-	links, _ := store.UserConnectorLinks(r.Context(), d.DB, authUser(r).ID)
-	connectorByServer := map[string]string{}
-	for connectorID, serverID := range links {
-		connectorByServer[serverID] = connectorID
-	}
-	servers := []workServerResponse{}
-	index := map[string]int{}
-	for _, definition := range definitions {
-		position, ok := index[definition.ServerID]
-		if !ok {
-			kind := "mcp"
-			if definition.UserOwned {
-				kind = "usermcp"
-			}
-			servers = append(servers, workServerResponse{
-				ID: definition.ServerID, Kind: kind, Name: definition.DisplayName, Icon: definition.Icon,
-				Description: definition.DisplayDescription, ConnectorID: connectorByServer[definition.ServerID],
-				Tools: []workToolResponse{},
-			})
-			position = len(servers) - 1
-			index[definition.ServerID] = position
-		}
-		title, _ := d.Tools.MCPRemoteName(definition.Name)
-		if title == "" {
-			title = definition.Name
-		}
-		servers[position].Tools = append(servers[position].Tools, workToolResponse{
-			Name: definition.Name, Title: title, Description: definition.Description, InputSchema: definition.InputSchema,
-		})
-	}
-	workServerConnections(r.Context(), d, authUser(r).ID, servers)
-	skills, _, err := workSkills(d, r)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"servers": servers, "skills": skills, "features": workFeatures(r.Context(), d, authUser(r).ID)})
-}
-
-type workSkillFile struct {
-	Path string `json:"path"`
-	Data string `json:"data"`
-}
-
-// workSkillFilesHandler returns a skill's packaged files so the desktop can
-// stage them beside SKILL.md. Report any assets omitted from the local copy.
-func workSkillFilesHandler(d Deps, w http.ResponseWriter, r *http.Request) {
-	_, assetsBySkill, err := workSkills(d, r)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	base := filepath.Join(d.Config.UploadDir, skillAssetsSubdir)
-	files := []workSkillFile{}
-	total := 0
-	truncated := false
-	for _, asset := range assetsBySkill[pathParam(r, "id")] {
-		if len(files) >= workSkillFilesMaxCount {
-			truncated = true
-			break
-		}
-		rel, ok := fileguard.SanitizeRelPath(asset.Filename)
-		if !ok {
-			truncated = true
-			continue
-		}
-		safe, err := fileguard.ResolveExisting(asset.StoragePath, base)
-		if err != nil {
-			truncated = true
-			continue
-		}
-		limit := int64(min(workSkillFileMaxBytes, workSkillFilesMaxBytes-total))
-		info, err := os.Stat(safe)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-			truncated = true
-			continue
-		}
-		file, err := os.Open(safe)
-		if err != nil {
-			truncated = true
-			continue
-		}
-		data, err := io.ReadAll(io.LimitReader(file, limit+1))
-		file.Close()
-		if err != nil || int64(len(data)) > limit {
-			truncated = true
-			continue
-		}
-		total += len(data)
-		files = append(files, workSkillFile{Path: filepath.ToSlash(rel), Data: base64.StdEncoding.EncodeToString(data)})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"files": files, "truncated": truncated})
+	writeJSON(w, http.StatusOK, map[string]any{"features": workFeatures(r.Context(), d, authUser(r).ID)})
 }

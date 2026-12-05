@@ -22,22 +22,21 @@ vi.mock('@/lib/desktop-agent', async (load) => ({
 const { WorkMcpSettings } = await import('@/components/work/work-mcp-settings')
 const { connectorToolName, splitCommand } = await import('@/components/work/work-format')
 
-const props = { query: '', dialog: null, onCloseDialog: vi.fn() }
+const props = { query: '', dialog: null, failed: false, onCloseDialog: vi.fn(), onReload: vi.fn(), onDiscover: vi.fn() }
 
 const view: WorkMcpView = {
-  shared: [{
-    id: 'umcp_1', name: 'team-docs-1a2b', title: 'Team Docs', icon: '', description: 'Handbook', connectorId: '',
-    url: 'https://docs.example/{{path1}}/mcp', tools: 2, exposure: 'codemode', enabled: true,
-    fields: [{ kind: 'path', name: 'path1', set: false }, { kind: 'header', name: 'Authorization', set: true }],
-  }],
-  local: [{ name: 'files', transport: 'stdio', command: 'npx -y server-filesystem .', description: '', exposure: 'direct', enabled: true }],
+  local: [
+    { name: 'files', transport: 'stdio', command: 'npx -y server-filesystem .', description: '', exposure: 'direct', enabled: true },
+    { name: 'amap-maps', transport: 'stdio', command: 'npx -y @amap/amap-maps-mcp-server', description: '地点搜索', exposure: 'codemode', enabled: true,
+      catalog: { source: 'modelscope', id: '@amap/amap-maps', title: '高德地图', logo: 'https://resources.modelscope.cn/amap.png' } },
+  ],
   errors: ['mcp.json: "x" needs a command or a url'],
   file: '/agent/mcp.json',
 }
 
-function TestSettings(overrides: { dialog?: 'add' | null }) {
-  const [current, setCurrent] = useState<WorkMcpView | null>(null)
-  return createElement(WorkMcpSettings, { ...props, ...overrides, view: current, onViewChange: setCurrent })
+function TestSettings(overrides: { dialog?: 'add' | null; initial?: WorkMcpView | null }) {
+  const [current, setCurrent] = useState<WorkMcpView | null>(overrides.initial === undefined ? view : overrides.initial)
+  return createElement(WorkMcpSettings, { ...props, dialog: overrides.dialog ?? null, view: current, onViewChange: setCurrent })
 }
 
 let container: HTMLDivElement
@@ -65,32 +64,37 @@ const type = (input: HTMLInputElement, value: string) => {
 }
 
 describe('work MCP settings', () => {
-  it('lists shared services with which keys are set (never their values) and saves a key the member enters', async () => {
+  it('shows installed servers as cards, ModelScope ones with their logo and title, and edits exposure and JSON', async () => {
     await act(async () => root.render(createElement(TestSettings)))
-    expect(agentCall).toHaveBeenCalledWith('mcp.list')
-    const shared = container.querySelector('[data-work-mcp-shared="team-docs-1a2b"]')!
-    expect(shared.textContent).toContain('Team Docs')
-    expect(shared.textContent).toContain('library.needsCredentials')
-    expect(document.querySelector('[data-work-mcp-field]')).toBeNull()
-    await act(async () => [...shared.querySelectorAll('button')].find((button) => button.textContent === 'Team Docs')!.click())
-    const detail = document.querySelector('[role="dialog"]')!
-    expect(detail.textContent).toContain('mcp.fieldsPath')
+    expect(agentCall).not.toHaveBeenCalled()
     expect(container.querySelector('[data-work-mcp-errors]')?.textContent).toContain('needs a command or a url')
-    const authorization = detail.querySelector<HTMLInputElement>('[data-work-mcp-field="header:Authorization"] input')!
-    expect(authorization.type).toBe('password')
-    expect(authorization.value).toBe('')
-    expect(authorization.placeholder).toBe('library.replaceCredential')
-    expect(detail.textContent).toContain('library.credentialSaved')
+    const amap = container.querySelector('[data-work-mcp-local="amap-maps"]')!
+    expect(amap.querySelector('h3')?.textContent).toBe('高德地图')
+    expect(amap.textContent).toContain('library.modelScope · amap-maps')
+    expect(amap.querySelector('img')?.getAttribute('src')).toBe('https://resources.modelscope.cn/amap.png')
+    expect(amap.querySelector('a[href="https://www.modelscope.cn/mcp/servers/@amap/amap-maps"]')).not.toBeNull()
+    const files = container.querySelector('[data-work-mcp-local="files"]')!
+    expect(files.textContent).toContain('library.localCommand')
+    expect(files.textContent).toContain('npx -y server-filesystem .')
 
-    const path = detail.querySelector<HTMLFormElement>('[data-work-mcp-field="path:path1"]')!
-    await act(async () => type(path.querySelector('input')!, '  sk-123  '))
-    await act(async () => path.requestSubmit())
-    expect(agentCall).toHaveBeenCalledWith('mcp.setValues', { id: 'umcp_1', values: { 'path:path1': 'sk-123' } })
-    expect(toast.success).toHaveBeenCalledWith('mcp.saved')
+    const actions = amap.querySelector<HTMLButtonElement>('button[aria-label^="library.rowActions"]')!
+    await act(async () => actions.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })))
+    await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click())
+    const detail = document.querySelector('[role="dialog"]')!
+    expect(detail.textContent).toContain('高德地图')
+    expect(detail.textContent).toContain('library.configHint')
+    agentCall.mockResolvedValueOnce({ command: 'npx', args: ['-y', '@amap/amap-maps-mcp-server'], env: { AMAP_MAPS_API_KEY: 'k' } })
+    await act(async () => [...detail.querySelectorAll('button')].find((button) => button.textContent === 'library.editJson')!.click())
+    expect(agentCall).toHaveBeenCalledWith('mcp.localConfig', { name: 'amap-maps' })
+    expect(document.querySelector('textarea')?.value).toContain('AMAP_MAPS_API_KEY')
+  })
 
-    const clear = [...detail.querySelectorAll<HTMLButtonElement>('[data-work-mcp-field="header:Authorization"] button')].find((button) => button.textContent === 'mcp.clear')!
-    await act(async () => clear.click())
-    expect(agentCall).toHaveBeenCalledWith('mcp.setValues', { id: 'umcp_1', values: { 'header:Authorization': null } })
+  it('offers Discover when nothing is installed', async () => {
+    const onDiscover = vi.fn()
+    await act(async () => root.render(createElement(WorkMcpSettings, { ...props, onDiscover, view: { local: [], errors: [], file: '/agent/mcp.json' }, onViewChange: vi.fn() })))
+    expect(container.textContent).toContain('library.mineEmptyConnectors')
+    await act(async () => [...container.querySelectorAll('button')].find((button) => button.textContent === 'library.goDiscover')!.click())
+    expect(onDiscover).toHaveBeenCalled()
   })
 
   it('adds a local command server, switches and removes servers', async () => {
@@ -105,8 +109,8 @@ describe('work MCP settings', () => {
     await act(async () => root.render(createElement(TestSettings)))
     const local = container.querySelector('[data-work-mcp-local="files"]')!
     await act(async () => local.querySelector<HTMLButtonElement>('[role="switch"]')!.click())
-    expect(agentCall).toHaveBeenCalledWith('mcp.setServer', { name: 'files', local: true, enabled: false })
-    const actions = local.querySelector<HTMLButtonElement>('button[aria-label^="library.rowActions"]')!
+    expect(agentCall).toHaveBeenCalledWith('mcp.setServer', { name: 'files', enabled: false })
+    const actions = container.querySelector<HTMLButtonElement>('[data-work-mcp-local="files"] button[aria-label^="library.rowActions"]')!
     await act(async () => actions.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })))
     await act(async () => document.querySelector<HTMLElement>('[role="menuitem"][data-destructive], [role="menuitem"]:last-child')!.click())
     expect(agentCall).not.toHaveBeenCalledWith('mcp.remove', { name: 'files' })

@@ -23,8 +23,9 @@ const FORWARDED = new Set([
   'session.checkpointPreview', 'session.restoreCheckpoint', 'session.undoRestore', 'github.issues',
   'tools.sync', 'tools.respond',
   'skills.list', 'skills.import', 'skills.setEnabled', 'skills.remove',
-  'mcp.list', 'mcp.setValues', 'mcp.setServer', 'mcp.add', 'mcp.remove', 'mcp.reload',
-  'mcp.importLocal', 'mcp.importAccount', 'mcp.removeAccount', 'mcp.localConfig', 'mcp.editLocal',
+  'mcp.list', 'mcp.setServer', 'mcp.add', 'mcp.remove', 'mcp.reload',
+  'mcp.importLocal', 'mcp.localConfig', 'mcp.editLocal',
+  'market.list', 'market.mcpDraft', 'market.installSkill', 'market.installMcp', 'market.settings', 'market.setToken',
   'packages.list', 'packages.install', 'packages.update', 'packages.remove',
   'sessions.fork', 'sessions.handoff', 'presets.list', 'presets.save', 'presets.remove', 'session.setPreset',
 ])

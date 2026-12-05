@@ -42,7 +42,6 @@ func TestUpdatedRoutesAreRegisteredInFullRouter(t *testing.T) {
 		{"GET", "/api/admin/users/route-probe/memories"},
 		{"GET", "/api/admin/users/route-probe/login-history"},
 		{"GET", "/api/work/tools"},
-		{"GET", "/api/work/skills/route-probe/files"},
 		{"POST", "/api/admin/skills/import-archive"},
 		{"POST", "/api/admin/skills/assets"},
 	} {
@@ -59,10 +58,16 @@ func TestUpdatedRoutesAreRegisteredInFullRouter(t *testing.T) {
 func TestRetiredWorkMCPRelayIsUnregistered(t *testing.T) {
 	db := openMigrated(t, filepath.Join(t.TempDir(), "retired-work-relay.db"))
 	defer db.Close()
-	rec := httptest.NewRecorder()
-	NewRouter(Deps{DB: db}).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/work/tools/call", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("retired route status=%d body=%s", rec.Code, rec.Body.String())
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, "/api/work/tools/call"},
+		// Work mode no longer copies account skills.
+		{http.MethodGet, "/api/work/skills/route-probe/files"},
+	} {
+		rec := httptest.NewRecorder()
+		NewRouter(Deps{DB: db}).ServeHTTP(rec, httptest.NewRequest(route.method, route.path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("retired route %s status=%d body=%s", route.path, rec.Code, rec.Body.String())
+		}
 	}
 }
 

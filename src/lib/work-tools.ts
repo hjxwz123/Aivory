@@ -3,43 +3,7 @@ import { webArtifactsApi } from '@/api/web-artifacts'
 import i18n, { normalizeLanguage } from '@/i18n'
 import { rewriteRestrictedResources } from '@/lib/html-preview-document'
 import { useAuth } from '@/store/auth'
-import { agentCall, AgentError, type WorkEvent, type WorkMcpView, type WorkSkillEntry } from '@/lib/desktop-agent'
-
-export interface WorkToolDef {
-  name: string
-  title: string
-  description: string
-  input_schema: unknown
-}
-
-/** A credential a service takes: its name only; the member enters the value on the desktop. */
-export interface WorkServerField {
-  kind: 'header' | 'query' | 'path'
-  name: string
-}
-
-export interface WorkToolServer {
-  id: string
-  kind: 'mcp' | 'usermcp'
-  name: string
-  icon: string
-  description: string
-  connector_id?: string
-  tools: WorkToolDef[]
-  /** How the desktop reaches the service itself; absent when it cannot. */
-  connection?: { url: string; fields: WorkServerField[] }
-}
-
-export interface WorkSkill {
-  id: string
-  source: 'admin' | 'user'
-  name: string
-  description: string
-  icon: string
-  instructions: string
-  files: number
-  version: number
-}
+import type { WorkEvent } from '@/lib/desktop-agent'
 
 /** Server-backed tools work mode can offer (the member's group decides). */
 export interface WorkToolFeatures {
@@ -49,9 +13,12 @@ export interface WorkToolFeatures {
   image_inputs?: boolean
 }
 
+/**
+ * What work mode takes from the server: which server-backed built-ins the
+ * member's group offers. Connectors and skills are not part of it; work mode
+ * installs its own from ModelScope (desktop/agent/work-market.mjs).
+ */
 export interface WorkToolCatalog {
-  servers: WorkToolServer[]
-  skills: WorkSkill[]
   features?: WorkToolFeatures
 }
 
@@ -65,7 +32,7 @@ export type WorkBuiltin = 'artifacts' | 'image_generation' | 'memory' | 'subagen
 export const builtinKey = (id: WorkBuiltin) => `builtin:${id}`
 
 const OFF_KEY = 'aivory.work.toolsOff'
-const EMPTY: WorkToolCatalog = { servers: [], skills: [], features: {} }
+const EMPTY: WorkToolCatalog = { features: {} }
 
 type Bridge = NonNullable<NonNullable<Window['aivoryDesktop']>['agent']>
 type Listener = () => void
@@ -74,7 +41,6 @@ type CatalogState = 'idle' | 'loading' | 'ready' | 'failed'
 let catalog: WorkToolCatalog = EMPTY
 let off = readOff()
 let catalogState: CatalogState = 'idle'
-let catalogOwner: string | null = null
 /** Set once work mode opens, so a chat-only session never starts the agent process. */
 let active = false
 let syncing: Promise<void> | null = null
@@ -147,12 +113,7 @@ async function runSync() {
   try {
     const value = await api<Partial<WorkToolCatalog> | null>('/work/tools')
     if (useAuth.getState().user?.id !== userId) return
-    catalogOwner = userId
-    catalog = {
-      servers: Array.isArray(value?.servers) ? value.servers : [],
-      skills: Array.isArray(value?.skills) ? value.skills : [],
-      features: value?.features && typeof value.features === 'object' ? value.features : {},
-    }
+    catalog = { features: value?.features && typeof value.features === 'object' ? value.features : {} }
     catalogState = 'ready'
     emit()
   } catch {
@@ -168,37 +129,7 @@ async function runSync() {
   } })
 }
 
-function requireCatalogOwner() {
-  if (!catalogOwner || catalogOwner !== useAuth.getState().user?.id) throw new AgentError('account_changed', 'The account changed')
-  return catalogOwner
-}
-
-/** Import an account connector's connection template and allowed tools into local storage. */
-export function importWorkConnector(id: string) {
-  requireCatalogOwner()
-  const server = catalog.servers.find((item) => item.id === id)
-  if (!server?.connection) throw new AgentError('invalid_mcp_file', 'The connector has no desktop connection')
-  return agentCall<WorkMcpView>('mcp.importAccount', { server: {
-    id: server.id, name: server.name, icon: server.icon, description: server.description,
-    connectorId: server.connector_id ?? '', connection: server.connection,
-    tools: server.tools.map((tool) => tool.title || tool.name),
-  } })
-}
-
-/** Download a skill's files for a user-initiated import. */
-export async function importWorkSkill(id: string) {
-  const owner = requireCatalogOwner()
-  const skill = catalog.skills.find((item) => item.id === id)
-  if (!skill) throw new AgentError('not_found', 'The skill is no longer available')
-  const pack = skill.files > 0
-    ? await api<{ files: { path: string; data: string }[]; truncated?: boolean }>(`/work/skills/${encodeURIComponent(id)}/files`)
-    : { files: [], truncated: false }
-  if (requireCatalogOwner() !== owner) throw new AgentError('account_changed', 'The account changed')
-  const installed = await agentCall<WorkSkillEntry[]>('skills.import', { source: 'account', skill, files: pack.files })
-  return { installed, partial: pack.truncated === true || pack.files.length < skill.files }
-}
-
-/** Refreshes the import catalog and built-in feature preferences. */
+/** Refreshes the server features and built-in preferences. */
 export function syncWorkTools(): Promise<void> {
   if (!active) return Promise.resolve()
   if (syncing) {
@@ -295,14 +226,14 @@ async function relay(agent: Bridge, data: { requestId: string; name: string; arg
 
 let started = false
 
-/** Work mode opened: start syncing (once) and refresh the catalog. */
+/** Work mode opened: start syncing (once) and refresh the server features. */
 export function activateWorkTools(): Promise<void> {
   startWorkTools()
   active = true
   return syncWorkTools()
 }
 
-/** Installs the call relay and keeps the catalog in step with the signed-in account. */
+/** Installs the call relay and keeps the features in step with the signed-in account. */
 export function startWorkTools(): void {
   const agent = bridge()
   if (started || !agent) return
@@ -317,7 +248,6 @@ export function startWorkTools(): void {
     if (next === userId) return
     userId = next
     catalog = EMPTY
-    catalogOwner = null
     catalogState = 'idle'
     emit()
     void syncWorkTools()

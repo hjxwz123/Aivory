@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import yauzl from 'yauzl'
+import { normalizeCatalog } from './work-market.mjs'
 
 const MAX_ARCHIVE = 10 * 1024 * 1024
 const MAX_BYTES = 16 * 1024 * 1024
@@ -53,8 +54,9 @@ function checkPaths(files) {
   }
 }
 
-async function archiveFiles(data) {
-  const archive = await yauzl.fromBufferPromise(decode(data, MAX_ARCHIVE), { strictFileNames: true })
+async function archiveFiles(bytes) {
+  if (!Buffer.isBuffer(bytes) || bytes.length > MAX_ARCHIVE) throw invalid('Invalid ZIP archive')
+  const archive = await yauzl.fromBufferPromise(bytes, { strictFileNames: true })
   try {
     if (archive.entryCount > MAX_FILES * 2) throw invalid('Too many ZIP entries')
     const entries = []
@@ -109,27 +111,32 @@ function parseDocument(raw, parseFrontmatter) {
   return { name, description }
 }
 
-function accountSkill(skill, files) {
-  const { id, name, description, instructions } = skill ?? {}
-  if (typeof id !== 'string' || !id || id.length > 128 || typeof name !== 'string' || !name.trim() || name.length > 200 ||
-    typeof instructions !== 'string' || !instructions.trim() || Buffer.byteLength(instructions) > MAX_DOCUMENT - 2048 ||
-    !Array.isArray(files) || files.length > MAX_FILES) throw invalid('Invalid account skill')
-  const slug = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/, '')
-  const skillName = safeName(slug) ? slug : `skill-${createHash('sha256').update(id).digest('hex').slice(0, 8)}`
-  const title = name.replace(/\s+/g, ' ').trim()
-  const detail = (typeof description === 'string' && description.trim() ? description : title).replace(/\s+/g, ' ').trim().slice(0, 1024)
-  const document = `---\nname: ${skillName}\ndescription: ${JSON.stringify(detail)}\n---\n\n${instructions}\n`
-  const assets = [{ path: DOCUMENT, data: Buffer.from(document) }]
-  let total = assets[0].data.length
-  for (const file of files) {
-    const data = decode(file?.data, Math.min(MAX_FILE, MAX_BYTES - total))
-    total += data.length
-    assets.push({ path: safePath(file?.path), data })
-  }
-  return { origin: { accountId: id, title }, files: assets }
+/** A skill name from a catalog id, for a SKILL.md whose own name Pi would not load. */
+function catalogName(id) {
+  const slug = id.split('/').pop().normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/, '')
+  return safeName(slug) ? slug : `skill-${createHash('sha256').update(id).digest('hex').slice(0, 8)}`
 }
 
-/** Work-mode skill folders. Optional metadata stores local preferences and account provenance. */
+/** SKILL.md with its frontmatter `name` replaced. */
+function renameDocument(raw, name) {
+  const text = raw.toString('utf8')
+  const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/.exec(text)
+  if (!match) return raw
+  const lines = match[2].split(/\r?\n/)
+  const index = lines.findIndex((line) => /^name\s*:/.test(line))
+  if (index >= 0) {
+    // Drop a folded or block value's continuation lines with the old name.
+    let end = index + 1
+    while (end < lines.length && /^\s+\S/.test(lines[end])) end++
+    lines.splice(index, end - index, `name: ${name}`)
+  } else lines.unshift(`name: ${name}`)
+  return Buffer.from(`${match[1]}${lines.join('\n')}${match[3]}${text.slice(match[0].length)}`)
+}
+
+/**
+ * Work-mode skill folders. An optional marker file keeps the on/off switch
+ * and, for a skill installed from ModelScope, where it came from.
+ */
 export class WorkSkills {
   #entries = new Map()
   #fingerprint = '[]'
@@ -157,9 +164,8 @@ export class WorkSkills {
         if (name !== folder.name) continue
         const marker = await readFile(path.join(dir, MARKER), 'utf8').then(JSON.parse).catch(() => null)
         const prefs = marker?.name === name ? marker : null
-        const accountId = typeof prefs?.accountId === 'string' ? prefs.accountId : undefined
-        const title = accountId && typeof prefs.title === 'string' && prefs.title.trim() ? prefs.title : name
-        const entry = { name, title, description, source: accountId ? 'account' : 'local', accountId, enabled: prefs?.enabled !== false }
+        const catalog = normalizeCatalog(prefs?.catalog)
+        const entry = { name, title: catalog?.title ?? name, description, enabled: prefs?.enabled !== false, ...(catalog ? { catalog } : {}) }
         entries.set(name, entry)
         fingerprint.push([entry, createHash('sha256').update(raw).digest('hex')])
       } catch { /* Ignore missing or invalid skill documents. */ }
@@ -179,25 +185,34 @@ export class WorkSkills {
     return [...this.#entries.values()].sort((a, b) => a.title.localeCompare(b.title))
   }
 
+  /**
+   * Installs a skill from a ZIP the member chose (`zip`, base64), a pasted
+   * SKILL.md (`text`) or a ModelScope download (`archive`, with its `catalog`
+   * origin). A downloaded skill whose name Pi would not load is renamed after
+   * its catalog id.
+   */
   async install(input) {
     let files
-    let origin
-    if (input.source === 'zip') {
-      try { files = await archiveFiles(input.data) }
+    const catalog = input.source === 'archive' ? normalizeCatalog(input.catalog) : null
+    if (input.source === 'zip' || (input.source === 'archive' && catalog)) {
+      try { files = await archiveFiles(input.source === 'zip' ? decode(input.data, MAX_ARCHIVE) : input.archive) }
       catch (error) { throw invalid(error?.message || 'Invalid ZIP archive') }
     } else if (input.source === 'text' && typeof input.document === 'string' && Buffer.byteLength(input.document) <= MAX_DOCUMENT) {
       files = [{ path: DOCUMENT, data: Buffer.from(input.document) }]
-    } else if (input.source === 'account') {
-      ({ origin, files } = accountSkill(input.skill, input.files))
     } else {
       throw invalid('Expected a ZIP archive or SKILL.md')
     }
     if (files.reduce((sum, file) => sum + file.data.length, 0) > MAX_BYTES) throw invalid('The skill is too large')
     checkPaths(files)
-    const raw = files.find((file) => file.path === DOCUMENT)?.data
-    const { name } = parseDocument(raw, this.parseFrontmatter)
+    const document = files.find((file) => file.path === DOCUMENT)
+    if (catalog && document) {
+      let declared
+      try { declared = this.parseFrontmatter(document.data.toString('utf8')).frontmatter?.name } catch { /* parseDocument reports it */ }
+      if (!safeName(declared)) document.data = renameDocument(document.data, catalogName(catalog.id))
+    }
+    const { name } = parseDocument(document?.data, this.parseFrontmatter)
     await this.load()
-    if (this.#entries.has(name) || (origin && this.view().some((entry) => entry.accountId === origin.accountId))) {
+    if (this.#entries.has(name) || (catalog && this.view().some((entry) => entry.catalog?.id === catalog.id))) {
       throw failure('skill_exists', 'This skill is already installed')
     }
     if (this.#entries.size >= MAX_SKILLS) throw invalid('Too many installed skills')
@@ -208,7 +223,7 @@ export class WorkSkills {
         await mkdir(path.dirname(target), { recursive: true, mode: 0o700 })
         await writeFile(target, file.data, { flag: 'wx', mode: file.executable ? 0o700 : 0o600 })
       }
-      if (origin) await writeFile(path.join(temporary, MARKER), JSON.stringify({ name, ...origin }), { mode: 0o600 })
+      if (catalog) await writeFile(path.join(temporary, MARKER), JSON.stringify({ name, catalog }), { mode: 0o600 })
       const target = path.join(this.dir, name)
       if (await lstat(target).catch((error) => { if (error.code !== 'ENOENT') throw error })) {
         throw failure('skill_exists', 'This skill directory already exists')
@@ -223,7 +238,7 @@ export class WorkSkills {
     const entry = this.#entries.get(name)
     if (!entry) throw failure('not_found', 'Unknown skill')
     if (typeof enabled !== 'boolean') throw invalid('Expected a skill state')
-    const next = { ...entry, enabled }
+    const next = { name, enabled, ...(entry.catalog ? { catalog: entry.catalog } : {}) }
     const file = path.join(this.dir, name, MARKER)
     const temporary = `${file}.${randomUUID()}.tmp`
     try {

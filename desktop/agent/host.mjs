@@ -36,6 +36,7 @@ import { GitHubIssues, ISSUE_TOOL, githubRepo, issueToolDefinition } from './git
 import { CODEMODE_TOOL, TOOL_SEARCH_TOOL, codemodeFactories, declaredTools } from './work-codemode.mjs'
 import { WorkSkills } from './work-skills.mjs'
 import { WorkMcp } from './work-mcp.mjs'
+import { fillMcpConfig, normalizeCatalog, WorkMarket } from './work-market.mjs'
 import { WorkPackages } from './work-packages.mjs'
 import { PRESET_ENTRY, presetName, taskPreset, WorkPresets } from './work-presets.mjs'
 import { handoffRequest, responseText } from './work-handoff.mjs'
@@ -178,6 +179,7 @@ export class AgentHost {
     this.workTools = new WorkTools({ dir: path.join(agentDir, 'aivory-tools'), emit: (event, data) => this.emit(event, data) })
     this.mcp = new WorkMcp({ agentDir, codemode: () => this.codemodeEnabled })
     this.skills = new WorkSkills({ agentDir, parseFrontmatter: this.sdk.parseFrontmatter })
+    this.market = new WorkMarket({ agentDir })
     this.skillWrites = Promise.resolve()
     this.localResourceScan = Promise.resolve()
     this.resourceRefresh = Promise.resolve()
@@ -493,14 +495,9 @@ export class AgentHost {
       case 'mcp.list':
         await this.scanLocalResources()
         return this.mcp.view()
-      case 'mcp.setValues': {
-        if (typeof params.id !== 'string') throw new HostError('invalid_input', 'Expected a service id')
-        await this.mcpCall(() => this.mcp.setValues(params.id, params.values))
-        return this.mcp.view()
-      }
       case 'mcp.setServer': {
         if (typeof params.name !== 'string') throw new HostError('invalid_input', 'Expected a server name')
-        await this.mcpCall(() => this.mcp.setServer(params.name, { enabled: params.enabled, exposure: params.exposure, local: params.local === true }))
+        await this.mcpCall(() => this.mcp.setServer(params.name, { enabled: params.enabled, exposure: params.exposure }))
         return this.mcp.view()
       }
       case 'mcp.add': {
@@ -509,12 +506,6 @@ export class AgentHost {
       }
       case 'mcp.importLocal':
         await this.mcpCall(() => this.mcp.importLocal(params.config))
-        return this.mcp.view()
-      case 'mcp.importAccount':
-        await this.mcpCall(() => this.mcp.importAccount(params.server))
-        return this.mcp.view()
-      case 'mcp.removeAccount':
-        await this.mcpCall(() => this.mcp.removeAccount(params.id))
         return this.mcp.view()
       case 'mcp.localConfig':
         return this.mcp.localConfig(params.name)
@@ -530,6 +521,31 @@ export class AgentHost {
         await this.mcpCall(() => this.mcp.reloadLocal())
         return this.mcp.view()
       }
+      case 'market.list':
+        return this.marketCall(() => this.market.list({ kind: params.kind, search: params.search, page: params.page, locale: params.locale }))
+      case 'market.mcpDraft':
+        return this.marketCall(() => this.market.mcpDraft(params.id, params.locale))
+      case 'market.installSkill': {
+        const catalog = normalizeCatalog({ source: 'modelscope', id: params.id, title: params.title, logo: params.logo })
+        if (!catalog) throw new HostError('invalid_input', 'Unknown skill')
+        if (this.skills.view().some((entry) => entry.catalog?.id === catalog.id)) throw new HostError('skill_exists', 'This skill is already installed')
+        const archive = await this.marketCall(() => this.market.skillArchive(catalog.id))
+        return this.changeSkills(() => this.skills.install({ source: 'archive', archive, catalog }))
+      }
+      case 'market.installMcp': {
+        const catalog = normalizeCatalog({ source: 'modelscope', id: params.id, title: params.title, logo: params.logo })
+        if (!catalog) throw new HostError('invalid_input', 'Unknown MCP server')
+        const description = typeof params.description === 'string' ? params.description.slice(0, 1_000) : ''
+        await this.mcpCall(() => {
+          const config = fillMcpConfig(params.config, params.values)
+          return this.mcp.addLocal(params.name, { ...config, ...(description && !config.description ? { description } : {}), catalog })
+        })
+        return this.mcp.view()
+      }
+      case 'market.settings':
+        return this.market.settings()
+      case 'market.setToken':
+        return this.marketCall(() => this.market.setToken(params.token))
       case 'packages.list':
         return this.packages.list()
       case 'packages.install':
@@ -1410,6 +1426,15 @@ export class AgentHost {
 
   mcpConfigKey() {
     return JSON.stringify(this.mcp.loadConfig())
+  }
+
+  /** A ModelScope request, with its failure as a host error the renderer can name. */
+  async marketCall(request) {
+    try {
+      return await request()
+    } catch (error) {
+      throw new HostError(error?.code ?? 'market_failed', truncate(String(error?.message ?? error), 400))
+    }
   }
 
   /** Runs a settings change and reconnects open tasks if the servers changed. */
