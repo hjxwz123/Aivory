@@ -220,7 +220,7 @@ export default function AdminChannels() {
     if (!requestID) return
     setChannelModels((current) => current.some((model) => model.request_id.toLowerCase() === requestID.toLowerCase())
       ? current
-      : [...current, { id: `new-${Date.now()}`, channel_id: editor.row?.id ?? '', request_id: requestID, label: requestID, description: '', kind: inferManualModelKind(requestID), enabled: true, source: 'manual', updated_at: 0 }])
+      : [...current, { id: '', channel_id: editor.row?.id ?? '', request_id: requestID, label: requestID, description: '', kind: inferManualModelKind(requestID), enabled: true, source: 'manual', updated_at: 0 }])
     setModelInput('')
   }
 
@@ -351,7 +351,7 @@ export default function AdminChannels() {
       setChannelModels((current) => {
         const seen = new Set(current.map((model) => model.request_id.toLowerCase()))
         return [...current, ...selectedDiscoveredModels.filter((model) => !seen.has(model.request_id.toLowerCase())).map((model) => ({
-          id: `new-${model.request_id}`,
+          id: '',
           channel_id: editor.row?.id ?? '',
           request_id: model.request_id,
           label: model.label,
