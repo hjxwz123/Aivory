@@ -14,5 +14,5 @@
     "strict": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "src/i18n/language.ts"]
+  "include": ["vite.config.ts", "licenses/frontend.ts", "src/i18n/language.ts"]
 }

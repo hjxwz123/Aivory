@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Quote } from '@/components/icons'
+import { ArrowUp, Quote, Sparkles } from '@/components/icons'
 import { useMediaQuery } from '@/hooks/use-media-query'
-import { cn } from '@/lib/utils'
 
 /**
  * LiveDemo — the "product is the hero" centrepiece: an auto-playing, looping
@@ -15,10 +14,9 @@ import { cn } from '@/lib/utils'
 
 interface Model {
   name: string
-  slug: string
 }
-const CLAUDE: Model = { name: 'Claude', slug: 'claude' }
-const GPT: Model = { name: 'GPT', slug: 'openai' }
+const CLAUDE: Model = { name: 'Claude' }
+const GPT: Model = { name: 'GPT' }
 
 interface Step {
   role: 'user' | 'assistant'
@@ -37,16 +35,6 @@ const SCRIPT: Step[] = [
 interface Rendered {
   step: Step
   text: string // fully revealed text (for settled messages)
-}
-
-function BrandMark({ slug, className }: { slug: string; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn('brand-mark inline-block bg-current', className)}
-      style={{ WebkitMaskImage: `url(/brand/${slug}.svg)`, maskImage: `url(/brand/${slug}.svg)` }}
-    />
-  )
 }
 
 export function LiveDemo() {
@@ -99,7 +87,7 @@ export function LiveDemo() {
           }
 
           // Assistant: announce a model switch, "think", then stream the text.
-          if (step.model && prevModel && step.model.slug !== prevModel.slug) {
+          if (step.model && prevModel && step.model.name !== prevModel.name) {
             setSwitchedTo(step.model)
             await wait(1100)
             setSwitchedTo(null)
@@ -152,7 +140,7 @@ export function LiveDemo() {
           ))}
           {switchedTo ? (
             <div className="self-center inline-flex items-center gap-1.5 rounded-full bg-[var(--color-bg-muted)] px-3 py-1 text-[11.5px] text-[var(--color-fg-muted)] animate-[message-in_300ms_var(--ease-out)_both]">
-              <BrandMark slug={switchedTo.slug} className="size-3 text-[var(--color-fg-muted)]" />
+              <Sparkles size={12} aria-hidden className="text-[var(--color-fg-muted)]" />
               {t('demo.switched', { model: switchedTo.name })}
             </div>
           ) : null}
@@ -199,7 +187,7 @@ function Message({
     <div className="flex flex-col gap-2 animate-[message-in_300ms_var(--ease-out)_both]">
       <div className="flex items-center gap-2">
         {step.model ? (
-          <BrandMark slug={step.model.slug} className="size-4 text-[var(--color-fg-muted)]" />
+          <Sparkles size={16} aria-hidden className="text-[var(--color-fg-muted)]" />
         ) : null}
         <span className="font-medium text-[13px] text-[var(--color-fg)]">{step.model?.name ?? 'Aivory'}</span>
         {thinking ? (

@@ -93,7 +93,8 @@
     "viewPrivacy": "ポリシーを見る",
     "contactEmail": "連絡先メール",
     "contactSupport": "サポート窓口",
-    "copyright": "© {{year}} hjxwz123"
+    "copyright": "© {{year}} hjxwz123",
+    "licenses": "オープンソースライセンス"
   },
   "personalization": {
     "title": "パーソナライズ",

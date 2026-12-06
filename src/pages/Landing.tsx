@@ -58,26 +58,23 @@ const USE_CASE_KEYS = [
   { key: 'thinkers', icon: Lightbulb },
 ] as const
 
-// The mainstream models Aivory convenes (§ models showcase). Names + makers are
-// proper nouns (untranslated); logos are vendored brand marks in /public/brand,
-// painted in token ink via CSS mask. Claude leads (slightly larger) for hierarchy.
+// Model and provider names identify compatible services.
 interface ModelSpec {
   key: string
   name: string
   maker: string
-  slug: string
   lead?: boolean
 }
 
 const MODELS: readonly ModelSpec[] = [
-  { key: 'claude', name: 'Claude', maker: 'Anthropic', slug: 'claude', lead: true },
-  { key: 'gpt', name: 'GPT', maker: 'OpenAI', slug: 'openai' },
-  { key: 'gemini', name: 'Gemini', maker: 'Google', slug: 'gemini' },
-  { key: 'llama', name: 'Llama', maker: 'Meta', slug: 'meta' },
-  { key: 'mistral', name: 'Mistral', maker: 'Mistral AI', slug: 'mistral' },
-  { key: 'qwen', name: 'Qwen', maker: 'Alibaba', slug: 'qwen' },
-  { key: 'deepseek', name: 'DeepSeek', maker: 'DeepSeek', slug: 'deepseek' },
-  { key: 'grok', name: 'Grok', maker: 'xAI', slug: 'grok' },
+  { key: 'claude', name: 'Claude', maker: 'Anthropic', lead: true },
+  { key: 'gpt', name: 'GPT', maker: 'OpenAI' },
+  { key: 'gemini', name: 'Gemini', maker: 'Google' },
+  { key: 'llama', name: 'Llama', maker: 'Meta' },
+  { key: 'mistral', name: 'Mistral', maker: 'Mistral AI' },
+  { key: 'qwen', name: 'Qwen', maker: 'Alibaba' },
+  { key: 'deepseek', name: 'DeepSeek', maker: 'DeepSeek' },
+  { key: 'grok', name: 'Grok', maker: 'xAI' },
 ]
 
 const PRINCIPLE_KEYS = ['noDefaults', 'readingFirst', 'youOwnIt'] as const
@@ -596,14 +593,7 @@ export default function Landing() {
                     spotlightColor="color-mix(in oklch, var(--color-accent) 9%, transparent)"
                     className="flex h-full flex-col items-center gap-3 px-4 py-8 text-center transition-transform duration-300 hover:-translate-y-0.5"
                   >
-                    <span
-                      aria-hidden
-                      className={cn(
-                        'brand-mark text-[var(--color-fg-muted)] transition-colors duration-300 group-hover/m:text-[var(--color-fg)]',
-                        m.lead ? 'size-9' : 'size-7',
-                      )}
-                      style={{ WebkitMaskImage: `url(/brand/${m.slug}.svg)`, maskImage: `url(/brand/${m.slug}.svg)` }}
-                    />
+                    <Sparkles size={24} aria-hidden className="text-[var(--color-fg-muted)]" />
                     <span className={cn('font-serif tracking-tight text-[var(--color-fg)]', m.lead ? 'text-xl' : 'text-lg')}>
                       {m.name}
                     </span>

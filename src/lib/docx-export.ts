@@ -13,7 +13,6 @@
  */
 import { marked, type Token, type Tokens } from 'marked'
 import katex from 'katex'
-import { mml2omml } from 'mathml2omml'
 import {
   AlignmentType,
   BorderStyle,
@@ -31,6 +30,13 @@ import {
   TextRun,
   WidthType,
 } from 'docx'
+
+// Loaded as a separately replaceable module in production. Vite serves the
+// installed npm package during development and tests.
+const converterPath = `${import.meta.env.BASE_URL}licenses/mathml2omml.mjs`
+const { mml2omml } = await (import.meta.env.PROD
+  ? import(/* @vite-ignore */ converterPath).catch(() => ({ mml2omml: () => '' }))
+  : import('mathml2omml')) as typeof import('mathml2omml')
 
 // ---------------------------------------------------------------- palette
 // Word documents are theme-independent; these mirror the brand without pure

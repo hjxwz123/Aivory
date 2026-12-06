@@ -1157,20 +1157,6 @@ html[data-view-transition='private']::view-transition-new(root) {
     font-optical-sizing: auto;
   }
 
-  /* Brand logo painted in the product's own ink via CSS mask (not <img>): the
-     mark inherits currentColor, so every logo sits in one token color and
-     auto-adapts to light/dark + the active accent. mask url() is set per cell. */
-  .brand-mark {
-    display: inline-block;
-    background-color: currentColor;
-    -webkit-mask-position: center;
-    mask-position: center;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    -webkit-mask-size: contain;
-    mask-size: contain;
-  }
-
   /* Violet ink-wash (§ welcome hero): the overlay is the SAME text as the base
      layer, in deepened accent ink, revealed through a feathered diagonal mask
      whose position GSAP scrubs so the ink "wicks" across the letters. The base

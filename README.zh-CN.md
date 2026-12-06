@@ -108,4 +108,4 @@ docker compose --env-file .env.personal -f docker-compose.personal.yml up -d --n
 
 ## 开源协议
 
-[Apache License 2.0](./LICENSE)。
+[Apache License 2.0](./LICENSE)。第三方许可与随附源码信息见[分发许可说明](./licenses/README.md)。

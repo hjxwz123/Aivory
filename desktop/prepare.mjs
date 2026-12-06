@@ -89,6 +89,9 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
 }
 
 async function prunePty(directory, platform) {
+  if (platform === 'win32') {
+    await copyFile(path.join(directory, 'deps', 'winpty', 'LICENSE'), path.join(directory, 'LICENSE.winpty'))
+  }
   for (const name of ['deps', 'third_party', 'src', 'scripts']) {
     await rm(path.join(directory, name), { recursive: true, force: true })
   }

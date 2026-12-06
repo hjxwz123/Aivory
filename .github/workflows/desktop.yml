@@ -142,6 +142,18 @@ jobs:
             for (const file of ['/web/index.html', '/local-web.cjs', '/window-lifecycle.cjs', '/api-requests.cjs', '/audio-socket.cjs', '/reply-notifications.cjs', '/node_modules/ws/index.js']) {
               if (!files.includes(file)) throw new Error(`Missing bundled runtime: ${file}`)
             }
+            for (const file of ['notices.html', 'Aivory-Apache-2.0.txt', 'Aurelia-MIT.txt', 'Pi-MIT.txt', 'Pi-subagent-NOTICE.txt',
+              'KaTeX-fonts-OFL.txt', 'mathml2omml-LGPL-3.0.txt', 'mathml2omml.mjs', 'mathml2omml-0.5.0-source.tar.gz', 'GPL-3.0.txt']) {
+              if (!files.includes(`/web/licenses/${file}`)) throw new Error(`Missing bundled license or source: ${file}`)
+            }
+            if (platform.startsWith('win-') && !files.includes('/node_modules/node-pty/LICENSE.winpty')) {
+              throw new Error('Missing winpty license')
+            }
+            if (!platform.startsWith('mac-')) {
+              for (const file of ['LICENSE.electron.txt', 'LICENSES.chromium.html']) {
+                if (!statSync(path.join(path.dirname(archive), '..', file)).size) throw new Error(`Empty runtime license: ${file}`)
+              }
+            }
           }
           NODE
       - uses: actions/upload-artifact@v4

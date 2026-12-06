@@ -108,4 +108,4 @@ Thanks to the open-source communities and contributors behind [Qdrant](https://q
 
 ## License
 
-[Apache License 2.0](./LICENSE).
+[Apache License 2.0](./LICENSE). See the [distribution licenses](./licenses/README.md) for third-party notices and source information.

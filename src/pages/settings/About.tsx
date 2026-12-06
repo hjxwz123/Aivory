@@ -11,7 +11,7 @@ const DOCS_URL = 'https://docs.aivorygo.com'
 const GITHUB_URL = 'https://github.com/hjxwz123/Aivory'
 const TERMS_URL = '/terms'
 const PRIVACY_URL = '/privacy'
-const LICENSE_URL = 'https://github.com/hjxwz123/Aivory/blob/main/LICENSE'
+const LICENSE_URL = '/licenses/notices.html'
 
 function ResourceCard({
   icon: Icon,
@@ -118,7 +118,7 @@ export default function About() {
                 className="inline-flex items-center gap-1 rounded-[4px] hover:text-[var(--color-fg-muted)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
               >
                 <Scale size={11} aria-hidden />
-                Apache 2.0
+                {t('about.licenses')}
               </a>
             </span>
           </div>

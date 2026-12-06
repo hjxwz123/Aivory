@@ -1,6 +1,6 @@
 The prompt templates in this folder, and the built-in subagent definitions in
 ../work-extensions.cjs, are adapted from the subagent example of Pi
-(https://github.com/earendil-works/pi, examples/extensions/subagent).
+(https://github.com/earendil-works/pi, packages/coding-agent/examples/extensions/subagent).
 
 Copyright (c) Mario Zechner
 

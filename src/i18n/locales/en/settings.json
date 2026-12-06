@@ -94,7 +94,8 @@
     "viewPrivacy": "View policy",
     "contactEmail": "Contact email",
     "contactSupport": "Support",
-    "copyright": "© {{year}} hjxwz123"
+    "copyright": "© {{year}} hjxwz123",
+    "licenses": "Open-source licenses"
   },
   "personalization": {
     "title": "Personalization",

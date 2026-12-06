@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import postcss, { type Container } from 'postcss'
 import type {} from 'vitest/config'
 import { SUPPORTED_LANGUAGES } from './src/i18n/language'
+import { distributionLicenses } from './licenses/frontend'
 
 const require = createRequire(import.meta.url)
 const tailwindBrowserRuntime = readFileSync(require.resolve('@tailwindcss/browser'), 'utf8')
@@ -69,6 +70,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    distributionLicenses(process.env.VITE_AIVORY_DESKTOP === 'true'),
     {
       name: 'aivory-inline-startup',
       transformIndexHtml: {

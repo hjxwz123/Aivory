@@ -93,7 +93,8 @@
     "viewPrivacy": "查看隱私政策",
     "contactEmail": "聯絡信箱",
     "contactSupport": "聯絡支援",
-    "copyright": "© {{year}} hjxwz123"
+    "copyright": "© {{year}} hjxwz123",
+    "licenses": "開源授權"
   },
   "personalization": {
     "title": "個性化",

@@ -36,6 +36,8 @@ COPY tailwind.config.ts postcss.config.js eslint.config.js ./
 COPY postcss ./postcss
 COPY src ./src
 COPY public ./public
+COPY LICENSE ./LICENSE
+COPY licenses ./licenses
 # The SPA targets a same-origin /api (src/api/client.ts) -- no build-time URL.
 RUN npm run build
 
@@ -57,6 +59,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /out/aivory-api /usr/local/bin/aivory-api
 COPY --from=web /web/dist /app/web
+COPY LICENSE /usr/share/aivory/LICENSE
 # Uploads + artifacts are filesystem-backed regardless of the DB backend; the
 # compose file mounts a named volume here so they survive container restarts.
 RUN mkdir -p /app/data/uploads /app/data/artifacts
