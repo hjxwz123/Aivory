@@ -20,3 +20,14 @@ describe('workspace unified patches', () => {
     ])
   })
 })
+
+it('uses the hunk ranges to distinguish empty-side changes from file headers', () => {
+  const patch = [
+    '--- /dev/null', '+++ b/new', '@@ -0,0 +1 @@', '+++source',
+    '--- a/old', '+++ /dev/null', '@@ -1 +0,0 @@', '---source',
+  ].join('\n')
+  expect(parseGitPatch(patch).map(({ kind }) => kind)).toEqual([
+    'meta', 'meta', 'meta', 'add', 'meta', 'meta', 'meta', 'remove',
+  ])
+  expect(previewGitPatch(patch).changes).toEqual([1, 3])
+})
