@@ -76,10 +76,11 @@ export function WorkSkillsSettings({ view, failed, query, importing, onReload, o
           )}
           {external.length > 0 && (
             <WorkLibrarySection title={t('library.externalSkills')} count={external.length}>
+              <p className="text-xs leading-relaxed text-[var(--color-fg-subtle)] sm:px-2">{t('library.externalSkillsDetail')}</p>
               <WorkCardGrid className="mt-2">
                 {external.map((skill) => (
                   <WorkCard key={skill.file} logo={<WorkCatalogLogo name={skill.name} icon={Folder} />} title={skill.name}
-                    meta={skill.cwd ? workspaceName(skill.cwd) : t('library.folderTasks')} description={skill.description} />
+                    meta={skill.cwd ? workspaceName(skill.cwd) : undefined} description={skill.description} />
                 ))}
               </WorkCardGrid>
             </WorkLibrarySection>

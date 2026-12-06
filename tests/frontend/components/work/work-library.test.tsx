@@ -350,6 +350,27 @@ it('offers Discover from an empty Mine and reloads the list from the header', as
   expect(host.querySelector('[data-work-discover="skill"]')).not.toBeNull()
 })
 
+it('explains automatically discovered skills and shows the project name when known', async () => {
+  const base = mocks.call.getMockImplementation()!
+  mocks.call.mockImplementation((method: string, params?: Record<string, unknown>) =>
+    method === 'skills.list' ? Promise.resolve({
+      installed: skillsInstalled,
+      external: [
+        { name: 'shared-report', description: 'From the shared directory', file: '/home/person/.agents/skills/shared-report/SKILL.md', cwd: null },
+        { name: 'project-report', description: 'From this project', file: '/projects/website/.agents/skills/project-report/SKILL.md', cwd: '/projects/website' },
+      ],
+    }) : base(method, params))
+
+  await renderPage()
+  await tab('mine')
+  const section = host.querySelector('[data-work-mine="skill"] section')!
+  expect(section.querySelector('h2 span')?.textContent).toBe('2')
+  expect(section.textContent).toContain('library.externalSkillsDetail')
+  expect(section.textContent).toContain('shared-report')
+  expect(section.textContent).toContain('website')
+  expect(section.textContent).not.toContain('library.folderTasks')
+})
+
 it('does not call desktop IPC outside the personal space', async () => {
   mocks.personal = false
   await act(async () => root.render(
