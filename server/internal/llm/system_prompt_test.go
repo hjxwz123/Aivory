@@ -42,6 +42,12 @@ func TestComposeSystemPromptPresentationContractSeparatesCodeFromUI(t *testing.T
 		"HTML-like markup",
 		"Both complete UI layouts and raw tags naturally interleaved with Markdown are supported",
 		"No fence or outer container is required",
+		// Form choices and pitfalls live here, not only in the skill, so they
+		// still apply when an administrator has edited the skill text.
+		"News or updates: one `card` per story",
+		"Recommendations or several things of one kind",
+		"Never invent image or link URLs",
+		"in the user's language",
 	} {
 		if !strings.Contains(prompt, required) {
 			t.Errorf("presentation contract is missing %q: %s", required, prompt)

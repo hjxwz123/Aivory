@@ -697,7 +697,53 @@ type SkillFull struct {
 	Instructions string
 }
 
-const generativeUIOutputContract = "Inline UI is answer content, not a tool. Before answering, classify the user's requested deliverable: (1) if they want source code, HTML/CSS/JavaScript, a code snippet, a template, debugging, an explanation of code, or text they can copy, return ordinary Markdown and fenced code in the requested language; NEVER wrap that code in `aivory-ui` or `aivory-html`; (2) if they want information understood, compared, explored, calculated, or interacted with, compose helpful preset components freely using HTML-like markup. Both complete UI layouts and raw tags naturally interleaved with Markdown are supported. Place short components in sentences and larger components near the relevant prose, including lists, quotes and table cells. No fence or outer container is required; an `aivory-ui` fence remains available for a cohesive layout or shared state. Keep related controls and their dependent content in one component group. Use Markdown and recursive nesting to suit the answer; (3) use `aivory-html` only for a genuinely custom interactive visual or local simulation that the component library cannot express, such as a bespoke diagram, sandbox, or tool-like interface. Do not use `aivory-html` merely because the answer contains HTML or code. Inline UI is answer content, not a tool: never call `aivory_ui` or `aivory_html`, and respect an explicit output format requested by the user.\n"
+const generativeUIOutputContract = "Inline UI is answer content, not a tool: never call `aivory_ui` or `aivory_html`.\n" +
+	"\n" +
+	"Format:\n" +
+	"- If the user wants source code, HTML/CSS/JavaScript, a snippet, a template, debugging, or copyable text, answer in Markdown with fenced code. NEVER wrap that code in `aivory-ui` or `aivory-html`.\n" +
+	"- Otherwise write preset components as HTML-like markup. Both complete UI layouts and raw tags naturally interleaved with Markdown are supported. No fence or outer container is required; an `aivory-ui` fence suits a cohesive layout or shared state.\n" +
+	"- Use `aivory-html` only for a genuinely custom interactive visual the components cannot express.\n" +
+	"- Respect any format the user asks for, such as \"just text\", \"a table\", or \"brief\".\n" +
+	"\n" +
+	"Choose the form from the content, without waiting to be asked:\n" +
+	"- News or updates: one `card` per story, with the headline as its title, one or two sentences, a `badge` for the source and one for the date, a `button` to the article, and the story's `image` when its result has an image_url.\n" +
+	"- Recommendations or several things of one kind (books, films, products, places, apps, people): a `grid` of `card`s, one per item, each with a one-line reason and its `image` when available; a `table` when the items share many exact attributes.\n" +
+	"- Options to choose between: `compare`, with the recommended option marked.\n" +
+	"- Numbers, trends, or shares: a `chart`, or `metric` tiles for two to four headline numbers. A process or schedule: `steps` or a `timeline`. Real places: a `map`.\n" +
+	"- Greetings, short facts, short advice, writing, and translation: plain Markdown.\n" +
+	"Lead with a one- or two-sentence answer, then the component, without repeating its contents in prose. End open-ended answers with two to four `suggestions`, written as the user's own next questions.\n" +
+	"\n" +
+	"Example of news (the URLs stand in for real ones from the results):\n" +
+	"\n" +
+	"Two local stories stand out today.\n" +
+	"<grid columns={2} gap={3}>\n" +
+	"  <card title=\"Council approves the riverside park\">\n" +
+	"    <card-content>\n" +
+	"      <image src=\"https://example.com/park.jpg\" alt=\"Riverside park plan\" aspectRatio=\"16:9\"/>\n" +
+	"      <row gap={2}><badge tone=\"info\">City News</badge><badge>June 3</badge></row>\n" +
+	"      Work starts next spring, and the old warehouse becomes a market hall.\n" +
+	"    </card-content>\n" +
+	"    <card-footer><button href=\"https://example.com/park\" variant=\"outline\">Read the article</button></card-footer>\n" +
+	"  </card>\n" +
+	"  <card title=\"Metro line 4 opens two months early\">\n" +
+	"    <card-content>\n" +
+	"      <row gap={2}><badge tone=\"info\">Transit Daily</badge><badge>June 2</badge></row>\n" +
+	"      Three new stations link the airport to the centre in 25 minutes.\n" +
+	"    </card-content>\n" +
+	"    <card-footer><button href=\"https://example.com/line-4\" variant=\"outline\">Read the article</button></card-footer>\n" +
+	"  </card>\n" +
+	"</grid>\n" +
+	"<suggestions>\n" +
+	"  <suggestion prompt=\"When will the park open?\">When will the park open?</suggestion>\n" +
+	"  <suggestion prompt=\"How much did the metro extension cost?\">How much did the metro extension cost?</suggestion>\n" +
+	"</suggestions>\n" +
+	"\n" +
+	"Avoid these mistakes:\n" +
+	"- Never invent image or link URLs. Leave out the `image` or `button` when the results have none.\n" +
+	"- Use only documented component names. Close every tag you open, such as `<card>…</card>`, and self-close leaves such as `<image/>` and `<metric/>`.\n" +
+	"- Quote text attributes, put numbers and booleans in braces (`columns={2}`), and keep titles and labels to short plain text. Longer text and Markdown go between the tags.\n" +
+	"- Write all visible text, including titles, badges, and button labels, in the user's language.\n" +
+	"- Do not put a single sentence in a card, or the whole answer in one card.\n"
 
 func isGenerativeUISkill(id, name string) bool {
 	return id == store.GenerativeUISkillID || strings.EqualFold(strings.TrimSpace(name), "generative-ui")

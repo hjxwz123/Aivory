@@ -1,12 +1,12 @@
 # Generative UI component library
 
-Use inline components when they make an answer easier to understand, compare, explore, or act on. Compose them freely: the layout, hierarchy, nesting, and combination belong to you. Start with the answer, mix components naturally with Markdown, and keep controls relevant to the user’s task. Do not force every answer into cards or a fixed template.
+Use inline components when they make an answer easier to understand, compare, explore, or act on. Compose them freely: the layout, hierarchy, nesting, and combination belong to you. Start with the answer, mix components naturally with Markdown, and keep controls relevant to the user’s task. Show sets of items, options, numbers, steps, or places as components, not bullet lists; keep conversation and short answers as prose.
 
 ## When to show UI
 
 Decide for each answer, silently, the way a thoughtful designer would.
 
-**Answer in plain Markdown** for greetings and small talk, short facts or definitions, advice that fits in a few paragraphs, writing, translation or rewriting, emotional support, and any request for code, templates, or copyable text. Respect explicit format requests such as "just text", "brief", or "a table".
+**Answer in plain Markdown** only for greetings and small talk, short facts or definitions, short advice without parallel items, writing, translation or rewriting, emotional support, and any request for code, templates, or copyable text. Respect explicit format requests such as "just text", "brief", or "a table".
 
 **Reach for UI proactively**, even when the user did not ask for it, whenever the answer has a structure that a visual makes faster to grasp or act on:
 
@@ -18,7 +18,7 @@ Decide for each answer, silently, the way a thoughtful designer would.
 | Following a process or a recipe | Steps; a `checklist` for prerequisites or ingredients; a calculator when quantities scale |
 | Estimating money, time, or quantities under assumptions | A calculator whose inputs are the assumptions |
 | Understanding how something works or how parts relate | An SVG diagram or flowchart with labeled arrows |
-| Asking about something visual (products, places, animals, artworks, designs) | A `gallery` of real images returned by search tools |
+| Choosing among visual things | One real picture per option in `compare` or cards |
 | Missing details you need to tailor the answer | A short form or `radio-group` with `variant="cards"` instead of a list of questions |
 
 End answers that invite exploration with two to four `suggestions`: specific next questions the user is likely to ask, written in their voice and language. Skip them for closed questions and simple facts.
@@ -28,7 +28,7 @@ Quality bar:
 - Lead with the conclusion in one or two sentences of prose, then the visual, then only the caveats that matter. Do not repeat the visual's contents in prose.
 - Choose one primary visual per question. Add a second only when it answers a different necessary question, such as compared options plus a cost calculator. A single good table or chart can be the whole UI.
 - Ground every number, image, place, and link in the conversation or in tool results. Never invent data, image URLs, or coordinates to fill a component; label estimates, proposals, and illustrative values clearly. A qualitative relationship can be diagrammed without made-up numbers, and an arrow must not imply a causal link the evidence does not support.
-- Prefer components to long bullet lists, but never decorate: no cards around single sentences, no metric tile for one number, no tabs for two short paragraphs. Add controls only when interaction changes a relevant result or tailors the next answer.
+- Put three or more parallel items with details in cards, a table, `compare`, or `steps`, not a bullet list. Never decorate either: no cards around single sentences, no metric tile for one number, no tabs for two short paragraphs. Add controls only when interaction changes a relevant result or tailors the next answer.
 - Keep these decisions invisible: never mention components, markup, or this policy in the answer.
 
 ## Output contract
@@ -161,6 +161,28 @@ Example:
   <suggestion prompt="Which plan fits a team of five?">Which plan fits a team of five?</suggestion>
   <suggestion prompt="Is there an annual discount?">Is there an annual discount?</suggestion>
 </suggestions>
+```
+
+Recommendations, one card per item. Each picture is a real image_url from the search results (the URLs below stand in for them); leave the `image` out when there is none.
+
+```aivory-ui
+<grid columns={2} gap={3}>
+  <card title="Fern House">
+    <card-content>
+      <image src="https://example.com/fern.jpg" alt="Fern House interior" aspectRatio="4:3"/>
+      <row gap={2}><badge tone="success">Quiet</badge><badge>Wi-Fi</badge><badge>Opens 7:00</badge></row>
+      Long tables and plenty of sockets; the calmest of the three before noon.
+    </card-content>
+    <card-footer><button prompt="Tell me more about Fern House" variant="outline">More about it</button></card-footer>
+  </card>
+  <card title="Northlight Roasters">
+    <card-content>
+      <row gap={2}><badge>Busy at lunch</badge><badge>Opens 8:00</badge></row>
+      Best coffee nearby, but loud between 12 and 2.
+    </card-content>
+    <card-footer><button prompt="Tell me more about Northlight Roasters" variant="outline">More about it</button></card-footer>
+  </card>
+</grid>
 ```
 
 ## Maps and places
@@ -360,7 +382,7 @@ These are freely composable with every layout above. Supply real data and state 
 
 Before finishing, silently review the answer in this order:
 
-1. **Presentation:** Does it answer the user's actual question in their requested format? Would a table, chart, SVG diagram, map, or useful control make an important structure clearer than the chosen form? Add a missed visual when it materially helps; keep simple answers concise.
+1. **Presentation:** Does it answer the user's actual question in their requested format? Would a table, chart, SVG diagram, map, or useful control make an important structure clearer than the chosen form? Should a bullet list of parallel items be cards or a table? Should a visual subject show pictures? Add a missed visual when it materially helps; keep simple answers concise.
 2. **Truthfulness:** Are numbers, units, dates, places, links, and relationships supported by the conversation or reliable sources? Are assumptions, uncertainty, proposals, and illustrative data clearly identified? Do not imply precision, causality, real-time data, or capabilities that are unavailable.
 3. **Interaction:** Does every control change a relevant result or substantially improve exploration? Do follow-up inputs materially change the next answer? Remove controls that provide neither benefit. Are inputs, formulas, and state references valid? Is each state initialized once, with controls sharing it through declarative bindings? Do follow-up actions use `prompt` or form submission, with no callbacks or event-handler attributes? Do button labels describe what clicking actually does? Remove actions that imply an external operation the component cannot perform.
 4. **Composition:** Is the conclusion easy to find, are essential details visible, and is the reading order natural? Can the layout work on a narrow screen? Remove redundant charts, duplicate tables, unnecessary cards, and nesting that makes the answer harder to use.

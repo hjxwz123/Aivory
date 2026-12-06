@@ -40,6 +40,7 @@ var retiredGenerativeUIInstructionHashes = []string{
 	"3939ad12efe7f54cfd83a45d3c92aaf8f9481229bbd1a7a895cd593641f1507d",
 	"6bc4a585aea3b846b84fa24f09ac0427465af2097583d7d760afc1340ee5d1f0",
 	"dba9bbb7da3229b2678eeb0c76627e94fd7657d58884edfefc069fd4f3186997",
+	"db9f6cd36a409a9e36a815f4ab2afd88e0eab9136a488f3fba0f16794c0ed8f1",
 }
 
 var retiredGenerativeUIDescriptionHashes = []string{
