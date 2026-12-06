@@ -1,0 +1,11 @@
+{
+  "name": "find-skills",
+  "descriptions": {
+    "en": "Find and recommend Agent Skills from the ModelScope catalog.",
+    "zh": "在魔搭社区查找并推荐适合当前任务的技能。",
+    "zh-Hant": "在魔搭社群查找並推薦適合目前任務的技能。",
+    "ja": "ModelScope からタスクに合うエージェントスキルを探して提案します。",
+    "fr": "Trouvez et recommandez des compétences d’agent dans le catalogue ModelScope."
+  },
+  "logo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAADgElEQVR4nO2ZTUhUURTHTwQGmQsFi0QpXKgFBaZFQThabZSpNkVqUNCH1cIWzUBKlJYUBupGSLRaFKVCLvpUCAMV+qDGFgmiLUIxigpyYbZwM53/lWePMD9mzpUZ5vxg5t77HB7c3zv33HOfy7IP3QtSDKMCVIAKUAEqgNuYRQWoABWgAlQAtzGLClABKkAFqABurZO5PpG8eemmBbkb11Bg8Bv3iIZHxqmf+z2BzzxaWqwLKNiaSr4jOZSSvIpHc/Plxy9q7higJ72feLQ0WBOQEB9H1ae3s4A0Hv3l4+i4eeKYLH6TuS6Rcjga3AyP/CRffR//ZpJHdrEiABNrubibwz2JR0QTv6fIV9c3E/KzgSXhP5pDGSwETExOUVlNN8sY55E9xAX8O/mewBhVNb0xE1oIpw5s4s9m7k1LKKnotBoJ4gLqfXkzYV/d9Joeh7CeEQ0tl/Zwb3o5lNW8MDJsICoACa/e5+He9JM/x2EfKu5IaO74wJ8B7skjKuBp436T7b9ygiuu6Ar7qbVfLzI5Affxnn1kWmnEBGB/b6st4h5R2ZXuORPeQnHfM9TlNB9iApDBSwuzuEe0pfg+f8vgREG4S+p/iAm4yUkL+zn2+eLznXxFhgZ/HuXnppnw9xx/wFdkEReAKq6Kw1UKdzKUjCwHMQHv2w/zt3zGdm+JES3AWautXUNUd6efr8hQWpRFfj5LgIgW4CwBnOpO8i4gxeUzO2ivJ92U055jEZwDbO0CbbWFvB0mRf4u4K4CpeoAnCt6bx/kHlHd3X5q7RzinixiAsAzrgTXciWI+r2EK8FwcZ8rvOUPrRyKRAXs47VazWsWhLsbuO8lnVjdiAoAzm4AcJQN5TyfvWE13ajcRSvilpvk5y23cw4A4gJSkuOpjSUkrIzj0eIjAbnkWvlOM/lgMEiVjS/p+atR/osdxAUAHGJQvDgSkBPme8WFhDfbKzQ8eZtvhqwIAIiEBr9nZjkAiIAEnBewS+B9YAbLQoutzgFhf/XWW7pwYpuRaFOCNQEAT7W0MNNUc5jIQkDCw5LBpN2RhLENCVYFOEBEQW4q5fP6RrWICTngaaN6DAx+p553YyZC3NiWsCQCwsWmhKgQANwS8D8FbI0SRI0AAAkNXB3i1RjyhARRJcAGKkAFqAAVoAK4jVlUgApQASpABXAbs6gAFaACVEBMC/gDtqECH7mO9OsAAAAASUVORK5CYII="
+}

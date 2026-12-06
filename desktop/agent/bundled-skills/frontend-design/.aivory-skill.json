@@ -1,0 +1,11 @@
+{
+  "name": "frontend-design",
+  "descriptions": {
+    "en": "Design and refine frontend pages, from typography and layout to responsive interactions.",
+    "zh": "设计和优化前端界面，涵盖排版、布局、响应式设计与交互。",
+    "zh-Hant": "設計和改善前端介面，涵蓋排版、版面配置、響應式設計與互動。",
+    "ja": "文字組みやレイアウトからレスポンシブ対応、操作設計まで、フロントエンドを改善します。",
+    "fr": "Concevez et affinez des interfaces, de la typographie aux interactions et mises en page adaptatives."
+  },
+  "logo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAByklEQVR4nO3ZP0hCURQG8NNQoAmVEIkODboYiEsEFdSgZGPU1JBDi1FLgbRGazxozaXBpaV2CxsriJYQatGhQTECK+gP1FDn3CEidKh3ihfv++C9e7nDxffzXp+c27ac2H0jFwcAAAAAAADArWsDAAAAAAAA4Na1AQAAAAAAAHCrEo+vnVJzUYrEeykU6eYRvVTLd9S4fqL9/AVVK/c8ohM1AHn4JWtM/cGbxcoU1RDUAKYW4zQ+HaHnh1cqHdfotv7Io3rpCXRSbCRooEtHNdpeO+FR+1EDyG4lzLd/enBFOxtnPKKf2dVBGproN9vBWjjkEftRA9gszvCdzB4t5C+5p5/JdJRS6QHuEa0k9/huPwAAAAB0AcrnN+ZqllC4y7zL5U3xk8j/C7kkjgX4qwDAqQCtfgM09q/GHF8DAAAAAAAA4NZ2AAAAAPAdAAAAgFsBsjkuioZbF0U1PvxHUbTCRdGMw4qi8+vDFBsNcrHjxZStpfDxOVLIkEtS4FXy3fj7vGZ+j6/DzO+4srhUe7K5JPd+P448GJEIgixzf8DLfd0TIln2jbqDj8b+awAAAAAAAADcujYAAAAAAAAAbl0bAAAAAABwNcA7AuLM0KYKnIwAAAAASUVORK5CYII="
+}

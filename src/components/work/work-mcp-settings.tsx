@@ -183,7 +183,6 @@ export function WorkMcpSettings({ view, failed, query, dialog, onReload, onViewC
                   <WorkCard key={server.name} data-work-mcp-local={server.name}
                     logo={<WorkCatalogLogo src={server.catalog?.logo} name={title} seed={server.catalog?.id ?? server.name} icon={server.catalog ? undefined : local ? Terminal : Globe} />}
                     title={title}
-                    meta={server.catalog ? `${t('library.modelScope')} · ${server.name}` : t(local ? 'library.localCommand' : 'library.remoteUrl')}
                     corner={(
                       <>
                         {server.catalog && <WorkMarketLink href={marketItemUrl('mcp', server.catalog.id)} name={title} />}

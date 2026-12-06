@@ -1,0 +1,11 @@
+{
+  "name": "skill-creator",
+  "descriptions": {
+    "en": "Turn repeatable workflows into skills and validate their instructions and files.",
+    "zh": "把可复用的流程做成技能，并校验技能说明和附带文件。",
+    "zh-Hant": "把可重複使用的流程做成技能，並驗證技能說明和隨附檔案。",
+    "ja": "繰り返し使う手順をスキルにまとめ、指示書と関連ファイルを検証します。",
+    "fr": "Transformez vos tâches récurrentes en compétences et validez leurs instructions et fichiers."
+  },
+  "logo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACsklEQVR4nO2ZP2hTURTGj8VFBYdScUihoGLt4FSMi12soGPSTWw7iLhEoRWXqJ2qjWARQSNoQTRWxKXJUKEFO7SZWhFEhzq4CHZqcVCsOun3FYKPtM17oeel78/5Dbnn3rwHub/3cs+57+04PND7V2KMCTABJsAEmAC0scUEmAATYAJMANrYYgJMgAnwR0Dy4BF8eqetZb+s/vktr9/Po9c41AWcOtop2dQ5aW3eh179fP/1U+5PFaUwN42e/6gK2Ltrt8wM3UW7B72tMbEwJ9mXY4j8RVUAr37+/AAiwY9/jEmUEblz/FCHFDLXEIksfF6UJPqkERJUBVw+0yOXTqdl6duKnBwexIg3nALaB/vk9tmLkk52oee/BF8E8Cr25Ucw4o1qAaRREgIrgDRCQqAFEKeEkdK4PJvVzQ6BF0AeYmHtxgLLFJkaHcIas4xRHQInYHHpCya6iug/O5uapPNAOyKRXOmFPJ2dQqRDIASQ5xBQSX+1KH/6IBce3UGkQ2AEkB781xObVJDpYyfWvhubmZTRyVcY0SFQAmpRuUMeTBdRKk9gRAcTsJ0CuHcg1YveRkROACfPjRPpHr7iKiFyApyprx/HzuOcWpgAHGsCcE5oBTCHFzJZ1ydFX1Hm9udz68rd0AtgkZPDxsYLGz1MCb0AQgm8E0iiuQXVXRcikeLbMq74CiJBu7xu8iQSApzEbg2oJvYCOhJtUrp6E5Fgj39jbRtci8gJIDyeeJlQJAXUQ6gEMJezvteE+wbWEIEW4FzYbhXHpYT05rbJcYObphTS5fV0L3oimSf35M3Hd4h0UBVAKreqH/yATL5w2apUJ+oCeMX4ekxbAgslVohu6bJe1AVUYMXXimpPC+2JV/BNQFgwASbABJgAE4A2tpgAE2ACTIAJQBtbTIAJiLmAf5yrR5/hq/bnAAAAAElFTkSuQmCC"
+}

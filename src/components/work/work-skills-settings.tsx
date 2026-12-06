@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { toast } from '@/hooks/use-toast'
 import { agentCall, workspaceName, type WorkSkillEntry, type WorkSkillView } from '@/lib/desktop-agent'
-import { marketItemUrl } from '@/lib/work-market'
+import { marketItemUrl, workSkillDescription } from '@/lib/work-market'
 import { workLibraryErrorKey } from './work-errors'
 import { WorkImportDialog, WorkRemoveResource } from './work-library-dialog'
 import { WorkLibrarySection, WorkResourceMenu } from './work-library-ui'
@@ -23,7 +23,7 @@ export function WorkSkillsSettings({ view, failed, query, importing, onReload, o
   onCloseImport: () => void
   onDiscover: () => void
 }) {
-  const { t } = useTranslation('work')
+  const { t, i18n } = useTranslation('work')
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<WorkSkillEntry | null>(null)
 
@@ -36,8 +36,10 @@ export function WorkSkillsSettings({ view, failed, query, importing, onReload, o
     finally { setBusy(false) }
   }
   const term = query.trim().toLowerCase()
+  const language = i18n.resolvedLanguage ?? i18n.language
   const matches = (...values: string[]) => values.some((value) => value.toLowerCase().includes(term))
-  const installed = view?.installed.filter((skill) => matches(skill.title, skill.name, skill.description)) ?? []
+  const installed = (view?.installed ?? []).map((skill) => ({ skill, description: workSkillDescription(skill, language) }))
+    .filter(({ skill, description }) => matches(skill.title, skill.name, description, skill.description))
   const external = view?.external.filter((skill) => matches(skill.name, skill.description, skill.cwd ?? '')) ?? []
 
   return (
@@ -52,18 +54,17 @@ export function WorkSkillsSettings({ view, failed, query, importing, onReload, o
         <div className="space-y-8" data-work-mine="skill">
           {installed.length ? (
             <WorkCardGrid aria-label={t('library.mine')}>
-              {installed.map((skill) => (
+              {installed.map(({ skill, description }) => (
                 <WorkCard key={skill.name} data-work-skill={skill.name}
-                  logo={<WorkCatalogLogo src={skill.catalog?.logo} name={skill.title} seed={skill.catalog?.id ?? skill.name} icon={skill.catalog ? undefined : Sparkles} />}
+                  logo={<WorkCatalogLogo src={skill.logo || skill.catalog?.logo} name={skill.title} seed={skill.catalog?.id ?? skill.name} icon={skill.catalog ? undefined : Sparkles} />}
                   title={skill.title}
-                  meta={skill.catalog ? `${t('library.modelScope')} · ${skill.catalog.id.split('/')[0].replace(/^@/, '')}` : t('library.localSkill')}
                   corner={(
                     <>
                       {skill.catalog && <WorkMarketLink href={marketItemUrl('skill', skill.catalog.id)} name={skill.title} />}
                       <WorkResourceMenu name={skill.title} busy={busy} onRemove={() => setRemoving(skill)} />
                     </>
                   )}
-                  description={skill.description}
+                  description={description}
                   footer={<span className="truncate font-mono text-[11.5px] text-[var(--color-fg-subtle)]" title={skill.name}>/{skill.name}</span>}
                   action={<Switch checked={skill.enabled} disabled={busy} aria-label={t('mcp.enable', { name: skill.title })}
                     onCheckedChange={(enabled) => void change('skills.setEnabled', { name: skill.name, enabled })} />} />

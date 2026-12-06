@@ -22,6 +22,10 @@ export function listMarket(kind: WorkMarketKind, { search, page, language }: { s
   return agentCall<WorkMarketPage>('market.list', { kind, search, page, locale: marketLocale(language) })
 }
 
+export function workSkillDescription(skill: WorkSkillEntry, language?: string) {
+  return skill.descriptions?.[normalizeLanguage(language) ?? 'en'] ?? skill.descriptions?.en ?? skill.description
+}
+
 export function marketMcpDraft(id: string, language?: string) {
   return agentCall<WorkMcpDraft>('market.mcpDraft', { id, locale: marketLocale(language) })
 }

@@ -137,6 +137,9 @@ function mockBottomObserver() {
 }
 
 it('opens on ModelScope skills as cards and installs one into Mine', async () => {
+  const logo = 'data:image/png;base64,iVBORw0KGgo='
+  skillsInstalled.push({ name: 'frontend-design', title: 'frontend-design', description: 'Design frontends',
+    logo, descriptions: { zh: '设计与优化界面' }, enabled: true })
   await renderPage()
   expect(find('tools.skills')?.getAttribute('aria-pressed')).toBe('true')
   expect(mocks.call).toHaveBeenCalledWith('market.list', { kind: 'skill', search: '', page: 1, locale: 'zh' })
@@ -154,9 +157,11 @@ it('opens on ModelScope skills as cards and installs one into Mine', async () =>
 
   await tab('mine')
   const mine = host.querySelector('[data-work-mine="skill"]')!
-  expect([...mine.querySelectorAll('[data-work-skill]')].map((card) => card.getAttribute('data-work-skill'))).toEqual(['weekly-report', 'fun-denoise', 'skill-creator'])
-  expect(mine.querySelector('[data-work-skill="fun-denoise"]')?.textContent).toContain('library.modelScope · iic')
-  expect(mine.querySelector('[data-work-skill="weekly-report"]')?.textContent).toContain('library.localSkill')
+  expect([...mine.querySelectorAll('[data-work-skill]')].map((card) => card.getAttribute('data-work-skill'))).toEqual(['weekly-report', 'fun-denoise', 'frontend-design', 'skill-creator'])
+  const design = mine.querySelector('[data-work-skill="frontend-design"]')
+  expect(design?.querySelector('img')?.getAttribute('src')).toBe(logo)
+  expect(design?.querySelector('p')?.textContent).toBe('设计与优化界面')
+  expect(mine.textContent).not.toMatch(/library\.(modelScope|localSkill)/)
 
   await click('library.connectorsTab')
   expect(find('library.connectorsTab')?.getAttribute('aria-pressed')).toBe('true')

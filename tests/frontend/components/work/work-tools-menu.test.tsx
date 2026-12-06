@@ -11,7 +11,7 @@ import { WorkComposer } from '@/components/work/work-composer'
 const mocks = vi.hoisted(() => ({ agentCall: vi.fn(), setEnabled: vi.fn(), toast: vi.fn() }))
 vi.mock('react-i18next', async (load) => ({
   ...await load<typeof import('react-i18next')>(),
-  useTranslation: () => ({ t: (key: string, values?: { count?: number; name?: string }) =>
+  useTranslation: () => ({ i18n: { language: 'zh' }, t: (key: string, values?: { count?: number; name?: string }) =>
     values?.count !== undefined ? `${key} ${values.count}` : values?.name ? `${key} ${values.name}` : key }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ toast: { error: mocks.toast } }))
@@ -49,7 +49,8 @@ beforeEach(() => {
     catalog: { id: 'market/docs', source: 'modelscope', title: 'Docs', logo: 'https://example.test/docs.png' },
   }, { name: 'notes', transport: 'http', enabled: false, description: 'Read a note', exposure: 'direct' }]
   skills = [
-    { name: 'weekly-report', title: 'Weekly report', description: 'Summarize recent work', enabled: true },
+    { name: 'weekly-report', title: 'Weekly report', description: 'Summarize recent work',
+      descriptions: { zh: '总结近期工作' }, logo: 'data:image/png;base64,iVBORw0KGgo=', enabled: true },
     { name: 'doc-review', title: 'Document review', description: 'Review a document', enabled: false },
   ]
   mocks.agentCall.mockImplementation(async (method: string, params?: { name: string; enabled: boolean }) => {
@@ -142,6 +143,10 @@ describe('WorkAddMenu', () => {
     await click('[data-work-tools-back]')
     await click(add('skills'))
     expect(bySelector('[data-work-tools-menu] h2').textContent).toBe('tools.skills')
+    const weeklyReport = bySelector(switchFor('Weekly report')).closest('li')!
+    expect(weeklyReport.textContent).toContain('总结近期工作')
+    expect(weeklyReport.textContent).not.toContain('library.localSkill')
+    expect(weeklyReport.querySelector('img')?.getAttribute('src')).toBe(skills[0].logo)
     expect(document.querySelector(switchFor('notes'))).toBeNull()
     expect(bySelector('[data-work-tools-menu]').textContent).not.toContain('project-skill')
     await click(switchFor('Document review'))

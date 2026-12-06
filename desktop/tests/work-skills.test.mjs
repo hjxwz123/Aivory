@@ -37,12 +37,41 @@ test('first launch registers the three bundled skills and keeps local changes on
     ['find-skills', true], ['frontend-design', true], ['skill-creator', true],
   ])
   assert.equal(await readFile(existing, 'utf8'), customized)
+  const found = library.view().find(({ name }) => name === 'find-skills')
+  assert.match(found.logo, /^data:image\/png;base64,iVBORw0KGgo/)
+  assert.match(found.descriptions.zh, /查找/)
+  assert.equal(library.view().find(({ name }) => name === 'frontend-design').descriptions, undefined)
   await library.setEnabled('find-skills', false)
+  assert.deepEqual(library.view().find(({ name }) => name === 'find-skills'), { ...found, enabled: false })
   await library.remove('skill-creator')
   await installBundledSkills(profile)
   await library.load()
   assert.deepEqual(library.view().map(({ name, enabled }) => [name, enabled]), [['find-skills', false], ['frontend-design', true]])
   assert.equal(await readFile(existing, 'utf8'), customized)
+})
+
+test('existing bundled skills receive metadata without re-enabling or reinstalling them', async (t) => {
+  const profile = await mkdtemp(path.join(tmpdir(), 'aivory-bundled-metadata-'))
+  t.after(() => rm(profile, { recursive: true, force: true }))
+  const agentDir = path.join(profile, 'agent')
+  const library = new WorkSkills({ agentDir, parseFrontmatter })
+  const bundledDirectory = new URL('../agent/bundled-skills/', import.meta.url)
+  for (const name of ['find-skills', 'frontend-design']) {
+    const folder = path.join(library.dir, name)
+    await mkdir(folder, { recursive: true })
+    await writeFile(path.join(folder, 'SKILL.md'), await readFile(new URL(`${name}/SKILL.md`, bundledDirectory)))
+  }
+  await writeFile(path.join(agentDir, '.bundled-skills-v1'), '1\n')
+  await library.setEnabled('find-skills', false)
+
+  await installBundledSkills(profile)
+  await library.load()
+  const [findSkill, designSkill] = library.view()
+  assert.deepEqual(library.view().map(({ name }) => name), ['find-skills', 'frontend-design'])
+  assert.equal(findSkill.enabled, false)
+  assert.ok(findSkill.logo && findSkill.descriptions.en)
+  assert.ok(designSkill.logo && designSkill.descriptions.zh)
+  assert.match(designSkill.description, /^Design or improve frontend/)
 })
 
 test('ZIP imports preserve the skill document, executable scripts and nested assets', async (t) => {

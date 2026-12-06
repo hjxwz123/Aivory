@@ -73,7 +73,7 @@ export function WorkToolsPanel({ group, onBack, onClose }: {
           <WorkCatalogLogo src={item.logo} name={item.name} seed={item.id} icon={item.icon} className="size-8 rounded-[9px]" />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[13px] font-medium text-[var(--color-fg)]" title={item.name}>{item.name}</div>
-            <div className="truncate text-[11.5px] text-[var(--color-fg-muted)]" title={item.description || item.source}>{item.source}</div>
+            <div className="truncate text-[11.5px] text-[var(--color-fg-muted)]" title={item.description || item.source}>{item.source || item.description}</div>
           </div>
           {item.onUse && (
             <button type="button" className={`${ACTION} bg-[var(--color-surface)]`} disabled={!item.enabled || item.busy}

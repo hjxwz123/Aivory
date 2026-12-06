@@ -7,6 +7,7 @@
  * import this module, so the web build drops work mode entirely.
  */
 
+import type { LanguageCode } from '@/i18n/language'
 import { useWorkspaces } from '@/store/workspaces'
 
 /** plan: reads only, then proposes a plan the user approves (see WorkPlan). */
@@ -206,6 +207,8 @@ export interface WorkSkillEntry {
   name: string
   title: string
   description: string
+  descriptions?: Partial<Record<LanguageCode, string>>
+  logo?: string
   enabled: boolean
   catalog?: WorkCatalogOrigin
 }

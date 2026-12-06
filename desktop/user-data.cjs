@@ -63,20 +63,53 @@ async function migrateUserData(previous, destination, { migrateServer = true } =
   }
 }
 
-/** Install the initial work skills once per profile, preserving local skills and deletions. */
+async function addBundledSkillMetadata(target, name, document, metadata) {
+  if (!(await lstat(target)).isDirectory()) return
+  const skill = path.join(target, 'SKILL.md')
+  const info = await lstat(skill).catch((error) => { if (error.code !== 'ENOENT') throw error })
+  // Only update folders that still contain the bundled instructions.
+  if (!info?.isFile() || info.size !== document.length || !document.equals(await readFile(skill))) return
+
+  const file = path.join(target, '.aivory-skill.json')
+  let previous
+  if (await exists(file)) {
+    if (!(await lstat(file)).isFile()) return
+    previous = await readFile(file, 'utf8').then(JSON.parse).catch(() => null)
+    if (previous?.name !== name || previous.catalog) return
+  }
+  const temporary = `${file}.${randomUUID()}.tmp`
+  try {
+    await writeFile(temporary, JSON.stringify({ ...metadata, ...previous }, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+    await rename(temporary, file)
+  } finally {
+    await rm(temporary, { force: true })
+  }
+}
+
+/** Install the initial work skills and add display metadata to existing bundled copies. */
 async function installBundledSkills(userData) {
   const agent = path.join(userData, 'agent')
-  const marker = path.join(agent, '.bundled-skills-v1')
+  const legacyMarker = path.join(agent, '.bundled-skills-v1')
+  const marker = path.join(agent, '.bundled-skills-v2')
   if (await exists(marker)) return
+  const upgrading = await exists(legacyMarker)
   const library = path.join(agent, 'work-skills')
   await mkdir(library, { recursive: true, mode: 0o700 })
   for (const name of ['find-skills', 'skill-creator', 'frontend-design']) {
     const target = path.join(library, name)
-    if (await exists(target)) continue
-    const document = await readFile(path.join(__dirname, 'agent', 'bundled-skills', name, 'SKILL.md'))
+    const installed = await exists(target)
+    if (upgrading && !installed) continue
+    const bundled = path.join(__dirname, 'agent', 'bundled-skills', name)
+    const document = await readFile(path.join(bundled, 'SKILL.md'))
+    const metadata = await readFile(path.join(bundled, '.aivory-skill.json'), 'utf8')
+    if (installed) {
+      await addBundledSkillMetadata(target, name, document, JSON.parse(metadata))
+      continue
+    }
     const staged = await mkdtemp(path.join(library, '.bundled-'))
     try {
       await writeFile(path.join(staged, 'SKILL.md'), document, { flag: 'wx', mode: 0o600 })
+      await writeFile(path.join(staged, '.aivory-skill.json'), metadata, { flag: 'wx', mode: 0o600 })
       try { await rename(staged, target) } catch (error) {
         // The member can add a skill with this name while startup is in progress.
         if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(error.code) || !await exists(target)) throw error
@@ -85,9 +118,11 @@ async function installBundledSkills(userData) {
       await rm(staged, { recursive: true, force: true })
     }
   }
-  await writeFile(marker, '1\n', { flag: 'wx', mode: 0o600 }).catch((error) => {
-    if (error.code !== 'EEXIST') throw error
-  })
+  for (const file of [legacyMarker, marker]) {
+    await writeFile(file, '1\n', { flag: 'wx', mode: 0o600 }).catch((error) => {
+      if (error.code !== 'EEXIST') throw error
+    })
+  }
 }
 
 module.exports = { installBundledSkills, migrateUserData }

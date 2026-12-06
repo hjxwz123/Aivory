@@ -79,6 +79,11 @@ test('empty build URL prepares a generic app with local setup and retina tray as
     const bundled = path.join(dir, 'agent', 'bundled-skills', name, 'SKILL.md')
     const installed = path.join(profile, 'agent', 'work-skills', name, 'SKILL.md')
     assert.deepEqual(readFileSync(installed), readFileSync(bundled))
+    const metadata = readFileSync(path.join(path.dirname(installed), '.aivory-skill.json'), 'utf8')
+    assert.equal(metadata, readFileSync(path.join(path.dirname(bundled), '.aivory-skill.json'), 'utf8'))
+    const { logo, descriptions } = JSON.parse(metadata)
+    assert.match(logo, /^data:image\/png;base64,iVBORw0KGgo/)
+    assert.ok(descriptions.zh && descriptions['zh-Hant'] && descriptions.en && descriptions.ja && descriptions.fr)
   }
   for (const file of ['src', 'scripts', 'deps', 'third_party', 'prebuilds/win32-x64']) assert.equal(existsSync(path.join(pty, file)), false)
   const helper = path.join(pty, 'prebuilds', 'darwin-arm64', 'spawn-helper')

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import yauzl from 'yauzl'
-import { normalizeCatalog } from './work-market.mjs'
+import { clean, normalizeCatalog } from './work-market.mjs'
 
 const MAX_ARCHIVE = 10 * 1024 * 1024
 const MAX_BYTES = 16 * 1024 * 1024
@@ -14,6 +14,7 @@ const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const RESERVED = /^(?:con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(?:\.|$)/i
 const MARKER = '.aivory-skill.json'
 const DOCUMENT = 'SKILL.md'
+const DISPLAY_LANGUAGES = ['en', 'zh', 'zh-Hant', 'ja', 'fr']
 
 const failure = (code, message) => Object.assign(new Error(message), { code })
 const invalid = (message) => failure('invalid_skill', message)
@@ -134,8 +135,8 @@ function renameDocument(raw, name) {
 }
 
 /**
- * Work-mode skill folders. An optional marker file keeps the on/off switch
- * and, for a skill installed from ModelScope, where it came from.
+ * Work-mode skill folders. The optional marker keeps display metadata,
+ * the on/off switch, and the origin of a ModelScope install.
  */
 export class WorkSkills {
   #entries = new Map()
@@ -165,7 +166,15 @@ export class WorkSkills {
         const marker = await readFile(path.join(dir, MARKER), 'utf8').then(JSON.parse).catch(() => null)
         const prefs = marker?.name === name ? marker : null
         const catalog = normalizeCatalog(prefs?.catalog)
-        const entry = { name, title: catalog?.title ?? name, description, enabled: prefs?.enabled !== false, ...(catalog ? { catalog } : {}) }
+        const logo = prefs?.logo
+        const descriptions = DISPLAY_LANGUAGES.map((locale) => [locale, clean(prefs?.descriptions?.[locale], 500)])
+          .filter(([, text]) => text)
+        const entry = {
+          name, title: catalog?.title ?? name, description, enabled: prefs?.enabled !== false,
+          ...(catalog ? { catalog } : {}),
+          ...(typeof logo === 'string' && logo.length <= 16_384 && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(logo) ? { logo } : {}),
+          ...(descriptions.length ? { descriptions: Object.fromEntries(descriptions) } : {}),
+        }
         entries.set(name, entry)
         fingerprint.push([entry, createHash('sha256').update(raw).digest('hex')])
       } catch { /* Ignore missing or invalid skill documents. */ }
@@ -238,7 +247,8 @@ export class WorkSkills {
     const entry = this.#entries.get(name)
     if (!entry) throw failure('not_found', 'Unknown skill')
     if (typeof enabled !== 'boolean') throw invalid('Expected a skill state')
-    const next = { name, enabled, ...(entry.catalog ? { catalog: entry.catalog } : {}) }
+    const { catalog, logo, descriptions } = entry
+    const next = { name, enabled, catalog, logo, descriptions }
     const file = path.join(this.dir, name, MARKER)
     const temporary = `${file}.${randomUUID()}.tmp`
     try {

@@ -6,6 +6,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { toast } from '@/hooks/use-toast'
 import { agentCall, type WorkMcpView, type WorkSkillEntry } from '@/lib/desktop-agent'
 import { cn } from '@/lib/utils'
+import { workSkillDescription } from '@/lib/work-market'
 import { builtinKey, setWorkToolEnabled, subscribeWorkTools, workToolsSnapshot } from '@/lib/work-tools'
 import { useWorkLibrary } from './use-work-library'
 import { WorkCatalogLogo } from './work-market-ui'
@@ -46,7 +47,7 @@ function AddMenuRow({ id, icon: Icon, label, disabled, onClick, children }: {
 }
 
 export function WorkAddMenu({ disabled, images, files, connectors, onUseSkill }: WorkAddMenuProps) {
-  const { t } = useTranslation('work')
+  const { t, i18n } = useTranslation('work')
   const [open, setOpen] = useState(false)
   const [selectedGroup, setSelectedGroup] = useState<WorkToolGroupId | null>(null)
   const [updating, setUpdating] = useState(false)
@@ -92,9 +93,9 @@ export function WorkAddMenu({ disabled, images, files, connectors, onUseSkill }:
       loading: !library.skills, failed: library.skillsFailed,
       retry: () => { void library.reloadSkills() },
       items: (library.skills?.installed ?? []).map((skill) => ({
-        id: skill.name, name: skill.title, description: skill.description,
-        source: t(skill.catalog ? 'library.modelScope' : 'library.localSkill'),
-        logo: skill.catalog?.logo, icon: skill.catalog ? undefined : Sparkles,
+        id: skill.name, name: skill.title, description: workSkillDescription(skill, i18n?.resolvedLanguage ?? i18n?.language),
+        source: skill.descriptions ? '' : t(skill.catalog ? 'library.modelScope' : 'library.localSkill'),
+        logo: skill.logo || skill.catalog?.logo, icon: skill.catalog ? undefined : Sparkles,
         enabled: skill.enabled, busy: updating,
         onToggle: (enabled) => { void toggleLocal('skills', skill.name, enabled) },
         onUse: onUseSkill ? () => { close(); onUseSkill(skill.name) } : undefined,

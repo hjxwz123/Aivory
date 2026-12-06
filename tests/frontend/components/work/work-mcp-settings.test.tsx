@@ -70,11 +70,12 @@ describe('work MCP settings', () => {
     expect(container.querySelector('[data-work-mcp-errors]')?.textContent).toContain('needs a command or a url')
     const amap = container.querySelector('[data-work-mcp-local="amap-maps"]')!
     expect(amap.querySelector('h3')?.textContent).toBe('高德地图')
-    expect(amap.textContent).toContain('library.modelScope · amap-maps')
+    expect(amap.textContent).not.toContain('library.modelScope')
+    expect(amap.querySelector('p')?.textContent).toBe('地点搜索')
     expect(amap.querySelector('img')?.getAttribute('src')).toBe('https://resources.modelscope.cn/amap.png')
     expect(amap.querySelector('a[href="https://www.modelscope.cn/mcp/servers/@amap/amap-maps"]')).not.toBeNull()
     const files = container.querySelector('[data-work-mcp-local="files"]')!
-    expect(files.textContent).toContain('library.localCommand')
+    expect(files.textContent).not.toContain('library.localCommand')
     expect(files.textContent).toContain('npx -y server-filesystem .')
 
     const actions = amap.querySelector<HTMLButtonElement>('button[aria-label^="library.rowActions"]')!
