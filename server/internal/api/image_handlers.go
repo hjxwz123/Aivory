@@ -203,9 +203,7 @@ func listMyImages(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, err)
 		return
 	}
-	for i := range imgs {
-		imgs[i].URL = "/api/artifacts/" + imgs[i].ID
-	}
+	decorateGalleryImages(d, imgs)
 	writeJSON(w, 200, imgs)
 }
 
@@ -221,8 +219,6 @@ func listUserImagesAdmin(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, err)
 		return
 	}
-	for i := range imgs {
-		imgs[i].URL = "/api/artifacts/" + imgs[i].ID
-	}
+	decorateGalleryImages(d, imgs)
 	writeJSON(w, 200, imgs)
 }

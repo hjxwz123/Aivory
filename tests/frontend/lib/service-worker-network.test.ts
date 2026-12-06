@@ -48,4 +48,12 @@ describe('service worker network routing', () => {
       expect(await response.text()).toBe('private file')
     },
   )
+
+  it('lets gallery thumbnails revalidate instead of skipping the HTTP cache', () => {
+    const { request, fetch } = dispatchFetch('/api/artifacts/artifact-a/thumb?w=32')
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(request, { cache: 'no-cache' })
+    // Only the exact thumbnail route; the original stays no-store.
+    const nested = dispatchFetch('/api/artifacts/artifact-a/thumb/extra')
+    expect(nested.fetch).toHaveBeenCalledExactlyOnceWith(nested.request, { cache: 'no-store' })
+  })
 })

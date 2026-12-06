@@ -145,6 +145,12 @@ html[data-illustration] .home-suggestion > svg {
     background: var(--landscape-caption);
     pointer-events: none;
   }
+  /* The drawing gallery's heading scrolls over the fixed landscape. */
+  & [data-gallery-caption] {
+    border-radius: 8px;
+    background-color: var(--landscape-caption);
+    box-shadow: 0 0 0 4px var(--landscape-caption);
+  }
   & .home-disclaimer > span {
     border-radius: 8px;
     color: var(--color-fg-muted);

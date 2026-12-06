@@ -536,6 +536,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("GET", "/api/me/files/content", requireAuth(d, myFileContentHandler))
 	mux.handle("GET", "/api/me/storage", requireAuth(d, myStorageHandler))
 	mux.handle("GET", "/api/artifacts/:id", requireAuth(d, downloadArtifactHandler))
+	mux.handle("GET", "/api/artifacts/:id/thumb", requireAuth(d, artifactThumbHandler))
 
 	mux.handle("GET", "/api/kbs", requireAuth(d, requireKnowledgeBaseHandler(listKBsHandler)))
 	mux.handle("POST", "/api/kbs", requireAuth(d, requireKnowledgeBaseHandler(createKBHandler)))

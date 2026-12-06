@@ -487,9 +487,12 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
       ref={root}
       data-home-scene={scene}
       data-window-home
-      className="relative min-h-0 flex-1 flex flex-col overflow-y-auto overflow-x-hidden"
+      className="relative min-h-0 flex-1 flex flex-col overflow-hidden"
     >
+      {/* The illustration belongs to the window, not to the scrolled content:
+          it stays put while drawing mode scrolls down to the gallery. */}
       {scene !== 'plain' && <HomeSceneCanvas scene={scene} />}
+      <div data-home-scroll className="relative min-h-0 flex-1 flex flex-col overflow-y-auto overflow-x-hidden">
       <div data-window-home-actions className="absolute inset-x-3 top-1 z-20 flex items-center justify-between gap-2 max-sm:inset-x-2">
         <div className="flex min-w-0 items-center gap-1">
           {/* Mobile home: a compact, direct way to reach the navigation drawer. */}
@@ -619,6 +622,7 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
           </div>
         )}
       </div>}
+      </div>
     </div>
   )
 }

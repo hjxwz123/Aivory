@@ -620,6 +620,11 @@ func requestSignatureExempt(r *http.Request) bool {
 	if len(segments) == 3 && segments[0] == "documents" && segments[1] != "" && segments[2] == "content" {
 		return true
 	}
+	// Gallery thumbnails are <img> sources too; same session and ownership
+	// checks as the artifact itself.
+	if len(segments) == 3 && segments[0] == "artifacts" && segments[1] != "" && segments[2] == "thumb" {
+		return true
+	}
 	if len(segments) == 4 && segments[0] == "conversations" && segments[1] != "" &&
 		segments[2] == "sandbox" && segments[3] == "file" {
 		return true

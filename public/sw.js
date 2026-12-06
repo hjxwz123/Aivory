@@ -26,7 +26,10 @@ self.addEventListener('fetch', (event) => {
   // long upload or restore in respondWith(fetch(...)) makes it subject to the
   // service worker fetch-event deadline (five minutes in Chromium).
   if (event.request.method !== 'GET' || !privateResource) return
-  event.respondWith(fetch(event.request, { cache: 'no-store' }))
+  // Gallery thumbnails may stay in the HTTP cache, but every use revalidates
+  // with the server (ETag), which checks the session and ownership first.
+  const thumbnail = /^\/api\/artifacts\/[^/]+\/thumb$/.test(url.pathname)
+  event.respondWith(fetch(event.request, { cache: thumbnail ? 'no-cache' : 'no-store' }))
 })
 
 self.addEventListener('notificationclick', (event) => {

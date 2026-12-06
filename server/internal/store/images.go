@@ -145,6 +145,14 @@ type AdminImageArtifact struct {
 	CreatedAt         int64  `json:"created_at"`
 	// URL is filled by the handler = /api/artifacts/<id> (admin can view any).
 	URL string `json:"url,omitempty"`
+	// Width and Height come from the stored file's header, read by the handler,
+	// so galleries can reserve each tile's real shape before the image loads.
+	// ThumbURL is set alongside them when the server can make thumbnails.
+	Width    int    `json:"width,omitempty"`
+	Height   int    `json:"height,omitempty"`
+	ThumbURL string `json:"thumb_url,omitempty"`
+	// StoragePath stays on the server; handlers use it to read the dimensions.
+	StoragePath string `json:"-"`
 }
 
 // generatedImageArtifactPredicate is the common gallery boundary. Provenance
@@ -187,7 +195,7 @@ func listUserImageArtifacts(ctx context.Context, db *sql.DB, predicate string, a
 	}
 	args = append(args, limit, offset)
 	rows, err := db.QueryContext(ctx,
-		`SELECT a.id, m.conversation_id, COALESCE(c.title,''), a.message_id, a.filename, a.mime_type, a.size_bytes, a.created_at
+		`SELECT a.id, m.conversation_id, COALESCE(c.title,''), a.message_id, a.filename, a.mime_type, a.size_bytes, a.created_at, a.storage_path
 		 FROM artifacts a
 		 JOIN messages m ON m.id = a.message_id
 		 JOIN conversations c ON c.id = m.conversation_id
@@ -203,7 +211,7 @@ func listUserImageArtifacts(ctx context.Context, db *sql.DB, predicate string, a
 	out := []AdminImageArtifact{}
 	for rows.Next() {
 		var a AdminImageArtifact
-		if err := rows.Scan(&a.ID, &a.ConversationID, &a.ConversationTitle, &a.MessageID, &a.Filename, &a.MimeType, &a.SizeBytes, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.ConversationID, &a.ConversationTitle, &a.MessageID, &a.Filename, &a.MimeType, &a.SizeBytes, &a.CreatedAt, &a.StoragePath); err != nil {
 			return nil, err
 		}
 		out = append(out, a)

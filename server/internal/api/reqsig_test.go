@@ -312,6 +312,9 @@ func TestRequestSignatureExemptionsAreGETOnlyAndExplicit(t *testing.T) {
 	}{
 		{method: http.MethodGet, target: "/api/files/f1", want: true},
 		{method: http.MethodGet, target: "/api/artifacts/a1", want: true},
+		{method: http.MethodGet, target: "/api/artifacts/a1/thumb", want: true},
+		{method: http.MethodPost, target: "/api/artifacts/a1/thumb", want: false},
+		{method: http.MethodGet, target: "/api/artifacts/a1/thumb/extra", want: false},
 		{method: http.MethodGet, target: "/api/documents/d1/content", want: true},
 		{method: http.MethodGet, target: "/api/conversations/c1/sandbox/file", want: true},
 		// § AI PPT covers: an <img> cannot attach the proof, and the handler still

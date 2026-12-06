@@ -2147,6 +2147,11 @@ export interface ApiAdminImage {
   size_bytes: number
   created_at: number
   url: string
+  /** Pixel size read from the stored file; absent when the server cannot read it. */
+  width?: number
+  height?: number
+  /** Thumbnail route, present with width/height. Takes `?w=32` or `?w=512`. */
+  thumb_url?: string
 }
 
 /** Verify mode (§verify): one auditor finding, snake_case as it arrives on the
