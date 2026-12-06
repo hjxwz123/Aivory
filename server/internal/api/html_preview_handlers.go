@@ -33,7 +33,7 @@ func createHTMLPreviewShareHandler(d Deps, w http.ResponseWriter, r *http.Reques
 	}
 	share, err := store.CreateHTMLPreviewShare(r.Context(), d.DB, authUser(r).ID, input.HTML)
 	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusForbidden, errors.New("sharing is not allowed"))
+		writeError(w, http.StatusForbidden, errors.New("artifact publishing is not allowed"))
 		return
 	}
 	if err != nil {

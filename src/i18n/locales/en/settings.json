@@ -66,6 +66,7 @@
     "deleteConfirm": "Delete “{{title}}”? This permanently deletes the conversation and all its messages.",
     "revokeConfirm": "Revoke this public link? Others will lose access through this link. The original content will be kept.",
     "sharingDisabled": "Sharing is disabled for this account.",
+    "artifactsDisabled": "Publishing Artifacts is disabled for this account.",
     "untitledArtifact": "Untitled Artifact",
     "artifactSource": {
       "chat": "Chat",

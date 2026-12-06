@@ -42,6 +42,17 @@ describe('user group capabilities', () => {
     expect(userCan({ role: 'admin', permissions }, 'allow_ai_ppt')).toBe(true)
   })
 
+  it('keeps Artifact publishing apart from conversation sharing, following sharing only for older servers', () => {
+    const both = { ...DEFAULT_USER_PERMISSIONS }
+    expect(userCan({ role: 'user', permissions: { ...both, allow_sharing: false } }, 'allow_artifacts')).toBe(true)
+    expect(userCan({ role: 'user', permissions: { ...both, allow_artifacts: false } }, 'allow_artifacts')).toBe(false)
+    expect(userCan({ role: 'user', permissions: { ...both, allow_artifacts: false } }, 'allow_sharing')).toBe(true)
+    const { allow_artifacts: _omitted, ...older } = both
+    expect(userCan({ role: 'user', permissions: { ...older, allow_sharing: false } as typeof both }, 'allow_artifacts')).toBe(false)
+    expect(userCan({ role: 'user', permissions: older as typeof both }, 'allow_artifacts')).toBe(true)
+    expect(userCan({ role: 'admin', permissions: { ...both, allow_artifacts: false } }, 'allow_artifacts')).toBe(true)
+  })
+
   it('keeps administrator access independent of group restrictions', () => {
     expect(userCan({
       role: 'admin',

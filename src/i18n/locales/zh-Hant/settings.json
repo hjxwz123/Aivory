@@ -66,6 +66,7 @@
     "deleteConfirm": "刪除「{{title}}」？此操作將永久刪除對話及其所有訊息，無法復原。",
     "revokeConfirm": "撤銷此公開連結？其他人將無法再透過此連結存取，原始內容會保留。",
     "sharingDisabled": "此帳號的分享功能已停用。",
+    "artifactsDisabled": "此帳號的 Artifacts 發布功能已停用。",
     "untitledArtifact": "未命名 Artifact",
     "artifactSource": {
       "chat": "對話",

@@ -624,6 +624,8 @@ export interface ApiUserGroupPermissions {
   allow_skills: boolean
   allow_workspace_deletion: boolean
   allow_sharing: boolean
+  /** Publish Artifacts (HTML pages with public links); separate from conversation sharing. */
+  allow_artifacts: boolean
   allow_knowledge_bases: boolean
   allow_knowledge_base_sharing: boolean
   allow_file_upload: boolean

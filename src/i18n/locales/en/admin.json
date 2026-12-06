@@ -1465,6 +1465,8 @@
       "capabilities": "Capabilities",
       "sharing": "Share conversations",
       "sharingHint": "Create and manage public conversation links.",
+      "artifacts": "Publish Artifacts",
+      "artifactsHint": "Publish HTML pages as Artifacts with public links, in chat and work mode.",
       "knowledgeBases": "Use knowledge bases and projects",
       "knowledgeBasesHint": "Projects create a knowledge base automatically. Disabling this blocks project creation, project chats and access to personal, space and shared knowledge bases.",
       "knowledgeBaseSharing": "Share knowledge bases",

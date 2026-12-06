@@ -287,3 +287,48 @@ func TestMuxRestWildcard(t *testing.T) {
 		t.Fatal("plain patterns still match exactly")
 	}
 }
+
+// Publishing Artifacts has its own group permission, apart from conversation
+// sharing. Turning it off stops new Artifacts, hides published ones and tells
+// desktop work mode not to offer the tool.
+func TestWebArtifactPublishingFollowsItsOwnGroupPermission(t *testing.T) {
+	d, mx := newWebArtifactFixture(t)
+	mustExec(t, d.DB, `INSERT INTO user_groups(id,name,permissions) VALUES('artifact-group','Artifact group','{}')`)
+	mustExec(t, d.DB, `INSERT INTO users(id,email,password_hash,role,status,group_id) VALUES('artifact-member','member@example.test','h','user','active','artifact-group')`)
+	setPermissions := func(update func(*store.UserGroupPermissions)) {
+		next := store.DefaultUserGroupPermissions()
+		update(&next)
+		raw, _ := json.Marshal(next)
+		mustExec(t, d.DB, `UPDATE user_groups SET permissions=? WHERE id='artifact-group'`, string(raw))
+	}
+	publish := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		createWebArtifactHandler(d, rec, webArtifactRequest(t, "artifact-member", map[string]any{"paths": []string{"index.html"}}, []webArtifactUpload{{"index.html", "<h1>Hi</h1>"}}))
+		return rec
+	}
+
+	setPermissions(func(p *store.UserGroupPermissions) { p.AllowSharing = false })
+	rec := publish()
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("publish with sharing off: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var created map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := created["id"].(string)
+	if !workFeatures(context.Background(), d, "artifact-member")["artifacts"] {
+		t.Fatal("work mode lost Artifacts when only conversation sharing was off")
+	}
+
+	setPermissions(func(p *store.UserGroupPermissions) { p.AllowArtifacts = false })
+	if rec := publish(); rec.Code != http.StatusForbidden {
+		t.Fatalf("publish with Artifacts off: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := getArtifact(mx, "/api/public/web-artifacts/"+id+"/", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("published Artifact still served after revocation: status=%d", rec.Code)
+	}
+	if workFeatures(context.Background(), d, "artifact-member")["artifacts"] {
+		t.Fatal("work mode still offers Artifacts after revocation")
+	}
+}

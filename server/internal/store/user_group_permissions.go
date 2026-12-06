@@ -35,6 +35,7 @@ type UserGroupPermissions struct {
 	AllowSkills               bool                 `json:"allow_skills"`
 	AllowWorkspaceDeletion    bool                 `json:"allow_workspace_deletion"`
 	AllowSharing              bool                 `json:"allow_sharing"`
+	AllowArtifacts            bool                 `json:"allow_artifacts"`
 	AllowKnowledgeBases       bool                 `json:"allow_knowledge_bases"`
 	AllowKnowledgeBaseSharing bool                 `json:"allow_knowledge_base_sharing"`
 	AllowFileUpload           bool                 `json:"allow_file_upload"`
@@ -66,6 +67,7 @@ func DefaultUserGroupPermissions() UserGroupPermissions {
 		AllowSkills:               true,
 		AllowWorkspaceDeletion:    true,
 		AllowSharing:              true,
+		AllowArtifacts:            true,
 		AllowKnowledgeBases:       true,
 		AllowKnowledgeBaseSharing: true,
 		AllowFileUpload:           true,
@@ -137,6 +139,7 @@ func NormalizeUserGroupPermissions(raw json.RawMessage) (UserGroupPermissions, e
 		"allow_skills":                 &permissions.AllowSkills,
 		"allow_workspace_deletion":     &permissions.AllowWorkspaceDeletion,
 		"allow_sharing":                &permissions.AllowSharing,
+		"allow_artifacts":              &permissions.AllowArtifacts,
 		"allow_knowledge_bases":        &permissions.AllowKnowledgeBases,
 		"allow_knowledge_base_sharing": &permissions.AllowKnowledgeBaseSharing,
 		"allow_file_upload":            &permissions.AllowFileUpload,
@@ -152,6 +155,12 @@ func NormalizeUserGroupPermissions(raw json.RawMessage) (UserGroupPermissions, e
 		if err := decode(key, target); err != nil {
 			return UserGroupPermissions{}, ErrInvalidUserGroupPermissions
 		}
+	}
+	// Publishing Artifacts used to follow conversation sharing. A policy saved
+	// before it had its own switch keeps that behaviour until an administrator
+	// sets the switch.
+	if _, ok := fields["allow_artifacts"]; !ok {
+		permissions.AllowArtifacts = permissions.AllowSharing
 	}
 	var err error
 	if permissions.Prompts, err = normalizeResourceAccess(permissions.Prompts); err != nil {
@@ -251,6 +260,7 @@ func UserGroupPermissionsEqual(a, b UserGroupPermissions) bool {
 		a.AllowSkills == b.AllowSkills &&
 		a.AllowWorkspaceDeletion == b.AllowWorkspaceDeletion &&
 		a.AllowSharing == b.AllowSharing &&
+		a.AllowArtifacts == b.AllowArtifacts &&
 		a.AllowKnowledgeBases == b.AllowKnowledgeBases &&
 		a.AllowKnowledgeBaseSharing == b.AllowKnowledgeBaseSharing &&
 		a.AllowFileUpload == b.AllowFileUpload &&

@@ -40,7 +40,7 @@ let container: HTMLDivElement
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.clearAllMocks()
-  mocks.auth.user.id = 'owner'
+  mocks.auth.user = { id: 'owner', role: 'admin' }
   mocks.archived.mockReset().mockResolvedValue({ conversations: [{ id: 'archived-1', title: 'Archived conversation', updated_at: 1775001600 }], has_more: false })
   mocks.shared.mockReset().mockResolvedValue({ items: [{ id: 'sh_own', title: 'Shared conversation', created_at: 1775001600 }], has_more: false })
   mocks.html.mockReset().mockResolvedValue({ items: [{ id: 'hp_own', kind: 'legacy', title: '', source: 'chat', file_count: 1, size_bytes: 0, created_at: 1775001600, url: '/api/public/html-previews/hp_own' }], has_more: false })
@@ -110,6 +110,23 @@ describe('conversation and link settings', () => {
     await selectHTML()
     await click('settings:conversations.copyLink', 'html')
     expect(mocks.copy).toHaveBeenLastCalledWith(new URL('/api/public/html-previews/hp_own', window.location.origin).href)
+  })
+
+  it('shows each link tab its own disabled notice: conversation sharing and Artifacts are separate permissions', async () => {
+    const permissions = { allow_sharing: true, allow_artifacts: false }
+    Object.assign(mocks.auth.user, { role: 'user', permissions })
+    await render('links')
+    expect(section('shared').textContent).not.toContain('settings:conversations.sharingDisabled')
+    await selectHTML()
+    expect(section('html').textContent).toContain('settings:conversations.artifactsDisabled')
+
+    act(() => root.unmount())
+    root = createRoot(container)
+    Object.assign(permissions, { allow_sharing: false, allow_artifacts: true })
+    await render('links')
+    expect(section('shared').textContent).toContain('settings:conversations.sharingDisabled')
+    await selectHTML()
+    expect(section('html').textContent).not.toContain('Disabled')
   })
 
   it('loads only the selected link tab and ignores a delayed inactive list', async () => {

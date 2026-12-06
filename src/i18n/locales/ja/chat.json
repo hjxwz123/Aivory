@@ -538,7 +538,7 @@
     "previewLinkFailed": "Artifact を公開できませんでした",
     "mermaidFailed": "この図をレンダリングできませんでした — ソースを表示しています。",
     "artifactQuota": "ストレージが不足しているため Artifact を公開できません",
-    "artifactDisabled": "このアカウントでは公開リンクを作成できません"
+    "artifactDisabled": "このアカウントでは Artifacts を公開できません"
   },
   "diagram": {
     "title": "図",

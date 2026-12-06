@@ -547,7 +547,7 @@
     "previewLinkFailed": "Couldn’t publish the Artifact",
     "mermaidFailed": "Could not render this diagram — showing source.",
     "artifactQuota": "Not enough storage to publish this Artifact",
-    "artifactDisabled": "Your account can’t publish public links"
+    "artifactDisabled": "Your account can’t publish Artifacts"
   },
   "diagram": {
     "title": "Diagram",

@@ -266,6 +266,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
   const user = useAuth((s) => s.user)
   const meId = user?.id
   const canExportConversations = userCan(user, 'allow_conversation_export')
+  const canPublishArtifacts = userCan(user, 'allow_artifacts')
   const canSaveEdit = !readOnly && Boolean(onSaveEdit) && userCan(user, 'allow_message_editing')
   // readOnly (admin transcript viewer): there is no "me" perspective — keep the
   // classic role-based layout so mixed legacy/authored turns don't zigzag.
@@ -1013,7 +1014,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
                     live={Boolean(message.streaming)}
                     blockKeyPrefix={message.id}
                     allowGenerativeUI
-                    allowHtmlShare={!readOnly && !message.streaming}
+                    allowHtmlShare={!readOnly && !message.streaming && canPublishArtifacts}
                     citations={message.citations}
                     artifacts={message.artifacts}
                     onOpenDocumentCitation={readOnly ? undefined : openDocumentCitation}

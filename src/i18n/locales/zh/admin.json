@@ -1465,6 +1465,8 @@
       "capabilities": "功能权限",
       "sharing": "分享对话",
       "sharingHint": "创建和管理公开对话链接。",
+      "artifacts": "发布 Artifacts",
+      "artifactsHint": "把 HTML 页面发布成带公开链接的 Artifacts，对话模式和工作模式都适用。",
       "knowledgeBases": "使用知识库与项目",
       "knowledgeBasesHint": "项目会自动创建知识库。关闭后无法创建项目、使用项目对话或访问个人、空间及分享的知识库。",
       "knowledgeBaseSharing": "分享知识库",

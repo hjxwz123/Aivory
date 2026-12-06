@@ -66,6 +66,7 @@
     "deleteConfirm": "删除“{{title}}”？此操作将永久删除对话及其全部消息，无法撤销。",
     "revokeConfirm": "撤销此公开链接？其他人将无法再通过该链接访问，原始内容会保留。",
     "sharingDisabled": "账号的分享功能已禁用。",
+    "artifactsDisabled": "账号的 Artifacts 发布功能已禁用。",
     "untitledArtifact": "未命名 Artifact",
     "artifactSource": {
       "chat": "对话",

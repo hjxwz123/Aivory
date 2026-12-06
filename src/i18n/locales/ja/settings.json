@@ -66,6 +66,7 @@
     "deleteConfirm": "「{{title}}」を削除しますか？会話とすべてのメッセージが完全に削除されます。",
     "revokeConfirm": "この公開リンクを無効化しますか？他のユーザーはこのリンクからアクセスできなくなります。元の内容は保持されます。",
     "sharingDisabled": "このアカウントの共有機能は無効です。",
+    "artifactsDisabled": "このアカウントの Artifacts 公開機能は無効です。",
     "untitledArtifact": "無題の Artifact",
     "artifactSource": {
       "chat": "チャット",

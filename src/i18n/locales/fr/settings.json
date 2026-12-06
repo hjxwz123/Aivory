@@ -66,6 +66,7 @@
     "deleteConfirm": "Supprimer « {{title}} » ? La discussion et tous ses messages seront définitivement supprimés.",
     "revokeConfirm": "Révoquer ce lien public ? L'accès via ce lien sera supprimé. Le contenu original sera conservé.",
     "sharingDisabled": "Le partage est désactivé pour ce compte.",
+    "artifactsDisabled": "La publication d’Artifacts est désactivée pour ce compte.",
     "untitledArtifact": "Artifact sans titre",
     "artifactSource": {
       "chat": "Chat",

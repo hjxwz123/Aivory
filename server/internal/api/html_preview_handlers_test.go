@@ -85,7 +85,7 @@ func TestHTMLPreviewShareRejectsOversizedHTML(t *testing.T) {
 	}
 }
 
-func TestHTMLPreviewShareFollowsCurrentSharingPermission(t *testing.T) {
+func TestHTMLPreviewShareFollowsCurrentArtifactPermission(t *testing.T) {
 	db := openMigrated(t, filepath.Join(t.TempDir(), "html-preview-permission.db"))
 	defer db.Close()
 	permissions := store.DefaultUserGroupPermissions()
@@ -97,16 +97,28 @@ func TestHTMLPreviewShareFollowsCurrentSharingPermission(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create preview share: %v", err)
 	}
-	permissions.AllowSharing = false
-	revokedRaw, _ := json.Marshal(permissions)
-	mustExec(t, db, `UPDATE user_groups SET permissions=? WHERE id='preview-group'`, string(revokedRaw))
+	open := func() int {
+		req := httptest.NewRequest(http.MethodGet, "/api/public/html-previews/"+share.ID, nil)
+		req = req.WithContext(context.WithValue(req.Context(), pathCtxKey{}, map[string]string{"token": share.ID}))
+		rec := httptest.NewRecorder()
+		publicHTMLPreviewShareHandler(Deps{DB: db}, rec, req)
+		return rec.Code
+	}
+	setPermissions := func(update func(*store.UserGroupPermissions)) {
+		next := store.DefaultUserGroupPermissions()
+		update(&next)
+		raw, _ := json.Marshal(next)
+		mustExec(t, db, `UPDATE user_groups SET permissions=? WHERE id='preview-group'`, string(raw))
+	}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/public/html-previews/"+share.ID, nil)
-	req = req.WithContext(context.WithValue(req.Context(), pathCtxKey{}, map[string]string{"token": share.ID}))
-	rec := httptest.NewRecorder()
-	publicHTMLPreviewShareHandler(Deps{DB: db}, rec, req)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status=%d body=%s, want not found after permission revocation", rec.Code, rec.Body.String())
+	// Conversation sharing is a separate switch: turning it off leaves the page up.
+	setPermissions(func(p *store.UserGroupPermissions) { p.AllowSharing = false })
+	if code := open(); code != http.StatusOK {
+		t.Fatalf("status=%d, want the preview to stay up when only conversation sharing is off", code)
+	}
+	setPermissions(func(p *store.UserGroupPermissions) { p.AllowArtifacts = false })
+	if code := open(); code != http.StatusNotFound {
+		t.Fatalf("status=%d, want not found after the Artifacts permission is revoked", code)
 	}
 }
 

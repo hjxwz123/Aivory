@@ -24,6 +24,23 @@ func TestNormalizeUserGroupPermissionsDefaultsNewCapabilitiesForLegacyJSON(t *te
 		t.Fatalf("missing legacy fields did not retain permissive defaults: %+v", legacy)
 	}
 
+	// Artifacts followed conversation sharing before they had their own switch.
+	if legacy.AllowArtifacts {
+		t.Fatal("a legacy policy without sharing gained Artifact publishing")
+	}
+	sharingOnly, err := NormalizeUserGroupPermissions(json.RawMessage(`{"allow_sharing":true}`))
+	if err != nil || !sharingOnly.AllowArtifacts {
+		t.Fatalf("a legacy policy with sharing lost Artifact publishing: %+v %v", sharingOnly, err)
+	}
+	separate, err := NormalizeUserGroupPermissions(json.RawMessage(`{"allow_sharing":false,"allow_artifacts":true}`))
+	if err != nil || separate.AllowSharing || !separate.AllowArtifacts {
+		t.Fatalf("explicit Artifact permission was not kept apart from sharing: %+v %v", separate, err)
+	}
+	artifactsOff, err := NormalizeUserGroupPermissions(json.RawMessage(`{"allow_sharing":true,"allow_artifacts":false}`))
+	if err != nil || !artifactsOff.AllowSharing || artifactsOff.AllowArtifacts {
+		t.Fatalf("explicit allow_artifacts=false was not preserved: %+v %v", artifactsOff, err)
+	}
+
 	privateChatRestricted, err := NormalizeUserGroupPermissions(json.RawMessage(`{"allow_private_chat":false}`))
 	if err != nil {
 		t.Fatal(err)

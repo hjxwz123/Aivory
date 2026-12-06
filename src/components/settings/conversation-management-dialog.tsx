@@ -199,7 +199,8 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
   }
 
   const canDelete = userCan(user, 'allow_conversation_deletion')
-  const canShare = userCan(user, 'allow_sharing')
+  // Conversation links and Artifacts have separate group permissions.
+  const canShare = userCan(user, view === 'html' ? 'allow_artifacts' : 'allow_sharing')
 
   return (
     <SettingsSection id={`settings-conversations-${view}`}>
@@ -221,7 +222,7 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
         )}
         {view !== 'archived' && !canShare && (
           <SettingsBlock>
-            <p className="text-sm text-[var(--color-fg-muted)]">{t('settings:conversations.sharingDisabled')}</p>
+            <p className="text-sm text-[var(--color-fg-muted)]">{t(view === 'html' ? 'settings:conversations.artifactsDisabled' : 'settings:conversations.sharingDisabled')}</p>
           </SettingsBlock>
         )}
         {loading ? (

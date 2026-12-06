@@ -1465,6 +1465,8 @@
       "capabilities": "機能権限",
       "sharing": "会話を共有",
       "sharingHint": "公開会話リンクを作成、管理します。",
+      "artifacts": "Artifacts を公開",
+      "artifactsHint": "HTML ページを公開リンク付きの Artifacts として公開できます。チャットとワークモードの両方に適用されます。",
       "knowledgeBases": "ナレッジベースとプロジェクトの利用",
       "knowledgeBasesHint": "プロジェクトはナレッジベースを自動作成します。無効にするとプロジェクト作成、プロジェクトの会話、個人・スペース・共有ナレッジベースへのアクセスが禁止されます。",
       "knowledgeBaseSharing": "ナレッジベースを共有",

@@ -538,7 +538,7 @@
     "previewLinkFailed": "無法發布 Artifact",
     "mermaidFailed": "無法渲染該圖表，已顯示原始碼。",
     "artifactQuota": "儲存空間不足，無法發布 Artifact",
-    "artifactDisabled": "你的帳號不能發布公開連結"
+    "artifactDisabled": "你的帳號不能發布 Artifacts"
   },
   "diagram": {
     "title": "圖表",

@@ -30,7 +30,7 @@ type AdminHTMLPreviewShare struct {
 }
 
 func CreateHTMLPreviewShare(ctx context.Context, db *sql.DB, userID, html string) (*HTMLPreviewShare, error) {
-	allowed, err := conversationSharingAllowedForUser(ctx, db, userID)
+	allowed, err := artifactPublishingAllowedForUser(ctx, db, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func GetHTMLPreviewShare(ctx context.Context, db *sql.DB, token string) (*HTMLPr
 	if err != nil {
 		return nil, err
 	}
-	allowed, err := conversationSharingAllowedForUser(ctx, db, share.UserID)
+	allowed, err := artifactPublishingAllowedForUser(ctx, db, share.UserID)
 	if err != nil {
 		return nil, err
 	}

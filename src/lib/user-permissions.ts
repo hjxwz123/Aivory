@@ -8,6 +8,7 @@ export const DEFAULT_USER_PERMISSIONS: ApiUserGroupPermissions = {
   allow_skills: true,
   allow_workspace_deletion: true,
   allow_sharing: true,
+  allow_artifacts: true,
   allow_knowledge_bases: true,
   allow_knowledge_base_sharing: true,
   allow_file_upload: true,
@@ -24,6 +25,7 @@ export const DEFAULT_USER_PERMISSIONS: ApiUserGroupPermissions = {
 export type UserCapability = keyof Pick<
   ApiUserGroupPermissions,
   | 'allow_sharing'
+  | 'allow_artifacts'
   | 'allow_prompts'
   | 'allow_skills'
   | 'allow_workspace_deletion'
@@ -53,6 +55,8 @@ export function userPermissions(user?: Pick<ApiUser, 'role' | 'permissions'> | n
     prompts: user.permissions.prompts ?? DEFAULT_USER_PERMISSIONS.prompts,
     skills: user.permissions.skills ?? DEFAULT_USER_PERMISSIONS.skills,
     tools: user.permissions.tools ?? DEFAULT_USER_PERMISSIONS.tools,
+    // Older servers had no Artifacts switch: publishing followed sharing.
+    allow_artifacts: user.permissions.allow_artifacts ?? user.permissions.allow_sharing ?? true,
   }
 }
 

@@ -44,7 +44,7 @@ const (
 	webArtifactPublicPrefix     = "/api/public/web-artifacts/"
 )
 
-var errWebArtifactSharing = errors.New("sharing is not allowed")
+var errWebArtifactSharing = errors.New("artifact publishing is not allowed")
 
 // webArtifactTypes is the allowlist of servable files and the type each is
 // served as. Anything else is refused at upload, so the public route never

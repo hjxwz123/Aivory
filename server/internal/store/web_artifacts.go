@@ -71,10 +71,10 @@ func NewWebArtifactID() string { return WebArtifactIDPrefix + genToken() }
 
 // CreateWebArtifact records the files (in the owner's file space, checked
 // against the storage quota) and the Artifact that serves them, atomically.
-// It returns ErrNotFound when the owner's group may not publish links, and
+// It returns ErrNotFound when the owner's group may not publish Artifacts, and
 // ErrStorageQuotaExceeded when the files do not fit.
 func CreateWebArtifact(ctx context.Context, db *sql.DB, artifact WebArtifact, files []NewWebArtifactFile) (*WebArtifact, error) {
-	allowed, err := conversationSharingAllowedForUser(ctx, db, artifact.UserID)
+	allowed, err := artifactPublishingAllowedForUser(ctx, db, artifact.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func CreateWebArtifact(ctx context.Context, db *sql.DB, artifact WebArtifact, fi
 }
 
 // GetWebArtifact resolves a public token. Like the legacy previews, it hides
-// Artifacts whose owner's group can no longer publish links.
+// Artifacts whose owner's group can no longer publish them.
 func GetWebArtifact(ctx context.Context, db *sql.DB, id string) (*WebArtifact, error) {
 	var artifact WebArtifact
 	err := db.QueryRowContext(ctx,
@@ -148,7 +148,7 @@ func GetWebArtifact(ctx context.Context, db *sql.DB, id string) (*WebArtifact, e
 	if err != nil {
 		return nil, err
 	}
-	allowed, err := conversationSharingAllowedForUser(ctx, db, artifact.UserID)
+	allowed, err := artifactPublishingAllowedForUser(ctx, db, artifact.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +272,21 @@ func DeletePublishedArtifact(ctx context.Context, db *sql.DB, id, userID string)
 }
 
 // WebArtifactPublishingAllowed reports whether the member's group may publish
-// public links (the same switch as conversation sharing and HTML previews).
+// Artifacts (and the legacy HTML previews). It is its own group permission,
+// apart from conversation sharing.
 func WebArtifactPublishingAllowed(ctx context.Context, db *sql.DB, userID string) (bool, error) {
-	return conversationSharingAllowedForUser(ctx, db, userID)
+	return artifactPublishingAllowedForUser(ctx, db, userID)
+}
+
+// artifactPublishingAllowedForUser re-resolves the publisher's current group,
+// so turning the permission off also hides links published earlier.
+func artifactPublishingAllowedForUser(ctx context.Context, db *sql.DB, userID string) (bool, error) {
+	permissions, err := UserGroupPermissionsForUser(ctx, db, userID)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return permissions.AllowArtifacts, nil
 }

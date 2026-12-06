@@ -1465,6 +1465,8 @@
       "capabilities": "功能權限",
       "sharing": "分享對話",
       "sharingHint": "建立和管理公開對話連結。",
+      "artifacts": "發布 Artifacts",
+      "artifactsHint": "把 HTML 頁面發布成帶公開連結的 Artifacts，對話模式和工作模式都適用。",
       "knowledgeBases": "使用知識庫與專案",
       "knowledgeBasesHint": "專案會自動建立知識庫。關閉後無法建立專案、使用專案對話或存取個人、空間及分享的知識庫。",
       "knowledgeBaseSharing": "分享知識庫",

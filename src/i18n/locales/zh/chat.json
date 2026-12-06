@@ -538,7 +538,7 @@
     "previewLinkFailed": "无法发布 Artifact",
     "mermaidFailed": "无法渲染该图表，已显示源代码。",
     "artifactQuota": "存储空间不足，无法发布 Artifact",
-    "artifactDisabled": "你的账户不能发布公开链接"
+    "artifactDisabled": "你的账户不能发布 Artifacts"
   },
   "diagram": {
     "title": "图表",
