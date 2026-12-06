@@ -3691,6 +3691,11 @@ func (o *Orchestrator) Run(ctx context.Context, req RunRequest, onEvent func(Sse
 	if conv.WorkspaceID == "" {
 		persona = readUserPersona(ctx, o.db, req.UserID)
 	}
+	// Simple layout: the member asked for plain answers, so the inline UI guide
+	// is not offered (an explicitly selected UI skill still applies).
+	if presentationSkillsAllowed && userPrefersSimpleLayout(ctx, o.db, req.UserID) {
+		presentationSkillsAllowed = false
+	}
 
 	// 8. Skills for this model (§4.17). Native models get the slim index plus
 	//    the use_skill tool (progressive disclosure); prompt/none models can't

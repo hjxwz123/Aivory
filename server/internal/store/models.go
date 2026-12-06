@@ -519,6 +519,10 @@ type Conversation struct {
 	// the sidebar can label who started each shared conversation.
 	CreatorName   string `json:"creator_name,omitempty"`
 	CreatorAvatar string `json:"creator_avatar,omitempty"`
+	// Enriched for listings (not a column): whether an assistant reply is still
+	// being generated, so the sidebar can show progress for conversations that
+	// are not open in the browser. Nil (omitted) where it was not computed.
+	Generating *bool `json:"generating,omitempty"`
 	// Response-only marker: cancelling a new attachment must not discard an
 	// older reservation (and its restored files) reused by this create request.
 	DraftReused    bool                       `json:"draft_reused,omitempty"`

@@ -78,6 +78,7 @@ import actionStyles from './message-actions.module.css'
 import { ImageGenerating } from './image-generating'
 import { ResearchPanel } from './research-panel'
 import { CitationList } from './citation'
+import { SearchImages } from './search-images'
 import { VerifyBadge } from './verify-badge'
 import { ImageLightbox } from './image-lightbox'
 import { toast } from '@/hooks/use-toast'
@@ -1005,6 +1006,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
                     {t('message.refused')}
                   </div>
                 ) : null}
+                {message.citations?.length ? <SearchImages citations={message.citations} /> : null}
                 <div data-inline-msg={message.id} data-inline-role={message.role}>
                   <Markdown
                     content={message.content}

@@ -338,6 +338,12 @@
       "label": "Wrap code blocks by default",
       "body": "Wrap long code lines by default. You can still change wrapping for each code block."
     },
+    "answerLayout": {
+      "label": "Answer layout",
+      "body": "Smart shows charts, comparison cards, images and follow-up suggestions when they help. Simple keeps answers to text and tables.",
+      "smart": "Smart",
+      "simple": "Simple"
+    },
     "userMessageMarkdown": {
       "label": "Markdown in your messages",
       "body": "Render your sent messages with Markdown (code blocks, tables, math)."

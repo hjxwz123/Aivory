@@ -429,7 +429,9 @@
     "label": "Sources",
     "open": "Ouvrir la source",
     "openDocument": "Prévisualiser le document",
-    "fromDocuments": "depuis vos documents"
+    "fromDocuments": "depuis vos documents",
+    "summary_one": "{{count}} source",
+    "summary_other": "{{count}} sources"
   },
   "verify": {
     "verifying": "Vérification…",
@@ -566,6 +568,7 @@
     "search": "Rechercher",
     "resize": "Redimensionner la barre latérale",
     "replying": "L’IA répond",
+    "unreadReply": "Nouvelle réponse non lue",
     "actions": "Actions de la conversation",
     "rename": "Renommer",
     "renameTitle": "Renommer la conversation",
@@ -1374,7 +1377,17 @@
     "formMax": "Saisissez une valeur inférieure ou égale à {{value}}.",
     "formStep": "Utilisez des incréments de {{step}}.",
     "formTooLong": "Utilisez au maximum {{count}} caractères.",
-    "formInvalid": "Veuillez saisir une valeur valide."
+    "formInvalid": "Veuillez saisir une valeur valide.",
+    "suggestions": "Questions de suivi",
+    "compare": "Options comparées",
+    "recommended": "Recommandé",
+    "pros": "Points forts",
+    "cons": "Points faibles",
+    "gallery": "Images",
+    "galleryPosition": "Image {{index}} sur {{total}}",
+    "previousImage": "Image précédente",
+    "nextImage": "Image suivante",
+    "checklist": "Liste de contrôle"
   },
   "shareImage": {
     "asLink": "Partager par lien",

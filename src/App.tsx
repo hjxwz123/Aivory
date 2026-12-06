@@ -29,6 +29,7 @@ import { PanelFallback } from '@/components/ui/panel-fallback'
 import { DomainDataDialog } from '@/components/domain/domain-data-dialog'
 import { NotificationCenter } from '@/components/notifications/notification-center'
 import { startReplyNotifications } from '@/lib/reply-notifications'
+import { chatConversationIdFromPath, setViewingConversation, startConversationUnreadTracker } from '@/lib/conversation-activity'
 
 const Landing = lazy(() => import('@/pages/Landing'))
 const ChatLayout = lazy(() => import('@/pages/chat/ChatLayout'))
@@ -229,6 +230,9 @@ function AppContent() {
   const navigate = useNavigate()
   useEffect(() => startReplyNotifications(navigate), [navigate])
   const location = useLocation()
+  // Sidebar unread dots: a reply that finishes while its conversation is not on screen.
+  useEffect(() => startConversationUnreadTracker(), [])
+  useEffect(() => setViewingConversation(chatConversationIdFromPath(location.pathname)), [location.pathname])
   // §23: realtime notify stream (multi-device sync) + version detection.
   // Both are idempotent singletons; the realtime loop follows the
   // auth store on its own (connects after login, stops on logout).

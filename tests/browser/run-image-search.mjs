@@ -31,6 +31,10 @@ try {
       }
       return
     }
+    if (url.hostname === 'source.example.test') {
+      request.respond({ status: 404, contentType: 'text/plain', body: 'Missing' })
+      return
+    }
     if (url.pathname.startsWith('/api/')) {
       request.respond({ status: 200, contentType: 'application/json', body: '{}' })
       return
@@ -39,10 +43,13 @@ try {
   })
   await page.setCacheEnabled(false)
   const gallery = '[data-image-search-gallery]'
+  // Five usable pictures: "missing" fails directly and through the server, so the
+  // mosaic drops it and closes up around the other four.
   async function settled() {
     await page.waitForFunction(selector => {
-      const grid = document.querySelector(selector)
-      return grid && grid.querySelectorAll('img').length === 4 && [...grid.querySelectorAll('img')].every(img => img.complete && img.naturalWidth > 0) && grid.querySelector('[role="status"]')
+      const grid = document.querySelector(`${selector} .image-mosaic-grid`)
+      const images = grid ? [...grid.querySelectorAll('img')] : []
+      return grid?.getAttribute('data-count') === '4' && images.length === 4 && images.every(img => img.complete && img.naturalWidth > 0)
     }, {}, gallery)
   }
   const output = '/tmp/aivory-image-search-check'
@@ -51,44 +58,49 @@ try {
     await page.setViewport({ width, height: 900 })
     await page.goto(`${origin}/tests/browser/image-search-harness.html?locale=${locale}${dark ? '&dark' : ''}`)
     await settled()
-    assert.equal(await page.$$eval(`${gallery} li`, items => items.length), 5)
-    assert.equal(await page.$eval('[aria-expanded]', el => el.getAttribute('aria-expanded')), 'false')
-    assert.equal(await page.$(`${gallery} + [data-image-search-gallery]`), null)
+    assert.equal(await page.$$eval(`${gallery} .image-mosaic-tile`, tiles => tiles.length), 4)
+    assert.equal(await page.$eval('[data-sources] [aria-expanded]', el => el.getAttribute('aria-expanded')), 'false')
     assert.equal(await page.$('[data-case="ordinary"] [data-image-search-gallery]'), null)
     assert.equal(await page.$eval('html', el => el.scrollWidth <= el.clientWidth), true, `page overflow at ${width}`)
-    assert.equal(await page.$$eval(`${gallery} img`, images => images.every(img => {
+    assert.equal(await page.$$eval(`${gallery} .image-mosaic-tile img`, images => images.every(img => {
       const bounds = img.getBoundingClientRect()
       const parent = img.parentElement.getBoundingClientRect()
-      return bounds.width <= parent.width + 1 && bounds.height <= parent.height + 1 && getComputedStyle(img).objectFit === 'contain'
+      return Math.abs(bounds.width - parent.width) <= 1 && Math.abs(bounds.height - parent.height) <= 1 && getComputedStyle(img).objectFit === 'cover'
     })), true)
-    assert.match(await page.$eval(`${gallery} li:nth-child(4)`, el => el.textContent), locale === 'zh' ? /图片无法加载/ : /Image unavailable/)
+    assert.equal(await page.$eval(`${gallery} .image-mosaic-site > span:last-child`, el => el.textContent), 'source.example.test')
     await page.screenshot({ path: `${output}/${width}-${locale}${dark ? '-dark' : ''}.png`, fullPage: true })
   }
-  // Keyboard activation opens a real Radix preview; ESC closes it and restores focus.
-  await page.focus(`${gallery} li:first-child button`)
+  // Keyboard activation opens the viewer with the full image; ESC closes it and restores focus.
+  await page.focus(`${gallery} .image-mosaic-tile`)
   await page.keyboard.press('Enter')
-  await page.waitForSelector('[role="dialog"] img')
-  assert.equal(await page.$eval('[role="dialog"] img', img => img.getAttribute('src')), 'https://images.example.test/landscape.svg')
-  assert.equal(await page.$eval('[role="dialog"] a', link => link.href), 'https://source.example.test/gallery')
+  await page.waitForSelector('.image-viewer-stage img')
+  assert.equal(await page.$eval('.image-viewer-stage img', img => img.getAttribute('src')), 'https://images.example.test/landscape.svg')
+  assert.equal(await page.$eval('.image-viewer-meta a', link => link.href), 'https://source.example.test/gallery')
+  // Arrow keys wrap around (left from the first picture shows the last).
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForFunction(() => document.querySelector('.image-viewer-count')?.textContent === '4 / 4')
   await page.keyboard.press('Escape')
-  await page.waitForSelector('[role="dialog"]', { hidden: true })
-  await page.waitForFunction(selector => document.querySelector(`${selector} li:first-child button`) === document.activeElement && getComputedStyle(document.body).pointerEvents !== 'none', {}, gallery)
-  // A failed full-size preview falls back to a working thumbnail.
+  await page.waitForSelector('.image-viewer', { hidden: true })
+  await page.waitForFunction(selector => document.querySelector(`${selector} .image-mosaic-tile`) === document.activeElement && getComputedStyle(document.body).pointerEvents !== 'none', {}, gallery)
+  // A refused full-size picture falls back through the server to the thumbnail.
   failOriginal = true
-  await page.waitForFunction(() => document.activeElement?.closest('[data-image-search-gallery]') && !document.querySelector('[data-state="closed"][role="dialog"]'))
-  await page.click(`${gallery} li:nth-child(2) button`)
+  await page.click(`${gallery} .image-mosaic-tile:nth-child(2)`)
   await page.waitForFunction(() => {
-    const img = document.querySelector('[role="dialog"] img')
+    const img = document.querySelector('.image-viewer-stage img')
     return img?.getAttribute('src') === 'https://images.example.test/portrait-thumb.svg' && img.complete && img.naturalWidth > 0
   })
   await page.keyboard.press('Escape')
-  await page.waitForSelector('[role="dialog"]', { hidden: true })
+  await page.waitForSelector('.image-viewer', { hidden: true })
   failOriginal = false
+  // Sources expand into cards.
+  await page.click('[data-sources] [aria-expanded]')
+  await page.waitForFunction(() => document.querySelector('[data-sources] [aria-expanded]')?.getAttribute('aria-expanded') === 'true')
+  assert.ok(await page.$$eval('[data-sources] ol > li a', links => links.length >= 1))
   // The bundled desktop frontend uses the same external media URLs.
   await page.evaluateOnNewDocument(() => { window.aivoryDesktop = { serverBaseUrl: 'https://api.example.test', getInfo: async () => ({ version: 'test', platform: 'darwin' }) } })
   await page.goto(`${origin}/tests/browser/image-search-harness.html`)
   await settled()
-  assert.equal(await page.$eval(`${gallery} img`, img => img.src), 'https://images.example.test/landscape-thumb.svg')
+  assert.equal(await page.$eval(`${gallery} .image-mosaic-tile img`, img => img.src), 'https://images.example.test/landscape-thumb.svg')
   assert.ok(requests.some(request => request.path === '/fallback.svg'))
   assert.ok(requests.every(request => !request.path.includes('metadata-only') && !request.path.includes('ordinary-thumbnail')), 'ordinary metadata images were downloaded without being displayed')
   assert.ok(requests.every(request => !request.headers.referer), 'external images leaked a referrer')

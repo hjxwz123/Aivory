@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -62,5 +63,40 @@ describe('Markdown document citations', () => {
 
     expect(html).toContain('cite-marker cite-doc')
     expect(html).not.toContain('<button')
+  })
+})
+
+describe('Markdown web citations', () => {
+  const web = (index: number, url: string, title: string): Citation => ({ id: `w${index}`, index, title, url, domain: new URL(url).hostname, source: 'web' })
+  const render = (content: string, citations: Citation[]) => {
+    const root = document.createElement('div')
+    root.innerHTML = renderToStaticMarkup(createElement(Markdown, { content, citations }))
+    return root
+  }
+
+  it('shows adjacent web citations as one site pill with a count', () => {
+    const root = render('Maple season peaks in late November [1][2]. Arrive early [3] [3].', [
+      web(1, 'https://en.wikipedia.org/wiki/Kyoto', 'Kyoto'),
+      web(2, 'https://www.japan-guide.com/e/e3951.html', 'Autumn colors'),
+      web(3, 'https://www.bbc.co.uk/travel/kyoto', 'Crowds'),
+    ])
+    const pills = [...root.querySelectorAll<HTMLAnchorElement>('a.cite-pill')]
+    expect(pills.map((pill) => pill.textContent)).toEqual(['wikipedia+1', 'bbc'])
+    expect(pills[0].getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Kyoto')
+    expect(pills[0].getAttribute('rel')).toBe('noopener noreferrer')
+    expect(pills[0].getAttribute('title')).toBe('1. en.wikipedia.org — Kyoto\n2. www.japan-guide.com — Autumn colors')
+    expect(pills[1].dataset.citeIndexes).toBe('3')
+    expect(root.querySelector('.cite-marker')).toBeNull()
+  })
+
+  it('leaves unknown numbers and code alone and keeps document markers separate', () => {
+    const root = render('See [7] and `arr[1]`; mixed [1][2].', [
+      web(1, 'https://example.test/a', 'A'),
+      { id: 'd', index: 2, title: 'Notes.pdf', url: 'doc://f1', domain: '', source: 'document' },
+    ])
+    expect(root.textContent).toContain('See [7]')
+    expect(root.querySelector('code')?.textContent).toBe('arr[1]')
+    expect(root.querySelector('a.cite-pill')).toBeNull()
+    expect([...root.querySelectorAll('.cite-marker')].map((marker) => marker.textContent)).toEqual(['1', '2'])
   })
 })

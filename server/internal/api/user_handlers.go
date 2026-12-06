@@ -211,6 +211,9 @@ var settingsAllowlist = map[string]bool{
 	// Default speech recognition: "model" (the administrator's server-side
 	// service), "browser" (the browser's own engine) or "" (automatic).
 	"speech_recognition": true,
+	// Inline answer UI: "smart" (default) lets replies use interactive
+	// components; "simple" keeps replies to plain Markdown.
+	"answer_layout": true,
 }
 
 // updateMeSettingsHandler merges patch keys into settings.
@@ -232,6 +235,12 @@ func updateMeSettingsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	if value, exists := patch["reply_animation"]; exists {
 		animation, valid := value.(string)
 		if !valid || (animation != "paper-plane" && animation != "origami" && animation != "ink" && animation != "sprout" && animation != "orbit" && animation != "prism") {
+			writeError(w, http.StatusBadRequest, errInvalidInput)
+			return
+		}
+	}
+	if value, exists := patch["answer_layout"]; exists {
+		if value != "smart" && value != "simple" {
 			writeError(w, http.StatusBadRequest, errInvalidInput)
 			return
 		}

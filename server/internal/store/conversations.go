@@ -2505,3 +2505,43 @@ func deepestLeafFrom(ctx context.Context, q rowQueryer, convID, fromID string) (
 		current = child
 	}
 }
+
+// GeneratingConversationIDs reports which of the given conversations have an
+// assistant reply still streaming. Placeholders older than staleBefore (unix
+// seconds) are ignored: a crash can leave one behind until the next append
+// settles it, and it must not keep a spinner alive in the sidebar.
+func GeneratingConversationIDs(ctx context.Context, db *sql.DB, ids []string, staleBefore int64) (map[string]bool, error) {
+	out := map[string]bool{}
+	for start := 0; start < len(ids); start += 200 {
+		end := min(start+200, len(ids))
+		chunk := ids[start:end]
+		args := make([]any, 0, len(chunk)+1)
+		for _, id := range chunk {
+			args = append(args, id)
+		}
+		args = append(args, staleBefore)
+		rows, err := db.QueryContext(ctx,
+			`SELECT DISTINCT conversation_id FROM messages
+			  WHERE conversation_id IN (`+placeholders(len(chunk))+`)
+			    AND role='assistant' AND status='streaming' AND created_at>?`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[id] = true
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}

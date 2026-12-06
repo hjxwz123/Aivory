@@ -15,7 +15,7 @@ var generativeUIInstructions string
 const GenerativeUISkillID = "sk_generative_ui"
 const CatalogSkillCommandPrefix = "catalog:"
 
-const generativeUIDescription = "Proactively use the simplest inline UI when it improves readability, comparison, calculation, understanding, or interaction; keep code and HTML requests as ordinary copyable code."
+const generativeUIDescription = "Answer with interactive UI (option comparisons, charts, maps, image galleries, calculators, checklists and follow-up suggestions) whenever it makes the answer faster to understand or act on; keep code and copyable text as ordinary Markdown."
 
 // Retain only fingerprints for upgrading untouched defaults in existing databases.
 // The current prompt is the sole embedded instruction document.
@@ -39,6 +39,7 @@ var retiredGenerativeUIInstructionHashes = []string{
 	"2bb004ec29fa4fa750ddce1dc94167110568739ba977a1932642e5403c2fa8c1",
 	"3939ad12efe7f54cfd83a45d3c92aaf8f9481229bbd1a7a895cd593641f1507d",
 	"6bc4a585aea3b846b84fa24f09ac0427465af2097583d7d760afc1340ee5d1f0",
+	"dba9bbb7da3229b2678eeb0c76627e94fd7657d58884edfefc069fd4f3186997",
 }
 
 var retiredGenerativeUIDescriptionHashes = []string{
@@ -46,6 +47,7 @@ var retiredGenerativeUIDescriptionHashes = []string{
 	"f7762a30ebcb63402798ce6f4f5364b4f6ac52132a9e04a3364019d80c6aef03",
 	"f45798cf5a1d5bb7e6dc430cc3d0d9256499c6c3a8923c21b61eb28a391b53e5",
 	"f814aa1c192f81ad4900a22d9bb5593c247a9c36ada1d0b29df7ecb7c842991c",
+	"b48ee07a9e645789b4bc16dffb094298136c69841fcac069173ef8b4ebc316e4",
 }
 
 func builtinSkillFingerprint(value string) string {

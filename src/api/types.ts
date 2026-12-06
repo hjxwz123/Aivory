@@ -1863,6 +1863,8 @@ export interface ApiConversation {
   is_public?: boolean
   creator_name?: string
   creator_avatar?: string
+  /** Listings only: an assistant reply is still being generated. Absent on older servers. */
+  generating?: boolean
 }
 
 export type ApiBlockKind =

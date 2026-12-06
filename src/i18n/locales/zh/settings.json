@@ -337,6 +337,12 @@
       "label": "代码块默认自动换行",
       "body": "默认将超出宽度的代码自动折行，仍可在每个代码块中单独调整。"
     },
+    "answerLayout": {
+      "label": "回答布局",
+      "body": "智能：在有帮助时用图表、对比卡片、图片和追问建议来呈现回答。简洁：只用文字和表格。",
+      "smart": "智能",
+      "simple": "简洁"
+    },
     "userMessageMarkdown": {
       "label": "用户消息 Markdown",
       "body": "用 Markdown 渲染你发送的消息（含代码块、表格、公式）。"

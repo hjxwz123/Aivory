@@ -434,7 +434,9 @@
     "label": "Sources",
     "open": "Open source",
     "openDocument": "Preview document",
-    "fromDocuments": "from your documents"
+    "fromDocuments": "from your documents",
+    "summary_one": "{{count}} source",
+    "summary_other": "{{count}} sources"
   },
   "verify": {
     "verifying": "Verifying…",
@@ -574,6 +576,7 @@
     "search": "Search",
     "resize": "Resize sidebar",
     "replying": "AI is replying",
+    "unreadReply": "New reply you haven’t seen",
     "actions": "Conversation actions",
     "rename": "Rename",
     "renameTitle": "Rename conversation",
@@ -1382,7 +1385,17 @@
     "formMax": "Enter a value no greater than {{value}}.",
     "formStep": "Use increments of {{step}}.",
     "formTooLong": "Use no more than {{count}} characters.",
-    "formInvalid": "Please enter a valid value."
+    "formInvalid": "Please enter a valid value.",
+    "suggestions": "Follow-up questions",
+    "compare": "Options compared",
+    "recommended": "Recommended",
+    "pros": "Pros",
+    "cons": "Cons",
+    "gallery": "Images",
+    "galleryPosition": "Image {{index}} of {{total}}",
+    "previousImage": "Previous image",
+    "nextImage": "Next image",
+    "checklist": "Checklist"
   },
   "shareImage": {
     "asLink": "Share as link",

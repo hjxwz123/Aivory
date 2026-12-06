@@ -10,13 +10,14 @@ import WorkSidebar from '@/components/work/work-sidebar'
 import RemoteWorkSidebar from '@/components/work/remote-work-sidebar'
 
 const { local, remote } = vi.hoisted(() => ({
-  local: { sessions: [] as WorkSessionRow[], sessionsLoaded: true, unread: {}, init: vi.fn(), loadSessions: vi.fn(async () => {}) },
+  local: { sessions: [] as WorkSessionRow[], sessionsLoaded: true, unread: {} as Record<string, true>, views: {} as Record<string, { runStartedAt?: number }>, init: vi.fn(), loadSessions: vi.fn(async () => {}) },
   remote: { devices: [] as ApiDevice[], devicesLoaded: true, devicesFailed: false, sessions: {} as Record<string, ApiDeviceSession[]>,
-    loadDevices: vi.fn(async () => {}), loadSessions: vi.fn(async () => {}) },
+    unread: {} as Record<string, true>, loadDevices: vi.fn(async () => {}), loadSessions: vi.fn(async () => {}) },
 }))
 vi.mock('@/store/work', () => ({ useWork: Object.assign((select: (s: typeof local) => unknown) => select(local), { getState: () => local }) }))
 vi.mock('@/store/remote-work', () => ({
   useRemoteWork: Object.assign((select: (s: typeof remote) => unknown) => select(remote), { getState: () => remote }),
+  detailKey: (deviceId: string, sessionId: string) => `${deviceId}\u0000${sessionId}`,
   listenForDeviceUpdates: vi.fn(),
 }))
 vi.mock('@/components/sidebar/sidebar', () => ({
@@ -124,4 +125,30 @@ it('shows an active local library link only in the desktop work sidebar', async 
   expect(container.querySelector('a[href="/work/tools"]')?.getAttribute('aria-current')).toBe('page')
   await render(<RemoteWorkSidebar collapsed />, '/work')
   expect(container.textContent).not.toContain('library.title')
+})
+
+it('shows a spinner for running tasks and a bold title with a dot for unread ones', async () => {
+  local.sessions = [{ ...session('busy', 30, true), running: true }, session('done', 20, true), session('seen', 10, true)]
+  local.unread = { done: true }
+  await render(<WorkSidebar collapsed={false} />, '/work/seen')
+  const busy = container.querySelector('a[href="/work/busy"]')!
+  const done = container.querySelector('a[href="/work/done"]')!
+  expect(busy.querySelector('[role="status"] .animate-spin')).not.toBeNull()
+  expect(done.querySelector('[data-work-unread]')).not.toBeNull()
+  expect(done.querySelector('.font-semibold')?.textContent).toBe('done')
+  expect(container.querySelector('a[href="/work/seen"] [data-work-unread]')).toBeNull()
+  local.unread = {}
+
+  remote.devices = [{ id: 'studio', name: 'Studio', platform: 'darwin', app_version: '1.0.0', created_at: 1, last_seen_at: 2, session_count: 2, online: true }]
+  const row = (id: string, running: boolean): ApiDeviceSession => ({
+    id, title: id, workspace: '', scratch: true, running, message_count: 1, modified_at: 1, has_view: true, view_rev: 1, synced_at: 1,
+  })
+  remote.sessions = { studio: [row('busy', true), row('done', false)] }
+  remote.unread = { 'studio\u0000done': true }
+  await render(<RemoteWorkSidebar collapsed={false} />, '/work/studio')
+  expect(container.querySelector('a[href="/work/studio/busy"] [role="status"] .animate-spin')).not.toBeNull()
+  const remoteDone = container.querySelector('a[href="/work/studio/done"]')!
+  expect(remoteDone.querySelector('[data-work-unread]')).not.toBeNull()
+  expect(remoteDone.querySelector('.font-semibold')?.textContent).toBe('done')
+  remote.unread = {}
 })

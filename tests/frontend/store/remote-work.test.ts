@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiDevice, ApiDeviceSession } from '@/api/devices'
 
@@ -36,12 +37,32 @@ beforeEach(() => {
   calls.length = 0
   useAuth.setState({ user: { id: 'u1', email: 'a@example.test' } as never })
   listenForDeviceUpdates()
-  useRemoteWork.setState({ devices: [device()], devicesLoaded: true, devicesFailed: false, sessions: {}, details: {}, active: null })
+  localStorage.clear()
+  useRemoteWork.setState({ devices: [device()], devicesLoaded: true, devicesFailed: false, sessions: {}, details: {}, active: null, unread: {} })
   vi.useFakeTimers()
 })
 afterEach(() => { vi.useRealTimers() })
 
 describe('remote work store', () => {
+  it('marks a session unread when its run finishes off screen and clears it on open', async () => {
+    useRemoteWork.setState({ sessions: { 'dev-a': [session({ running: true })] } })
+    await useRemoteWork.getState().loadSessions('dev-a')
+    const key = detailKey('dev-a', 's1')
+    expect(useRemoteWork.getState().unread[key]).toBe(true)
+    expect(JSON.parse(localStorage.getItem('aivory.remoteWork.unread:u1') ?? '[]')).toEqual([key])
+    useRemoteWork.getState().setActive({ deviceId: 'dev-a', sessionId: 's1' })
+    expect(useRemoteWork.getState().unread[key]).toBeUndefined()
+    expect(localStorage.getItem('aivory.remoteWork.unread:u1')).toBe('[]')
+  })
+
+  it('does not mark the open session or a first listing as unread', async () => {
+    await useRemoteWork.getState().loadSessions('dev-a')
+    expect(useRemoteWork.getState().unread).toEqual({})
+    useRemoteWork.setState({ active: { deviceId: 'dev-a', sessionId: 's1' }, sessions: { 'dev-a': [session({ running: true })] } })
+    await useRemoteWork.getState().loadSessions('dev-a')
+    expect(useRemoteWork.getState().unread).toEqual({})
+  })
+
   it('stores a mirrored session and takes the online flag from it', async () => {
     await useRemoteWork.getState().loadSession('dev-a', 's1')
     const state = useRemoteWork.getState()

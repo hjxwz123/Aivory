@@ -3422,6 +3422,7 @@ export function toLocalConversation(c: ApiConversation): Conversation {
           quote: c.inline_quote ?? '',
         }
       : undefined,
+    generating: c.generating === true ? true : c.generating === false ? false : undefined,
     messages: [],
   }
 }
@@ -4020,6 +4021,7 @@ export function sameConvListShape(a: Conversation[], b: Conversation[]): boolean
       x.projectId !== y.projectId ||
       x.isPublic !== y.isPublic ||
       Boolean(x.inline) !== Boolean(y.inline) ||
+      x.generating !== y.generating ||
       x.messages.some((m) => m.streaming) !== y.messages.some((m) => m.streaming)
     ) {
       return false

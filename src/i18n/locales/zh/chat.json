@@ -429,7 +429,8 @@
     "label": "来源",
     "open": "打开来源",
     "openDocument": "预览文档",
-    "fromDocuments": "来自你的文档"
+    "fromDocuments": "来自你的文档",
+    "summary": "{{count}} 个来源"
   },
   "verify": {
     "verifying": "审校中…",
@@ -566,6 +567,7 @@
     "search": "搜索",
     "resize": "调整侧边栏宽度",
     "replying": "AI 正在回复",
+    "unreadReply": "有新的回复，尚未查看",
     "actions": "会话操作",
     "rename": "重命名",
     "renameTitle": "重命名会话",
@@ -1374,7 +1376,17 @@
     "formMax": "请输入不大于 {{value}} 的数值。",
     "formStep": "请按 {{step}} 的步长填写。",
     "formTooLong": "最多填写 {{count}} 个字符。",
-    "formInvalid": "请输入有效内容。"
+    "formInvalid": "请输入有效内容。",
+    "suggestions": "继续追问",
+    "compare": "方案对比",
+    "recommended": "推荐",
+    "pros": "优点",
+    "cons": "缺点",
+    "gallery": "图片",
+    "galleryPosition": "第 {{index}} 张，共 {{total}} 张",
+    "previousImage": "上一张",
+    "nextImage": "下一张",
+    "checklist": "清单"
   },
   "shareImage": {
     "asLink": "分享为链接",

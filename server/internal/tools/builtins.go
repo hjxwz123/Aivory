@@ -110,7 +110,7 @@ type webSearchTool struct {
 
 func (t *webSearchTool) Name() string { return toolnames.AivoryWebSearch }
 func (t *webSearchTool) Description() string {
-	return "Search the public web for information or existing photos. Use query for one search or queries to batch searches sharing the same filters. Returns source URLs with snippets and, when supplied by the backend, cleaned page content and image_url/thumbnail_url. When categories is available, use images for photos, portraits, places, products, or visual references; categories control retrieval only and do not automatically display a gallery. Ordinary search keeps thumbnail metadata without automatically displaying a gallery; set show_images=true only when retrieved visual references directly serve the requested answer. Leave it false for solving or grading uploaded questions; an image attachment does not imply a request for a gallery. Adapt available filters to the topic, freshness, and source-language needs; today's news benefits from news category and day time range when supported. Leave unnecessary filters unset. For insufficient results refine keywords, optional filters, or page within the call budget; preserve explicit constraints and verify dates."
+	return "Search the public web for information or existing photos. Use query for one search or queries to batch searches sharing the same filters. Returns source URLs with snippets and, when supplied by the backend, cleaned page content and image_url/thumbnail_url. When categories is available, use images for photos, portraits, places, products, or visual references; categories control retrieval only and do not automatically display a gallery. Ordinary search keeps thumbnail metadata without automatically displaying a gallery; set show_images=true only when retrieved visual references directly serve the requested answer, such as places, products, people, animals, food, artworks, designs or vehicles the user wants to see or choose between (results without a picture then get their page's preview image). Leave it false for solving or grading uploaded questions; an image attachment does not imply a request for a gallery. Adapt available filters to the topic, freshness, and source-language needs; today's news benefits from news category and day time range when supported. Leave unnecessary filters unset. For insufficient results refine keywords, optional filters, or page within the call budget; preserve explicit constraints and verify dates."
 }
 func (t *webSearchTool) InputSchema() json.RawMessage {
 	searcher := t.resolvedSearcher()
@@ -207,6 +207,9 @@ func (t *webSearchTool) Execute(ctx context.Context, input []byte, _ *llm.ToolCo
 	showImages := false
 	if in.ShowImages != nil {
 		showImages = *in.ShowImages
+	}
+	if showImages && len(citations) > 0 {
+		enrichSearchPreviewImages(ctx, citations)
 	}
 	for i := range citations {
 		if citations[i].ImageURL != "" || citations[i].ThumbnailURL != "" {

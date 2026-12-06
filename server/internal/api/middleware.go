@@ -635,5 +635,10 @@ func requestSignatureExempt(r *http.Request) bool {
 	if len(segments) == 3 && segments[0] == "me" && segments[1] == "ppt" && segments[2] == "resource" {
 		return true
 	}
+	// Web image proxy: loaded by <img> (no request proof), still session-only and
+	// limited to public raster images.
+	if len(segments) == 2 && segments[0] == "me" && segments[1] == "image-proxy" {
+		return true
+	}
 	return p == "/me/files/content"
 }

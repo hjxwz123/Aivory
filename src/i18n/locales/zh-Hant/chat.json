@@ -429,7 +429,8 @@
     "label": "來源",
     "open": "開啟來源",
     "openDocument": "預覽文件",
-    "fromDocuments": "來自你的文件"
+    "fromDocuments": "來自你的文件",
+    "summary": "{{count}} 個來源"
   },
   "verify": {
     "verifying": "審校中…",
@@ -566,6 +567,7 @@
     "search": "搜尋",
     "resize": "調整側邊欄寬度",
     "replying": "AI 正在回覆",
+    "unreadReply": "有新的回覆，尚未查看",
     "actions": "會話操作",
     "rename": "重新命名",
     "renameTitle": "重新命名會話",
@@ -1374,7 +1376,17 @@
     "formMax": "請輸入不大於 {{value}} 的數值。",
     "formStep": "請按 {{step}} 的步長填寫。",
     "formTooLong": "最多填寫 {{count}} 個字元。",
-    "formInvalid": "請輸入有效內容。"
+    "formInvalid": "請輸入有效內容。",
+    "suggestions": "繼續追問",
+    "compare": "方案比較",
+    "recommended": "推薦",
+    "pros": "優點",
+    "cons": "缺點",
+    "gallery": "圖片",
+    "galleryPosition": "第 {{index}} 張，共 {{total}} 張",
+    "previousImage": "上一張",
+    "nextImage": "下一張",
+    "checklist": "清單"
   },
   "shareImage": {
     "asLink": "分享為連結",

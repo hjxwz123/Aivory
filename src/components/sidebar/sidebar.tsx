@@ -111,6 +111,8 @@ import type { TFunction } from 'i18next'
 import type { Conversation } from '@/types/chat'
 import { isWorkPath } from '@/lib/app-paths'
 import { SidebarDisclosure } from './sidebar-disclosure'
+import { conversationRunning } from '@/lib/conversation-activity'
+import { useConversationUnread } from '@/store/conversation-unread'
 
 interface SidebarProps {
   variant?: 'desktop' | 'sheet'
@@ -119,15 +121,15 @@ interface SidebarProps {
 
 const groupOrder: DateBucket[] = ['today', 'yesterday', 'last_7', 'last_30', 'older']
 
+function isConversationStreaming(conversation: Conversation): boolean {
+  return conversationRunning(conversation) === true
+}
+
 // Desktop work mode chunks (absent from the web build).
 const DesktopWorkSidebar = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-sidebar')) : null
 // The web's work mode lists the account's desktop devices and their tasks.
 const RemoteWorkSidebar = __AIVORY_DESKTOP_AGENT__ ? null : lazy(() => import('@/components/work/remote-work-sidebar'))
 const DesktopModeSwitch = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/mode-switch')) : null
-
-function isConversationStreaming(conversation: Conversation): boolean {
-  return conversation.messages.some((message) => message.streaming)
-}
 
 export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
   const calendarDay = useLocalCalendarDay()
@@ -1221,7 +1223,9 @@ function ConversationItem({
   const destination = conversation.isDraft && conversation.draftScope
     ? conversation.projectId ? `/projects/${conversation.projectId}` : conversation.draftScope === 'draw' ? '/chat?mode=draw' : '/chat'
     : `/chat/${conversation.id}`
-  const streaming = isConversationStreaming(conversation)
+  const streaming = conversationRunning(conversation) === true
+  // A reply that finished while the member was elsewhere, until they open it.
+  const unread = useConversationUnread((s) => Boolean(s.unread[conversation.id])) && !active && !streaming
   const dragProps = isWorkspaceGuest ? undefined : reorder?.rowProps(conversation)
   const dragging = reorder?.draggedId === conversation.id
   const dropPosition = reorder?.dropTarget?.id === conversation.id ? reorder.dropTarget.position : null
@@ -1248,6 +1252,31 @@ function ConversationItem({
       setExporting(false)
     }
   }
+
+  // Running spinner / unread dot. Desktop shows it in the action menu's slot
+  // at the row's end and swaps it for the menu on hover; touch keeps the menu
+  // visible, so the status sits inline before it.
+  const status = streaming ? (
+    <span
+      role="status"
+      aria-label={t('sidebar.replying')}
+      title={t('sidebar.replying')}
+      data-conversation-running
+      className="inline-flex size-4 shrink-0 items-center justify-center text-[var(--color-accent)]"
+    >
+      <Loader2 size={12} className="animate-spin motion-reduce:animate-none" aria-hidden />
+    </span>
+  ) : unread ? (
+    <span
+      role="status"
+      aria-label={t('sidebar.unreadReply')}
+      title={t('sidebar.unreadReply')}
+      data-conversation-unread
+      className="inline-flex size-4 shrink-0 items-center justify-center"
+    >
+      <span aria-hidden className="size-2 rounded-full bg-[var(--color-accent)]" />
+    </span>
+  ) : null
 
   return (
     // data-conversation-id lets the sidebar scroll the active row into view when
@@ -1280,7 +1309,11 @@ function ConversationItem({
             title={displayTitle}
             className={cn(
               'min-w-0 flex-1 text-[13px] leading-5',
-              active ? 'text-[var(--color-fg)] font-medium' : 'text-[var(--color-fg-muted)] group-hover/conv:text-[var(--color-fg)]',
+              active
+                ? 'text-[var(--color-fg)] font-medium'
+                : unread
+                  ? 'text-[var(--color-fg)] font-semibold'
+                  : 'text-[var(--color-fg-muted)] group-hover/conv:text-[var(--color-fg)]',
             )}
           />
           {conversation.isDraft ? (
@@ -1293,15 +1326,7 @@ function ConversationItem({
           {nested && conversation.starred ? (
             <Star size={11} aria-hidden className="shrink-0 fill-current text-[var(--color-fg-subtle)]" />
           ) : null}
-          {streaming ? (
-            <span
-              role="status"
-              aria-label={t('sidebar.replying')}
-              className="inline-flex size-4 shrink-0 items-center justify-center text-[var(--color-fg-subtle)]"
-            >
-              <Loader2 size={12} className="animate-spin motion-reduce:animate-none" aria-hidden />
-            </span>
-          ) : null}
+          {dense ? status : null}
           {conversation.workspaceId && !conversation.isPublic ? (
             <Tooltip content={t('visibility.privateTooltip')}>
               <span
@@ -1326,6 +1351,16 @@ function ConversationItem({
             </span>
           ) : null}
         </Link>
+        {!dense && status && !dropPosition ? (
+          <span
+            className={cn(
+              'pointer-events-none absolute right-1.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center transition-opacity',
+              !isWorkspaceGuest && 'group-hover/conv:opacity-0 group-focus-within/conv:opacity-0 group-has-[[data-state=open]]/conv:opacity-0',
+            )}
+          >
+            {status}
+          </span>
+        ) : null}
         {dropPosition ? (
           <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[var(--color-accent)]" aria-hidden>
             {dropPosition === 'before' ? <ArrowUp size={14} /> : <ArrowDown size={14} />}

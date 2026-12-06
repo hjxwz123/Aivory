@@ -241,7 +241,7 @@ function SessionRow({ session, inFolder, active, onSelect, onRename, onDelete, o
           title={title}
           className={cn(
             'min-w-0 flex-1 truncate text-[13px] leading-5',
-            active ? 'font-medium text-[var(--color-fg)]' : unread ? 'font-medium text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)] group-hover/work:text-[var(--color-fg)]',
+            active ? 'font-medium text-[var(--color-fg)]' : unread ? 'font-semibold text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)] group-hover/work:text-[var(--color-fg)]',
           )}
         >
           {title}

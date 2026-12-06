@@ -8,7 +8,7 @@ import { SidebarNavItem } from '@/components/sidebar/sidebar'
 import { useOpenSettings } from '@/hooks/use-open-settings'
 import type { ApiDevice, ApiDeviceSession } from '@/api/devices'
 import { cn } from '@/lib/utils'
-import { listenForDeviceUpdates, useRemoteWork } from '@/store/remote-work'
+import { detailKey, listenForDeviceUpdates, useRemoteWork } from '@/store/remote-work'
 import { ModeSwitch } from './mode-switch'
 import { compactTime } from './work-format'
 import { workSidebarItems } from './work-sidebar-items'
@@ -209,6 +209,7 @@ function RemoteSessionRow({ deviceId, session, inFolder, active, onSelect }: { d
   const { t, i18n } = useTranslation('work')
   const title = session.title || t('session.untitled')
   const modified = new Date(session.modified_at || session.synced_at * 1000).toISOString()
+  const unread = useRemoteWork((s) => Boolean(s.unread[detailKey(deviceId, session.id)])) && !active && !session.running
   return (
     <Link
       to={remoteWorkPath(deviceId, session.id)}
@@ -221,12 +222,16 @@ function RemoteSessionRow({ deviceId, session, inFolder, active, onSelect }: { d
       )}
     >
       <span title={title} className={cn('min-w-0 flex-1 truncate text-[13px] leading-5',
-        active ? 'font-medium text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)] group-hover/work:text-[var(--color-fg)]')}>
+        active ? 'font-medium text-[var(--color-fg)]' : unread ? 'font-semibold text-[var(--color-fg)]' : 'text-[var(--color-fg-muted)] group-hover/work:text-[var(--color-fg)]')}>
         {title}
       </span>
       {session.running ? (
-        <span role="status" aria-label={t('sidebar.running')} className="inline-flex size-4 shrink-0 items-center justify-center text-[var(--color-accent)]">
+        <span role="status" aria-label={t('sidebar.running')} title={t('sidebar.running')} className="inline-flex size-4 shrink-0 items-center justify-center text-[var(--color-accent)]">
           <Loader2 size={12} aria-hidden className="animate-spin motion-reduce:animate-none" />
+        </span>
+      ) : unread ? (
+        <span role="status" data-work-unread aria-label={t('sidebar.unread')} title={t('sidebar.unread')} className="inline-flex size-4 shrink-0 items-center justify-center">
+          <span aria-hidden className="size-2 rounded-full bg-[var(--color-accent)]" />
         </span>
       ) : (
         <time dateTime={modified} className="shrink-0 text-[11.5px] tabular-nums text-[var(--color-fg-faint)] max-lg:hidden">

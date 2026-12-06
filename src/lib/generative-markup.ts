@@ -16,7 +16,8 @@ const presetComponents = new Set((
   'metric stats list ul ol li dl dt dd table caption colgroup col thead tbody tfoot tr th td link a button button-group ' +
   'form label field fieldset legend input textarea select option radio-group radio checkbox switch slider range rating ' +
   'progress meter gauge tabs tab accordion item details summary steps step timeline tooltip skeleton spinner empty ' +
-  'chart series point heatmap heat-row cell function curve parameter calculator output state cite map mapwidget map-widget map-point'
+  'chart series point heatmap heat-row cell function curve parameter calculator output state cite map mapwidget map-widget map-point ' +
+  'suggestions suggestion compare pros cons gallery checklist check'
 ).split(/\s+/))
 export const markupComponents = new Set([...presetComponents, ...markupSVGTags.keys()])
 const voidTags = new Set(['spacer', 'divider', 'separator', 'br', 'col', 'image', 'img', 'asyncimage', 'avatar', 'input', 'slider', 'range', 'progress', 'meter', 'gauge', 'metric', 'skeleton', 'spinner', 'point', 'cell', 'curve', 'parameter', 'output', 'state', 'cite'])

@@ -1349,6 +1349,45 @@ html[data-view-transition='private']::view-transition-new(root) {
   font-style: italic;
 }
 
+/* Inline source pills: adjacent web citations read as one quiet pill with the
+   site name and "+N" (the full list is in the tooltip and the sources panel). */
+.prose-aivory .cite-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 14em;
+  height: 1.45em;
+  margin: 0 1px 0 3px;
+  padding: 0 .55em;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-bg-muted);
+  color: var(--color-fg-muted);
+  font-size: .72em;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-decoration: none;
+  vertical-align: .12em;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.prose-aivory .cite-pill:hover {
+  background: var(--color-bg-subtle);
+  color: var(--color-fg);
+  text-decoration: none;
+}
+
+.prose-aivory .cite-pill:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 1px;
+}
+
+.prose-aivory .cite-pill-more {
+  color: var(--color-fg-subtle);
+}
+
 /* Inline citation markers (§ citations). A small sage superscript [n] placed
    right after the cited text; web sources link out, KB docs open a preview. */
 .prose-aivory .cite-marker {

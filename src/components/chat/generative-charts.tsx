@@ -14,6 +14,8 @@ export function PresetChart({ block, renderTable }: { block: ChartBlock; renderT
   const [showData, setShowData] = useState(false)
   const [hidden, setHidden] = useState<number[]>([])
   const [selected, setSelected] = useState({ index: 0, series: 0 })
+  // The readout appears once the reader points at, taps or keys through the data.
+  const [inspecting, setInspecting] = useState(false)
   const series = block.series.map((series, index) => ({ ...series, index }))
   const filteredSeries = series.filter(item => !hidden.includes(item.index))
   const visible = filteredSeries.length ? filteredSeries : [series[0]]
@@ -37,7 +39,7 @@ export function PresetChart({ block, renderTable }: { block: ChartBlock; renderT
   const activeSeries = visible.find(series => series.index === selected.series) ?? visible[0]
   const activeIndex = Math.min(selected.index, block.labels.length - 1)
   const format = (value: number) => formatValue(value, i18n.language)
-  const inspect = (index: number, series: number) => setSelected({ index, series })
+  const inspect = (index: number, series: number) => { setSelected({ index, series }); setInspecting(true) }
   const totals = circular ? block.series[0].values.reduce((sum, value) => sum + value, 0) : 0
   const table = useMemo<TableBlock>(() => ({
     type: 'table', columns: [t('generative.label'), ...block.series.flatMap(series => scatter ? [`${series.name} · ${block.xLabel || 'x'}`, `${series.name} · ${block.yLabel || 'y'}`] : [series.name])],
@@ -52,8 +54,16 @@ export function PresetChart({ block, renderTable }: { block: ChartBlock; renderT
     return `M${point(start, inner)} L${point(start, radius)} A${radius},${radius} 0 ${large} 1 ${point(end, radius)} L${point(end, inner)} A${inner},${inner} 0 ${large} 0 ${point(start, inner)} Z`
   }
 
-  return <figure data-generative-chart={block.kind} className="m-0 min-w-0 space-y-3">
-    {block.title && <figcaption className="text-sm font-medium">{block.title}</figcaption>}
+  return <figure data-generative-chart={block.kind} className="gui-chart m-0 min-w-0">
+    <div className="gui-chart-head">
+      {block.title ? <figcaption className="gui-chart-title">{block.title}</figcaption> : <span />}
+      <div className="gui-inspection" id={`${id}-value`} aria-live="polite" aria-atomic="true" data-idle={inspecting ? undefined : ''}>
+        <span>{block.labels[activeIndex]}</span>
+        {visible.length > 1 || !block.title ? <span>{activeSeries.name}</span> : null}
+        <strong>{format(activeSeries.values[activeIndex])}</strong>
+        {scatter && <span>{block.xLabel || 'x'} {format(activeSeries.xValues![activeIndex])}</span>}
+      </div>
+    </div>
     <div ref={ref} role="group" tabIndex={0} aria-label={block.title || t('generative.chart')} aria-describedby={`${id}-value ${id}-help`} className={`gui-plot rounded-lg ${visualFocus}`} onKeyDown={event => {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
       event.preventDefault()
@@ -83,14 +93,23 @@ export function PresetChart({ block, renderTable }: { block: ChartBlock; renderT
           </button>)}
         </div>
       </div> : horizontal ? <div className="max-h-80 overflow-y-auto overscroll-contain">
-        <svg viewBox={`0 0 ${width} ${Math.max(130, block.labels.length * 34 + 34)}`} style={{ height: Math.max(130, block.labels.length * 34 + 34) }} className="block w-full" aria-hidden>
+        <svg viewBox={`0 0 ${width} ${block.labels.length * 34 + 8}`} style={{ height: block.labels.length * 34 + 8 }} className="block w-full" aria-hidden>
           {block.labels.map((label, index) => {
-            const left = Math.min(110, width * .3), right = width - 10
+            const left = Math.min(110, width * .3), right = width - 56
             const hx = (value: number) => left + (value - min) / span * (right - left)
-            const rowY = 20 + index * 34
+            const rowY = 6 + index * 34
+            const thickness = Math.max(4, Math.min(12, 14 / visible.length))
             return <g key={index}>
-              <text x={left - 8} y={rowY + 8} textAnchor="end" fill="var(--color-fg-muted)" fontSize="11">{shortLabel(label, Math.max(6, Math.floor(left / 8)))}</text>
-              {visible.map((series, si) => <rect key={series.index} x={Math.min(hx(0), hx(series.values[index]))} y={rowY + si * 14 / visible.length} width={Math.abs(hx(series.values[index]) - hx(0))} height={Math.max(2, 14 / visible.length - 1)} rx="2" fill={palette[series.index % palette.length]} onPointerEnter={() => inspect(index, series.index)} onClick={() => inspect(index, series.index)}><title>{`${label} · ${series.name}: ${format(series.values[index])}`}</title></rect>)}
+              <text x={left - 10} y={rowY + 8} textAnchor="end" fill="var(--color-fg-muted)" fontSize="12">{shortLabel(label, Math.max(6, Math.floor(left / 8)))}</text>
+              {visible.map((series, si) => {
+                const top = rowY + 7 - visible.length * thickness / 2 + si * (thickness + 2)
+                const value = series.values[index]
+                return <g key={series.index} onPointerEnter={() => inspect(index, series.index)} onClick={() => inspect(index, series.index)}>
+                  {si === 0 && <rect x={left} y={top} width={right - left} height={thickness} rx={thickness / 2} fill="var(--gui-track)" />}
+                  <rect x={Math.min(hx(0), hx(value))} y={top} width={Math.max(thickness, Math.abs(hx(value) - hx(0)))} height={thickness} rx={thickness / 2} fill={palette[series.index % palette.length]} opacity={inspecting && (activeIndex !== index || activeSeries.index !== series.index) ? .55 : 1}><title>{`${label} · ${series.name}: ${format(value)}`}</title></rect>
+                  {visible.length === 1 && <text x={Math.max(hx(0), hx(value)) + 8} y={top + thickness / 2 + 4} fill="var(--color-fg)" fontSize="12" fontWeight="500" className="tabular-nums">{format(value)}</text>}
+                </g>
+              })}
             </g>
           })}
         </svg>
@@ -108,7 +127,7 @@ export function PresetChart({ block, renderTable }: { block: ChartBlock; renderT
               const pointProps = { onPointerEnter: () => inspect(index, series.index), onClick: () => inspect(index, series.index) }
               if (block.kind === 'bar' || stacked) {
                 const base = stacked ? visible.slice(0, si).reduce((sum, prior) => sum + (value >= 0 ? Math.max(0, prior.values[index]) : Math.min(0, prior.values[index])), 0) : 0
-                return <rect key={index} x={x(index) + (stacked ? -.5 : si - visible.length / 2) * barWidth} y={Math.min(y(base), y(base + value))} width={Math.max(1, barWidth - (stacked ? 0 : 2))} height={Math.abs(y(base + value) - y(base))} rx={stacked ? 0 : 2} fill="currentColor" {...pointProps}><title>{`${block.labels[index]} · ${series.name}: ${format(value)}`}</title></rect>
+                return <rect key={index} x={x(index) + (stacked ? -.5 : si - visible.length / 2) * barWidth} y={Math.min(y(base), y(base + value))} width={Math.max(1, barWidth - (stacked ? 0 : 3))} height={Math.abs(y(base + value) - y(base))} rx={stacked ? 0 : Math.min(5, barWidth / 3)} fill="currentColor" opacity={inspecting && activeIndex !== index ? .55 : 1} {...pointProps}><title>{`${block.labels[index]} · ${series.name}: ${format(value)}`}</title></rect>
               }
               return <circle key={index} cx={scatter ? realX(series.xValues![index]) : x(index)} cy={y(value)} r={activeIndex === index && activeSeries.index === series.index ? 5 : scatter ? 3.5 : 2.5} fill="currentColor" {...pointProps}><title>{`${block.labels[index]} · ${series.name}: ${format(value)}`}</title></circle>
             })}
@@ -118,19 +137,14 @@ export function PresetChart({ block, renderTable }: { block: ChartBlock; renderT
           : block.labels.map((label, index) => (index % every === 0 || index === block.labels.length - 1) && <text key={index} x={x(index)} y="228" textAnchor="middle" fill="var(--color-fg-muted)" fontSize="11">{shortLabel(label)}</text>)}
       </svg>}
     </div>
-    <div className="gui-inspection" id={`${id}-value`} aria-live="polite" aria-atomic="true">
-      <span className="font-medium text-[var(--color-fg)]">{block.labels[activeIndex]}</span>
-      <span>{activeSeries.name}: <strong className="font-medium tabular-nums text-[var(--color-fg)]">{format(activeSeries.values[activeIndex])}</strong></span>
-      {scatter && <span>{block.xLabel || 'x'}: {format(activeSeries.xValues![activeIndex])}</span>}
-    </div>
-    <div className="flex flex-wrap items-center gap-2">
-      {!circular && block.series.map((series, index) => <button key={index} type="button" aria-pressed={visible.some(item => item.index === index)} disabled={visible.length === 1 && visible[0].index === index} onClick={() => setHidden(current => current.includes(index) ? current.filter(item => item !== index) : [...current, index])} className={`gui-legend ${visualFocus}`}>
+    <div className="gui-chart-foot">
+      {(block.xLabel || block.yLabel) && <span className="gui-chart-axes">{[block.xLabel, block.yLabel].filter(Boolean).join(' · ')}</span>}
+      {!circular && block.series.length > 1 && block.series.map((series, index) => <button key={index} type="button" aria-pressed={visible.some(item => item.index === index)} disabled={visible.length === 1 && visible[0].index === index} onClick={() => setHidden(current => current.includes(index) ? current.filter(item => item !== index) : [...current, index])} className={`gui-legend ${visualFocus}`}>
         <span aria-hidden className="size-2 rounded-full" style={{ background: palette[index % palette.length] }} />{series.name}
       </button>)}
       <button type="button" className={`ml-auto ${visualButton}`} aria-expanded={showData} onClick={() => setShowData(current => !current)}>{t(showData ? 'generative.hideData' : 'generative.showData')}</button>
     </div>
     <p id={`${id}-help`} className="sr-only">{t('generative.chartKeyboard')}</p>
-    {(block.xLabel || block.yLabel) && <p className="m-0 text-xs text-[var(--color-fg-muted)]">{[block.xLabel, block.yLabel].filter(Boolean).join(' · ')}</p>}
     {showData && renderTable(table)}
   </figure>
 }

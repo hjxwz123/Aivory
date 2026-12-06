@@ -105,3 +105,20 @@ export function citationsInDisplayOrder(citations: readonly Citation[]): Citatio
     })
     .map(({ citation }) => citation)
 }
+
+export interface SearchResultImage { citation: Citation; original: string; thumbnail: string }
+
+/**
+ * Pictures from web results the model chose to show, in citation order, without
+ * repeats. Document sources and metadata-only thumbnails are left out.
+ */
+export function searchResultImages(citations: readonly Citation[]): SearchResultImage[] {
+  const seen = new Set<string>()
+  return citationsInDisplayOrder(citations).flatMap((citation): SearchResultImage[] => {
+    if (isDocumentCitation(citation) || citation.imageDisplay === false) return []
+    const original = safeSearchImageUrl(citation.imageUrl) || safeSearchImageUrl(citation.thumbnailUrl)
+    if (!original || seen.has(original)) return []
+    seen.add(original)
+    return [{ citation, original, thumbnail: safeSearchImageUrl(citation.thumbnailUrl) || original }]
+  })
+}

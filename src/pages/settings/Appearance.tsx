@@ -119,6 +119,13 @@ export default function Appearance() {
     })
   }
 
+  const answerLayout = useAuth((state) => state.user?.settings?.answer_layout === 'simple' ? 'simple' : 'smart')
+  function onChangeAnswerLayout(value: 'smart' | 'simple') {
+    void persistUserSettings({ answer_layout: value }).catch((e) => {
+      toast.error(t('common:actions.saveFailed'), e instanceof Error ? e.message : undefined)
+    })
+  }
+
   function onToggleUserMessageMarkdown(enabled: boolean) {
     setAppearance({ userMessageMarkdown: enabled })
     void persistUserSettings({ user_message_markdown: enabled })
@@ -294,6 +301,17 @@ export default function Appearance() {
       </SettingsSection>
 
       <SettingsSection title={t('appearance.conversation')}>
+        <SettingsRow label={t('appearance.answerLayout.label')} description={t('appearance.answerLayout.body')}>
+          <SegmentedControl
+            label={t('appearance.answerLayout.label')}
+            value={answerLayout}
+            options={[
+              { value: 'smart' as const, label: t('appearance.answerLayout.smart') },
+              { value: 'simple' as const, label: t('appearance.answerLayout.simple') },
+            ]}
+            onChange={onChangeAnswerLayout}
+          />
+        </SettingsRow>
         <SettingsRow label={t('appearance.userMessageMarkdown.label')} description={t('appearance.userMessageMarkdown.body')}>
           <Switch
             checked={appearance.userMessageMarkdown}

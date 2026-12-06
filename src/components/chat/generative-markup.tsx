@@ -1,5 +1,5 @@
 import { createElement, Fragment, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowUpDown, ImageOff, Loader2, Star } from '@/components/icons'
+import { AlertTriangle, ArrowDownRight, ArrowUpDown, ArrowUpRight, Check, CircleCheck, ImageOff, Info, Loader2, Minus, Star, X, XCircle } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { blockMarkdownToHtml, inlineMarkdownToHtml, type CiteRef } from '@/lib/markdown'
 import { dedentMarkupProse, evaluateMarkupExpression, hasBlockMarkupProse, mapMarkupExpressions, markupAttribute, markupBinding, markupElements, markupReply, markupText, spaceMarkupEmphasis, type MarkupDocument, type MarkupElement, type MarkupNode, type MarkupValue } from '@/lib/generative-markup'
@@ -12,6 +12,8 @@ import { Tooltip, TooltipProvider } from '@/components/ui/tooltip'
 import { GenerativeSVG } from './generative-svg'
 import { GenerativeMap } from './generative-map'
 import { continuousRadius } from '@/lib/continuous-corners'
+import { ResilientImage } from './resilient-image'
+import { MarkupChecklist, MarkupCompare, MarkupGallery, MarkupSuggestions } from './generative-markup-extras'
 
 const safeURL = (value: unknown) => {
   if (typeof value !== 'string') return undefined
@@ -72,7 +74,7 @@ function MarkupImage({ node, state }: { node: MarkupElement; state: Record<strin
   const style = layoutStyle(node, state)
   if (/^\d{1,2}(?:\.\d+)?\s*\/\s*\d{1,2}(?:\.\d+)?$/.test(ratio)) style.aspectRatio = ratio
   return <figure className={`gui-markup-image ${node.tag === 'avatar' ? 'gui-markup-avatar' : ''}`} style={style}>
-    {src && !failed ? <img src={src} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <span role="status"><ImageOff size={18} aria-hidden /><span>{src ? t('generative.imageFailed') : alt}</span></span>}
+    {src && !failed ? <ResilientImage src={src} alt={alt} onFailed={() => setFailed(true)} /> : <span role="status"><ImageOff size={18} aria-hidden /><span>{src ? t('generative.imageFailed') : alt}</span></span>}
     {markupAttribute(node, 'caption', state) && <figcaption>{scalar(markupAttribute(node, 'caption', state))}</figcaption>}
   </figure>
 }
@@ -129,6 +131,31 @@ function MarkupTable({ node, render, state }: { node: MarkupElement; render: (no
   </div>
 }
 
+/** Short controls written side by side in the source flow side by side on screen. */
+const flowTags = new Set(['button', 'link', 'a', 'badge', 'tag'])
+function groupInlineActions(nodes: MarkupNode[]): MarkupNode[] {
+  const out: MarkupNode[] = []
+  let run: MarkupNode[] = []
+  const flush = () => {
+    const elements = run.filter((node): node is MarkupElement => typeof node !== 'string')
+    if (elements.length) out.push({ tag: '__flow', attrs: {}, children: run })
+    else out.push(...run)
+    run = []
+  }
+  for (const node of nodes) {
+    const action = typeof node !== 'string' && flowTags.has(node.tag) && !(node.tag === 'button' && node.attrs.block)
+    if (action) run.push(node)
+    else if (typeof node === 'string' && !node.trim() && run.length) run.push(node)
+    else { flush(); out.push(node) }
+  }
+  flush()
+  return out
+}
+
+const trendIcons = { up: ArrowUpRight, down: ArrowDownRight, flat: Minus } as const
+const alertIcons: Record<string, typeof Info> = { success: CircleCheck, warning: AlertTriangle, danger: XCircle }
+const truthy = (value: MarkupValue | undefined) => value === true || value === 'true' || value === ''
+
 export function GenerativeMarkup({ document: doc, live, cites = [], renderBlock }: { document: MarkupDocument; live: boolean; cites?: CiteRef[]; renderBlock: (block: UIBlock) => ReactNode }) {
   const { t } = useTranslation('chat'), reply = useGenerativeReply(), id = useId()
   const [values, setValues] = useState<Record<string, MarkupValue>>({})
@@ -157,7 +184,7 @@ export function GenerativeMarkup({ document: doc, live, cites = [], renderBlock 
   }, markdown)
   const a = (node: MarkupElement, name: string) => markupAttribute(node, name, state)
   function render(nodes: MarkupNode[], path = 'root', inline = false): ReactNode {
-    return nodes.map((node, i) => {
+    return (inline ? nodes : groupInlineActions(nodes)).map((node, i) => {
       const key = `${path}-${i}`
       if (typeof node === 'string') {
         if (!node.trim()) return inline ? node : null
@@ -174,9 +201,57 @@ export function GenerativeMarkup({ document: doc, live, cites = [], renderBlock 
       const props = { style, 'data-tone': palette.has(color) ? color : undefined, 'data-border': a(node, 'border') ? '' : undefined, 'aria-label': scalar(a(node, 'aria-label')) || undefined }
       if (['chart', 'heatmap', 'gauge', 'function', 'calculator'].includes(tag)) {
         const block = markupPreset(node, state)
-        return <div key={key} className="gui-markup-visual">{block ? renderBlock(block) : <p role="status">{t(live ? 'generative.generating' : 'generative.invalid')}</p>}</div>
+        return <div key={key} className="gui-markup-visual" data-kind={tag}>{block ? renderBlock(block) : live
+          ? <div className="gui-markup-loading" role="status"><span className="sr-only">{t('generative.generating')}</span></div>
+          : <p role="status">{t('generative.invalid')}</p>}</div>
       }
       switch (tag) {
+        case '__flow': return <div key={key} className="gui-markup-flow">{children(true)}</div>
+        case 'suggestions': case 'suggestion': {
+          // Follow-ups belong to the latest reply only; older answers drop them.
+          if (!live && reply.status !== 'ready') return null
+          const items = (tag === 'suggestion' ? [node] : markupElements(node.children).filter(item => ['suggestion', 'button', 'item', 'li'].includes(item.tag)))
+            .map((item, n) => ({ key: `${key}-${n}`, label: render(item.children, `${key}-${n}`, true), prompt: markupReply(item, state) ?? markupText(item.children) }))
+            .filter(item => item.prompt)
+          return <MarkupSuggestions key={key} items={items} disabled={locked} onSend={prompt => void send(prompt)} />
+        }
+        case 'compare': {
+          const options = markupElements(node.children).filter(option => ['option', 'item', 'card'].includes(option.tag)).map((option, n) => ({
+            key: `${key}-${n}`,
+            title: scalar(a(option, 'title') ?? a(option, 'name') ?? a(option, 'label')) || String(n + 1),
+            subtitle: scalar(a(option, 'subtitle') ?? a(option, 'description')) || undefined,
+            badge: scalar(a(option, 'badge') ?? a(option, 'tag')) || undefined,
+            value: scalar(a(option, 'value') ?? a(option, 'price')) || undefined,
+            unit: scalar(a(option, 'unit')) || undefined,
+            image: safeURL(a(option, 'image') ?? a(option, 'src')),
+            recommended: truthy(a(option, 'recommended')),
+            body: option.children.some(child => typeof child !== 'string' || child.trim()) ? render(option.children, `${key}-${n}`) : null,
+          }))
+          return <MarkupCompare key={key} options={options} label={scalar(a(node, 'label') ?? a(node, 'title')) || undefined} />
+        }
+        case 'pros': case 'cons': {
+          const items = markupElements(node.children).filter(item => ['li', 'item'].includes(item.tag))
+          const Icon = tag === 'pros' ? Check : X
+          return <section {...props} className="gui-markup-proscons" data-kind={tag}>
+            <h4>{scalar(a(node, 'title') ?? a(node, 'label')) || t(`generative.${tag}`)}</h4>
+            {items.length ? <ul>{items.map((item, n) => <li key={n}><Icon size={14} aria-hidden />{scalar(a(item, 'label')) ? <span>{scalar(a(item, 'label'))}</span> : <span>{render(item.children, `${key}-${n}`, true)}</span>}</li>)}</ul> : children()}
+          </section>
+        }
+        case 'gallery': {
+          const images = markupElements(node.children).filter(item => ['image', 'img', 'asyncimage'].includes(item.tag)).flatMap(item => {
+            const src = safeURL(a(item, 'src') ?? a(item, 'url'))
+            return src ? [{ src, alt: scalar(a(item, 'alt') ?? a(item, 'caption')) || t('generative.image'), caption: scalar(a(item, 'caption')) || undefined, href: safeURL(a(item, 'href') ?? a(item, 'source')) }] : []
+          })
+          return <MarkupGallery key={key} images={images} label={scalar(a(node, 'title') ?? a(node, 'label')) || undefined} />
+        }
+        case 'checklist': {
+          const items = markupElements(node.children).filter(item => ['check', 'item', 'li'].includes(item.tag)).map((item, n) => ({
+            key: `${key}-${n}`, checked: truthy(a(item, 'checked')),
+            label: item.children.length ? render(item.children, `${key}-${n}`, true) : scalar(a(item, 'label')),
+          }))
+          return <MarkupChecklist key={`${key}-${items.length}`} title={scalar(a(node, 'title') ?? a(node, 'label')) || undefined} items={items} />
+        }
+        case 'check': return <Fragment key={key}>{children(true)}</Fragment>
         case 'state': return null
         case 'svg': return <GenerativeSVG key={key} node={node} state={state} text={value => expressionText(value, false)} />
         case 'map': case 'mapwidget': case 'map-widget': return <GenerativeMap key={key} node={node} state={state} render={(items, subpath) => render(items, `${key}-${subpath}`)} live={live} />
@@ -199,10 +274,25 @@ export function GenerativeMarkup({ document: doc, live, cites = [], renderBlock 
         case 'card': return <article {...props} className="gui-markup-card">{a(node, 'title') && <h3 className="gui-markup-heading">{scalar(a(node, 'title'))}</h3>}{children()}</article>
         case 'card-header': case 'card-content': case 'card-footer': return <div {...props} className={`gui-markup-${tag}`}>{children()}</div>
         case 'badge': case 'tag': return <span {...props} className="gui-markup-badge">{children(true)}</span>
-        case 'alert': case 'callout': return <aside {...props} className="gui-markup-alert" role="note">{a(node, 'title') && <strong>{scalar(a(node, 'title'))}</strong>}{children()}</aside>
+        case 'alert': case 'callout': {
+          const Icon = alertIcons[color] ?? Info
+          return <aside {...props} className="gui-markup-alert" role="note"><Icon size={16} aria-hidden className="gui-markup-alert-icon" /><div>{a(node, 'title') && <strong>{scalar(a(node, 'title'))}</strong>}{children()}</div></aside>
+        }
         case 'image': case 'img': case 'asyncimage': case 'avatar': return <MarkupImage key={`${key}-${scalar(a(node, 'src'))}`} node={node} state={state} />
         case 'figure': case 'figcaption': return createElement(tag, props, children())
-        case 'metric': return <dl {...props} className="gui-markup-metric"><dt>{scalar(a(node, 'label'))}</dt><dd>{scalar(a(node, 'value'))}{scalar(a(node, 'unit'))}</dd>{a(node, 'hint') && <dd className="gui-markup-hint">{scalar(a(node, 'hint'))}</dd>}</dl>
+        case 'metric': {
+          const delta = scalar(a(node, 'delta') ?? a(node, 'change'))
+          const declared = scalar(a(node, 'trend'))
+          const trend = (['up', 'down', 'flat'].includes(declared) ? declared : /^\s*\+/.test(delta) ? 'up' : /^\s*[-−]/.test(delta) ? 'down' : 'flat') as keyof typeof trendIcons
+          const TrendIcon = trendIcons[trend]
+          const good = scalar(a(node, 'positive')) === 'down' ? trend === 'down' : trend === 'up'
+          return <dl {...props} className="gui-markup-metric">
+            <dt>{scalar(a(node, 'label'))}</dt>
+            <dd className="gui-markup-metric-value">{scalar(a(node, 'value'))}{scalar(a(node, 'unit')) && <span>{scalar(a(node, 'unit'))}</span>}</dd>
+            {delta && <dd className="gui-markup-metric-delta" data-trend={trend} data-good={trend === 'flat' ? undefined : good ? 'true' : 'false'}><TrendIcon size={12} aria-hidden />{delta}</dd>}
+            {a(node, 'hint') && <dd className="gui-markup-hint">{scalar(a(node, 'hint'))}</dd>}
+          </dl>
+        }
         case 'table': return <MarkupTable key={key} node={node} render={(items, subpath, asInline) => render(items, `${key}-${subpath}`, asInline)} state={state} />
         case 'tr': return <tr {...props}>{children()}</tr>
         case 'colgroup': return <colgroup key={key} style={style} span={markupElements(node.children, 'col').length ? undefined : markupTableSpan(a(node, 'span'))}>{render(markupElements(node.children, 'col'), key)}</colgroup>
@@ -247,7 +337,7 @@ export function GenerativeMarkup({ document: doc, live, cites = [], renderBlock 
         case 'option': return <option key={key} value={scalar(a(node, 'value') ?? markupText(node.children))}>{expressionText(markupText(node.children), false)}</option>
         case 'radio-group': {
           const name = binding ?? key
-          return <fieldset {...props} className="gui-markup-radio-group" data-direction={a(node, 'direction') === 'row' ? 'row' : 'col'} disabled={!!a(node, 'disabled') || live || pending || sent}>
+          return <fieldset {...props} className="gui-markup-radio-group" data-variant={['cards', 'segmented'].includes(scalar(a(node, 'variant'))) ? scalar(a(node, 'variant')) : undefined} data-direction={a(node, 'direction') === 'row' ? 'row' : 'col'} disabled={!!a(node, 'disabled') || live || pending || sent}>
             <legend>{scalar(a(node, 'label') ?? a(node, 'title')) || <span className="sr-only">{name}</span>}</legend>
             {render(node.children.filter(child => typeof child === 'string' || child.tag !== 'radio'), `${key}-extra`)}
             {markupElements(node.children, 'radio').map((radio, n) => control(a(node, 'required') ? { ...radio, attrs: { ...radio.attrs, required: { literal: true } } } : radio, `${key}-${n}`, 'radio', name, value))}
@@ -282,8 +372,12 @@ export function GenerativeMarkup({ document: doc, live, cites = [], renderBlock 
     const checked = type === 'radio' ? scalar(value) === scalar(a(node, 'value')) : !!value
     return <label key={key} className={`gui-markup-choice ${type === 'switch' ? 'gui-markup-switch' : ''}`}><input type={type === 'radio' ? 'radio' : 'checkbox'} role={type === 'switch' ? 'switch' : undefined} name={`${id}-${binding ?? key}`} checked={checked} value={scalar(a(node, 'value'))} disabled={!!a(node, 'disabled') || live || pending || sent} required={!!a(node, 'required')} onChange={event => change(binding, type === 'radio' ? a(node, 'value') ?? '' : event.target.checked)} /><span>{node.children.length ? render(node.children, key, true) : scalar(a(node, 'label'))}</span></label>
   }
-  const hasReply = markupElementsDeep(doc.children).some(node => node.tag === 'form' || !!markupReply(node, state))
-  return <div className="gui-markup" aria-busy={pending}>{render(doc.children)}{hasReply && <p role="status" className={`gui-markup-feedback ${failed ? 'gui-markup-error' : ''}`}>{t(`generative.${failed ? 'formFailed' : pending ? 'formSending' : sent ? 'formSent' : live ? 'formStreaming' : reply.status === 'answered' ? 'formAnswered' : reply.status === 'readonly' || !reply.submit ? 'formReadonly' : 'formHint'}`)}</p>}</div>
+  // Forms explain how sending works; plain follow-up buttons speak only while
+  // something is happening, so an answer does not end in boilerplate.
+  const hasForm = markupElementsDeep(doc.children).some(node => node.tag === 'form')
+  const feedback = failed ? 'formFailed' : pending ? 'formSending' : sent ? 'formSent'
+    : !hasForm ? null : live ? 'formStreaming' : reply.status === 'answered' ? 'formAnswered' : reply.status === 'readonly' || !reply.submit ? 'formReadonly' : 'formHint'
+  return <div className="gui-markup" aria-busy={pending}>{render(doc.children)}{feedback && <p role="status" className={`gui-markup-feedback ${failed ? 'gui-markup-error' : ''}`}>{t(`generative.${feedback}`)}</p>}</div>
 }
 
 function markupElementsDeep(nodes: MarkupNode[]): MarkupElement[] { return markupElements(nodes).flatMap(node => [node, ...markupElementsDeep(node.children)]) }

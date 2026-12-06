@@ -429,7 +429,8 @@
     "label": "ソース",
     "open": "ソースを開く",
     "openDocument": "ドキュメントをプレビュー",
-    "fromDocuments": "あなたのドキュメントから"
+    "fromDocuments": "あなたのドキュメントから",
+    "summary": "{{count}} 件のソース"
   },
   "verify": {
     "verifying": "検証中…",
@@ -566,6 +567,7 @@
     "search": "検索",
     "resize": "サイドバーの幅を変更",
     "replying": "AI が返信中",
+    "unreadReply": "未読の新しい返信",
     "actions": "会話の操作",
     "rename": "名前を変更",
     "renameTitle": "会話の名前を変更",
@@ -1374,7 +1376,17 @@
     "formMax": "{{value}} 以下の値を入力してください。",
     "formStep": "{{step}} 刻みで入力してください。",
     "formTooLong": "{{count}} 文字以内で入力してください。",
-    "formInvalid": "有効な値を入力してください。"
+    "formInvalid": "有効な値を入力してください。",
+    "suggestions": "続けて質問",
+    "compare": "選択肢の比較",
+    "recommended": "おすすめ",
+    "pros": "長所",
+    "cons": "短所",
+    "gallery": "画像",
+    "galleryPosition": "{{total}} 枚中 {{index}} 枚目",
+    "previousImage": "前の画像",
+    "nextImage": "次の画像",
+    "checklist": "チェックリスト"
   },
   "shareImage": {
     "asLink": "リンクで共有",

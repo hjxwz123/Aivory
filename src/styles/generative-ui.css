@@ -1480,3 +1480,747 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- Intelligent UI refresh ------------------------------------------------
+ * Soft, borderless surfaces for anything the reader explores (charts, tables,
+ * metrics, options), quiet chips for follow-ups, and a short rise as each
+ * component arrives while the answer streams. */
+[data-generative-ui] {
+  --gui-panel: color-mix(in oklch, var(--color-bg-muted) 72%, var(--color-bg));
+  --gui-panel-strong: var(--color-bg-muted);
+  --gui-track: color-mix(in oklch, var(--color-fg) 7%, transparent);
+  --gui-radius: 16px;
+}
+
+@keyframes gui-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes gui-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -20% 0; }
+}
+
+[data-generative-markup] .gui-markup > :where(:not(.gui-markup-prose, .gui-markup-feedback)) {
+  animation: gui-rise 360ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+/* Widgets: chart, heatmap, gauge, calculator, function plot. */
+[data-generative-markup] .gui-markup-visual {
+  min-width: 0;
+  padding: 16px 18px 12px;
+  border-radius: var(--gui-radius);
+  background: var(--gui-panel);
+}
+
+[data-generative-markup] .gui-markup-visual :where(figcaption) {
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+[data-generative-markup] .gui-markup-loading {
+  height: 220px;
+  border-radius: 12px;
+  background: linear-gradient(100deg, var(--gui-track) 30%, color-mix(in oklch, var(--color-fg) 12%, transparent) 50%, var(--gui-track) 70%) 0 0 / 220% 100%;
+  animation: gui-shimmer 1.4s linear infinite;
+}
+
+[data-generative-ui] .gui-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-generative-ui] .gui-chart-head {
+  display: flex;
+  min-height: 24px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+[data-generative-ui] .gui-chart-title {
+  min-width: 0;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+[data-generative-ui] .gui-chart .gui-inspection {
+  min-height: 0;
+  justify-content: flex-end;
+  gap: 2px 8px;
+  text-align: right;
+  transition: opacity 160ms ease-out;
+}
+
+[data-generative-ui] .gui-chart .gui-inspection strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg);
+}
+
+[data-generative-ui] .gui-chart .gui-inspection[data-idle] {
+  opacity: 0;
+}
+
+[data-generative-ui] .gui-chart-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-height: 28px;
+}
+
+[data-generative-ui] .gui-chart-axes {
+  font-size: .75rem;
+  color: var(--color-fg-subtle);
+}
+
+/* Inline actions and follow-up chips. */
+[data-generative-markup] .gui-markup-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-generative-markup] .gui-markup-button {
+  border-radius: 999px;
+  padding: 7px 16px;
+}
+
+[data-generative-markup] .gui-markup-button-outline,
+[data-generative-markup] .gui-markup-button-secondary {
+  border-color: transparent;
+  background: var(--gui-panel-strong);
+  color: var(--color-fg);
+}
+
+[data-generative-markup] .gui-markup-button:hover:not(:disabled) {
+  opacity: 1;
+  filter: brightness(.97);
+}
+
+[data-generative-markup] .gui-markup-button-outline:hover:not(:disabled),
+[data-generative-markup] .gui-markup-button-secondary:hover:not(:disabled),
+[data-generative-markup] .gui-markup-button-ghost:hover:not(:disabled) {
+  filter: none;
+  background: color-mix(in oklch, var(--color-fg) 9%, var(--color-bg));
+}
+
+[data-generative-markup] .gui-markup-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+[data-generative-markup] .gui-markup-suggestion {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--gui-panel);
+  color: var(--color-fg);
+  font-size: .8125rem;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms ease-out, transform 160ms ease-out;
+}
+
+[data-generative-markup] .gui-markup-suggestion svg {
+  flex-shrink: 0;
+  color: var(--color-fg-subtle);
+  transition: transform 160ms ease-out, color 160ms ease-out;
+}
+
+[data-generative-markup] .gui-markup-suggestion:hover:not(:disabled) {
+  background: var(--gui-panel-strong);
+}
+
+[data-generative-markup] .gui-markup-suggestion:hover:not(:disabled) svg {
+  color: var(--color-accent);
+  transform: translate(1px, -1px);
+}
+
+/* Cards and alerts. */
+[data-generative-markup] .gui-markup-card {
+  border: 0;
+  border-radius: var(--gui-radius);
+  padding: 18px;
+  background: var(--gui-panel);
+}
+
+[data-generative-markup] .gui-markup-card :where(.gui-markup-metric, .gui-markup-suggestion, .gui-markup-option) {
+  background: var(--color-bg);
+}
+
+[data-generative-markup] .gui-markup-alert {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--gui-panel);
+  color: var(--color-fg);
+}
+
+[data-generative-markup] .gui-markup-alert > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+[data-generative-markup] .gui-markup-alert-icon {
+  flex-shrink: 0;
+  margin-top: 4px;
+  color: var(--color-fg-muted);
+}
+
+[data-generative-markup] .gui-markup-alert[data-tone] {
+  color: var(--color-fg);
+  background: color-mix(in oklch, var(--gui-alert, var(--color-fg)) 9%, var(--color-bg));
+}
+
+[data-generative-markup] .gui-markup-alert[data-tone] .gui-markup-alert-icon,
+[data-generative-markup] .gui-markup-alert[data-tone] strong {
+  color: var(--gui-alert);
+}
+
+[data-generative-markup] .gui-markup-alert[data-tone='info'] { --gui-alert: var(--gui-blue); }
+[data-generative-markup] .gui-markup-alert[data-tone='success'] { --gui-alert: var(--color-success); }
+[data-generative-markup] .gui-markup-alert[data-tone='warning'] { --gui-alert: var(--gui-amber); }
+[data-generative-markup] .gui-markup-alert[data-tone='danger'] { --gui-alert: var(--color-danger); }
+[data-generative-markup] .gui-markup-alert:is([data-tone='accent'], [data-tone='primary']) { --gui-alert: var(--color-accent); }
+[data-generative-markup] .gui-markup-alert:is([data-tone='muted'], [data-tone='secondary']) { --gui-alert: var(--color-fg-muted); }
+
+[data-generative-markup] .gui-markup-badge {
+  border-radius: 999px;
+  padding: 1px 9px;
+  background: var(--gui-panel-strong);
+  font-weight: 500;
+}
+
+[data-generative-markup] .gui-markup-badge[data-tone] {
+  background: color-mix(in oklch, currentColor 12%, var(--color-bg));
+}
+
+/* Metrics: grouped tiles with an optional change indicator. */
+[data-generative-markup] .gui-markup-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--gui-panel);
+}
+
+[data-generative-markup] .gui-markup-metric dt {
+  font-size: .75rem;
+}
+
+[data-generative-markup] .gui-markup-metric dd.gui-markup-metric-value {
+  margin: 2px 0 0;
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -.01em;
+}
+
+[data-generative-markup] .gui-markup-metric-value span {
+  margin-left: 3px;
+  font-size: .8125rem;
+  font-weight: 500;
+  color: var(--color-fg-muted);
+}
+
+[data-generative-markup] .gui-markup-metric dd.gui-markup-metric-delta {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 1px 7px 1px 5px;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-muted);
+  background: var(--gui-track);
+}
+
+[data-generative-markup] .gui-markup-metric dd.gui-markup-metric-delta[data-good='true'] {
+  color: var(--color-success);
+  background: color-mix(in oklch, var(--color-success) 12%, transparent);
+}
+
+[data-generative-markup] .gui-markup-metric dd.gui-markup-metric-delta[data-good='false'] {
+  color: var(--color-danger);
+  background: color-mix(in oklch, var(--color-danger) 11%, transparent);
+}
+
+[data-generative-markup] .gui-markup-metric dd.gui-markup-hint {
+  margin-top: 4px;
+  font-size: .75rem;
+}
+
+/* Tables: quiet header band, no frame; sorting appears on demand. */
+[data-generative-markup] .gui-markup-table {
+  border: 0;
+  border-radius: 12px;
+}
+
+[data-generative-markup] .gui-markup-table th {
+  background: var(--gui-panel);
+  color: var(--color-fg-muted);
+  font-size: .75rem;
+  font-weight: 500;
+}
+
+[data-generative-markup] .gui-markup-table thead tr:first-child > th:first-child { border-top-left-radius: 10px; }
+[data-generative-markup] .gui-markup-table thead tr:first-child > th:last-child { border-top-right-radius: 10px; }
+[data-generative-markup] .gui-markup-table thead tr:last-child > th:first-child { border-bottom-left-radius: 10px; }
+[data-generative-markup] .gui-markup-table thead tr:last-child > th:last-child { border-bottom-right-radius: 10px; }
+
+[data-generative-markup] .gui-markup-table thead :where(th) {
+  border-bottom: 0;
+}
+
+[data-generative-markup] .gui-markup-table tbody tr {
+  transition: background-color 120ms ease-out;
+}
+
+[data-generative-markup] .gui-markup-table tbody tr:hover > td {
+  background: color-mix(in oklch, var(--color-fg) 2.5%, transparent);
+}
+
+[data-generative-markup] .gui-markup-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-generative-markup] .gui-markup-table-sort {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  padding: 3px;
+  border-radius: 6px;
+  color: var(--color-fg-subtle);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+[data-generative-markup] .gui-markup-table th:is(:hover, :focus-within, [aria-sort='ascending'], [aria-sort='descending']) .gui-markup-table-sort {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  [data-generative-markup] .gui-markup-table-sort { opacity: .7; }
+}
+
+[data-generative-markup] .gui-markup-table > input {
+  margin: 0 0 8px;
+  max-width: 260px;
+}
+
+/* Steps and timelines: connected markers. */
+[data-generative-markup] .gui-markup-sequence {
+  gap: 0;
+}
+
+[data-generative-markup] .gui-markup-sequence > li {
+  position: relative;
+  gap: 14px;
+  padding-bottom: 18px;
+}
+
+[data-generative-markup] .gui-markup-sequence > li:last-child {
+  padding-bottom: 0;
+}
+
+[data-generative-markup] .gui-markup-sequence > li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 30px;
+  bottom: 4px;
+  left: 12.5px;
+  width: 1px;
+  background: var(--color-divider);
+}
+
+[data-generative-markup] .gui-markup-step-marker {
+  background: var(--color-accent-soft, var(--gui-panel-strong));
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+[data-generative-markup] .gui-markup-timeline .gui-markup-step-marker {
+  font-size: 0;
+}
+
+[data-generative-markup] .gui-markup-timeline .gui-markup-step-marker::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+[data-generative-markup] .gui-markup-sequence > li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+[data-generative-markup] .gui-markup-sequence > li > div > p {
+  color: var(--color-fg-muted);
+  font-size: .875rem;
+}
+
+/* Tabs as a segmented control. */
+[data-generative-markup] .gui-markup-tabs [role='tablist'] {
+  width: fit-content;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--gui-panel);
+}
+
+[data-generative-markup] .gui-markup-tabs [role='tab'] {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 9px;
+  font-weight: 500;
+  transition: background-color 160ms ease-out, color 160ms ease-out;
+}
+
+[data-generative-markup] .gui-markup-tabs [role='tab'][aria-selected='true'] {
+  color: var(--color-fg);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgb(0 0 0 / .06));
+}
+
+/* Choice cards and segmented radio groups. */
+[data-generative-markup] .gui-markup-radio-group[data-variant='cards'] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+[data-generative-markup] .gui-markup-radio-group[data-variant='cards'] > legend {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+}
+
+[data-generative-markup] .gui-markup-radio-group[data-variant='cards'] .gui-markup-choice {
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--gui-panel);
+  cursor: pointer;
+  transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+[data-generative-markup] .gui-markup-radio-group[data-variant='cards'] .gui-markup-choice:has(input:checked) {
+  background: color-mix(in oklch, var(--color-accent) 9%, var(--color-bg));
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+
+[data-generative-markup] .gui-markup-radio-group[data-variant='segmented'] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--gui-panel);
+}
+
+[data-generative-markup] .gui-markup-radio-group[data-variant='segmented'] > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+[data-generative-markup] .gui-markup-radio-group[data-variant='segmented'] .gui-markup-choice {
+  padding: 5px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+[data-generative-markup] .gui-markup-radio-group[data-variant='segmented'] .gui-markup-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-generative-markup] .gui-markup-radio-group[data-variant='segmented'] .gui-markup-choice:has(input:checked) {
+  background: var(--color-bg);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgb(0 0 0 / .06));
+  font-weight: 500;
+}
+
+[data-generative-markup] .gui-markup-radio-group[data-variant='segmented'] .gui-markup-choice:has(:focus-visible) {
+  outline: 2px solid var(--color-ring);
+}
+
+/* Compare: option cards side by side. */
+[data-generative-markup] .gui-markup-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+[data-generative-markup] .gui-markup-option {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  padding: 16px;
+  border-radius: var(--gui-radius);
+  background: var(--gui-panel);
+}
+
+[data-generative-markup] .gui-markup-option[data-recommended] {
+  background: color-mix(in oklch, var(--color-accent) 7%, var(--color-bg));
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--color-accent) 55%, transparent);
+}
+
+[data-generative-markup] .gui-markup-option-media {
+  margin: -16px -16px 2px;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--gui-track);
+}
+
+[data-generative-markup] .gui-markup-option-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+[data-generative-markup] .gui-markup-option-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-generative-markup] .gui-markup-option-titles {
+  min-width: 0;
+}
+
+[data-generative-markup] .gui-markup-option-titles h3 {
+  margin: 0;
+  font-size: .9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+[data-generative-markup] .gui-markup-option-titles p {
+  margin-top: 2px;
+  font-size: .8125rem;
+  color: var(--color-fg-muted);
+}
+
+[data-generative-markup] :is(.gui-markup-option-flag, .gui-markup-option-badge) {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: .6875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+[data-generative-markup] .gui-markup-option-flag {
+  color: var(--color-accent-fg, #fff);
+  background: var(--color-accent);
+}
+
+[data-generative-markup] .gui-markup-option-badge {
+  color: var(--color-fg-muted);
+  background: var(--gui-track);
+}
+
+[data-generative-markup] .gui-markup-option-value {
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-generative-markup] .gui-markup-option-value span {
+  margin-left: 3px;
+  font-size: .8125rem;
+  font-weight: 500;
+  color: var(--color-fg-muted);
+}
+
+[data-generative-markup] .gui-markup-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: .875rem;
+}
+
+/* Pros and cons. */
+[data-generative-markup] .gui-markup-proscons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-generative-markup] .gui-markup-proscons h4 {
+  margin: 0;
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--color-fg-muted);
+}
+
+[data-generative-markup] .gui-markup-proscons ul {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0;
+  list-style: none;
+}
+
+[data-generative-markup] .gui-markup-proscons li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+[data-generative-markup] .gui-markup-proscons li > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+[data-generative-markup] .gui-markup-proscons[data-kind='pros'] li > svg { color: var(--color-success); }
+[data-generative-markup] .gui-markup-proscons[data-kind='cons'] li > svg { color: var(--color-danger); }
+
+[data-generative-markup] .gui-markup-proscons .gui-markup-prose li {
+  display: list-item;
+}
+
+/* Checklist. */
+[data-generative-markup] .gui-markup-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: var(--gui-radius);
+  background: var(--gui-panel);
+}
+
+[data-generative-markup] .gui-markup-checklist > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+[data-generative-markup] .gui-markup-checklist h3 {
+  margin: 0;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+[data-generative-markup] .gui-markup-checklist-count {
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-muted);
+}
+
+[data-generative-markup] .gui-markup-checklist-bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--gui-track);
+}
+
+[data-generative-markup] .gui-markup-checklist-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: width 260ms cubic-bezier(.2, .8, .2, 1);
+}
+
+[data-generative-markup] .gui-markup-checklist ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  list-style: none;
+}
+
+[data-generative-markup] .gui-markup-checklist label {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+[data-generative-markup] .gui-markup-checklist label input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-generative-markup] .gui-markup-checkbox {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--color-fg) 28%, transparent);
+  color: var(--color-accent-fg, #fff);
+  transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+[data-generative-markup] .gui-markup-checklist label[data-checked] .gui-markup-checkbox {
+  background: var(--color-accent);
+  box-shadow: none;
+}
+
+[data-generative-markup] .gui-markup-checklist label[data-checked] .gui-markup-checklist-label {
+  color: var(--color-fg-muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklch, var(--color-fg) 35%, transparent);
+}
+
+[data-generative-markup] .gui-markup-checklist label:has(:focus-visible) {
+  outline: 2px solid var(--color-ring);
+}
+
+@container (max-width: 520px) {
+  [data-generative-markup] .gui-markup-visual { padding: 14px 14px 10px; }
+  [data-generative-markup] .gui-markup-compare { grid-template-columns: 1fr; }
+}

@@ -342,6 +342,9 @@ export interface Conversation {
   creatorId?: string
   /** Cursor (oldest loaded message id) for the next older page. */
   olderCursor?: string
+  /** From the server's listing: a reply is being generated. Only consulted
+   *  while the transcript is not loaded here (the live messages say so then). */
+  generating?: boolean
   messages: Message[]
 }
 

@@ -413,6 +413,9 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("POST", "/api/me/ppt/templates/:id/rename", requireAuth(d, aiPPTAuthorized(d, meAiPPTTemplateRenameHandler)))
 	mux.handle("DELETE", "/api/me/ppt/templates/:id", requireAuth(d, aiPPTAuthorized(d, meAiPPTTemplateDeleteHandler)))
 	mux.handle("GET", "/api/me/ppt/resource", requireAuth(d, aiPPTAuthorized(d, meAiPPTResourceHandler)))
+	// Web images that refuse cross-origin embedding (search results, answer images)
+	// are retried through the server; see meImageProxyHandler.
+	mux.handle("GET", "/api/me/image-proxy", requireAuth(d, meImageProxyHandler))
 	mux.handle("POST", "/api/me/ppt/tasks", requireAuth(d, aiPPTAuthorized(d, meAiPPTCreateTaskHandler)))
 	mux.handle("GET", "/api/me/ppt/decks", requireAuth(d, aiPPTAuthorized(d, meAiPPTDecksHandler)))
 	mux.handle("GET", "/api/me/ppt/decks/:id", requireAuth(d, aiPPTAuthorized(d, meAiPPTDeckHandler)))

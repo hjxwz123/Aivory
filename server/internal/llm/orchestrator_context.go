@@ -857,6 +857,21 @@ func readUserPersona(ctx context.Context, db *sql.DB, userID string) UserPersona
 	return p
 }
 
+// userPrefersSimpleLayout reports the member's "simple layout" choice: plain
+// Markdown replies without the inline UI guide. Any other value (or none)
+// keeps the default smart layout.
+func userPrefersSimpleLayout(ctx context.Context, db *sql.DB, userID string) bool {
+	if db == nil || strings.TrimSpace(userID) == "" {
+		return false
+	}
+	raw, err := store.GetUserSettingKey(ctx, db, userID, "answer_layout")
+	if err != nil || len(raw) == 0 {
+		return false
+	}
+	var value string
+	return json.Unmarshal(raw, &value) == nil && value == "simple"
+}
+
 // recentHistoryStrings returns up to n trailing "role: text" strings from the
 // message path, used to give the RAG query router conversational context.
 func recentHistoryStrings(msgs []store.Message, n int) []string {

@@ -1,6 +1,7 @@
 import { marked, type Token } from 'marked'
 import katex from 'katex'
 import { prepareGenerativeMarkup } from './generative-markup'
+import { siteShortName } from './site-icon'
 
 /**
  * Lightweight markdown configuration.
@@ -308,8 +309,21 @@ export function linkifyCitations(html: string, cites: CiteRef[]): string {
   const byIndex = new Map<number, CiteRef>()
   for (const c of cites) byIndex.set(c.index, c)
 
+  const isWebCite = (c: CiteRef | undefined): c is CiteRef => Boolean(c && !c.isDoc && /^https?:\/\//i.test(c.url))
+  // A run of adjacent web citations ("[1][3]") reads as one source pill with
+  // the first site's name and "+N" for the rest, as in mainstream search UIs.
+  const pill = (run: string): string | null => {
+    const indexes = [...new Set([...run.matchAll(/\[(\d{1,3})\]/g)].map((m) => Number(m[1])))]
+    const refs = indexes.map((n) => byIndex.get(n))
+    if (!refs.length || !refs.every(isWebCite)) return null
+    const first = refs[0] as CiteRef
+    const tip = escapeAttr(refs.map((c) => `${c!.index}. ${c!.domain ? c!.domain + ' — ' : ''}${c!.title}`).join('\n'))
+    const more = refs.length > 1 ? `<span class="cite-pill-more">+${refs.length - 1}</span>` : ''
+    return `<a class="cite-pill" href="${escapeAttr(first.url)}" target="_blank" rel="noopener noreferrer" title="${tip}" data-cite-indexes="${indexes.join(' ')}">${escapeHtml(siteShortName(first.domain || first.url))}${more}</a>`
+  }
+
   const transform = (text: string): string =>
-    text.replace(/\[(\d{1,3})\]/g, (full, d) => {
+    text.replace(/(?:\[\d{1,3}\]\s?)*\[\d{1,3}\]/g, (run) => pill(run) ?? run.replace(/\[(\d{1,3})\]/g, (full, d) => {
       const n = Number(d)
       const c = byIndex.get(n)
       if (!c) return full
@@ -323,7 +337,7 @@ export function linkifyCitations(html: string, cites: CiteRef[]): string {
         return `<sup class="cite-marker cite-doc"><button type="button" data-doc-citation-index="${n}" title="${title}" aria-label="${title}">${n}</button></sup>`
       }
       return `<sup class="cite-marker cite-doc" title="${escapeAttr(c.title)}">${n}</sup>`
-    })
+    }))
 
   let out = ''
   let last = 0

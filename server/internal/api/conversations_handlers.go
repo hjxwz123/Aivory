@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"aivory/server/internal/envcfg"
+	"aivory/server/internal/generationcfg"
 	"aivory/server/internal/llm"
 	"aivory/server/internal/msgcache"
 	"aivory/server/internal/store"
@@ -71,12 +72,34 @@ func listConversationsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	for i := range rows {
 		stripServerConvFields(&rows[i])
 	}
+	markGeneratingConversations(r.Context(), d, rows)
 	writeJSON(w, 200, map[string]any{
 		"conversations": rows,
 		"limit":         limit,
 		"offset":        offset,
 		"has_more":      len(rows) == limit,
 	})
+}
+
+// markGeneratingConversations flags listed conversations whose assistant reply
+// is still being generated (best effort: a failed lookup leaves them unflagged).
+func markGeneratingConversations(ctx context.Context, d Deps, rows []store.Conversation) {
+	if len(rows) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	staleBefore := time.Now().Add(-generationcfg.ProtectedDuration()).Unix()
+	generating, err := store.GeneratingConversationIDs(ctx, d.DB, ids, staleBefore)
+	if err != nil {
+		return
+	}
+	for i := range rows {
+		value := generating[rows[i].ID]
+		rows[i].Generating = &value
+	}
 }
 
 // stripServerConvFields zeroes conversation fields that are server-internal and

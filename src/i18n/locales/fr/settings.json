@@ -338,6 +338,12 @@
       "label": "Retour à la ligne du code par défaut",
       "body": "Renvoyer les longues lignes de code à la ligne par défaut. Chaque bloc reste réglable séparément."
     },
+    "answerLayout": {
+      "label": "Mise en page des réponses",
+      "body": "Intelligente : graphiques, cartes de comparaison, images et suggestions de suivi quand c’est utile. Simple : texte et tableaux uniquement.",
+      "smart": "Intelligente",
+      "simple": "Simple"
+    },
     "userMessageMarkdown": {
       "label": "Markdown dans vos messages",
       "body": "Affiche vos messages en Markdown (blocs de code, tableaux, formules)."

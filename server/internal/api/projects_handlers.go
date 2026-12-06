@@ -289,6 +289,7 @@ func getProjectHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		docs, _ = store.ListDocumentsForUser(r.Context(), d.DB, "kb", p.KBID, u.ID)
 	}
 	convs, _ := store.ListConversations(r.Context(), d.DB, u.ID, p.ID, "active", projectDetailConversationsPageSize, 0)
+	markGeneratingConversations(r.Context(), d, convs)
 	writeJSON(w, 200, map[string]any{
 		"project":       project,
 		"documents":     userDocuments(docs),

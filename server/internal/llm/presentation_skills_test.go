@@ -264,3 +264,28 @@ func TestPresentationSkillPromptLocalization(t *testing.T) {
 		})
 	}
 }
+
+func TestPresentationSkillHonorsSimpleLayout(t *testing.T) {
+	o, provider, model, conversation, _, db := setupToolRouteTest(t)
+	bindPresentationTestSkill(t, db, model.ID)
+	if _, err := store.UpdateUserSettings(t.Context(), db, conversation.UserID, map[string]any{"answer_layout": "simple"}); err != nil {
+		t.Fatal(err)
+	}
+	provider.routeResponse = "0"
+	runToolRouteTurn(t, o, model.ID, conversation.ID, RunRequest{ToolMode: ToolModeEnabled, UserText: "Compare these plans"})
+	if len(provider.mainRequests) != 1 {
+		t.Fatalf("main requests = %d", len(provider.mainRequests))
+	}
+	request := provider.mainRequests[0]
+	if strings.Contains(request.SystemPrompt, "PRESENTATION_BODY") || strings.Contains(request.SystemPrompt, generativeUIOutputContract) {
+		t.Fatal("simple layout still offered the inline UI guide")
+	}
+
+	if _, err := store.UpdateUserSettings(t.Context(), db, conversation.UserID, map[string]any{"answer_layout": "smart"}); err != nil {
+		t.Fatal(err)
+	}
+	runToolRouteTurn(t, o, model.ID, conversation.ID, RunRequest{ToolMode: ToolModeEnabled, UserText: "Compare these plans again"})
+	if len(provider.mainRequests) != 2 || !strings.Contains(provider.mainRequests[1].SystemPrompt, "PRESENTATION_BODY") {
+		t.Fatal("smart layout lost the inline UI guide")
+	}
+}
