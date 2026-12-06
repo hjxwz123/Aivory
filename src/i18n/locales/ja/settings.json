@@ -11,7 +11,6 @@
     "about": "について",
     "work": "仕事",
     "devices": "デバイス",
-    "connectors": "コネクタ",
     "memory": "作業メモリ",
     "extensions": "拡張機能"
   },
@@ -533,46 +532,5 @@
       "ask": "毎回確認",
       "full": "フルアクセス"
     }
-  },
-  "connectors": {
-    "title": "コネクタ",
-    "intro": "普段使う業務・開発サービスを Aivory につなぎます。接続すると、チャットで Agent がそのツールを使えます（デスクトップの作業モードはコネクタをこのコンピューターに別途インストールします）。認証情報はサーバーに保存され、あなた自身のリクエストにのみ使われます。",
-    "search": "コネクタを検索",
-    "loadFailed": "コネクタを読み込めませんでした。後でもう一度お試しください。",
-    "noMatch": "一致するコネクタはありません。",
-    "connected": "接続済み",
-    "more": "その他のコネクタ",
-    "official": "公式",
-    "needsAttention": "要確認",
-    "connectedTools": "接続済み · {{count}} 個のツール",
-    "notConnected": "未接続",
-    "manage": "管理",
-    "connect": "接続",
-    "connectedWithError": "保存しましたが、まだツール一覧を取得できません。認証情報を確認してください。",
-    "connectedToast": "{{name}} を接続しました",
-    "connectFailed": "接続できませんでした",
-    "disconnected": "接続を解除しました",
-    "disconnectFailed": "接続を解除できませんでした",
-    "usableIn": "チャットで使えます。",
-    "getCredential": "認証情報を取得",
-    "optional": "（任意）",
-    "hide": "非表示",
-    "show": "表示",
-    "privacy": "認証情報はサーバーに暗号化して保存され、誰にも表示されず、デスクトップアプリにも送られません。",
-    "disconnect": "接続を解除",
-    "docs": "ドキュメント",
-    "reconnect": "再接続",
-    "updateCredential": "認証情報を更新",
-    "categories": {
-      "label": "カテゴリ",
-      "all": "すべて",
-      "docs": "ドキュメント",
-      "office": "ワークプレイス",
-      "dev": "開発",
-      "life": "生活",
-      "custom": "カスタム"
-    },
-    "customTitle": "自分の MCP サービスを追加",
-    "customBody": "リモート MCP に対応した任意のサービスを接続できます。リソースライブラリに保存され、チャットで使えます。"
   }
 }

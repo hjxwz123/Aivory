@@ -693,6 +693,9 @@ func Migrate(db *sql.DB) error {
 	if err := dropLegacyChunkEmbeddingColumn(db); err != nil {
 		return fmt.Errorf("drop legacy chunks.embedding column: %w", err)
 	}
+	if err := dropRetiredConnectorTables(db); err != nil {
+		return fmt.Errorf("drop retired connector tables: %w", err)
+	}
 	// Indexes that depend on additively-added columns must run AFTER the ALTERs
 	// above (on an existing DB the CREATE TABLE is a no-op, so the column only
 	// exists once the ALTER has run). Kept out of the schema file for that reason.
@@ -953,8 +956,19 @@ func Migrate(db *sql.DB) error {
 		backfillUserOnboarded(db)
 		_, _ = db.Exec(`INSERT INTO settings(key, value) VALUES('user_onboarded_backfill_v1', '1') ON CONFLICT(key) DO NOTHING`)
 	}
-	if err := SeedBuiltinMCPConnectors(context.Background(), db); err != nil {
-		return err
+	return nil
+}
+
+// dropRetiredConnectorTables removes the account connector tables. Connectors
+// now exist only in desktop work mode, installed on the computer. The personal
+// MCP services members created through them stay in user_mcp_servers and keep
+// working in chat; only the templates and the link rows go. The link table
+// references the templates, so it is dropped first.
+func dropRetiredConnectorTables(db *sql.DB) error {
+	for _, table := range []string{"user_connectors", "mcp_connectors"} {
+		if _, err := db.Exec(`DROP TABLE IF EXISTS ` + table); err != nil {
+			return fmt.Errorf("drop %s: %w", table, err)
+		}
 	}
 	return nil
 }

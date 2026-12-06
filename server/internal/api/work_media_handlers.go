@@ -106,6 +106,14 @@ func workImageGenerationAvailable(ctx context.Context, d Deps, userID string) bo
 	return true
 }
 
+// listWorkToolsHandler tells desktop work mode which server-backed built-ins
+// (artifacts, image generation) the member's group offers. MCP services and
+// skills stay in chat mode: work mode installs its own on the computer and
+// receives none of the account's, administrator or personal.
+func listWorkToolsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"features": workFeatures(r.Context(), d, authUser(r).ID)})
+}
+
 // workFeatures tells the desktop which server-backed tools to offer.
 func workFeatures(ctx context.Context, d Deps, userID string) map[string]bool {
 	artifacts, _ := store.WebArtifactPublishingAllowed(ctx, d.DB, userID)

@@ -103,7 +103,6 @@ const UserFiles = lazy(() => import('@/pages/files/UserFiles'))
 const SkillsPrompts = lazy(() => import('@/pages/library/SkillsPrompts'))
 const AdminTools = lazy(() => import('@/pages/admin/AdminTools'))
 const AdminMCP = lazy(() => import('@/pages/admin/AdminMCP'))
-const AdminConnectors = lazy(() => import('@/pages/admin/AdminConnectors'))
 const AdminWorkModels = lazy(() => import('@/pages/admin/AdminWorkModels'))
 const AdminWorkUsage = lazy(() => import('@/pages/admin/AdminWorkUsage'))
 const AdminAudio = lazy(() => import('@/pages/admin/AdminAudio'))
@@ -373,7 +372,6 @@ function AppContent() {
               <Route path="feedback" element={<AdminFeedback />} />
               <Route path="tools" element={<AdminTools />} />
               <Route path="mcp" element={<AdminMCP />} />
-              <Route path="connectors" element={<AdminConnectors />} />
               <Route path="work-models" element={<AdminWorkModels />} />
               <Route path="audio" element={<AdminAudio />} />
               <Route path="ai-ppt" element={<AdminAiPPT />} />
@@ -404,7 +402,7 @@ function AppContent() {
         </RouteErrorBoundary>
         {/* Portaled dialog floating above whatever the Routes rendered; renders
             nothing while closed (tab chunks stay unloaded until first open). */}
-        <SettingsDialog inDesktopWork={__AIVORY_DESKTOP_AGENT__ && isWorkPath(location.pathname) && Boolean(window.aivoryDesktop?.agent)} />
+        <SettingsDialog />
         <CommandMenu />
         <SetPasswordGate />
         <WelcomeCard />

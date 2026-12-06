@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import SettingsDialog from '@/pages/settings/SettingsLayout'
-import { useSettingsModal } from '@/store/settings-modal'
+import { normalizeSettingsTab, useSettingsModal } from '@/store/settings-modal'
 
 vi.mock('react-i18next', async (load) => ({
   ...await load<typeof import('react-i18next')>(),
@@ -33,18 +33,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('shows account connectors in conversation settings and hides the tab in desktop work settings', async () => {
+// Connectors live only in desktop work mode (installed on the computer); the
+// account settings have no connectors tab, in the web app or the desktop app.
+it('has no account connectors tab', async () => {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   try {
-    useSettingsModal.getState().openSettings('connectors')
+    useSettingsModal.getState().openSettings('account')
     await act(async () => root.render(<SettingsDialog />))
-    expect(document.querySelector('[data-settings-tab="connectors"]')?.getAttribute('aria-current')).toBe('page')
-
-    await act(async () => root.render(<SettingsDialog inDesktopWork />))
-    expect(document.querySelector('[data-settings-tab="connectors"]')).toBeNull()
     expect(document.querySelector('[data-settings-tab="account"]')?.getAttribute('aria-current')).toBe('page')
+    expect(document.querySelector('[data-settings-tab="connectors"]')).toBeNull()
+    expect(normalizeSettingsTab('connectors')).toBe('account')
   } finally {
     act(() => root.unmount())
     container.remove()

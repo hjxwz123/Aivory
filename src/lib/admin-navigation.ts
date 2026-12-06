@@ -133,7 +133,6 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
         keywords: ['web search', 'code', 'function calling', '联网', '搜索', '代码', '函数调用'],
       },
       { to: '/admin/mcp', labelKey: 'admin:mcp.title', defaultLabel: 'MCP services', keywords: ['mcp', 'server', 'integration', '集成'] },
-      { to: '/admin/connectors', labelKey: 'admin:connectors.title', defaultLabel: 'Connectors', keywords: ['connector', 'mcp', '连接器', '腾讯文档', '钉钉', '飞书', '企业微信'] },
       {
         to: '/admin/documents',
         labelKey: 'admin:documents.title',

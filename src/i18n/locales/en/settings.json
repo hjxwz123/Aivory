@@ -11,7 +11,6 @@
     "about": "About",
     "work": "Work",
     "devices": "Devices",
-    "connectors": "Connectors",
     "memory": "Work memory",
     "extensions": "Extensions"
   },
@@ -535,47 +534,5 @@
       "ask": "Ask every time",
       "full": "Full access"
     }
-  },
-  "connectors": {
-    "title": "Connectors",
-    "intro": "Connect the work and developer services you use. Once connected, the agent can use their tools in chat (desktop work mode installs its own connectors on the computer). Credentials stay on the server and are used only for your own requests.",
-    "search": "Search connectors",
-    "loadFailed": "Connectors could not be loaded. Try again later.",
-    "noMatch": "No connectors match.",
-    "connected": "Connected",
-    "more": "More connectors",
-    "official": "Official",
-    "needsAttention": "Needs attention",
-    "connectedTools_one": "Connected · {{count}} tool",
-    "connectedTools_other": "Connected · {{count}} tools",
-    "notConnected": "Not connected",
-    "manage": "Manage",
-    "connect": "Connect",
-    "connectedWithError": "Saved, but its tools could not be listed yet. Check the credential.",
-    "connectedToast": "{{name}} connected",
-    "connectFailed": "Could not connect",
-    "disconnected": "Disconnected",
-    "disconnectFailed": "Could not disconnect",
-    "usableIn": "Available in chat.",
-    "getCredential": "Get a credential",
-    "optional": "(optional)",
-    "hide": "Hide",
-    "show": "Show",
-    "privacy": "Credentials are stored encrypted on the server. They are never shown to anyone or sent to the desktop app.",
-    "disconnect": "Disconnect",
-    "docs": "Documentation",
-    "reconnect": "Reconnect",
-    "updateCredential": "Update credential",
-    "categories": {
-      "label": "Category",
-      "all": "All",
-      "docs": "Docs",
-      "office": "Workplace",
-      "dev": "Developer",
-      "life": "Everyday",
-      "custom": "Custom"
-    },
-    "customTitle": "Add your own MCP service",
-    "customBody": "Connect any service with a remote MCP endpoint. It is saved in your library for use in chat."
   }
 }

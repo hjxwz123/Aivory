@@ -11,7 +11,6 @@
     "about": "關於",
     "work": "工作",
     "devices": "裝置",
-    "connectors": "連接器",
     "memory": "工作記憶",
     "extensions": "擴充功能"
   },
@@ -533,46 +532,5 @@
       "ask": "每次詢問",
       "full": "完全存取"
     }
-  },
-  "connectors": {
-    "title": "連接器",
-    "intro": "把常用的辦公和開發服務連接到 Aivory。連接後，對話中的 Agent 就能使用它們的工具（桌面版工作模式在本機另行安裝連接器）。憑證儲存在伺服器上，只用於你本人的請求。",
-    "search": "搜尋連接器",
-    "loadFailed": "無法載入連接器，請稍後再試。",
-    "noMatch": "沒有符合的連接器。",
-    "connected": "已連接",
-    "more": "更多連接器",
-    "official": "官方",
-    "needsAttention": "連線異常",
-    "connectedTools": "已連接 · {{count}} 個工具",
-    "notConnected": "未連接",
-    "manage": "管理",
-    "connect": "連接",
-    "connectedWithError": "已儲存，但暫時無法讀取工具清單，請檢查憑證。",
-    "connectedToast": "已連接 {{name}}",
-    "connectFailed": "連接失敗",
-    "disconnected": "已中斷連接",
-    "disconnectFailed": "中斷失敗",
-    "usableIn": "可在對話中使用。",
-    "getCredential": "取得授權憑證",
-    "optional": "（選填）",
-    "hide": "隱藏",
-    "show": "顯示",
-    "privacy": "憑證加密儲存在伺服器上，不會顯示給任何人，也不會傳送到桌面版。",
-    "disconnect": "中斷連接",
-    "docs": "查看文件",
-    "reconnect": "重新連接",
-    "updateCredential": "更新憑證",
-    "categories": {
-      "label": "分類",
-      "all": "全部",
-      "docs": "文件",
-      "office": "辦公協作",
-      "dev": "開發",
-      "life": "生活服務",
-      "custom": "自訂"
-    },
-    "customTitle": "新增自己的 MCP 服務",
-    "customBody": "接入任何支援遠端 MCP 的服務。它會儲存在你的資源庫中，供對話使用。"
   }
 }

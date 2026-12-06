@@ -1,7 +1,7 @@
 import { Fragment, Suspense, useEffect, useRef, type ComponentType } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
-import { User, Wand2, Palette, Bell, Laptop, Blocks, Sparkles, Brain, Puzzle, ShieldCheck, Keyboard, Info, X } from '@/components/icons'
+import { User, Wand2, Palette, Bell, Laptop, Sparkles, Brain, Puzzle, ShieldCheck, Keyboard, Info, X } from '@/components/icons'
 import { DialogOverlay, DialogTitle } from '@/components/ui/dialog'
 import { useSettingsModal, type SettingsTab } from '@/store/settings-modal'
 import { useAuth } from '@/store/auth'
@@ -26,7 +26,6 @@ const allTabDefs = [
   { key: 'appearance', icon: Palette },
   { key: 'notifications', icon: Bell },
   { key: 'devices', icon: Laptop },
-  { key: 'connectors', icon: Blocks },
   { key: 'models', icon: Sparkles },
   { key: 'memory', icon: Brain },
   { key: 'extensions', icon: Puzzle },
@@ -49,7 +48,6 @@ const tabPages: Record<SettingsTab, PreloadableLazy<ComponentType>> = {
   appearance: lazyWithPreload(() => import('./Appearance')),
   notifications: lazyWithPreload(() => import('./Notifications')),
   devices: lazyWithPreload(() => import('./Devices')),
-  connectors: lazyWithPreload(() => import('./Connectors')),
   models: lazyWithPreload(() => import('./Models')),
   memory: lazyWithPreload(() => import('./WorkMemory')),
   extensions: lazyWithPreload(() => import('./WorkExtensions')),
@@ -79,11 +77,9 @@ void preloadSettingsTabs()
 // (state-driven now, no route-unmount hack needed). The file keeps its
 // pages/settings home because the tab pages and their shared SettingsSection/
 // SettingsRow helpers live here.
-export default function SettingsDialog({ inDesktopWork = false }: { inDesktopWork?: boolean }) {
+export default function SettingsDialog() {
   const open = useSettingsModal((s) => s.open)
-  const requestedTab = useSettingsModal((s) => s.tab)
-  const tab = inDesktopWork && requestedTab === 'connectors' ? 'account' : requestedTab
-  const visibleTabs = inDesktopWork ? tabDefs.filter(({ key }) => key !== 'connectors') : tabDefs
+  const tab = useSettingsModal((s) => s.tab)
   const setTab = useSettingsModal((s) => s.setTab)
   const close = useSettingsModal((s) => s.close)
   const { t } = useTranslation(['settings', 'common'])
@@ -210,7 +206,7 @@ export default function SettingsDialog({ inDesktopWork = false }: { inDesktopWor
                   )}
                   aria-label={t('settings:title')}
                 >
-                  {visibleTabs.map((def) => {
+                  {tabDefs.map((def) => {
                     const active = def.key === tab
                     // Rail groups: personal → features → data → about. The divider is
                     // decorative; screen readers hear the same flat list as before.
@@ -288,7 +284,6 @@ export default function SettingsDialog({ inDesktopWork = false }: { inDesktopWor
                 >
                   <RouteFade dep={tab} className="flex min-h-full flex-1 flex-col">
                     {Array.from(visitedTabsRef.current, (visitedTab) => {
-                      if (inDesktopWork && visitedTab === 'connectors') return null
                       const TabPage = tabPages[visitedTab]
                       const active = visitedTab === tab
                       return (

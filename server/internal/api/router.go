@@ -378,9 +378,6 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("DELETE", "/api/me/mcps/:id", requireAuth(d, deleteMyMCPServerHandler))
 	mux.handle("POST", "/api/me/mcps/:id/test", requireAuth(d, testMyMCPServerHandler))
 	mux.handle("POST", "/api/me/mcps/:id/sync", requireAuth(d, syncMyMCPServerHandler))
-	mux.handle("GET", "/api/me/connectors", requireAuth(d, listMyConnectorsHandler))
-	mux.handle("POST", "/api/me/connectors/:id/connect", requireAuth(d, connectMyConnectorHandler))
-	mux.handle("DELETE", "/api/me/connectors/:id", requireAuth(d, disconnectMyConnectorHandler))
 	mux.handle("GET", "/api/work/tools", requireAuth(d, listWorkToolsHandler))
 	mux.handle("POST", "/api/work/title", requireAuth(d, workTitleHandler))
 	// Work-mode account models: the member catalog, relay keys and usage.
@@ -597,10 +594,6 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("PATCH", "/api/admin/work/models/:id", requireAdmin(d, updateWorkModelAdmin))
 	mux.handle("DELETE", "/api/admin/work/models/:id", requireAdmin(d, deleteWorkModelAdmin))
 	mux.handle("GET", "/api/admin/work/usage", requireAdmin(d, workUsageAdmin))
-	mux.handle("GET", "/api/admin/connectors", requireAdmin(d, listConnectorsAdmin))
-	mux.handle("POST", "/api/admin/connectors", requireAdmin(d, createConnectorAdmin))
-	mux.handle("PATCH", "/api/admin/connectors/:id", requireAdmin(d, updateConnectorAdmin))
-	mux.handle("DELETE", "/api/admin/connectors/:id", requireAdmin(d, deleteConnectorAdmin))
 	// Must precede the /:id PATCH — both are 4-segment PATCH routes and the mux
 	// picks the first match, so /reorder would otherwise hit updateModelAdmin.
 	mux.handle("PATCH", "/api/admin/models/reorder", requireAdmin(d, reorderModelsAdmin))

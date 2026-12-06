@@ -11,7 +11,6 @@
     "about": "À propos",
     "work": "Travail",
     "devices": "Appareils",
-    "connectors": "Connecteurs",
     "memory": "Mémoire de travail",
     "extensions": "Extensions"
   },
@@ -535,47 +534,5 @@
       "ask": "Toujours demander",
       "full": "Accès complet"
     }
-  },
-  "connectors": {
-    "title": "Connecteurs",
-    "intro": "Connectez les services de travail et de développement que vous utilisez. Une fois connectés, l'agent peut utiliser leurs outils dans le chat (le mode travail de l'application de bureau installe ses propres connecteurs sur l'ordinateur). Les identifiants restent sur le serveur et ne servent qu'à vos propres requêtes.",
-    "search": "Rechercher un connecteur",
-    "loadFailed": "Impossible de charger les connecteurs. Réessayez plus tard.",
-    "noMatch": "Aucun connecteur ne correspond.",
-    "connected": "Connectés",
-    "more": "Autres connecteurs",
-    "official": "Officiel",
-    "needsAttention": "À vérifier",
-    "connectedTools_one": "Connecté · {{count}} outil",
-    "connectedTools_other": "Connecté · {{count}} outils",
-    "notConnected": "Non connecté",
-    "manage": "Gérer",
-    "connect": "Connecter",
-    "connectedWithError": "Enregistré, mais ses outils ne sont pas encore accessibles. Vérifiez l'identifiant.",
-    "connectedToast": "{{name}} connecté",
-    "connectFailed": "Connexion impossible",
-    "disconnected": "Déconnecté",
-    "disconnectFailed": "Déconnexion impossible",
-    "usableIn": "Disponible dans le chat.",
-    "getCredential": "Obtenir un identifiant",
-    "optional": "(facultatif)",
-    "hide": "Masquer",
-    "show": "Afficher",
-    "privacy": "Les identifiants sont chiffrés sur le serveur. Ils ne sont jamais affichés ni envoyés à l'application de bureau.",
-    "disconnect": "Déconnecter",
-    "docs": "Documentation",
-    "reconnect": "Reconnecter",
-    "updateCredential": "Mettre à jour l'identifiant",
-    "categories": {
-      "label": "Catégorie",
-      "all": "Tous",
-      "docs": "Documents",
-      "office": "Travail",
-      "dev": "Développement",
-      "life": "Quotidien",
-      "custom": "Personnalisés"
-    },
-    "customTitle": "Ajouter votre service MCP",
-    "customBody": "Connectez n'importe quel service doté d'un point d'accès MCP distant. Il est enregistré dans votre bibliothèque pour être utilisé dans le chat."
   }
 }

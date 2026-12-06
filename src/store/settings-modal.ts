@@ -12,7 +12,6 @@ export const SETTINGS_TABS = [
   'appearance',
   'notifications',
   'devices',
-  'connectors',
   'models',
   // Work-mode memory, extensions and subagents (desktop app only).
   'memory',
