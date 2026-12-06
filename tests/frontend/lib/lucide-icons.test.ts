@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { LUCIDE_ICON_NAMES, resolveLucideIconName } from '@/lib/lucide-icons'
+import { CirclePlus, Plus, SquarePlus } from '@/components/icons'
+import { LUCIDE_ICON_NAMES, resolveLucideIcon, resolveLucideIconName } from '@/lib/lucide-icons'
 
 describe('Lucide icon catalog', () => {
   it('lists canonical picker names without duplicate Lucide aliases', () => {
@@ -16,5 +17,13 @@ describe('Lucide icon catalog', () => {
     expect(resolveLucideIconName('LucideBrain')).toBe('Brain')
     expect(resolveLucideIconName('BrainIcon')).toBe('Brain')
     expect(resolveLucideIconName('https://example.com/icon.png')).toBeNull()
+  })
+
+  it('uses the shared add icons for both current and legacy picker names', () => {
+    expect(resolveLucideIcon('plus')).toBe(Plus)
+    expect(resolveLucideIcon('circle-plus')).toBe(CirclePlus)
+    expect(resolveLucideIcon('plus-circle')).toBe(CirclePlus)
+    expect(resolveLucideIcon('square-plus')).toBe(SquarePlus)
+    expect(resolveLucideIcon('plus-square')).toBe(SquarePlus)
   })
 })

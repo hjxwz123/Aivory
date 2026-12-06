@@ -156,7 +156,6 @@ import McPin from '@mingcute/react/core-regular/pin'
 import McPin2 from '@mingcute/react/core-regular/pin-2'
 import McPlay from '@mingcute/react/core-regular/play'
 import McPlugin2 from '@mingcute/react/core-regular/plugin-2'
-import McPlus from '@mingcute/react/core-regular/plus'
 import McPower from '@mingcute/react/core-regular/power'
 import McPresentation2 from '@mingcute/react/core-regular/presentation-2'
 import McQuestion from '@mingcute/react/core-regular/question'
@@ -217,6 +216,9 @@ import McWifiOff from '@mingcute/react/core-regular/wifi-off'
 import McZaSortDescendingLetters from '@mingcute/react/core-regular/za-sort-descending-letters'
 import McZoomIn from '@mingcute/react/core-regular/zoom-in'
 import McZoomOut from '@mingcute/react/core-regular/zoom-out'
+import McAddFilled from '@mingcute/react/core-filled/add'
+import McAddCircleFilled from '@mingcute/react/core-filled/add-circle'
+import McAddSquareFilled from '@mingcute/react/core-filled/add-square'
 import McStarFilled from '@mingcute/react/core-filled/star'
 import McCheckCircleFilled from '@mingcute/react/core-filled/check-circle'
 import McInformationFilled from '@mingcute/react/core-filled/information'
@@ -305,6 +307,7 @@ export const CircleCheck = /* @__PURE__ */ named(McCheckCircle, 'circle-check')
 export const CircleDollarSign = /* @__PURE__ */ named(McCurrencyDollar, 'circle-dollar-sign')
 export const CircleDotDashed = /* @__PURE__ */ named(McCircleDotDashed, 'circle-dot-dashed')
 export const CircleHelp = /* @__PURE__ */ named(McQuestion, 'circle-help')
+export const CirclePlus = /* @__PURE__ */ named(McAddCircleFilled, 'circle-plus')
 export const CircleX = /* @__PURE__ */ named(McCloseCircle, 'circle-x')
 export const Clock = /* @__PURE__ */ named(McTime, 'clock')
 export const Clock3 = /* @__PURE__ */ named(McTime, 'clock-3')
@@ -419,7 +422,7 @@ export const Pencil = /* @__PURE__ */ named(McEdit2, 'pencil')
 export const Pin = /* @__PURE__ */ named(McPin, 'pin')
 export const PinOff = /* @__PURE__ */ named(McPin2, 'pin-off')
 export const Play = /* @__PURE__ */ named(McPlay, 'play')
-export const Plus = /* @__PURE__ */ named(McPlus, 'plus')
+export const Plus = /* @__PURE__ */ named(McAddFilled, 'plus')
 export const PowerOff = /* @__PURE__ */ named(McPower, 'power-off')
 export const Presentation = /* @__PURE__ */ named(McPresentation2, 'presentation')
 export const Quote = /* @__PURE__ */ named(McQuoteLeft, 'quote')
@@ -445,6 +448,7 @@ export const Sigma = /* @__PURE__ */ named(McFormula, 'sigma')
 export const SlidersHorizontal = /* @__PURE__ */ named(McSettings6, 'sliders-horizontal')
 export const Smartphone = /* @__PURE__ */ named(McCellphone, 'smartphone')
 export const Sparkles = /* @__PURE__ */ named(McSparkles, 'sparkles')
+export const SquarePlus = /* @__PURE__ */ named(McAddSquareFilled, 'square-plus')
 export const SquareTerminal = /* @__PURE__ */ named(McTerminalBox, 'square-terminal')
 export const StopCircle = /* @__PURE__ */ named(McStopCircle, 'stop-circle')
 export const Sun = /* @__PURE__ */ named(McSun, 'sun')
