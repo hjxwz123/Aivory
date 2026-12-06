@@ -564,6 +564,7 @@
     "dropBefore": "放到「{{title}}」上方",
     "dropAfter": "放到「{{title}}」下方",
     "newChat": "新對話",
+    "newWorkTask": "新工作任務",
     "search": "搜尋",
     "resize": "調整側邊欄寬度",
     "replying": "AI 正在回覆",

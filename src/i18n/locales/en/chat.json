@@ -573,6 +573,7 @@
     "dropBefore": "Place above “{{title}}”",
     "dropAfter": "Place below “{{title}}”",
     "newChat": "New chat",
+    "newWorkTask": "New work task",
     "search": "Search",
     "resize": "Resize sidebar",
     "replying": "AI is replying",

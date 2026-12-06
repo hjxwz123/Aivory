@@ -385,7 +385,7 @@ function HomeRecentConversations() {
 }
 
 // Chat/work switch: the local agent on desktop, device tasks on the web.
-const DesktopModeSwitch = lazy(() => import('@/components/work/mode-switch'))
+const ModeSwitch = lazy(() => import('@/components/work/mode-switch'))
 
 interface HomeLayoutProps {
   /** `private` renders the same screen with the private toggle engaged. */
@@ -476,6 +476,12 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
     </h1>
   )
 
+  const modeSwitch = inPersonalSpace && variant === 'chat' && (!__AIVORY_DESKTOP_AGENT__ || window.aivoryDesktop?.agent) ? (
+    <div className="home-rise mb-4 flex justify-center sm:mb-5">
+      <Suspense fallback={<div className="h-[50px] sm:h-14" />}><ModeSwitch mode="chat" /></Suspense>
+    </div>
+  ) : null
+
   return (
     <div
       ref={root}
@@ -484,14 +490,6 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
       className="relative min-h-0 flex-1 flex flex-col overflow-y-auto overflow-x-hidden"
     >
       {scene !== 'plain' && <HomeSceneCanvas scene={scene} />}
-      {/* Desktop work mode: the chat/work switch sits centered at the top of
-          the main area, at the same height as on the work home. */}
-      {inPersonalSpace && variant === 'chat' && (__AIVORY_DESKTOP_AGENT__ ? window.aivoryDesktop?.agent : true) ? (
-        // On narrow web screens the sidebar drawer carries the switch instead.
-        <div data-window-home-mode className={cn('absolute left-1/2 top-1.5 z-30 -translate-x-1/2', !__AIVORY_DESKTOP_AGENT__ && 'max-sm:hidden')}>
-          <Suspense fallback={null}><DesktopModeSwitch mode="chat" /></Suspense>
-        </div>
-      ) : null}
       <div data-window-home-actions className="absolute inset-x-3 top-1 z-20 flex items-center justify-between gap-2 max-sm:inset-x-2">
         <div className="flex min-w-0 items-center gap-1">
           {/* Mobile home: a compact, direct way to reach the navigation drawer. */}
@@ -546,6 +544,7 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
       {!drawMode && isPhone && (
         <div className="relative z-10 flex min-h-full shrink-0 flex-col px-3 sm:hidden">
           <header className="flex min-h-28 flex-1 flex-col items-center justify-center pb-[min(2rem,4dvh)] pt-12 text-center">
+            {modeSwitch}
             {greetingHeading('home-rise max-w-[18rem] text-balance font-sans text-[1.6rem] font-semibold leading-[1.14] tracking-tight text-[var(--color-fg)]')}
           </header>
           <div className="home-rise shrink-0 pb-2">
@@ -568,6 +567,7 @@ export function HomeLayout({ variant, composer, notice, onSuggestion }: HomeLayo
         <div className={cn('flex flex-col', drawMode ? 'min-h-[90dvh]' : 'flex-1')}>
           <div className="flex flex-1 flex-col justify-center py-10 sm:py-12">
             <header className="text-center">
+              {modeSwitch}
               {greetingHeading('home-rise font-sans font-semibold tracking-tight text-[1.6rem] sm:text-[2.5rem] leading-[1.14] sm:leading-[1.12] text-[var(--color-fg)] text-balance')}
               {/* Drawing mode explains where results land; the chat home lets the
                   greeting and composer speak for themselves. */}

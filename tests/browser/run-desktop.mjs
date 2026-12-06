@@ -339,7 +339,7 @@ try {
       sidebar.style.width = '224px'
       sidebar.style.transition = 'width 220ms ease-out'
       sidebar.innerHTML = `<div data-window-sidebar-header>
-        <a href="#home">Aivory</a><button type="button" aria-label="Toggle sidebar">‹</button>
+        <a href="#home">Aivory</a><div><button type="button" aria-label="Search">⌕</button><button type="button" aria-label="Toggle sidebar">‹</button></div>
       </div>`
       const header = sidebar.firstElementChild
       const reopen = document.createElement('button')
@@ -355,7 +355,7 @@ try {
       content.append(...body.childNodes)
       const home = document.createElement('div')
       home.dataset.windowHome = ''
-      home.innerHTML = '<div data-window-home-mode style="position:absolute;left:50%;height:36px"><button type="button">Modes</button></div>'
+      home.innerHTML = '<header style="padding-top:120px"><div data-mode-switch="main"><button type="button">Modes</button></div><h1>Welcome</h1></header>'
       content.append(home)
       body.append(content)
       const style = document.createElement('style')
@@ -364,7 +364,7 @@ try {
       sidebar.addEventListener('transitionrun', (event) => {
         if (event.propertyName === 'width') sidebar.dataset.widthAnimated = sidebar.dataset.collapsed
       })
-      header.querySelector('button').addEventListener('click', () => {
+      header.querySelector('[aria-label="Toggle sidebar"]').addEventListener('click', () => {
         sidebar.dataset.collapsed = 'true'
       })
       reopen.addEventListener('click', () => {
@@ -391,12 +391,13 @@ try {
     }), MAC_TITLEBAR_HEIGHT)
     assert.deepEqual(controls, [
       { label: 'Aivory', inTitleRow: true, clickable: true },
+      { label: 'Search', inTitleRow: true, clickable: true },
       { label: 'Toggle sidebar', inTitleRow: true, clickable: true },
     ])
     await page.click(`${header} a`)
     await page.waitForFunction(() => location.hash === '#home')
     await page.evaluate(() => history.replaceState(null, '', location.pathname + location.search))
-    await page.click(`${header} button`)
+    await page.click(`${header} button[aria-label="Toggle sidebar"]`)
     await page.waitForFunction(() => {
       const sidebar = document.querySelector('aside[data-variant="desktop"]')
       const content = document.querySelector('#root main').getBoundingClientRect()
@@ -408,9 +409,10 @@ try {
     assert.ok(await page.$eval('#aivory-sidebar-reopen', (button, height) => {
       const rect = button.getBoundingClientRect()
       const point = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-      const mode = document.querySelector('[data-window-home-mode]').getBoundingClientRect()
+      const mode = document.querySelector('[data-mode-switch="main"]').getBoundingClientRect()
+      const heading = document.querySelector('[data-window-home] h1').getBoundingClientRect()
       return rect.left >= 88 && Math.abs(rect.y + rect.height / 2 - height / 2) < 1
-        && Math.abs(rect.y + rect.height / 2 - (mode.y + mode.height / 2)) < 1
+        && mode.bottom <= heading.top && mode.top > rect.bottom
         && getComputedStyle(button).webkitAppRegion === 'no-drag' && button.contains(point)
     }, MAC_TITLEBAR_HEIGHT))
     await page.click('#aivory-sidebar-reopen')
@@ -422,7 +424,7 @@ try {
     }, { timeout: 5000 })
     await page.$eval('aside', (element) => element.remove())
     await page.$eval('#aivory-sidebar-reopen', (element) => element.remove())
-    console.log('PASS: Mac sidebar animates both ways while main content and the mode switch stay on the native title row')
+    console.log('PASS: Mac sidebar animates both ways while the home mode switch sits above the greeting')
 
     const checkFullscreenLayout = async (fullscreen) => {
       await page.waitForFunction((fullscreen) => document.documentElement.hasAttribute('data-aivory-fullscreen') === fullscreen, { timeout: 15000 }, fullscreen)

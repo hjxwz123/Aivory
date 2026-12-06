@@ -221,12 +221,12 @@ function RemoteHome({ deviceId }: { deviceId: string | null }) {
     <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden" data-work-home="remote">
       <div className="relative z-10 flex h-12 shrink-0 items-center justify-center px-3">
         <div className="absolute left-3 top-1/2 -translate-y-1/2"><MenuButton /></div>
-        <ModeSwitch mode="work" />
       </div>
       <div aria-hidden
         className="pointer-events-none absolute left-1/2 top-[14%] hidden size-[34rem] max-w-[88vw] -translate-x-1/2 rounded-full bg-[var(--color-accent)] opacity-[0.06] blur-[90px] sm:block" />
       <div className="relative z-[1] mx-auto flex w-full max-w-[var(--layout-message-max-w)] flex-1 flex-col justify-center px-[var(--layout-gutter-mobile)] pb-12 pt-4 sm:px-8">
         <header className="text-center">
+          <div className="mb-4 flex justify-center sm:mb-5"><ModeSwitch mode="work" /></div>
           <h1 className="text-balance font-sans text-[1.6rem] font-semibold leading-[1.14] tracking-tight text-[var(--color-fg)] sm:text-[2.5rem] sm:leading-[1.12]">
             {greeting}{' '}
             <span className="font-normal text-[var(--color-fg-muted)]">{t('remote.home.prompt')}</span>

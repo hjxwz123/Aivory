@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 
 interface ModeSwitchProps {
   mode: AppMode
-  /** `main` sits centered at the top of the page; `sidebar` fills the rail. */
+  /** `main` sits above the home greeting; `sidebar` fills the rail. */
   variant?: 'main' | 'sidebar'
   /** Collapsed rail: a single icon button that switches to the other mode. */
   collapsed?: boolean
@@ -20,14 +20,14 @@ const MODES: Array<{ value: AppMode; icon: IconComponent }> = [
   { value: 'work', icon: SquareTerminal },
 ]
 
-/** Switches between chat and the desktop work mode (local agent). */
+/** Switches between chat and the available work mode. */
 export function ModeSwitch({ mode, variant = 'main', collapsed = false, onNavigate }: ModeSwitchProps) {
   const { t } = useTranslation('work')
   const navigate = useNavigate()
 
   const go = (next: AppMode) => {
     if (next === mode) return
-    rememberMode(next)
+    if (__AIVORY_DESKTOP_AGENT__) rememberMode(next)
     navigate(next === 'work' ? '/work' : '/', { state: MODE_SWITCH_STATE })
     onNavigate?.()
   }
@@ -55,8 +55,8 @@ export function ModeSwitch({ mode, variant = 'main', collapsed = false, onNaviga
       aria-label={t('mode.label')}
       data-mode-switch={variant}
       className={cn(
-        'inline-flex items-center gap-0.5 rounded-[10px] p-0.5',
-        variant === 'main' ? 'bg-[var(--color-bg-muted)]' : 'w-full bg-[var(--color-sidebar-hover)]',
+        'inline-flex items-center',
+        variant === 'main' ? 'gap-1 rounded-[16px] bg-[var(--color-bg-muted)] p-1.5' : 'w-full gap-0.5 rounded-[10px] bg-[var(--color-sidebar-hover)] p-0.5',
       )}
     >
       {MODES.map((item) => {
@@ -68,15 +68,15 @@ export function ModeSwitch({ mode, variant = 'main', collapsed = false, onNaviga
             aria-pressed={active}
             onClick={() => go(item.value)}
             className={cn(
-              'inline-flex items-center justify-center gap-1.5 rounded-[8px] font-medium transition-colors',
-              variant === 'main' ? 'h-8 px-3.5 text-[13px]' : 'h-7 flex-1 px-2 text-[12.5px]',
+              'inline-flex items-center justify-center gap-1.5 font-medium transition-colors',
+              variant === 'main' ? 'h-10 min-w-[6.5rem] rounded-[12px] px-4 text-sm sm:h-11 sm:min-w-32 sm:text-[15px]' : 'h-7 flex-1 rounded-[8px] px-2 text-[12.5px]',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
               active
                 ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[var(--shadow-xs)]'
                 : 'text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]',
             )}
           >
-            <item.icon size={14} aria-hidden className="shrink-0" />
+            <item.icon size={variant === 'main' ? 18 : 14} aria-hidden className="shrink-0" />
             {t(`mode.${item.value}`)}
           </button>
         )

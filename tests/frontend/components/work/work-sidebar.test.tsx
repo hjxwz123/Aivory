@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react'
+import { act, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -105,19 +105,57 @@ it('lists mirrored standalone tasks after their device folders', async () => {
     id: row.id, title: row.title, workspace: row.scratch ? '' : 'site', scratch: Boolean(row.scratch), running: false,
     message_count: row.messageCount, modified_at: Date.parse(row.modified), has_view: true, view_rev: 1, synced_at: 1,
   })) }
-  await render(<RemoteWorkSidebar collapsed={false} />, '/work/studio/recent')
+  function SidebarWithSearch() {
+    const [query, setQuery] = useState('')
+    return <RemoteWorkSidebar collapsed={false} search={{ value: query, onChange: setQuery }} />
+  }
+  await render(<SidebarWithSearch />, '/work/studio/recent')
 
   const device = container.querySelector('[data-remote-device="studio"]')!
   const recent = device.querySelector('a[href="/work/studio/recent"]')!
-  const folder = device.querySelector('a[href="/work/studio/nested"]')!.parentElement!
-  expect(recent.parentElement).toBe(device)
-  expect(folder.parentElement).toBe(device)
-  expect(folder.textContent).toContain('site')
+  const folderTrigger = device.querySelector<HTMLButtonElement>('button[title="site"]')!
+  const folder = document.getElementById(folderTrigger.getAttribute('aria-controls')!)!
+  expect(folder.contains(recent)).toBe(false)
+  expect(folder.querySelector('a[href="/work/studio/nested"]')).not.toBeNull()
+  expect(folderTrigger.textContent).toContain('site')
   expect(recent.getAttribute('aria-current')).toBe('page')
   expect(device.textContent).not.toContain('home.noWorkspace')
   expect([...device.querySelectorAll('a')].map((row) => row.getAttribute('href'))).toEqual([
     '/work/studio/nested', '/work/studio/recent', '/work/studio/older',
   ])
+
+  await act(async () => folderTrigger.click())
+  expect(folderTrigger.getAttribute('aria-expanded')).toBe('false')
+  expect(folder.hasAttribute('inert')).toBe(true)
+  expect(recent.closest('[inert]')).toBeNull()
+
+  const deviceTrigger = device.querySelector<HTMLButtonElement>('button[aria-label="remote.collapse"]')!
+  const tasks = document.getElementById(deviceTrigger.getAttribute('aria-controls')!)!
+  await act(async () => deviceTrigger.click())
+  expect(deviceTrigger.getAttribute('aria-expanded')).toBe('false')
+  expect(tasks.hasAttribute('inert')).toBe(true)
+
+  const search = container.querySelector<HTMLInputElement>('input[type="search"]')!
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  await act(async () => {
+    setValue.call(search, 'nested')
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(tasks.hasAttribute('inert')).toBe(false)
+  expect(tasks.querySelector('a[href="/work/studio/nested"]')?.closest('[inert]')).toBeNull()
+  await act(async () => deviceTrigger.click())
+  expect(tasks.hasAttribute('inert')).toBe(true)
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="sidebar.clearSearch"]')!.click())
+  expect(tasks.hasAttribute('inert')).toBe(true)
+
+  await render(<RemoteWorkSidebar collapsed={false} />, '/work/studio/nested')
+  const reopenedDevice = container.querySelector<HTMLButtonElement>('[data-remote-device="studio"] button[aria-expanded]')!
+  expect(reopenedDevice.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => reopenedDevice.click())
+  const reopenedFolder = container.querySelector<HTMLButtonElement>('button[title="site"]')!
+  expect(reopenedFolder.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => reopenedFolder.click())
+  expect(container.querySelector('[aria-current="page"][href="/work/studio/nested"]')?.closest('[inert]')).toBeNull()
 })
 
 it('shows an active local library link only in the desktop work sidebar', async () => {

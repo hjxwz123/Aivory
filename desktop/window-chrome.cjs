@@ -79,10 +79,6 @@ const windowChromeCSS = `
   :root[data-aivory-chrome="navigation"]:not([data-aivory-fullscreen]) [data-window-home] [data-window-home-actions] {
     left: max(var(--aivory-titlebar-left-inset), 12px);
   }
-  :root[data-aivory-chrome="navigation"]:not([data-aivory-fullscreen]) [data-window-home-mode] {
-    top: calc(var(--aivory-window-controls) / 2);
-    translate: -50% -50%;
-  }
   :root[data-aivory-chrome="navigation"]:not([data-aivory-fullscreen]) [data-window-home-bar] {
     height: var(--aivory-window-controls);
   }

@@ -35,6 +35,7 @@ import {
   Download,
   PackageCheck,
   Presentation,
+  SquareTerminal,
   type IconComponent,
 } from '@/components/icons'
 import { LogoMark, TracedLogo } from '@/components/brand/logo'
@@ -129,13 +130,13 @@ function isConversationStreaming(conversation: Conversation): boolean {
 const DesktopWorkSidebar = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-sidebar')) : null
 // The web's work mode lists the account's desktop devices and their tasks.
 const RemoteWorkSidebar = __AIVORY_DESKTOP_AGENT__ ? null : lazy(() => import('@/components/work/remote-work-sidebar'))
-const DesktopModeSwitch = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/mode-switch')) : null
+const ModeSwitch = lazy(() => import('@/components/work/mode-switch'))
 
 export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
   const calendarDay = useLocalCalendarDay()
   const user = useAuth((s) => s.user)
   const activeWsId = useWorkspaces((s) => s.activeId)
-  const domainLocked = useWorkspaces((s) => __AIVORY_DESKTOP_AGENT__ && Boolean(s.lockedWorkspaceId))
+  const domainLocked = useWorkspaces((s) => Boolean(s.lockedWorkspaceId))
   const activeWorkspacePolicy = useWorkspaces((s) =>
     s.activeId ? s.policies[s.activeId] : undefined,
   )
@@ -166,12 +167,9 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
   const navigate = useNavigate()
   const { id: currentId } = useParams<{ id?: string }>()
   const location = useLocation()
-  // Desktop build inside the desktop shell only; the literal flag removes all
-  // of this from the web build.
-  const webLocked = useWorkspaces((s) => !__AIVORY_DESKTOP_AGENT__ && Boolean(s.lockedWorkspaceId))
-  const workModeEnabled = __AIVORY_DESKTOP_AGENT__
-    ? !activeWsId && !domainLocked && typeof window !== 'undefined' && Boolean(window.aivoryDesktop?.agent)
-    : !activeWsId && !webLocked
+  const workModeEnabled = !activeWsId && !domainLocked && (
+    !__AIVORY_DESKTOP_AGENT__ || (typeof window !== 'undefined' && Boolean(window.aivoryDesktop?.agent))
+  )
   const inWorkMode = workModeEnabled && isWorkPath(location.pathname)
   const WorkModeSidebar = DesktopWorkSidebar ?? RemoteWorkSidebar
   const { t } = useTranslation('chat')
@@ -299,6 +297,7 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
     [projectConversationsById, projects],
   )
   const setOpen = useCommandMenu((s) => s.setOpen)
+  const [taskQuery, setTaskQuery] = useState<string | null>(null)
   const collapsed = useSettings((s) => s.sidebarCollapsed) && variant === 'desktop'
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   // Collapse/expand motion: while the rail's width animates, the content keeps
@@ -480,6 +479,32 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
     grouped[bucket].push(c)
   }
 
+  const taskSearchOpen = inWorkMode && taskQuery !== null
+  const searchButton = (
+    <Tooltip content={t('sidebar.search')} shortcut={inWorkMode ? undefined : formatShortcut('K')} side={compact ? 'right' : 'bottom'}>
+      <button
+        type="button"
+        aria-label={t('sidebar.search')}
+        aria-expanded={inWorkMode ? taskSearchOpen && !collapsed : undefined}
+        onClick={() => {
+          if (inWorkMode) {
+            if (collapsed) toggleSidebar()
+            setTaskQuery(collapsed || !taskSearchOpen ? '' : null)
+          } else {
+            onClose?.()
+            setOpen(true)
+          }
+        }}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center rounded-[7px] text-[var(--color-fg-muted)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
+          compact || variant === 'sheet' ? 'size-9' : 'size-7',
+        )}
+      >
+        <Search size={16} aria-hidden />
+      </button>
+    </Tooltip>
+  )
+
   return (
     <>
     <aside
@@ -580,43 +605,50 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
             </button>
           </Tooltip>
         )}
-        {!compact && variant === 'desktop' && (
-          <Tooltip content={t('commandMenu.actions.toggleSidebar')} shortcut={formatShortcut('B')}>
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label={t('commandMenu.actions.toggleSidebar')}
-              className="inline-flex items-center justify-center size-7 shrink-0 rounded-[7px] text-[var(--color-fg-muted)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
-            >
-              <PanelLeftClose size={14} aria-hidden />
-            </button>
-          </Tooltip>
-        )}
-        {/* Mobile drawer gets an explicit 44px close (the scrim tap alone isn't
-            discoverable on touch). */}
-        {variant === 'sheet' && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={tCommon('actions.close', { defaultValue: 'Close' })}
-            className="inline-flex size-[var(--tap-min)] items-center justify-center rounded-[10px] text-[var(--color-fg-muted)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-sm:size-9 max-sm:rounded-[8px]"
-          >
-            <X size={18} aria-hidden />
-          </button>
+        {!compact && (
+          <div className="flex shrink-0 items-center gap-1">
+            {searchButton}
+            {variant === 'desktop' ? (
+              <Tooltip content={t('commandMenu.actions.toggleSidebar')} shortcut={formatShortcut('B')}>
+                <button
+                  type="button"
+                  onClick={toggleSidebar}
+                  aria-label={t('commandMenu.actions.toggleSidebar')}
+                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-[7px] text-[var(--color-fg-muted)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+                >
+                  <PanelLeftClose size={14} aria-hidden />
+                </button>
+              </Tooltip>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={tCommon('actions.close', { defaultValue: 'Close' })}
+                className="inline-flex size-[var(--tap-min)] items-center justify-center rounded-[10px] text-[var(--color-fg-muted)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-sm:size-9 max-sm:rounded-[8px]"
+              >
+                <X size={18} aria-hidden />
+              </button>
+            )}
+          </div>
         )}
       </div>
+      {compact && <div className="flex shrink-0 justify-center pb-1">{searchButton}</div>}
 
       {inWorkMode && WorkModeSidebar ? (
         // Work mode: the local agent's tasks on desktop, device tasks on the web.
         <Suspense fallback={<div className="flex-1" />}>
-          <WorkModeSidebar collapsed={collapsed} onClose={onClose} />
+          <WorkModeSidebar
+            collapsed={collapsed}
+            onClose={onClose}
+            search={taskQuery === null ? undefined : { value: taskQuery, onChange: setTaskQuery }}
+          />
         </Suspense>
       ) : (
       <>
-      {workModeEnabled && DesktopModeSwitch ? (
+      {workModeEnabled ? (
         <div className={cn('mb-1.5 shrink-0 px-2', collapsed && 'flex justify-center')}>
           <Suspense fallback={<div className="h-8" />}>
-            <DesktopModeSwitch mode="chat" variant="sidebar" collapsed={collapsed} onNavigate={onClose} />
+            <ModeSwitch mode="chat" variant="sidebar" collapsed={collapsed} onNavigate={onClose} />
           </Suspense>
         </div>
       ) : null}
@@ -632,14 +664,15 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
           shortcut={formatShortcut('O', { shift: true })}
           onClick={startNewChat}
         />
-        <SidebarNavItem
-          icon={Search}
-          label={t('sidebar.search')}
-          collapsed={collapsed}
-          shortcut={formatShortcut('K')}
-          onClick={() => setOpen(true)}
-        />
-
+        {workModeEnabled && (
+          <SidebarNavItem
+            icon={SquareTerminal}
+            label={t('sidebar.newWorkTask')}
+            collapsed={collapsed}
+            to="/work"
+            onClick={onClose}
+          />
+        )}
         {/* §4.20 Draw — opens a new conversation pre-set to an image model. */}
         {hasImageModels && (
           <SidebarNavItem
@@ -651,11 +684,6 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
             onClick={onClose}
           />
         )}
-
-        <div
-          aria-hidden
-          className="my-1 h-1 shrink-0"
-        />
 
         {/* § AI PPT — the Docmee iframe workbench. Rendered only when the
             deployment configured the integration (see useAiPPT). */}

@@ -565,6 +565,7 @@
     "dropBefore": "Placer au-dessus de « {{title}} »",
     "dropAfter": "Placer au-dessous de « {{title}} »",
     "newChat": "Nouvelle discussion",
+    "newWorkTask": "Nouvelle tâche de travail",
     "search": "Rechercher",
     "resize": "Redimensionner la barre latérale",
     "replying": "L’IA répond",

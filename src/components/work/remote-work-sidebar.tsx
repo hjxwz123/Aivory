@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import '@/i18n/work-resources'
 import './work.css'
-import { ChevronRight, Folder, Laptop, Loader2, Plus, Search, Settings2, X } from '@/components/icons'
+import { ChevronRight, Folder, FolderOpen, Laptop, Loader2, Plus, Search, Settings2, X } from '@/components/icons'
 import { SidebarNavItem } from '@/components/sidebar/sidebar'
+import { SidebarDisclosure } from '@/components/sidebar/sidebar-disclosure'
 import { useOpenSettings } from '@/hooks/use-open-settings'
 import type { ApiDevice, ApiDeviceSession } from '@/api/devices'
 import { cn } from '@/lib/utils'
@@ -14,17 +15,32 @@ import { compactTime } from './work-format'
 import { workSidebarItems } from './work-sidebar-items'
 import { parseRemoteWorkPath, rememberDevice, rememberedDevice, remoteWorkPath } from './remote-work-paths'
 
-const OPEN_KEY = 'aivory.remoteWork.openDevices'
+const EXPANSION_KEY = 'aivory.remoteWork.sidebar.expanded'
 
-function readOpen(): string[] {
+function expansionKey(deviceId: string, folder?: string): string {
+  return JSON.stringify(folder === undefined ? [deviceId] : [deviceId, folder])
+}
+
+function readExpansion(): Record<string, boolean> {
   try {
-    const value = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as unknown
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
-  } catch { return [] }
+    const saved: unknown = JSON.parse(localStorage.getItem(EXPANSION_KEY) ?? 'null')
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      return Object.fromEntries(Object.entries(saved).filter(([, value]) => typeof value === 'boolean'))
+    }
+    const previous: unknown = JSON.parse(localStorage.getItem('aivory.remoteWork.openDevices') ?? '[]')
+    if (Array.isArray(previous)) {
+      return Object.fromEntries(previous.filter((id): id is string => typeof id === 'string').map((id) => [expansionKey(id), true]))
+    }
+  } catch { /* Optional. */ }
+  return {}
 }
 
 /** Web work mode sidebar: the account's computers, each with its mirrored tasks. */
-export function RemoteWorkSidebar({ collapsed, onClose }: { collapsed: boolean; onClose?: () => void }) {
+export function RemoteWorkSidebar({ collapsed, onClose, search }: {
+  collapsed: boolean
+  onClose?: () => void
+  search?: { value: string; onChange: (query: string) => void }
+}) {
   const { t } = useTranslation('work')
   const location = useLocation()
   const navigate = useNavigate()
@@ -33,8 +49,11 @@ export function RemoteWorkSidebar({ collapsed, onClose }: { collapsed: boolean; 
   const loaded = useRemoteWork((s) => s.devicesLoaded)
   const failed = useRemoteWork((s) => s.devicesFailed)
   const { deviceId: routeDevice, sessionId: activeSession } = parseRemoteWorkPath(location.pathname)
-  const [open, setOpen] = useState<string[]>(readOpen)
-  const [query, setQuery] = useState('')
+  const [expansion, setExpansion] = useState(readExpansion)
+  const [searchExpansion, setSearchExpansion] = useState<Record<string, boolean>>({})
+  const query = search?.value ?? ''
+  const term = query.trim()
+  const visibleExpansion = term ? searchExpansion : expansion
   const selected = routeDevice ?? rememberedDevice(devices)?.id ?? null
 
   useEffect(() => {
@@ -43,17 +62,21 @@ export function RemoteWorkSidebar({ collapsed, onClose }: { collapsed: boolean; 
   }, [])
 
   useEffect(() => { if (routeDevice) rememberDevice(routeDevice) }, [routeDevice])
+  useEffect(() => {
+    try { localStorage.setItem(EXPANSION_KEY, JSON.stringify(expansion)) } catch { /* Optional. */ }
+  }, [expansion])
 
   const sorted = useMemo(
     () => [...devices].sort((a, b) => Number(b.online) - Number(a.online) || b.last_seen_at - a.last_seen_at),
     [devices],
   )
-  const toggle = (id: string) => {
-    setOpen((previous) => {
-      const next = previous.includes(id) ? previous.filter((item) => item !== id) : [...previous, id]
-      try { localStorage.setItem(OPEN_KEY, JSON.stringify(next.slice(-40))) } catch { /* Optional. */ }
-      return next
-    })
+  const changeQuery = (value: string) => {
+    if (value.trim() !== term) setSearchExpansion({})
+    search?.onChange(value)
+  }
+  const setExpanded = (key: string, expanded: boolean) => {
+    const update = term ? setSearchExpansion : setExpansion
+    update((previous) => ({ ...previous, [key]: expanded }))
   }
 
   return (
@@ -71,15 +94,15 @@ export function RemoteWorkSidebar({ collapsed, onClose }: { collapsed: boolean; 
           to={selected ? remoteWorkPath(selected) : '/work'}
           onClick={onClose}
         />
-        {!collapsed && devices.some((device) => device.session_count > 0) && (
+        {!collapsed && search && (
           <label className="group/search mt-px flex h-8 items-center gap-2 rounded-[8px] px-2.5 text-[13px] text-[var(--color-fg-muted)] hover:bg-[var(--color-sidebar-hover)] focus-within:bg-[var(--color-sidebar-active)] focus-within:shadow-[var(--shadow-xs)] max-lg:h-[var(--tap-min)] max-sm:!h-9">
             <Search size={15} aria-hidden className="shrink-0" />
-            <input type="search" value={query} maxLength={120} onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.stopPropagation(); setQuery('') } }}
+            <input type="search" autoFocus value={query} maxLength={120} onChange={(event) => changeQuery(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.stopPropagation(); changeQuery('') } }}
               placeholder={t('sidebar.search')} aria-label={t('sidebar.search')}
               className="h-full min-w-0 flex-1 bg-transparent text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-muted)] [&::-webkit-search-cancel-button]:hidden" />
             {query && (
-              <button type="button" aria-label={t('sidebar.clearSearch')} onClick={() => setQuery('')}
+              <button type="button" aria-label={t('sidebar.clearSearch')} onClick={() => changeQuery('')}
                 className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--color-fg-subtle)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)]">
                 <X size={12} aria-hidden />
               </button>
@@ -106,10 +129,10 @@ export function RemoteWorkSidebar({ collapsed, onClose }: { collapsed: boolean; 
                 key={device.id}
                 device={device}
                 selected={device.id === selected}
-                expanded={device.id === selected || open.includes(device.id) || Boolean(query.trim())}
                 activeSession={device.id === routeDevice ? activeSession : null}
-                query={query}
-                onToggle={() => toggle(device.id)}
+                query={term}
+                expansion={visibleExpansion}
+                setExpanded={setExpanded}
                 onSelect={() => { navigate(remoteWorkPath(device.id)); onClose?.() }}
                 onNavigate={onClose}
               />
@@ -126,19 +149,22 @@ export function RemoteWorkSidebar({ collapsed, onClose }: { collapsed: boolean; 
   )
 }
 
-function DeviceGroup({ device, selected, expanded, activeSession, query, onToggle, onSelect, onNavigate }: {
+function DeviceGroup({ device, selected, activeSession, query, expansion, setExpanded, onSelect, onNavigate }: {
   device: ApiDevice
   selected: boolean
-  expanded: boolean
   activeSession: string | null
   query: string
-  onToggle: () => void
+  expansion: Record<string, boolean>
+  setExpanded: (key: string, expanded: boolean) => void
   onSelect: () => void
   onNavigate?: () => void
 }) {
   const { t } = useTranslation('work')
   const sessions = useRemoteWork((s) => s.sessions[device.id])
   const [failed, setFailed] = useState(false)
+  const groupId = useId()
+  const deviceKey = expansionKey(device.id)
+  const expanded = expansion[deviceKey] ?? (selected || Boolean(query))
 
   useEffect(() => {
     if (!expanded) return
@@ -146,7 +172,7 @@ function DeviceGroup({ device, selected, expanded, activeSession, query, onToggl
   }, [expanded, device.id])
 
   const items = useMemo(() => {
-    const term = query.trim().toLowerCase()
+    const term = query.toLowerCase()
     const matching = (sessions ?? []).filter((session) => !term || session.title.toLowerCase().includes(term) || session.workspace.toLowerCase().includes(term))
     return workSidebarItems(matching, (session) => session.scratch ? '' : session.workspace)
   }, [sessions, query])
@@ -173,34 +199,45 @@ function DeviceGroup({ device, selected, expanded, activeSession, query, onToggl
           <span className="sr-only">{status}</span>
           {!expanded && device.session_count > 0 && <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--color-fg-faint)]">{device.session_count}</span>}
         </button>
-        <button type="button" onClick={onToggle} aria-expanded={expanded} aria-label={t(expanded ? 'remote.collapse' : 'remote.expand', { name: device.name })}
+        <button type="button" onClick={() => setExpanded(deviceKey, !expanded)} aria-expanded={expanded} aria-controls={groupId} aria-label={t(expanded ? 'remote.collapse' : 'remote.expand', { name: device.name })}
           className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--color-fg-subtle)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
-          <ChevronRight size={13} aria-hidden className={cn('transition-transform duration-150', expanded && 'rotate-90')} />
+          <ChevronRight size={13} aria-hidden className={cn('transition-transform duration-150 motion-reduce:transition-none', expanded && 'rotate-90')} />
         </button>
       </div>
-      {expanded && (
-        failed ? (
+      <SidebarDisclosure id={groupId} expanded={expanded}>
+        {() => failed ? (
           <p className="py-1.5 pl-[38px] pr-3 text-[12px] text-[var(--color-fg-subtle)]">{t('remote.loadFailed')}</p>
         ) : !sessions ? (
           <p className="inline-flex items-center gap-2 py-1.5 pl-[38px] text-[12px] text-[var(--color-fg-subtle)]">
             <Loader2 size={11} aria-hidden className="animate-spin" />{t('sidebar.loading')}
           </p>
         ) : items.length === 0 ? (
-          <p className="py-1.5 pl-[38px] pr-3 text-[12px] text-[var(--color-fg-subtle)]">{query.trim() ? t('sidebar.noMatch') : t('remote.noTasks')}</p>
+          <p className="py-1.5 pl-[38px] pr-3 text-[12px] text-[var(--color-fg-subtle)]">{query ? t('sidebar.noMatch') : t('remote.noTasks')}</p>
         ) : items.map((item) => {
           if (item.kind === 'session') return renderSession(item.session)
           const { folder, sessions: rows } = item
+          const key = expansionKey(device.id, folder)
+          const folderExpanded = expansion[key] ?? true
+          const folderId = `${groupId}-folder-${encodeURIComponent(folder)}`
+          const FolderIcon = folderExpanded ? FolderOpen : Folder
           return (
             <div key={`folder:${folder}`} className="pt-0.5">
-              <div className="flex h-6 items-center gap-1.5 pl-[30px] pr-3 text-[11.5px] font-medium text-[var(--color-fg-subtle)]">
-                <Folder size={11} aria-hidden className="shrink-0" />
-                <span className="min-w-0 truncate">{folder}</span>
+              <div className="mx-2">
+                <button type="button" aria-expanded={folderExpanded} aria-controls={folderId} title={folder}
+                  onClick={() => setExpanded(key, !folderExpanded)}
+                  className="flex h-7 w-full items-center gap-1.5 rounded-[8px] pl-[22px] pr-2.5 text-left text-[11.5px] font-medium text-[var(--color-fg-subtle)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-fg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] max-lg:min-h-9">
+                  <FolderIcon size={12} aria-hidden className="shrink-0" />
+                  <span className="min-w-0 truncate">{folder}</span>
+                  <ChevronRight size={12} aria-hidden className={cn('ml-auto shrink-0 transition-transform duration-150 motion-reduce:transition-none', folderExpanded && 'rotate-90')} />
+                </button>
               </div>
-              {rows.map((session) => renderSession(session, true))}
+              <SidebarDisclosure id={folderId} expanded={folderExpanded}>
+                {() => rows.map((session) => renderSession(session, true))}
+              </SidebarDisclosure>
             </div>
           )
-        })
-      )}
+        })}
+      </SidebarDisclosure>
     </section>
   )
 }

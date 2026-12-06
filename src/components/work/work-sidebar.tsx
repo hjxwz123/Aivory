@@ -34,10 +34,11 @@ function readCollapsed(): string[] {
 interface WorkSidebarProps {
   collapsed: boolean
   onClose?: () => void
+  search?: { value: string; onChange: (query: string) => void }
 }
 
 /** The sidebar body in work mode: task actions and tasks grouped by folder. */
-export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
+export function WorkSidebar({ collapsed, onClose, search }: WorkSidebarProps) {
   const { t } = useTranslation('work')
   const location = useLocation()
   const navigate = useNavigate()
@@ -48,7 +49,7 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
   const [renaming, setRenaming] = useState<WorkSessionRow | null>(null)
   const [deleting, setDeleting] = useState<WorkSessionRow | null>(null)
   const [handingOff, setHandingOff] = useState<WorkSessionRow | null>(null)
-  const [query, setQuery] = useState('')
+  const query = search?.value ?? ''
   const [closedGroups, setClosedGroups] = useState<string[]>(readCollapsed)
   const toolsActive = location.pathname.replace(/\/+$/, '') === '/work/tools'
   const activeId = !toolsActive && location.pathname.startsWith('/work/') ? decodeURIComponent(location.pathname.slice('/work/'.length)) : null
@@ -129,15 +130,15 @@ export function WorkSidebar({ collapsed, onClose }: WorkSidebarProps) {
           to="/work/tools"
           onClick={onClose}
         />
-        {!collapsed && sessions.length > 0 && (
+        {!collapsed && search && (
           <label className="group/search mt-px flex h-8 items-center gap-2 rounded-[8px] px-2.5 text-[13px] text-[var(--color-fg-muted)] hover:bg-[var(--color-sidebar-hover)] focus-within:bg-[var(--color-sidebar-active)] focus-within:shadow-[var(--shadow-xs)] max-lg:h-[var(--tap-min)] max-sm:!h-9">
             <Search size={15} aria-hidden className="shrink-0" />
-            <input type="search" value={query} maxLength={120} onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.stopPropagation(); setQuery('') } }}
+            <input type="search" autoFocus value={query} maxLength={120} onChange={(event) => search.onChange(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.stopPropagation(); search.onChange('') } }}
               placeholder={t('sidebar.search')} aria-label={t('sidebar.search')}
               className="h-full min-w-0 flex-1 bg-transparent text-[var(--color-fg)] outline-none placeholder:text-[var(--color-fg-muted)] [&::-webkit-search-cancel-button]:hidden" />
             {query && (
-              <button type="button" aria-label={t('sidebar.clearSearch')} onClick={() => setQuery('')}
+              <button type="button" aria-label={t('sidebar.clearSearch')} onClick={() => search.onChange('')}
                 className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--color-fg-subtle)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)]">
                 <X size={12} aria-hidden />
               </button>
