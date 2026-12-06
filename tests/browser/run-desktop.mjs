@@ -277,8 +277,7 @@ try {
   const testPackage = JSON.parse(await readFile(path.join(appDirectory, 'package.json'), 'utf8'))
   testPackage.main = 'smoke-bootstrap.cjs'
   await writeFile(path.join(appDirectory, 'package.json'), JSON.stringify(testPackage))
-  const config = JSON.parse(await readFile(path.join(appDirectory, 'config.json'), 'utf8'))
-  assert.equal(config.baseUrl, `${baseUrl}/`)
+  assert.equal(requireDesktop(path.join(appDirectory, 'server-origin.cjs')), `${baseUrl}/`)
 
   const page = await launch()
   assert.ok(page.url().startsWith(APP_URL))

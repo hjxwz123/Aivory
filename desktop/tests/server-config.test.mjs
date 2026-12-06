@@ -2,10 +2,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { accessSync, constants, existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import settings from '../server-config.cjs'
 import { prepareApp } from '../prepare.mjs'
+
+const require = createRequire(import.meta.url)
 
 function directory(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'aivory-server-config-'))
@@ -13,19 +16,23 @@ function directory(t) {
   return dir
 }
 
-test('a generic package needs setup only once and an update cannot replace its saved server', (t) => {
+test('a generic package reuses its saved server', (t) => {
   const dir = directory(t)
   assert.equal(settings.resolveServerConfig(dir, ''), undefined)
   assert.equal(settings.saveServerConfig(dir, 'https://my-chat.example/'), 'https://my-chat.example/')
   assert.equal(settings.resolveServerConfig(dir, ''), 'https://my-chat.example/')
-  assert.equal(settings.resolveServerConfig(dir, 'https://example-default.example/'), 'https://my-chat.example/')
 })
 
-test('a build default is persisted on first launch and survives a generic update', (t) => {
+test('an embedded server takes precedence without writing profile settings', (t) => {
   const dir = directory(t)
-  assert.equal(settings.resolveServerConfig(dir, ' https://my-chat.example '), 'https://my-chat.example/')
-  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'server.json'))), { baseUrl: 'https://my-chat.example/' })
-  assert.equal(settings.resolveServerConfig(dir, undefined), 'https://my-chat.example/')
+  const file = path.join(dir, 'server.json')
+  const embedded = ' https://fixed.example '
+  assert.equal(settings.resolveServerConfig(dir, embedded), 'https://fixed.example/')
+  assert.equal(existsSync(file), false)
+  const saved = 'https://my-chat.example/'
+  settings.saveServerConfig(dir, saved)
+  assert.equal(settings.resolveServerConfig(dir, embedded), 'https://fixed.example/')
+  assert.equal(settings.resolveServerConfig(dir, undefined), saved)
 })
 
 test('corrupt settings can be repaired and an invalid save cannot overwrite a valid server', (t) => {
@@ -56,6 +63,7 @@ test('empty build URL prepares a generic app with local setup and retina tray as
   const webDir = directory(t)
   writeFileSync(path.join(webDir, 'index.html'), '<html>Bundled frontend</html>')
   assert.equal((await prepareApp(dir, { webDir, platform: 'darwin' })).baseUrl, '')
+  assert.equal(require(path.join(dir, 'server-origin.cjs')), '')
   for (const file of ['server.html', 'server-preload.cjs', 'server-config.cjs', 'web/index.html', 'local-web.cjs', 'audio-socket.cjs', 'node_modules/ws/index.js', 'assets/trayTemplate.png', 'assets/trayTemplate@2x.png']) {
     assert.ok(readFileSync(path.join(dir, file)).length)
   }
@@ -75,4 +83,22 @@ test('empty build URL prepares a generic app with local setup and retina tray as
   for (const file of ['src', 'scripts', 'deps', 'third_party', 'prebuilds/win32-x64']) assert.equal(existsSync(path.join(pty, file)), false)
   const helper = path.join(pty, 'prebuilds', 'darwin-arm64', 'spawn-helper')
   if (existsSync(helper) && process.platform !== 'win32') accessSync(helper, constants.X_OK)
+})
+
+test('preparation embeds a fixed server in code and removes any previous config file', async (t) => {
+  const dir = directory(t)
+  const webDir = directory(t)
+  const previous = process.env.AIVORY_DESKTOP_BASE_URL
+  process.env.AIVORY_DESKTOP_BASE_URL = ' https://fixed.example '
+  t.after(() => {
+    if (previous === undefined) delete process.env.AIVORY_DESKTOP_BASE_URL
+    else process.env.AIVORY_DESKTOP_BASE_URL = previous
+  })
+  writeFileSync(path.join(webDir, 'index.html'), '<html>Bundled frontend</html>')
+  const oldConfig = path.join(dir, 'config.json')
+  writeFileSync(oldConfig, '{"baseUrl":"https://old.example/"}')
+
+  assert.equal((await prepareApp(dir, { webDir })).baseUrl, 'https://fixed.example/')
+  assert.equal(require(path.join(dir, 'server-origin.cjs')), 'https://fixed.example/')
+  assert.equal(existsSync(oldConfig), false)
 })

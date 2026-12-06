@@ -21,13 +21,8 @@ function saveServerConfig(directory, address) {
   return baseUrl
 }
 
-function resolveServerConfig(directory, buildDefault) {
-  const saved = readServerConfig(directory)
-  if (saved) return saved
-  if (!buildDefault) return undefined
-  let normalized
-  try { normalized = normalizeBaseUrl(buildDefault) } catch { return undefined }
-  return saveServerConfig(directory, normalized)
+function resolveServerConfig(directory, embeddedServerUrl) {
+  return embeddedServerUrl ? normalizeBaseUrl(embeddedServerUrl) : readServerConfig(directory)
 }
 
 function desktopUserAgent(userAgent, version) {

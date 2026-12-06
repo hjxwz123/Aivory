@@ -71,7 +71,8 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
     dependencies[name] = JSON.parse(await readFile(path.join(outputDir, 'node_modules', name, 'package.json'), 'utf8')).version
   }
   await prunePty(path.join(outputDir, 'node_modules', PTY), platform)
-  await writeFile(path.join(outputDir, 'config.json'), JSON.stringify({ baseUrl }, null, 2) + '\n')
+  await rm(path.join(outputDir, 'config.json'), { force: true })
+  await writeFile(path.join(outputDir, 'server-origin.cjs'), `module.exports = ${JSON.stringify(baseUrl)}\n`)
   await writeFile(path.join(outputDir, 'package.json'), JSON.stringify({
     name: 'aivory-desktop',
     productName: 'Aivory',

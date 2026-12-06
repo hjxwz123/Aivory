@@ -33,4 +33,9 @@ test('migrates the desktop profile and relocates only app-owned workspace refere
   await writeFile(path.join(target, 'server.json'), 'current')
   await userData.migrateUserData(old, target)
   assert.equal(await readFile(path.join(target, 'server.json'), 'utf8'), 'current')
+
+  const fixedProfile = path.join(root, 'fixed-profile')
+  await userData.migrateUserData(old, fixedProfile, { migrateServer: false })
+  await assert.rejects(readFile(path.join(fixedProfile, 'server.json')), { code: 'ENOENT' })
+  assert.equal(await readFile(path.join(fixedProfile, 'agent', 'workspaces', 'task-example', 'output.txt'), 'utf8'), 'output')
 })

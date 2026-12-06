@@ -26,13 +26,14 @@ Use HTTPS for a production deployment.
 Either export the variable or create `desktop/.env` from
 [`desktop/.env.example`](.env.example). Precedence is the process environment,
 then `desktop/.env.local`, then `desktop/.env`. The root/server `.env` is not
-loaded. The package contains only the validated optional default server URL.
+loaded. A server URL supplied during packaging is embedded in the app and used
+on every launch. The app skips the server profile settings and hides Server
+Settings from the menus.
 
-On first launch, the app saves its packaged default to Electron
-`userData/server.json`. Without a default or saved address, a bundled setup page
-asks for a server. Saved addresses take precedence on subsequent launches,
-including updates with an empty or different default. Open Server Settings from
-the icon or View menu to change it. Opening settings or saving the same address
+In a generic build, the bundled setup page asks for a server on first launch
+and saves it to `userData/server.json`. Generic builds reuse that address on
+subsequent launches. Open Server Settings from the icon or View menu to change
+it. Opening settings or saving the same address
 preserves drafts. Changing servers reloads the window with a separate cookie and
 storage partition. End users do not need environment variables.
 

@@ -35,10 +35,11 @@ async function relocateSession(file, oldWorkspaceRoot, newWorkspaceRoot) {
   }
 }
 
-async function migrateUserData(previous, destination) {
+async function migrateUserData(previous, destination, { migrateServer = true } = {}) {
   await mkdir(destination, { recursive: true, mode: 0o700 })
   if (path.resolve(previous) === path.resolve(destination)) return
   for (const name of ['agent', 'server.json', 'Preferences', 'Local Storage', 'Partitions']) {
+    if (!migrateServer && name === 'server.json') continue
     const source = path.join(previous, name)
     const target = path.join(destination, name)
     if (!await exists(source) || await exists(target)) continue

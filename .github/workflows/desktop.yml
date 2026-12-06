@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       server_base_url:
-        description: 'Optional API server origin (without /api). Frontend is bundled locally. Leave empty for first-launch setup.'
+        description: 'Optional fixed API server origin (without /api). Leave empty for first-launch setup.'
         required: false
         default: ''
         type: string
@@ -119,8 +119,11 @@ jobs:
             const name = `Aivory-${version}-${platform}.${extension}`
             if (!files.includes(name) || statSync(`desktop/release/${name}`).size < 1024 * 1024) throw new Error(`Missing or empty installer: ${name}`)
           }
-          const config = JSON.parse(readFileSync('desktop/generated/app/config.json'))
-          if (!process.env.AIVORY_DESKTOP_BASE_URL && config.baseUrl !== '') throw new Error('Official installers must use first-launch server setup')
+          const { normalizeBaseUrl } = require(path.resolve('desktop/policy.cjs'))
+          const input = process.env.AIVORY_DESKTOP_BASE_URL?.trim()
+          const expectedServer = input ? normalizeBaseUrl(input) : ''
+          const embeddedServer = require(path.resolve('desktop/generated/app/server-origin.cjs'))
+          if (embeddedServer !== expectedServer) throw new Error('Unexpected embedded server origin')
           const entry = readFileSync('desktop/generated/app/web/index.html', 'utf8')
           if (!entry.includes('/assets/') || !readdirSync('desktop/generated/app/web/assets').some(file => file.endsWith('.js'))) throw new Error('Desktop frontend must be bundled')
           const archives = []
@@ -132,6 +135,10 @@ jobs:
           if (!archives.length) throw new Error('Missing packaged application archive')
           for (const archive of archives) {
             const files = asar.listPackage(archive).map(file => file.replaceAll('\\', '/'))
+            if (files.includes('/config.json')) throw new Error('Found legacy server configuration in the application archive')
+            if (asar.extractFile(archive, 'server-origin.cjs').toString() !== readFileSync('desktop/generated/app/server-origin.cjs', 'utf8')) {
+              throw new Error('Packaged server origin differs from the build')
+            }
             for (const file of ['/web/index.html', '/local-web.cjs', '/window-lifecycle.cjs', '/api-requests.cjs', '/audio-socket.cjs', '/reply-notifications.cjs', '/node_modules/ws/index.js']) {
               if (!files.includes(file)) throw new Error(`Missing bundled runtime: ${file}`)
             }

@@ -1,5 +1,5 @@
 const { app, BrowserWindow, Menu, dialog, shell, session, nativeTheme, screen, Tray, nativeImage, ipcMain, net, Notification, utilityProcess, safeStorage, WebContentsView, clipboard } = require('electron')
-const { mkdirSync, readFileSync } = require('node:fs')
+const { mkdirSync } = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
 const { pathToFileURL } = require('node:url')
@@ -9,6 +9,7 @@ const { ConnectionStatus } = require('./connection.cjs')
 const { UpdateChecker } = require('./updates.cjs')
 const { BrowserAuth } = require('./browser-auth.cjs')
 const { resolveServerConfig, saveServerConfig, desktopUserAgent } = require('./server-config.cjs')
+const embeddedServerUrl = require('./server-origin.cjs')
 const { windowChromeOptions, attachWindowChrome } = require('./window-chrome.cjs')
 const { attachCloseToMinimize } = require('./window-lifecycle.cjs')
 const { APP_URL, localAppUrl, createLocalHandler } = require('./local-web.cjs')
@@ -55,10 +56,14 @@ function restoreWindow() {
 
 function nativeMessages() { return getMessages(connection?.appearance.locale || app.getLocale()) }
 
+function serverSettingsItems() {
+  return embeddedServerUrl ? [] : [{ label: messages.serverSettings, click: openServerSettings }]
+}
+
 function installIconMenu() {
   const menu = Menu.buildFromTemplate([
     { label: messages.showApp, click: restoreWindow },
-    { label: messages.serverSettings, click: openServerSettings },
+    ...serverSettingsItems(),
     { label: messages.checkUpdates, enabled: Boolean(baseUrl), click: () => void updateChecker?.check(true) },
     { type: 'separator' },
     { label: messages.quit, click: () => app.quit() },
@@ -86,6 +91,7 @@ function installIconMenu() {
 }
 
 function openServerSettings() {
+  if (embeddedServerUrl) return
   if (serverWindow && !serverWindow.isDestroyed()) {
     windowLifecycles.get(serverWindow)?.restore()
     return
@@ -399,7 +405,7 @@ function installMenus() {
     { role: 'fileMenu' }, { role: 'editMenu' },
     { label: messages.view, submenu: [
       { label: messages.home, click: () => void loadServer() },
-      { label: messages.serverSettings, click: openServerSettings },
+      ...serverSettingsItems(),
       { role: 'reload' }, { role: 'forceReload' },
       ...(!app.isPackaged ? [{ role: 'toggleDevTools' }] : []),
       { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
@@ -425,18 +431,15 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.whenReady().then(async () => {
     if (!app.commandLine.hasSwitch('user-data-dir')) {
-      await migrateUserData(oldUserData, userData).catch((error) => console.warn('Could not import the previous desktop profile:', error.message))
+      await migrateUserData(oldUserData, userData, { migrateServer: !embeddedServerUrl })
+        .catch((error) => console.warn('Could not import the previous desktop profile:', error.message))
     }
     await installBundledSkills(userData).catch((error) => console.warn('Could not install the bundled work skills:', error.message))
     messages = getMessages(app.getLocale())
-    let config = {}
-    try {
-      config = JSON.parse(readFileSync(path.join(app.getAppPath(), 'config.json'), 'utf8'))
-    } catch { /* A generic package can start without a build default. */ }
     app.setAppUserModelId('com.aivory.desktop')
     if (process.platform === 'darwin') app.dock.setIcon(path.join(app.getAppPath(), 'assets', 'icon.png'))
     registerDesktopBridge()
-    registerServerBridge()
+    if (!embeddedServerUrl) registerServerBridge()
     app.on('web-contents-created', (_event, contents) => protectContents(contents))
     app.on('browser-window-created', (_event, window) => {
       // web-contents-created fires before the native owner is available.
@@ -448,8 +451,7 @@ if (!app.requestSingleInstanceLock()) {
         window.setTitle('')
       })
     })
-    let address
-    try { address = resolveServerConfig(app.getPath('userData'), config?.baseUrl) } catch (error) { console.error(error.message) }
+    const address = resolveServerConfig(userData, embeddedServerUrl)
     if (address) configureServer(address)
     else { installMenus(); openServerSettings() }
     app.on('activate', restoreWindow)

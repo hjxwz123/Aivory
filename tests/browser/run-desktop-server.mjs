@@ -45,13 +45,13 @@ async function listen(server) {
   await once(server, 'listening')
   return server.address().port
 }
-async function launch(urlSuffix) {
+async function launch(urlSuffix, profileDirectory = profile) {
   const probe = createServer()
   const debugPort = await listen(probe)
   await new Promise((resolve) => probe.close(resolve))
-  const env = { ...process.env }
+  const env = { ...process.env, AIVORY_DESKTOP_BASE_URL: 'https://invalid-runtime-override.example' }
   delete env.ELECTRON_RUN_AS_NODE
-  child = spawn(electron, [appDirectory, `--user-data-dir=${profile}`, `--remote-debugging-port=${debugPort}`], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  child = spawn(electron, [appDirectory, `--user-data-dir=${profileDirectory}`, `--remote-debugging-port=${debugPort}`], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   for (const pipe of [child.stdout, child.stderr]) pipe.on('data', (chunk) => { logs += chunk.toString() })
   let endpoint
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -94,18 +94,24 @@ try {
     fetch('/api/init').then(() => { document.body.dataset.ready='true' });
     </script></body></html>`)
   await prepareApp(appDirectory, { webDir })
-  assert.equal(JSON.parse(await readFile(path.join(appDirectory, 'config.json'))).baseUrl, '')
+  assert.equal(requireDesktop(path.join(appDirectory, 'server-origin.cjs')), '')
+  await assert.rejects(readFile(path.join(appDirectory, 'config.json')), { code: 'ENOENT' })
   await writeFile(path.join(appDirectory, 'test-bootstrap.cjs'), `
     const { app, Menu, ipcMain, nativeTheme } = require('electron')
     const { getMessages } = require('./locales.cjs')
     ipcMain.handle('server-smoke:native', (_event, action) => {
-      if (action === 'settings') {
-        const find = (items) => { for (const item of items) {
+      const findSettings = (menu) => {
+        for (const item of menu?.items ?? []) {
           if (item.label === getMessages(app.getLocale()).serverSettings) return item
-          const nested = item.submenu && find(item.submenu.items)
+          const nested = findSettings(item.submenu)
           if (nested) return nested
-        } }
-        find(Menu.getApplicationMenu().items).click()
+        }
+      }
+      if (action === 'settings') findSettings(Menu.getApplicationMenu()).click()
+      if (action === 'menus') return {
+        application: Boolean(findSettings(Menu.getApplicationMenu())),
+        tray: Boolean(findSettings(global.__serverTrayMenu)),
+        dock: app.dock ? Boolean(findSettings(app.dock.getMenu())) : null,
       }
       if (action === 'dark') nativeTheme.themeSource = 'dark'
       if (action === 'light') nativeTheme.themeSource = 'light'
@@ -114,7 +120,9 @@ try {
     require('./main.cjs')
   `)
   const main = await readFile(path.join(appDirectory, 'main.cjs'), 'utf8')
-  await writeFile(path.join(appDirectory, 'main.cjs'), main.replace('tray = new Tray(icon)', 'tray = new Tray(icon); global.__serverTray = { exists: !tray.isDestroyed(), template: icon.isTemplateImage(), width: icon.getSize().width }'))
+  await writeFile(path.join(appDirectory, 'main.cjs'), main
+    .replace('tray = new Tray(icon)', 'tray = new Tray(icon); global.__serverTray = { exists: !tray.isDestroyed(), template: icon.isTemplateImage(), width: icon.getSize().width }')
+    .replace('tray.setContextMenu(menu)', 'tray.setContextMenu(menu); global.__serverTrayMenu = menu'))
   for (const name of ['preload.cjs', 'server-preload.cjs']) {
     const filename = path.join(appDirectory, name)
     await writeFile(filename, await readFile(filename, 'utf8') + `\ncontextBridge.exposeInMainWorld('serverSmoke', { native: (action) => ipcRenderer.invoke('server-smoke:native', action), forbiddenSave: (url) => ipcRenderer.invoke('desktop:server-save', url) })`)
@@ -125,6 +133,8 @@ try {
   const setup = await launch('/server.html')
   await setup.waitForFunction(() => Boolean(document.getElementById('title').textContent))
   assert.equal(await setup.$eval('#server-url', (input) => input.value), '')
+  const expectedMenus = (visible) => ({ application: visible, tray: visible, dock: process.platform === 'darwin' ? visible : null })
+  assert.deepEqual(await setup.evaluate(() => window.serverSmoke.native('menus')), expectedMenus(true))
   const tray = await setup.evaluate(() => window.serverSmoke.native('info'))
   assert.equal(tray.exists, true)
   if (process.platform === 'darwin') { assert.equal(tray.template, true); assert.equal(tray.width, 22) }
@@ -166,13 +176,9 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 150))
   assert.equal(await page.$eval('#draft', (input) => input.value), 'Keep this draft')
   await stop()
-  await writeFile(path.join(appDirectory, 'config.json'), JSON.stringify({ baseUrl: 'https://invalid-default.example/' }))
   page = await launch(APP_URL)
   assert.match(await page.evaluate(() => fetch('/api/client').then((r) => r.json()).then((client) => client.cookie)), /configured_session=true/)
-  await stop()
-  await writeFile(path.join(appDirectory, 'config.json'), '{"baseUrl":""}')
-  page = await launch(APP_URL)
-  console.log('PASS: restart and generic/different-default updates reuse saved URL and cookies; opening settings preserves the draft')
+  console.log('PASS: the generic app reuses the saved URL and cookies after restart; opening settings preserves the draft')
   const changing = await openSettings(page)
   const oldTarget = page.target()
   const switched = browser.waitForTarget((target) => target !== oldTarget && target.url() === APP_URL)
@@ -185,6 +191,25 @@ try {
   assert.equal(JSON.parse(await readFile(path.join(profile, 'server.json'))).baseUrl, otherUrl)
   assert.equal(page.isClosed(), true)
   console.log('PASS: changing server destroys the old renderer and isolates login cookies')
+  await stop()
+
+  await writeFile(path.join(appDirectory, 'server-origin.cjs'), `module.exports = ${JSON.stringify(baseUrl)}\n`)
+  const settingsFile = path.join(profile, 'server.json')
+  const saved = await readFile(settingsFile, 'utf8')
+  page = await launch(APP_URL)
+  assert.equal(await page.evaluate(() => window.aivoryDesktop.serverBaseUrl), baseUrl)
+  assert.match(await page.evaluate(() => fetch('/api/client').then((r) => r.json()).then((client) => client.cookie)), /configured_session=true/)
+  assert.deepEqual(await page.evaluate(() => window.serverSmoke.native('menus')), expectedMenus(false))
+  assert.equal(await page.evaluate((url) => window.serverSmoke.forbiddenSave(url).then(() => false, () => true), otherUrl), true)
+  assert.equal(browser.targets().some((target) => target.url().endsWith('/server.html')), false)
+  assert.equal(await readFile(settingsFile, 'utf8'), saved)
+  await stop()
+
+  const fresh = path.join(temp, 'fixed-profile')
+  page = await launch(APP_URL, fresh)
+  assert.equal(await page.evaluate(() => window.aivoryDesktop.serverBaseUrl), baseUrl)
+  await assert.rejects(readFile(path.join(fresh, 'server.json')), { code: 'ENOENT' })
+  console.log('PASS: the embedded server wins over saved settings and runtime environment, with no configuration menus or profile writes')
 } catch (error) { console.error(logs); throw error }
 finally {
   await stop()
