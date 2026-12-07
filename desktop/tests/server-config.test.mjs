@@ -23,6 +23,17 @@ test('a generic package reuses its saved server', (t) => {
   assert.equal(settings.resolveServerConfig(dir, ''), 'https://my-chat.example/')
 })
 
+test('local use is remembered until a server is saved', (t) => {
+  const dir = directory(t)
+  assert.equal(settings.readLocalChoice(dir), false)
+  settings.saveLocalChoice(dir)
+  assert.equal(settings.readLocalChoice(dir), true)
+  assert.equal(settings.resolveServerConfig(dir, ''), undefined)
+  settings.saveServerConfig(dir, 'https://my-chat.example/')
+  assert.equal(settings.readLocalChoice(dir), false)
+  assert.equal(settings.resolveServerConfig(dir, ''), 'https://my-chat.example/')
+})
+
 test('an embedded server takes precedence without writing profile settings', (t) => {
   const dir = directory(t)
   const file = path.join(dir, 'server.json')

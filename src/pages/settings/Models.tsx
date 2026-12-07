@@ -18,12 +18,34 @@ import { userCan } from '@/lib/user-permissions'
 import { workspaceCapabilitiesForScope } from '@/lib/workspace-permissions'
 import { useWorkspaces } from '@/store/workspaces'
 import { persistUserSettings } from '@/lib/user-settings'
+import { isLocalDesktop } from '@/lib/desktop'
 
 const LocalWorkModels = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-model-settings')) : null
 const WorkPresets = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-presets-settings')) : null
 const WorkCompaction = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-compaction-settings')) : null
 
 export default function Models() {
+  return isLocalDesktop() ? <LocalModels /> : <ServerModels />
+}
+
+/** Local use: only the work models, compaction and presets of this computer. */
+function LocalModels() {
+  const { t } = useTranslation('settings')
+  return (
+    <div className="mx-auto max-w-[60rem]">
+      <SettingsPageHeader title={t('models.title')} />
+      {LocalWorkModels && WorkCompaction && WorkPresets && (
+        <Suspense fallback={null}>
+          <LocalWorkModels />
+          <WorkCompaction />
+          <WorkPresets />
+        </Suspense>
+      )}
+    </div>
+  )
+}
+
+function ServerModels() {
   const models = useSettings((s) => s.models)
   const setModels = useSettings((s) => s.setModels)
   const list = useModels((s) => s.models)

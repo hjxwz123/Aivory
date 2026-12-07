@@ -27,7 +27,8 @@
     "morning": "早上好",
     "afternoon": "下午好",
     "evening": "晚上好",
-    "stillUp": "夜深了"
+    "stillUp": "夜深了",
+    "alone": "{{greeting}}。"
   },
   "empty": {
     "loadingRecent": "正在加载最近聊天",

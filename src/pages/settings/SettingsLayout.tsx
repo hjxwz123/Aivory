@@ -3,7 +3,8 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
 import { User, Wand2, Palette, Bell, Laptop, Sparkles, Brain, Puzzle, ShieldCheck, Keyboard, Info, X } from '@/components/icons'
 import { DialogOverlay, DialogTitle } from '@/components/ui/dialog'
-import { useSettingsModal, type SettingsTab } from '@/store/settings-modal'
+import { LOCAL_SETTINGS_TABS, useSettingsModal, type SettingsTab } from '@/store/settings-modal'
+import { isLocalDesktop } from '@/lib/desktop'
 import { useAuth } from '@/store/auth'
 import { RouteFade } from '@/components/ui/route-fade'
 import { PanelFallback } from '@/components/ui/panel-fallback'
@@ -35,7 +36,9 @@ const allTabDefs = [
 ] as const satisfies readonly { key: SettingsTab; icon: ComponentType<{ size?: number | string }> }[]
 
 // Work-mode memory and extensions live on the computer, so their tabs are desktop-only.
-const tabDefs = allTabDefs.filter((def) => (def.key !== 'memory' && def.key !== 'extensions') || __AIVORY_DESKTOP_AGENT__)
+const tabDefs = allTabDefs.filter((def) => isLocalDesktop()
+  ? LOCAL_SETTINGS_TABS.includes(def.key)
+  : (def.key !== 'memory' && def.key !== 'extensions') || __AIVORY_DESKTOP_AGENT__)
 
 // Tab bodies stay lazy so the settings chunks load only on first open — the
 // dialog shell itself ships in the main bundle (it's mounted app-wide).
@@ -96,7 +99,8 @@ export default function SettingsDialog() {
   // because the remount happens in the same commit). Gating the Radix `open`
   // on auth hides the dialog synchronously in that very render — no ghost
   // frame — and the effect then settles the store for the next session.
-  const authed = useAuth((s) => Boolean(s.user))
+  // Local use has no account; its settings are this computer's own.
+  const authed = useAuth((s) => Boolean(s.user)) || isLocalDesktop()
   useEffect(() => {
     if (!authed) close()
   }, [authed, close])

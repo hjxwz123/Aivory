@@ -29,7 +29,10 @@
     "active": "已开启。点击通知可返回对应对话；通知不包含对话内容。",
     "off": "已关闭。",
     "readyTitle": "Aivory · 回复已完成",
-    "readyBody": "AI 的回复已准备好，点击查看。"
+    "readyBody": "AI 的回复已准备好，点击查看。",
+    "localSection": "任务提醒",
+    "localEnabled": "任务通知",
+    "localBody": "桌面应用在后台或最小化时，任务完成或需要你确认时发送系统通知。"
   },
   "conversations": {
     "title": "对话与链接",
@@ -94,7 +97,9 @@
     "contactEmail": "联系邮箱",
     "contactSupport": "联系支持",
     "copyright": "© {{year}} hjxwz123",
-    "licenses": "开源许可"
+    "licenses": "开源许可",
+    "localTitle": "本地使用",
+    "localBody": "仅提供工作模式，模型在「模型」中自行配置。连接服务器后即可登录并使用对话。"
   },
   "personalization": {
     "title": "个性化",
@@ -332,7 +337,8 @@
       "comfortable": "居中",
       "wide": "宽",
       "full": "全宽",
-      "max": "超宽"
+      "max": "超宽",
+      "localLabel": "内容宽度"
     },
     "codeBlockWrap": {
       "label": "代码块默认自动换行",
@@ -481,14 +487,18 @@
       "settings": "打开设置",
       "new-chat": "新对话",
       "shortcuts": "显示快捷键",
-      "focus-composer": "聚焦输入框"
+      "focus-composer": "聚焦输入框",
+      "new-task": "新建任务"
     }
   },
   "user": {
     "menuAria": "账户",
     "settings": "设置",
     "managePlan": "管理订阅",
-    "signOut": "退出登录"
+    "signOut": "退出登录",
+    "local": "本地使用",
+    "localHint": "仅工作模式",
+    "connectServer": "连接服务器"
   },
   "work": {
     "subtitle": "查看当前空间的信息。",

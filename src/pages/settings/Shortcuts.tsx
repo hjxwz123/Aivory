@@ -1,12 +1,17 @@
 import { useTranslation } from 'react-i18next'
 import { buildShortcuts } from '@/lib/shortcuts'
+import { isLocalDesktop } from '@/lib/desktop'
 import { Kbd } from '@/components/ui/kbd'
 import { SettingsSection } from './SettingsLayout'
 import { SettingsPageHeader } from '@/components/settings/settings-section'
 
 export default function Shortcuts() {
   const { t } = useTranslation('settings')
+  // Local use is work mode only: no command menu, and the new-item shortcut starts a task.
+  const local = isLocalDesktop()
   const all = buildShortcuts()
+    .filter((s) => !local || s.id !== 'cmd-k')
+    .map((s) => (local && s.id === 'new-chat' ? { ...s, id: 'new-task', name: 'New task' } : s))
   const grouped: Record<string, typeof all> = { global: [], composer: [], sidebar: [] }
   for (const s of all) grouped[s.scope].push(s)
 

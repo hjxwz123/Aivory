@@ -29,7 +29,10 @@
     "active": "Enabled. Select a notification to return to its conversation. Conversation content is not included.",
     "off": "Disabled.",
     "readyTitle": "Aivory · Reply ready",
-    "readyBody": "Your AI reply is ready. Select to view it."
+    "readyBody": "Your AI reply is ready. Select to view it.",
+    "localSection": "Task alerts",
+    "localEnabled": "Task notifications",
+    "localBody": "While the app is in the background or minimized, get a system notification when a task finishes or needs your input."
   },
   "conversations": {
     "title": "Chats & links",
@@ -95,7 +98,9 @@
     "contactEmail": "Contact email",
     "contactSupport": "Support",
     "copyright": "© {{year}} hjxwz123",
-    "licenses": "Open-source licenses"
+    "licenses": "Open-source licenses",
+    "localTitle": "Local use",
+    "localBody": "Work mode only, with the models you set up in Models. Connect to a server to sign in and use chat."
   },
   "personalization": {
     "title": "Personalization",
@@ -333,7 +338,8 @@
       "comfortable": "Centered",
       "wide": "Wide",
       "full": "Full width",
-      "max": "Extra wide"
+      "max": "Extra wide",
+      "localLabel": "Content width"
     },
     "codeBlockWrap": {
       "label": "Wrap code blocks by default",
@@ -482,14 +488,18 @@
       "settings": "Open settings",
       "new-chat": "New chat",
       "shortcuts": "Show keyboard shortcuts",
-      "focus-composer": "Focus composer"
+      "focus-composer": "Focus composer",
+      "new-task": "New task"
     }
   },
   "user": {
     "menuAria": "Account",
     "settings": "Settings",
     "managePlan": "Manage plan",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "local": "Local use",
+    "localHint": "Work mode only",
+    "connectServer": "Connect to a server"
   },
   "work": {
     "subtitle": "View information about your current space.",

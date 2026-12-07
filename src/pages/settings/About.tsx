@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, BookOpen, FileText, Github, Mail, Scale, ShieldCheck } from '@/components/icons'
+import { ArrowUpRight, BookOpen, FileText, Github, Laptop, Mail, Scale, ServerCog, ShieldCheck } from '@/components/icons'
 import { TracedLogo } from '@/components/brand/logo'
 import { useLegalConfig } from '@/hooks/use-legal-config'
 import { Button } from '@/components/ui/button'
-import '@/lib/desktop'
+import { isLocalDesktop } from '@/lib/desktop'
 
 const APP_VERSION = typeof __RELEASE_VERSION__ !== 'undefined' ? __RELEASE_VERSION__ : 'dev'
 const DOCS_URL = 'https://docs.aivorygo.com'
@@ -51,10 +51,35 @@ function ResourceCard({
   )
 }
 
+/** Local use: what it offers, and the way to a server. */
+function LocalUse() {
+  const { t } = useTranslation('settings')
+  const openServerSettings = window.aivoryDesktop?.openServerSettings
+  return (
+    <div data-about-local className="mt-4 flex flex-col gap-3 rounded-[12px] bg-[var(--color-bg-muted)] p-3.5 sm:flex-row sm:items-center">
+      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-surface)] text-[var(--color-fg-muted)]">
+        <Laptop size={15} aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium text-[var(--color-fg)]">{t('about.localTitle')}</div>
+        <p className="mt-0.5 text-xs leading-relaxed text-[var(--color-fg-muted)]">{t('about.localBody')}</p>
+      </div>
+      {openServerSettings ? (
+        <Button size="sm" variant="secondary" className="shrink-0 border-transparent bg-[var(--color-surface)] max-sm:self-start"
+          leadingIcon={<ServerCog size={14} aria-hidden />} onClick={() => void openServerSettings().catch(() => {})}>
+          {t('user.connectServer')}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
 export default function About() {
   const { t } = useTranslation('settings')
   const legalConfig = useLegalConfig()
   const desktop = window.aivoryDesktop
+  // Local use has no server: no update feed, legal pages or support address.
+  const local = isLocalDesktop()
   const [desktopVersion, setDesktopVersion] = useState<string>()
   const [checking, setChecking] = useState(false)
   useEffect(() => {
@@ -74,7 +99,7 @@ export default function About() {
           </span>
         </div>
         <p className="mt-1 text-xs font-medium text-[var(--color-fg-subtle)]">{t('about.tagline')}</p>
-        {desktop ? <div className="mt-3 flex items-center gap-3">
+        {local ? <LocalUse /> : desktop ? <div className="mt-3 flex items-center gap-3">
           <span className="text-xs text-[var(--color-fg-muted)]">{t('about.desktopVersion')}</span>
           <Button size="sm" variant="secondary" className="border-transparent bg-[var(--color-bg-muted)]" loading={checking} onClick={() => {
             setChecking(true)
@@ -92,22 +117,24 @@ export default function About() {
         <nav className="mt-3 grid gap-2.5 md:grid-cols-2" aria-label={t('about.resources')}>
           <ResourceCard icon={BookOpen} label={t('about.documentation')} value="docs.aivorygo.com" href={DOCS_URL} external />
           <ResourceCard icon={Github} label={t('about.source')} value="hjxwz123/Aivory" href={GITHUB_URL} external />
-          <ResourceCard icon={FileText} label={t('about.terms')} value={t('about.viewTerms')} href={TERMS_URL} />
-          <ResourceCard icon={ShieldCheck} label={t('about.privacyPolicy')} value={t('about.viewPrivacy')} href={PRIVACY_URL} />
+          {!local && <>
+            <ResourceCard icon={FileText} label={t('about.terms')} value={t('about.viewTerms')} href={TERMS_URL} />
+            <ResourceCard icon={ShieldCheck} label={t('about.privacyPolicy')} value={t('about.viewPrivacy')} href={PRIVACY_URL} />
+          </>}
         </nav>
       </section>
 
       <footer className="mt-auto pt-6 text-xs text-[var(--color-fg-subtle)]">
         <div className="pt-4">
           <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-            <a
+            {!local && <a
               href={`mailto:${legalConfig.contactEmail}`}
               className="inline-flex min-w-0 items-center gap-2 rounded-[4px] hover:text-[var(--color-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
             >
               <Mail size={14} className="shrink-0" aria-hidden />
               <span className="shrink-0">{t('about.contactSupport')}:</span>
               <span className="truncate font-medium text-[var(--color-accent)]">{legalConfig.contactEmail}</span>
-            </a>
+            </a>}
             <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-[var(--color-fg-faint)]">
               <span>{t('about.copyright', { year: new Date().getFullYear() })}</span>
               <span aria-hidden>·</span>

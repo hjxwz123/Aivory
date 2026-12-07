@@ -93,3 +93,12 @@ test('API redirects remain local and aborted requests do not show the offline UI
   await assert.rejects(handler(new Request(APP_URL + 'api/download', { signal: controller.signal })))
   assert.equal(failures, 0)
 })
+
+test('local use answers API requests itself without a server', async () => {
+  let fetched = false
+  const handler = createLocalHandler({ webDir: null, baseUrl: '', fetch: async () => { fetched = true; return new Response('') } })
+  const response = await handler(new Request(new URL('/api/me', APP_URL)))
+  assert.equal(response.status, 503)
+  assert.equal((await response.json()).code, 'local_mode')
+  assert.equal(fetched, false)
+})

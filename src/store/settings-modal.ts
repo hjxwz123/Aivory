@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isLocalDesktop } from '@/lib/desktop'
 
 /**
  * The settings dialog is pure UI state — opening it never navigates, so the
@@ -23,8 +24,15 @@ export const SETTINGS_TABS = [
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
+/**
+ * Local use has no account, chat or server: only this computer's appearance,
+ * notifications, work models, memory, extensions, shortcuts and About.
+ */
+export const LOCAL_SETTINGS_TABS: readonly SettingsTab[] = ['appearance', 'notifications', 'models', 'memory', 'extensions', 'shortcuts', 'about']
+
 /** Deep links / callers may hand us any string — fall back to the first tab. */
 export function normalizeSettingsTab(tab: string | null | undefined): SettingsTab {
+  if (isLocalDesktop()) return LOCAL_SETTINGS_TABS.includes(tab as SettingsTab) ? (tab as SettingsTab) : 'appearance'
   if (tab === 'conversations') return 'privacy'
   // Workspace membership moved into Account.
   if (tab === 'work') return 'account'
@@ -42,7 +50,8 @@ interface SettingsModalState {
 
 export const useSettingsModal = create<SettingsModalState>((set) => ({
   open: false,
-  tab: 'account',
+  // The first tab of this build (Appearance in local use, which has no Account tab).
+  tab: normalizeSettingsTab(null),
   openSettings: (tab) => set({ open: true, tab: normalizeSettingsTab(tab) }),
   setTab: (tab) => set({ tab }),
   close: () => set({ open: false }),

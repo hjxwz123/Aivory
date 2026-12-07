@@ -4,6 +4,10 @@ declare global {
   interface Window {
     aivoryDesktop?: {
       serverBaseUrl?: string
+      /** Local use: no server or account, work mode only. */
+      local?: boolean
+      /** Opens the desktop's server settings (builds without a fixed server). */
+      openServerSettings?: () => Promise<void>
       /** deviceId/deviceName identify this install on the web's device list. */
       getInfo: () => Promise<{ version: string; platform: string; deviceId?: string; deviceName?: string }>
       loginInBrowser: () => Promise<{ status: DesktopLoginStatus }>
@@ -33,6 +37,17 @@ declare global {
     }
   }
 }
+
+/**
+ * Local use (desktop builds without a fixed server): no server, account or
+ * chat. Only work mode runs, with the models the user configures.
+ */
+export function isLocalDesktop(): boolean {
+  return __AIVORY_DESKTOP_AGENT__ && typeof window !== 'undefined' && window.aivoryDesktop?.local === true
+}
+
+/** Owner key for this computer's own preferences (reply notifications) in local use. */
+export const LOCAL_OWNER_ID = 'local'
 
 const pendingKey = 'aivory.desktop.authorization'
 const requestPattern = /^[A-Za-z0-9_-]{43}$/

@@ -37,6 +37,15 @@ it. Opening settings or saving the same address
 preserves drafts. Changing servers reloads the window with a separate cookie and
 storage partition. End users do not need environment variables.
 
+The setup page also offers local use. With it there is no server or account:
+the app shows work mode only, its models are the providers configured in
+Settings → Models, and settings tied to the account or chat are hidden. API
+requests are answered locally and never leave the computer. The choice is saved
+in `userData/server.json` (`{"mode":"local"}`), so later launches open straight
+into work mode. Connect to a server from the sidebar menu, Settings → About, or
+Server Settings in the icon and View menus. Builds with an embedded server never
+offer local use.
+
 ## Run and Build
 
 From the repository root:

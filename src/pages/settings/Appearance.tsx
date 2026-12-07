@@ -27,6 +27,7 @@ import { saveCodeBlockWrapPreference } from '@/lib/code-block-wrap-preference'
 import { saveReplyAnimationPreference } from '@/lib/reply-animation-preference'
 import { ReplyAnimationPicker } from '@/components/settings/reply-animation-picker'
 import type { ReplyAnimationPref } from '@/types/settings'
+import { isLocalDesktop } from '@/lib/desktop'
 
 // Slider stops, narrow → full. Order defines the slider's left-to-right axis;
 // widths live in tokens.css ([data-chat-width=…] → --layout-message-max-w).
@@ -77,10 +78,12 @@ export default function Appearance() {
   const setLang = useLanguage((s) => s.setLang)
   const { t } = useTranslation(['settings', 'common'])
   const chatWidthIndex = Math.max(0, CHAT_WIDTH_STOPS.indexOf(appearance.chatWidth))
+  // Local use is work mode only: chat-only preferences stay hidden.
+  const local = isLocalDesktop()
 
   useEffect(() => syncSystem(), [syncSystem])
   useEffect(() => {
-    if (!useSettings.getState().codeBlockWrapPending) void useAuth.getState().refreshProfile()
+    if (!isLocalDesktop() && !useSettings.getState().codeBlockWrapPending) void useAuth.getState().refreshProfile()
   }, [])
   function onToggleCodeBlockWrap(enabled: boolean) {
     void saveCodeBlockWrapPreference(enabled).catch((error) => {
@@ -149,6 +152,18 @@ export default function Appearance() {
     { value: 'md' as const, label: 'M' },
     { value: 'lg' as const, label: 'L' },
   ]
+  // Work transcripts render code blocks too, so this row also shows in local use.
+  const codeBlockWrapRow = (
+    <SettingsRow label={t('appearance.codeBlockWrap.label')} description={t('appearance.codeBlockWrap.body')}>
+      <Switch
+        checked={appearance.codeBlockWrap}
+        onCheckedChange={(value) => onToggleCodeBlockWrap(Boolean(value))}
+        disabled={codeBlockWrapSaving}
+        aria-label={t('appearance.codeBlockWrap.label')}
+        aria-busy={codeBlockWrapSaving}
+      />
+    </SettingsRow>
+  )
 
   return (
     <div className="mx-auto max-w-[60rem]">
@@ -225,7 +240,7 @@ export default function Appearance() {
         <SettingsRow label={t('appearance.spacing')}>
           <SegmentedControl label={t('appearance.spacing')} value={appearance.density} options={densityOptions} onChange={(density) => setAppearance({ density })} />
         </SettingsRow>
-        <SettingsRow label={t('appearance.chatWidth.label')}>
+        <SettingsRow label={t(local ? 'appearance.chatWidth.localLabel' : 'appearance.chatWidth.label')}>
           {/* w-56 (not 64): the row's control slot can't shrink, and at the sm
               breakpoint's narrowest dialog a 256px control overflows the card. */}
           <div className="w-56">
@@ -243,7 +258,7 @@ export default function Appearance() {
                 step={1}
                 value={chatWidthIndex}
                 onChange={(e) => onChangeChatWidth(CHAT_WIDTH_STOPS[Number(e.target.value)])}
-                aria-label={t('appearance.chatWidth.label')}
+                aria-label={t(local ? 'appearance.chatWidth.localLabel' : 'appearance.chatWidth.label')}
                 aria-valuetext={t(`appearance.chatWidth.${appearance.chatWidth}`)}
                 className="chat-width-range focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] rounded-full"
               />
@@ -298,9 +313,10 @@ export default function Appearance() {
             })}
           </div>
         </div>
+        {local && codeBlockWrapRow}
       </SettingsSection>
 
-      <SettingsSection title={t('appearance.conversation')}>
+      {!local && <SettingsSection title={t('appearance.conversation')}>
         <SettingsRow label={t('appearance.answerLayout.label')} description={t('appearance.answerLayout.body')}>
           <SegmentedControl
             label={t('appearance.answerLayout.label')}
@@ -319,15 +335,7 @@ export default function Appearance() {
             aria-label={t('appearance.userMessageMarkdown.label')}
           />
         </SettingsRow>
-        <SettingsRow label={t('appearance.codeBlockWrap.label')} description={t('appearance.codeBlockWrap.body')}>
-          <Switch
-            checked={appearance.codeBlockWrap}
-            onCheckedChange={(value) => onToggleCodeBlockWrap(Boolean(value))}
-            disabled={codeBlockWrapSaving}
-            aria-label={t('appearance.codeBlockWrap.label')}
-            aria-busy={codeBlockWrapSaving}
-          />
-        </SettingsRow>
+        {codeBlockWrapRow}
         <div className="py-3.5">
           <div className="text-sm font-medium text-[var(--color-fg)]">{t('appearance.replyAnimation.title')}</div>
           <p className="mt-0.5 max-w-md text-xs leading-normal text-[var(--color-fg-muted)]">{t('appearance.replyAnimation.body')}</p>
@@ -335,7 +343,7 @@ export default function Appearance() {
             <ReplyAnimationPicker value={appearance.replyAnimation} onChange={onChangeReplyAnimation} disabled={replyAnimationSaving} />
           </div>
         </div>
-      </SettingsSection>
+      </SettingsSection>}
     </div>
   )
 }

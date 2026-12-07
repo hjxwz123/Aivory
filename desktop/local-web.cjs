@@ -33,6 +33,12 @@ function createLocalHandler({ webDir, baseUrl, fetch, fileFetch, onFailure, requ
     const url = new URL(request.url)
     if (!localAppUrl(url.href)) return fetch(request, { bypassCustomProtocolHandlers: true })
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      // Local use has no server: answer at once instead of trying the network.
+      if (!baseUrl) {
+        return new Response(JSON.stringify({ error: 'Not available in local use.', code: 'local_mode' }), {
+          status: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+        })
+      }
       const headers = new Headers(request.headers)
       const tracked = requests?.attach(headers.get(REQUEST_HEADER), session)
       headers.delete(REQUEST_HEADER)

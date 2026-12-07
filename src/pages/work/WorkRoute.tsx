@@ -38,6 +38,7 @@ import {
 import { listenForWorkNotificationClicks } from '@/lib/work-notifications'
 import { isLocalPreviewAddress, requestWorkPreview, workPreviewBridge } from '@/lib/work-preview'
 import { useAuth } from '@/store/auth'
+import { isLocalDesktop } from '@/lib/desktop'
 import { PENDING_ID, rememberModel, rememberedModel, useWork } from '@/store/work'
 import { useWorkspaces } from '@/store/workspaces'
 
@@ -158,9 +159,13 @@ function WorkHome() {
   const selectedThinking = thinkingLevels.includes(thinking) ? thinking : thinkingLevels.find((level) => level !== 'off') ?? thinkingLevels[0]
 
   const firstName = (user?.name || user?.email?.split('@')[0] || 'friend').split(' ')[0]
+  // Local use has no account, so the greeting carries no name.
+  const named = Boolean(user) || !isLocalDesktop()
   const greeting = useMemo(
-    () => t('chat:greeting.format', { greeting: t(`chat:greeting.${greetingKey()}`), name: firstName, defaultValue: '{{greeting}}, {{name}}.' }),
-    [t, firstName],
+    () => named
+      ? t('chat:greeting.format', { greeting: t(`chat:greeting.${greetingKey()}`), name: firstName, defaultValue: '{{greeting}}, {{name}}.' })
+      : t('chat:greeting.alone', { greeting: t(`chat:greeting.${greetingKey()}`), defaultValue: '{{greeting}}.' }),
+    [t, firstName, named],
   )
 
   useEffect(() => {

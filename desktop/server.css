@@ -13,3 +13,12 @@ input:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px;
 .connect-icon { mask: url('assets/arrow-right.svg') center / contain no-repeat; }
 #save { min-width: 100px; float: right; }
 @media (max-height: 400px) { form { margin-top: 16px; } }
+.local { display: flex; align-items: center; gap: 16px; margin-top: 36px; padding: 14px 14px 14px 16px; border-radius: 12px; background: var(--color-bg-muted); }
+.local-text { min-width: 0; flex: 1; }
+.local h2 { margin: 0; font-size: 13px; line-height: 20px; font-weight: 500; }
+.local p { margin: 2px 0 0; font-size: 12px; line-height: 18px; }
+.local .secondary { flex: none; background: var(--color-surface-raised); }
+.local .secondary:hover { background: color-mix(in oklch, var(--color-surface-raised), var(--color-fg) 6%); }
+.local-icon { mask: url('assets/laptop.svg') center / contain no-repeat; }
+.local[hidden] { display: none; }
+@media (max-width: 480px) { .local { flex-direction: column; align-items: stretch; } }

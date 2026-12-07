@@ -27,7 +27,8 @@
     "morning": "Good morning",
     "afternoon": "Good afternoon",
     "evening": "Good evening",
-    "stillUp": "Still up"
+    "stillUp": "Still up",
+    "alone": "{{greeting}}."
   },
   "empty": {
     "loadingRecent": "Loading recent chats",

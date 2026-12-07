@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import dotenv from 'dotenv'
 import { Resvg } from '@resvg/resvg-js'
-import { WifiOff, RefreshCw, ExternalLink, ArrowRight } from 'lucide'
+import { WifiOff, RefreshCw, ExternalLink, ArrowRight, Laptop } from 'lucide'
 import policy from './policy.cjs'
 import { copyDependencyClosure } from './dependency-closure.mjs'
 
@@ -31,8 +31,8 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
   await rm(path.join(outputDir, 'agent'), { recursive: true, force: true })
   await mkdir(path.join(outputDir, 'agent'), { recursive: true })
   for (const file of ['host.mjs', 'projection.mjs', 'workspace-git.mjs', 'workspace-files.mjs',
-    'terminals.mjs', 'credential-store.mjs', 'provider-login.mjs', 'tool-permissions.mjs', 'session-tree.mjs', 'sdk-identity.mjs', 'work-relay.mjs',
-    'ask-user.mjs', 'work-tools.mjs', 'work-skills.mjs', 'work-builtins.mjs', 'work-memory.cjs', 'work-extensions.cjs', 'extension-ui.mjs', 'work-subagents.mjs', 'work-guard.mjs', 'work-plan.mjs', 'work-checkpoints.mjs', 'github-issues.mjs', 'work-codemode.mjs', 'work-mcp.mjs', 'work-market.mjs', 'work-packages.mjs', 'package-worker.mjs', 'work-presets.mjs', 'work-handoff.mjs']) {
+    'terminals.mjs', 'credential-store.mjs', 'provider-login.mjs', 'tool-permissions.mjs', 'session-tree.mjs', 'sdk-identity.mjs', 'work-relay.mjs', 'chromium-fetch.mjs',
+    'ask-user.mjs', 'work-tools.mjs', 'work-compaction.mjs', 'work-skills.mjs', 'work-builtins.mjs', 'work-memory.cjs', 'work-extensions.cjs', 'extension-ui.mjs', 'work-subagents.mjs', 'work-guard.mjs', 'work-plan.mjs', 'work-checkpoints.mjs', 'github-issues.mjs', 'work-codemode.mjs', 'work-mcp.mjs', 'work-mcp-auth.mjs', 'work-market.mjs', 'work-registry.mjs', 'work-featured-connectors.mjs', 'work-packages.mjs', 'package-worker.mjs', 'work-presets.mjs', 'work-handoff.mjs']) {
     await copyFile(path.join(desktopDir, 'agent', file), path.join(outputDir, 'agent', file))
   }
   // Subagent workflow prompts (/implement, /scout-and-plan, /implement-and-review).
@@ -50,7 +50,7 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
   await copyFile(new URL('./assets/mark.svg', import.meta.url), path.join(outputDir, 'assets', 'mark.svg'))
   await copyFile(new URL('../src/assets/brand/aivory-wordmark.svg', import.meta.url), path.join(outputDir, 'assets', 'wordmark.svg'))
   await copyFile(new URL('../src/styles/tokens.css', import.meta.url), path.join(outputDir, 'assets', 'tokens.css'))
-  for (const [name, nodes] of [['wifi-off', WifiOff], ['refresh-cw', RefreshCw], ['external-link', ExternalLink], ['arrow-right', ArrowRight]]) {
+  for (const [name, nodes] of [['wifi-off', WifiOff], ['refresh-cw', RefreshCw], ['external-link', ExternalLink], ['arrow-right', ArrowRight], ['laptop', Laptop]]) {
     const shapes = nodes.map(([tag, attributes]) => `<${tag} ${Object.entries(attributes)
       .map(([key, value]) => `${key}="${value}"`).join(' ')}/>`).join('')
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>\n`

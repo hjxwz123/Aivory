@@ -27,6 +27,8 @@ function connectAudioSocket(listener, options) {
 }
 if (runtime) contextBridge.exposeInMainWorld('aivoryDesktop', Object.freeze({
   serverBaseUrl: runtime.serverBaseUrl,
+  local: runtime.local === true,
+  ...(runtime.serverSettings ? { openServerSettings: () => ipcRenderer.invoke('desktop:server-settings') } : {}),
   getInfo: () => ipcRenderer.invoke('desktop:info'),
   loginInBrowser: () => ipcRenderer.invoke('desktop:browser-login'),
   cancelBrowserLogin: () => ipcRenderer.invoke('desktop:cancel-browser-login'),

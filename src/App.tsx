@@ -30,6 +30,7 @@ import { DomainDataDialog } from '@/components/domain/domain-data-dialog'
 import { NotificationCenter } from '@/components/notifications/notification-center'
 import { startReplyNotifications } from '@/lib/reply-notifications'
 import { chatConversationIdFromPath, setViewingConversation, startConversationUnreadTracker } from '@/lib/conversation-activity'
+import { isLocalDesktop } from '@/lib/desktop'
 
 const Landing = lazy(() => import('@/pages/Landing'))
 const ChatLayout = lazy(() => import('@/pages/chat/ChatLayout'))
@@ -121,7 +122,8 @@ function GlobalShortcuts() {
   const openSettings = useOpenSettings()
 
   useHotkeys([
-    { combo: 'mod+k', whenInputFocused: true, handler: () => toggle() },
+    // Local use mounts no command menu.
+    { combo: 'mod+k', whenInputFocused: true, handler: () => { if (!isLocalDesktop()) toggle() } },
     { combo: 'mod+,', whenInputFocused: false, handler: () => openSettings('account') },
     {
       combo: 'mod+shift+o',
@@ -218,7 +220,46 @@ export default function App() {
   const scene = useAccent(state => state.scene)
   const dark = useTheme(state => state.resolved === 'dark')
   const appearance = useMemo(() => ({ scene, dark }), [scene, dark])
-  return <SceneAppearanceContext.Provider value={appearance}><AppContent /></SceneAppearanceContext.Provider>
+  return (
+    <SceneAppearanceContext.Provider value={appearance}>
+      {isLocalDesktop() ? <LocalAppContent /> : <AppContent />}
+    </SceneAppearanceContext.Provider>
+  )
+}
+
+/**
+ * Local use (desktop, no server): work mode is the whole app. There is no
+ * sign-in, chat, admin, realtime stream or device sync; every other address
+ * lands on the work home.
+ */
+function LocalAppContent() {
+  useAppViewport()
+  const location = useLocation()
+  return (
+    <TooltipProvider delayDuration={280} skipDelayDuration={120}>
+      <NetworkStatusBanner />
+      <ScrollToTop />
+      <CloseNavOnNavigate />
+      <CloseSettingsOnNavigate />
+      <GlobalShortcuts />
+      <RouteErrorBoundary resetKey={location.pathname}>
+        <Suspense fallback={<PanelFallback scope="screen" />}>
+          <Routes>
+            {WorkRoute ? (
+              <Route path="/work" element={<ChatLayout />}>
+                <Route index element={<WorkRoute />} />
+                {WorkToolsRoute && <Route path="tools" element={<WorkToolsRoute />} />}
+                <Route path=":sessionId" element={<WorkRoute />} />
+              </Route>
+            ) : null}
+            <Route path="*" element={<Navigate to="/work" replace />} />
+          </Routes>
+        </Suspense>
+      </RouteErrorBoundary>
+      <SettingsDialog />
+      <Toaster />
+    </TooltipProvider>
+  )
 }
 
 function AppContent() {

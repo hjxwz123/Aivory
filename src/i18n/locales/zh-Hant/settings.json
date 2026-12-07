@@ -29,7 +29,10 @@
     "active": "已開啟。點擊通知可返回對應對話；通知不包含對話內容。",
     "off": "已關閉。",
     "readyTitle": "Aivory · 回覆已完成",
-    "readyBody": "AI 的回覆已準備好，點擊查看。"
+    "readyBody": "AI 的回覆已準備好，點擊查看。",
+    "localSection": "任務提醒",
+    "localEnabled": "任務通知",
+    "localBody": "桌面應用程式在背景或最小化時，任務完成或需要你確認時傳送系統通知。"
   },
   "conversations": {
     "title": "對話與連結",
@@ -94,7 +97,9 @@
     "contactEmail": "聯絡信箱",
     "contactSupport": "聯絡支援",
     "copyright": "© {{year}} hjxwz123",
-    "licenses": "開源授權"
+    "licenses": "開源授權",
+    "localTitle": "本機使用",
+    "localBody": "僅提供工作模式，模型在「模型」中自行設定。連線伺服器後即可登入並使用對話。"
   },
   "personalization": {
     "title": "個性化",
@@ -332,7 +337,8 @@
       "comfortable": "置中",
       "wide": "寬",
       "full": "全寬",
-      "max": "超寬"
+      "max": "超寬",
+      "localLabel": "內容寬度"
     },
     "codeBlockWrap": {
       "label": "程式碼區塊預設自動換行",
@@ -481,14 +487,18 @@
       "settings": "開啟設定",
       "new-chat": "新對話",
       "shortcuts": "顯示快捷鍵",
-      "focus-composer": "聚焦輸入框"
+      "focus-composer": "聚焦輸入框",
+      "new-task": "新增任務"
     }
   },
   "user": {
     "menuAria": "賬戶",
     "settings": "設定",
     "managePlan": "管理訂閱",
-    "signOut": "退出登入"
+    "signOut": "退出登入",
+    "local": "本機使用",
+    "localHint": "僅工作模式",
+    "connectServer": "連線伺服器"
   },
   "work": {
     "subtitle": "查看目前空間的資訊。",

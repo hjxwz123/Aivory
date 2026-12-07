@@ -1,6 +1,7 @@
 import i18n from '@/i18n'
 import type { WorkApproval, WorkQuestion } from '@/lib/desktop-agent'
 import { useAuth } from '@/store/auth'
+import { isLocalDesktop, LOCAL_OWNER_ID } from '@/lib/desktop'
 import { useReplyNotificationPreferences } from '@/store/reply-notification-preferences'
 
 /**
@@ -27,7 +28,7 @@ let openTask: ((sessionId: string) => void) | null = null
 let listening = false
 
 function enabled(): boolean {
-  const userId = useAuth.getState().user?.id
+  const userId = useAuth.getState().user?.id ?? (isLocalDesktop() ? LOCAL_OWNER_ID : undefined)
   return Boolean(userId && useReplyNotificationPreferences.getState().accounts[userId] === true)
 }
 

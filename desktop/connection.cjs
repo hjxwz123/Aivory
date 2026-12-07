@@ -73,7 +73,8 @@ class ConnectionStatus {
   }
 
   show(reason) {
-    if (this.window.isDestroyed()) return
+    // Local use loads everything from the app itself; there is no server to lose.
+    if (this.window.isDestroyed() || !this.baseUrl) return
     this.reason = reason
     if (!this.view) {
       this.view = new WebContentsView({ webPreferences: {

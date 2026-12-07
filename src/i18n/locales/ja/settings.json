@@ -29,7 +29,10 @@
     "active": "有効です。通知を選択すると該当の会話に戻ります。会話内容は通知に含まれません。",
     "off": "無効です。",
     "readyTitle": "Aivory · 返信が完了しました",
-    "readyBody": "AI の返信を確認できます。選択して表示してください。"
+    "readyBody": "AI の返信を確認できます。選択して表示してください。",
+    "localSection": "タスクの通知",
+    "localEnabled": "タスク通知",
+    "localBody": "アプリがバックグラウンドまたは最小化されているとき、タスクが完了したり確認が必要になったりするとシステム通知を送ります。"
   },
   "conversations": {
     "title": "会話とリンク",
@@ -94,7 +97,9 @@
     "contactEmail": "連絡先メール",
     "contactSupport": "サポート窓口",
     "copyright": "© {{year}} hjxwz123",
-    "licenses": "オープンソースライセンス"
+    "licenses": "オープンソースライセンス",
+    "localTitle": "ローカルで使用中",
+    "localBody": "ワークモードのみ。モデルは「モデル」でご自身で設定します。サーバーに接続すると、サインインしてチャットを使えます。"
   },
   "personalization": {
     "title": "パーソナライズ",
@@ -332,7 +337,8 @@
       "comfortable": "中央寄せ",
       "wide": "広い",
       "full": "全幅",
-      "max": "特大幅"
+      "max": "特大幅",
+      "localLabel": "コンテンツの幅"
     },
     "codeBlockWrap": {
       "label": "コードブロックを既定で折り返す",
@@ -481,14 +487,18 @@
       "settings": "設定を開く",
       "new-chat": "新しいチャット",
       "shortcuts": "キーボードショートカットを表示",
-      "focus-composer": "入力欄にフォーカス"
+      "focus-composer": "入力欄にフォーカス",
+      "new-task": "新しいタスク"
     }
   },
   "user": {
     "menuAria": "アカウント",
     "settings": "設定",
     "managePlan": "プランを管理",
-    "signOut": "ログアウト"
+    "signOut": "ログアウト",
+    "local": "ローカルで使用中",
+    "localHint": "ワークモードのみ",
+    "connectServer": "サーバーに接続"
   },
   "work": {
     "subtitle": "現在のスペースの情報を確認します。",

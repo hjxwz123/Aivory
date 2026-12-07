@@ -29,7 +29,10 @@
     "active": "Activées. Sélectionnez une notification pour revenir à la conversation. Son contenu n'est pas inclus.",
     "off": "Désactivées.",
     "readyTitle": "Aivory · Réponse prête",
-    "readyBody": "La réponse de l'IA est prête. Sélectionnez pour l'afficher."
+    "readyBody": "La réponse de l'IA est prête. Sélectionnez pour l'afficher.",
+    "localSection": "Alertes de tâches",
+    "localEnabled": "Notifications de tâches",
+    "localBody": "Lorsque l’application est en arrière-plan ou réduite, recevez une notification système quand une tâche se termine ou attend votre réponse."
   },
   "conversations": {
     "title": "Discussions et liens",
@@ -95,7 +98,9 @@
     "contactEmail": "E-mail de contact",
     "contactSupport": "Assistance",
     "copyright": "© {{year}} hjxwz123",
-    "licenses": "Licences open source"
+    "licenses": "Licences open source",
+    "localTitle": "Utilisation locale",
+    "localBody": "Mode travail uniquement, avec les modèles configurés dans Modèles. Connectez-vous à un serveur pour ouvrir une session et utiliser le chat."
   },
   "personalization": {
     "title": "Personnalisation",
@@ -333,7 +338,8 @@
       "comfortable": "Centré",
       "wide": "Large",
       "full": "Pleine largeur",
-      "max": "Très large"
+      "max": "Très large",
+      "localLabel": "Largeur du contenu"
     },
     "codeBlockWrap": {
       "label": "Retour à la ligne du code par défaut",
@@ -482,14 +488,18 @@
       "settings": "Ouvrir les paramètres",
       "new-chat": "Nouvelle discussion",
       "shortcuts": "Afficher les raccourcis clavier",
-      "focus-composer": "Activer la zone de saisie"
+      "focus-composer": "Activer la zone de saisie",
+      "new-task": "Nouvelle tâche"
     }
   },
   "user": {
     "menuAria": "Compte",
     "settings": "Paramètres",
     "managePlan": "Gérer le forfait",
-    "signOut": "Se déconnecter"
+    "signOut": "Se déconnecter",
+    "local": "Utilisation locale",
+    "localHint": "Mode travail uniquement",
+    "connectServer": "Se connecter à un serveur"
   },
   "work": {
     "subtitle": "Consultez les informations de votre espace actuel.",

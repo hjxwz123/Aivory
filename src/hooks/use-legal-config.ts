@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { authApi } from '@/api'
+import { isLocalDesktop } from '@/lib/desktop'
 
 export const DEFAULT_CONTACT_EMAIL = 'admin@aivory.local'
 
@@ -37,6 +38,8 @@ export function useLegalConfig(): LegalConfig {
   const [config, setConfig] = useState<LegalConfig>(fallbackConfig)
 
   useEffect(() => {
+    // Local use (desktop without a server) has no legal configuration to fetch.
+    if (isLocalDesktop()) return
     let active = true
     void loadLegalConfig().then((value) => {
       if (active) setConfig(value)

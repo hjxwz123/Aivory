@@ -36,8 +36,11 @@ import {
   PackageCheck,
   Presentation,
   SquareTerminal,
+  Laptop,
+  ServerCog,
   type IconComponent,
 } from '@/components/icons'
+import { isLocalDesktop } from '@/lib/desktop'
 import { LogoMark, TracedLogo } from '@/components/brand/logo'
 import { useWorkspaces } from '@/store/workspaces'
 import {
@@ -389,7 +392,7 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
   // § AI PPT: one cached config read decides whether the entry exists. The store
   // de-duplicates concurrent loads, so mounting several sidebars is harmless.
   useEffect(() => {
-    void loadAiPPTConfig()
+    if (!isLocalDesktop()) void loadAiPPTConfig()
   }, [activeWsId, loadAiPPTConfig])
 
   useEffect(() => subscribeAccessInvalidation(() => { void loadAiPPTConfig(true) }), [loadAiPPTConfig])
@@ -1036,12 +1039,16 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
           enter) and inside a workspace (§workspaces 头像旁切换按钮). */}
       {/* The avatar keeps one x-position (10px) in both layouts. */}
       <div className="mt-auto shrink-0 p-1">
-        <div className={cn('flex items-center gap-1', compact && 'flex-col')}>
-          <div className={cn('min-w-0', !compact && 'flex-1')}>
-            <UserMenu collapsed={compact} />
+        {isLocalDesktop() ? (
+          <LocalMenu collapsed={compact} />
+        ) : (
+          <div className={cn('flex items-center gap-1', compact && 'flex-col')}>
+            <div className={cn('min-w-0', !compact && 'flex-1')}>
+              <UserMenu collapsed={compact} />
+            </div>
+            <SpaceSwitcherButton />
           </div>
-          <SpaceSwitcherButton />
-        </div>
+        )}
       </div>
       </div>
       </div>
@@ -1561,6 +1568,73 @@ function ConversationTitle({ title, className }: { title: string; className?: st
         {title}
       </span>
     </Tooltip>
+  )
+}
+
+/**
+ * Local use has no account. Its footer menu keeps the same trigger shape as the
+ * account menu and offers settings, the language and a way to connect to a server.
+ */
+function LocalMenu({ collapsed }: { collapsed: boolean }) {
+  const openSettings = useOpenSettings()
+  const { t } = useTranslation(['settings', 'chat'])
+  const lang = useLanguage((s) => s.lang)
+  const setLang = useLanguage((s) => s.setLang)
+  const openServerSettings = window.aivoryDesktop?.openServerSettings
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={t('settings:user.menuAria')}
+          data-local-menu
+          className={cn(
+            'flex items-center justify-center gap-2.5 rounded-[10px] interactive',
+            'hover:bg-[var(--color-sidebar-hover)] data-[state=open]:bg-[var(--color-sidebar-hover)]',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
+            collapsed ? 'p-1.5' : 'w-full p-1.5',
+          )}
+        >
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]">
+            <Laptop size={15} aria-hidden />
+          </span>
+          {!collapsed && (
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block truncate text-sm font-medium text-[var(--color-fg)]">{t('settings:user.local')}</span>
+              <span className="block truncate text-[11px] text-[var(--color-fg-subtle)]">{t('settings:user.localHint')}</span>
+            </span>
+          )}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" className="min-w-[248px]">
+        <DropdownMenuItem onClick={() => openSettings('appearance')}>
+          <Settings size={13} aria-hidden />
+          {t('settings:user.settings')}
+        </DropdownMenuItem>
+        {openServerSettings ? (
+          <DropdownMenuItem onClick={() => void openServerSettings().catch(() => {})}>
+            <ServerCog size={13} aria-hidden />
+            {t('settings:user.connectServer')}
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuSeparator />
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Languages size={13} aria-hidden />
+            {t('chat:userMenu.language', { defaultValue: 'Language' })}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup value={lang} onValueChange={(v) => setLang(v as typeof lang)}>
+              {SUPPORTED_LANGUAGES.map((l) => (
+                <DropdownMenuRadioItem key={l.code} value={l.code}>
+                  {l.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

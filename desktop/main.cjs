@@ -8,7 +8,7 @@ const { getMessages } = require('./locales.cjs')
 const { ConnectionStatus } = require('./connection.cjs')
 const { UpdateChecker } = require('./updates.cjs')
 const { BrowserAuth } = require('./browser-auth.cjs')
-const { resolveServerConfig, saveServerConfig, desktopUserAgent } = require('./server-config.cjs')
+const { resolveServerConfig, saveServerConfig, readLocalChoice, saveLocalChoice, desktopUserAgent } = require('./server-config.cjs')
 const embeddedServerUrl = require('./server-origin.cjs')
 const { windowChromeOptions, attachWindowChrome } = require('./window-chrome.cjs')
 const { attachCloseToMinimize } = require('./window-lifecycle.cjs')
@@ -31,6 +31,8 @@ app.setPath('userData', userData)
 let mainWindow
 let serverWindow
 let baseUrl
+// Local use: no server, work mode only (generic builds without an embedded server).
+let localMode = false
 let desktopSession
 let messages
 let connection
@@ -97,7 +99,7 @@ function openServerSettings() {
     return
   }
   serverWindow = new BrowserWindow({
-    title: '', ...windowSize(560, 460),
+    title: '', ...windowSize(560, 580),
     ...windowChromeOptions(),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#111113' : '#ffffff',
     icon: path.join(app.getAppPath(), 'assets', 'icon.png'), autoHideMenuBar: true,
@@ -110,7 +112,7 @@ function openServerSettings() {
   serverWindow.webContents.on('will-navigate', (event) => event.preventDefault())
   serverWindow.on('query-session-end', () => { isQuitting = true })
   serverWindow.on('session-end', () => { isQuitting = true })
-  windowLifecycles.set(serverWindow, attachCloseToMinimize(serverWindow, { shouldMinimize: () => !baseUrl && !isQuitting }))
+  windowLifecycles.set(serverWindow, attachCloseToMinimize(serverWindow, { shouldMinimize: () => !desktopSession && !isQuitting }))
   serverWindow.on('closed', () => { serverWindow = undefined })
   void serverWindow.loadFile(path.join(app.getAppPath(), 'server.html'))
 }
@@ -125,7 +127,7 @@ function registerServerBridge() {
     return callback(...args)
   })
   handle('desktop:server-info', () => ({
-    baseUrl: baseUrl || '', messages: nativeMessages(), locale: connection?.appearance.locale || app.getLocale(),
+    baseUrl: baseUrl || '', local: localMode, messages: nativeMessages(), locale: connection?.appearance.locale || app.getLocale(),
     theme: connection?.appearance.theme || (nativeTheme.shouldUseDarkColors ? 'dark' : 'light'),
     accent: connection?.appearance.accent || 'violet',
   }))
@@ -135,6 +137,12 @@ function registerServerBridge() {
     try { saveServerConfig(app.getPath('userData'), normalized) } catch { return { error: 'serverSaveFailed' } }
     // Keep drafts intact when settings are opened or the same server is saved.
     if (normalized !== baseUrl) configureServer(normalized)
+    setImmediate(() => { serverWindow?.close(); restoreWindow() })
+    return { ok: true }
+  })
+  handle('desktop:server-local', () => {
+    try { saveLocalChoice(app.getPath('userData')) } catch { return { error: 'serverSaveFailed' } }
+    if (!localMode) configureLocal()
     setImmediate(() => { serverWindow?.close(); restoreWindow() })
     return { ok: true }
   })
@@ -198,7 +206,9 @@ function registerDesktopBridge() {
   ipcMain.on('desktop:api-start', (event, id) => { if (localTransport(event)) apiRequests.start(id, event.sender) })
   ipcMain.on('desktop:api-abort', (event, id) => { if (localTransport(event)) apiRequests.abort(id, event.sender) })
   ipcMain.on('desktop:runtime', (event) => {
-    event.returnValue = localTransport(event) ? { serverBaseUrl: baseUrl } : null
+    event.returnValue = localTransport(event)
+      ? { serverBaseUrl: baseUrl || '', local: localMode, serverSettings: !embeddedServerUrl }
+      : null
   })
   const handle = (channel, callback) => ipcMain.handle(channel, (event, ...args) => {
     if (!trusted(event)) throw new Error('Untrusted desktop request')
@@ -209,9 +219,13 @@ function registerDesktopBridge() {
     deviceIdentity ??= loadDeviceIdentity(app.getPath('userData'))
     return { version: app.getVersion(), platform: process.platform, deviceId: deviceIdentity.id, deviceName: deviceIdentity.name }
   })
-  handle('desktop:browser-login', () => browserAuth.start())
-  handle('desktop:cancel-browser-login', async () => { await browserAuth.cancel(); return { status: 'cancelled' } })
-  handle('desktop:check-updates', () => updateChecker.check(true))
+  handle('desktop:browser-login', () => {
+    if (!browserAuth) throw new Error('No server is configured')
+    return browserAuth.start()
+  })
+  handle('desktop:cancel-browser-login', async () => { await browserAuth?.cancel(); return { status: 'cancelled' } })
+  handle('desktop:check-updates', () => updateChecker ? updateChecker.check(true) : { status: 'failed' })
+  handle('desktop:server-settings', () => { openServerSettings() })
   handle('desktop:reply-notifications-supported', () => Notification.isSupported())
   handle('desktop:reply-notification', (payload) => replyNotifications?.show(payload) ?? false)
   handle('desktop:clear-reply-notifications', () => { replyNotifications?.clear() })
@@ -303,7 +317,7 @@ function protectContents(contents) {
 }
 
 async function loadServer() {
-  if (!baseUrl) { openServerSettings(); return }
+  if (!baseUrl && !localMode) { openServerSettings(); return }
   const window = mainWindow
   if (!window || window.isDestroyed()) return
   try {
@@ -332,27 +346,30 @@ function createWindow() {
   void loadServer()
 }
 
-function configureServer(address) {
+/** Tears down the windows and timers of the previous server (or local use). */
+function resetConnection(nextBaseUrl) {
   browserAuth?.cancel()
-  if (baseUrl && baseUrl !== address) void agentBridge?.clearAccount().catch(() => {})
+  // The account's models belong to the server that issued them.
+  if (baseUrl && baseUrl !== nextBaseUrl) void agentBridge?.clearAccount().catch(() => {})
   clearTimeout(updateStartupTimer)
   clearInterval(updateTimer)
   for (const window of BrowserWindow.getAllWindows()) {
     if (window !== serverWindow) window.destroy()
   }
-  baseUrl = address
-  const serverId = createHash('sha256').update(baseUrl).digest('hex').slice(0, 16)
-  desktopSession = session.fromPartition(`persist:aivory-${serverId}`)
+}
+
+/** Shared session setup: the bundled frontend, its permissions and downloads. */
+function configureSession(partition, serverAddress) {
+  desktopSession = session.fromPartition(partition)
   desktopSession.setUserAgent(desktopUserAgent(desktopSession.getUserAgent(), app.getVersion()))
   if (!configuredSessions.has(desktopSession)) {
-    const serverAddress = baseUrl
     const serverSession = desktopSession
     desktopSession.protocol.handle('https', createLocalHandler({
       webDir: path.join(app.getAppPath(), 'web'), baseUrl: serverAddress,
       requests: apiRequests, session: serverSession,
       fetch: (url, options) => serverSession.fetch(url, options),
       fileFetch: (url) => net.fetch(url),
-      onFailure: () => { if (baseUrl === serverAddress) connection?.show('unreachable') },
+      onFailure: () => { if (serverAddress && baseUrl === serverAddress) connection?.show('unreachable') },
     }))
     desktopSession.setPermissionRequestHandler((contents, permission, callback, details) => {
       callback(isTrustedUrl(contents.getURL(), APP_URL)
@@ -368,6 +385,26 @@ function configureServer(address) {
     })
     configuredSessions.add(desktopSession)
   }
+}
+
+/** Local use: work mode only, with no server, account, sign-in or update feed. */
+function configureLocal() {
+  resetConnection('')
+  baseUrl = ''
+  localMode = true
+  configureSession('persist:aivory-local', '')
+  browserAuth = undefined
+  updateChecker = undefined
+  installMenus()
+  createWindow()
+}
+
+function configureServer(address) {
+  resetConnection(address)
+  baseUrl = address
+  localMode = false
+  const serverId = createHash('sha256').update(baseUrl).digest('hex').slice(0, 16)
+  configureSession(`persist:aivory-${serverId}`, baseUrl)
   const origin = baseUrl
   const serverSession = desktopSession
   browserAuth = new BrowserAuth({
@@ -463,6 +500,7 @@ if (!app.requestSingleInstanceLock()) {
     })
     const address = resolveServerConfig(userData, embeddedServerUrl)
     if (address) configureServer(address)
+    else if (!embeddedServerUrl && readLocalChoice(userData)) configureLocal()
     else { installMenus(); openServerSettings() }
     app.on('activate', restoreWindow)
   }).catch((error) => { console.error(error); app.quit() })

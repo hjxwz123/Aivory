@@ -28,6 +28,7 @@ import { chatRouteAccessRedirect, chatRouteKeys } from '@/lib/chat-route'
 import { workspaceSwitchDestination } from '@/lib/workspace-navigation'
 import { cn } from '@/lib/utils'
 import { rememberMode } from '@/lib/desktop-agent'
+import { isLocalDesktop } from '@/lib/desktop'
 import { usePrivateChatPermission } from '@/hooks/use-private-chat-permission'
 
 export default function ChatLayout() {
@@ -56,9 +57,11 @@ export default function ChatLayout() {
   useEffect(() => {
     if (!__AIVORY_DESKTOP_AGENT__ || activeWsId || domainLocked || !window.aivoryDesktop?.agent) return
     if (pathname === '/work' || pathname.startsWith('/work/')) rememberMode('work')
-    else if (pathname !== '/') rememberMode('chat')
+    else if (pathname !== '/' && !isLocalDesktop()) rememberMode('chat')
   }, [activeWsId, domainLocked, pathname])
   const privateChat = pathname === '/private-chat'
+  // Local use: no server, so no announcements, credits or queued chat turns.
+  const local = isLocalDesktop()
   // Home ('/') and the chat thread ('/chat', '/chat/:id') are one section so
   // creating a conversation (/ → /chat/:id) doesn't flash a transition.
   const routeKeys = chatRouteKeys(pathname)
@@ -113,10 +116,12 @@ export default function ChatLayout() {
         'pl-[var(--safe-left)] pr-[var(--safe-right)]',
       )}
     >
-      {!privateChat && <QueuedTurnDispatcher />}
-      <AnnouncementPopup />
-      <WorkspaceAnnouncementPopup />
-      <CreditAdjustmentNotice />
+      {!local && <>
+        {!privateChat && <QueuedTurnDispatcher />}
+        <AnnouncementPopup />
+        <WorkspaceAnnouncementPopup />
+        <CreditAdjustmentNotice />
+      </>}
       <div className="flex flex-1 min-h-0 w-full">
       {isDesktop ? (
         <Sidebar variant="desktop" />
@@ -132,10 +137,12 @@ export default function ChatLayout() {
         <div className="flex-1 min-h-0 min-w-0 flex flex-col">
           {/* Pinned announcement bar — spans only the chat/content column (NOT the
               sidebar), pinned to the top of the content area; null when inactive. */}
-          <div data-window-announcements className="contents">
-            <AnnouncementBar />
-            <WorkspaceAnnouncementBar />
-          </div>
+          {!local && (
+            <div data-window-announcements className="contents">
+              <AnnouncementBar />
+              <WorkspaceAnnouncementBar />
+            </div>
+          )}
           {/* Mobile top bar — suppressed when the page renders its own combined
               header (e.g. a chat thread) so the two don't stack into two rows. */}
           {!isDesktop && !pageOwnsTopBar && !privateChat && !workLayout && (

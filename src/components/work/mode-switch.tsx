@@ -4,6 +4,7 @@ import '@/i18n/work-resources'
 import { MessageSquareText, SquareTerminal, type IconComponent } from '@/components/icons'
 import { Tooltip } from '@/components/ui/tooltip'
 import { MODE_SWITCH_STATE, rememberMode, type AppMode } from '@/lib/desktop-agent'
+import { isLocalDesktop } from '@/lib/desktop'
 import { cn } from '@/lib/utils'
 
 interface ModeSwitchProps {
@@ -21,7 +22,12 @@ const MODES: Array<{ value: AppMode; icon: IconComponent }> = [
 ]
 
 /** Switches between chat and the available work mode. */
-export function ModeSwitch({ mode, variant = 'main', collapsed = false, onNavigate }: ModeSwitchProps) {
+export function ModeSwitch(props: ModeSwitchProps) {
+  // Local use is work mode only, so there is nothing to switch to.
+  return isLocalDesktop() ? null : <ModeSwitchControl {...props} />
+}
+
+function ModeSwitchControl({ mode, variant = 'main', collapsed = false, onNavigate }: ModeSwitchProps) {
   const { t } = useTranslation('work')
   const navigate = useNavigate()
 

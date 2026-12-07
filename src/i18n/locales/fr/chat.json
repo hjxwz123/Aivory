@@ -27,7 +27,8 @@
     "morning": "Bonjour",
     "afternoon": "Bon après-midi",
     "evening": "Bonsoir",
-    "stillUp": "Encore debout"
+    "stillUp": "Encore debout",
+    "alone": "{{greeting}}."
   },
   "empty": {
     "loadingRecent": "Chargement des discussions récentes",
