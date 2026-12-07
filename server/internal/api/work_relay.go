@@ -370,6 +370,39 @@ func workUpstreamRequest(ctx context.Context, route store.WorkRoute, endpoint st
 	return req, nil
 }
 
+// workConnectRetryDelay spaces a second connection attempt to the same channel.
+const workConnectRetryDelay = 300 * time.Millisecond
+
+// workConnectFailed reports an upstream call that failed while connecting,
+// before any of the request was written, so it is safe to send again.
+func workConnectFailed(err error) bool {
+	var opErr *net.OpError
+	return errors.As(err, &opErr) && opErr.Op == "dial"
+}
+
+// sleepCtx waits d unless ctx ends first; it reports whether the wait completed.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// workUnreachableMessage describes a failed upstream call for the member.
+// The error from the HTTP client names the channel's URL and address, which
+// stay in the admin usage log.
+func workUnreachableMessage(err error, timedOut bool) string {
+	var netErr net.Error
+	if timedOut || (errors.As(err, &netErr) && netErr.Timeout()) {
+		return "upstream unreachable (timed out)"
+	}
+	return "upstream unreachable"
+}
+
 func workUpstreamMessage(status int, body []byte) string {
 	var parsed struct {
 		Error   json.RawMessage `json:"error"`
@@ -526,7 +559,9 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 		}
 
 		client := workRelayClient(d, endpoint)
-		lastStatus, lastError := http.StatusBadGateway, "no upstream response"
+		// lastError goes to the usage log for admins; clientError is what the
+		// member sees, which never names a channel's address.
+		lastStatus, lastError, clientError := http.StatusBadGateway, "no upstream response", "no upstream response"
 		for _, route := range routes {
 			if r.Context().Err() != nil {
 				break
@@ -535,7 +570,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			if endpoint != workEndpointGemini {
 				upstreamBody, err = workRequestBody(fields, endpoint, route.UpstreamModel, stream)
 				if err != nil {
-					lastError = err.Error()
+					lastError, clientError = err.Error(), err.Error()
 					break
 				}
 			}
@@ -543,7 +578,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			req, err := workUpstreamRequest(ctx, route, endpoint, upstreamBody, r, stream)
 			if err != nil {
 				cancel()
-				lastError = err.Error()
+				lastError, clientError = err.Error(), "the channel is misconfigured"
 				continue
 			}
 			firstByte := workDefaultFirstByte
@@ -552,10 +587,18 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			}
 			timer := time.AfterFunc(firstByte, cancel)
 			resp, err := client.Do(req)
+			if err != nil && workConnectFailed(err) && ctx.Err() == nil {
+				// Nothing was sent, so the same channel gets one more try before
+				// the next one: a dropped connection attempt is often momentary.
+				if retry, retryErr := workUpstreamRequest(ctx, route, endpoint, upstreamBody, r, stream); retryErr == nil && sleepCtx(ctx, workConnectRetryDelay) {
+					resp, err = client.Do(retry)
+				}
+			}
 			timer.Stop()
 			if err != nil {
+				timedOut := ctx.Err() != nil && r.Context().Err() == nil
 				cancel()
-				lastStatus, lastError = http.StatusBadGateway, "upstream unreachable: "+err.Error()
+				lastStatus, lastError, clientError = http.StatusBadGateway, "upstream unreachable: "+err.Error(), workUnreachableMessage(err, timedOut)
 				if r.Context().Err() == nil {
 					store.RecordWorkRouteResult(context.WithoutCancel(r.Context()), d.DB, model.ID, route.Channel, false)
 				}
@@ -566,6 +609,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 				_ = resp.Body.Close()
 				cancel()
 				lastStatus, lastError = resp.StatusCode, workUpstreamMessage(resp.StatusCode, detail)
+				clientError = lastError
 				store.RecordWorkRouteResult(context.WithoutCancel(r.Context()), d.DB, model.ID, route.Channel, false)
 				continue
 			}
@@ -648,7 +692,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 		if lastStatus == http.StatusTooManyRequests {
 			status = http.StatusTooManyRequests
 		}
-		writeWorkRelayError(w, endpoint, status, "upstream_error", "The model's upstream service failed: "+lastError)
+		writeWorkRelayError(w, endpoint, status, "upstream_error", "The model's upstream service failed: "+clientError)
 	}
 }
 

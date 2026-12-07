@@ -284,8 +284,12 @@ export function sessionTitle(name, messages) {
 }
 
 /** A session list row from the SDK's SessionInfo. */
+// What Pi's session list reports for a file with no messages yet.
+const NO_MESSAGES = '(no messages)'
+
 export function projectSessionInfo(info, live) {
-  const first = typeof info.firstMessage === 'string' ? info.firstMessage.replace(/\s+/g, ' ').trim() : ''
+  const listed = typeof info.firstMessage === 'string' && info.firstMessage !== NO_MESSAGES ? info.firstMessage : ''
+  const first = (listed || (typeof live?.request === 'string' ? live.request : '')).replace(/\s+/g, ' ').trim()
   const name = typeof info.name === 'string' ? info.name.trim() : ''
   return {
     id: String(info.id),

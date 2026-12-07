@@ -1,3 +1,6 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+
 export const REQUEST_ENTRY = 'aivory.request'
 export const OUTCOME_ENTRY = 'aivory.outcome'
 export const SELECTION_ENTRY = 'aivory.selection'
@@ -58,6 +61,45 @@ export function requestForUser(manager, user) {
     text: typeof content === 'string' ? content : content.filter(({ type }) => type === 'text').map(({ text }) => text).join('\n'),
     images: typeof content === 'string' ? [] : content.filter(({ type }) => type === 'image'),
   }
+}
+
+/**
+ * Writes a new session's file now. Pi creates it with the first user message,
+ * which a slow start (the checkpoint, Pi's preflight, a connection that times
+ * out) delays: until then the task is missing from the list and is lost when
+ * the app closes. Later entries append to the file as usual.
+ */
+export function persistSessionNow(manager) {
+  if (manager?.flushed !== false || !manager.persist || !manager.sessionFile || !Array.isArray(manager.fileEntries)) return false
+  mkdirSync(path.dirname(manager.sessionFile), { recursive: true })
+  writeFileSync(manager.sessionFile, manager.fileEntries.map((entry) => `${JSON.stringify(entry)}\n`).join(''), { flag: 'wx', mode: 0o600 })
+  manager.flushed = true
+  return true
+}
+
+/** The text of the branch's last request, for naming a task whose first turn has not started. */
+export function lastRequestText(entries) {
+  const request = entries.findLast((entry) => entry.type === 'custom' && entry.customType === REQUEST_ENTRY)
+  return typeof request?.data?.text === 'string' ? request.data.text : ''
+}
+
+/**
+ * A turn the app closed in the middle of: the last request has no reply and no
+ * outcome. Returns what to record so it shows as stopped and can be retried:
+ * the user message when Pi had not written it yet, and the outcome.
+ */
+export function unfinishedTurn(branch) {
+  const requestIndex = branch.findLastIndex((entry) => entry.type === 'custom' && entry.customType === REQUEST_ENTRY)
+  if (requestIndex < 0) return null
+  const after = branch.slice(requestIndex + 1)
+  const user = after.find(isUser)
+  if (!user && after.some(isVisibleMessage)) return null
+  if (user) {
+    const rest = after.slice(after.indexOf(user) + 1)
+    if (rest.some((entry) => entry.type === 'message' && entry.message.role === 'assistant')) return null
+    if (rest.some((entry) => entry.type === 'custom' && entry.customType === OUTCOME_ENTRY && entry.data?.userId === user.id)) return null
+  }
+  return { request: branch[requestIndex].data ?? {}, userId: user?.id ?? null }
 }
 
 export function interruptedTurn(branch) {

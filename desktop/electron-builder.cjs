@@ -31,6 +31,8 @@ module.exports = {
   // prebuilt terminal helpers it does not use in work mode, but may probe).
   asarUnpack: ['**/*.node', '**/node_modules/node-pty/prebuilds/**', '**/node_modules/node-pty/build/Release/**'],
   npmRebuild: false,
+  // fd and rg for work mode's find and grep tools, prepared by build.mjs for the target platform.
+  extraResources: process.env.AIVORY_SEARCH_TOOLS ? [{ from: process.env.AIVORY_SEARCH_TOOLS, to: 'bin' }] : [],
   artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
   icon: 'generated/app/assets/icon.png',
   mac: {

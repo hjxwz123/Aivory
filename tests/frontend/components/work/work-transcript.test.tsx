@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react'
+import { act, createElement, isValidElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiWorkCatalogModel } from '@/api/work-models'
@@ -13,7 +13,8 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
   i18n: { language: 'en' }, t: (key: string, values?: { credits?: string }) => values?.credits === undefined ? key : `${key}:${values.credits}`,
 }) }))
 vi.mock('@/hooks/use-clipboard', () => ({ useCopy: () => ({ copied: false, copy }) }))
-vi.mock('@/components/ui/tooltip', () => ({ Tooltip: ({ children }: { children: React.ReactNode }) => children }))
+const tooltips = vi.hoisted(() => [] as unknown[])
+vi.mock('@/components/ui/tooltip', () => ({ Tooltip: ({ children, content }: { children: React.ReactNode; content: unknown }) => { tooltips.push(content); return children } }))
 vi.mock('@/components/chat/image-lightbox', () => ({
   ImageLightbox: ({ src, filename }: { src: string; filename?: string }) => createElement('div', { 'data-lightbox': src, 'data-filename': filename }),
 }))
@@ -73,6 +74,18 @@ describe('work transcript', () => {
     expect(footer.querySelector('time')?.dateTime).toBe(timestamp)
     await act(async () => footer.querySelector<HTMLButtonElement>('button[aria-label="session.copy"]')!.click())
     expect(copy).toHaveBeenCalledWith('It says hello.')
+    // Token counts sit behind an info button instead of in the footer text.
+    expect(footer.textContent).not.toContain('session.tokens')
+    const info = footer.querySelector<HTMLButtonElement>('[data-work-reply-usage]')!
+    expect(info.getAttribute('aria-label')).toBe('session.usage.label')
+    const shown = document.createElement('div')
+    await act(async () => {
+      createRoot(shown).render(tooltips.filter((content) => isValidElement(content)).at(-1) as React.ReactElement)
+    })
+    const details = shown.querySelector('[data-work-usage-details]')!
+    expect([...details.querySelectorAll('dt')].map((node) => node.textContent))
+      .toEqual(['session.usage.input', 'session.usage.cacheRead', 'session.usage.cacheWrite', 'session.usage.output', 'session.usage.total'])
+    expect([...details.querySelectorAll('dd')].map((node) => node.textContent)).toEqual(['1', '0', '0', '2', '3'])
   })
 
   it('shows attached files as chips and the Artifacts and images a turn produced under the answer', async () => {
@@ -238,6 +251,17 @@ describe('work transcript', () => {
     await act(async () => retry?.click())
     expect(onRetry).toHaveBeenCalledOnce()
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('provider unavailable')
+    expect(container.querySelector('[data-work-connection-error]')).toBeNull()
+  })
+
+  it('says plainly that the server could not be reached, with the raw error under details', async () => {
+    const raw = 'Request timed out.: Connect Timeout Error (attempted addresses: 104.21.41.163:443, timeout: 10000ms) (UND_ERR_CONNECT_TIMEOUT)'
+    const view: WorkSessionView = { ...base, retry: { userId: 'u', status: 'error', error: raw } }
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: view.stream, onRetry: vi.fn() })))
+    const alert = container.querySelector('[data-work-connection-error]')
+    expect(alert?.querySelector('p')?.textContent).toBe('session.connectionError')
+    expect(alert?.querySelector('details summary')?.textContent).toBe('session.errorDetails')
+    expect(alert?.querySelector('details > p')?.textContent).toBe(raw)
   })
 
   it('forks from one of the user\'s messages, but not while the agent works', async () => {

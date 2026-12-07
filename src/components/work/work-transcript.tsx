@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CS
 import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle, AppWindow, Bot, Brain, Check, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, CodeXml, Coins, Command, Copy, FileSearch, FileText, Folder, GitBranch,
-  Github, Globe, History, Image as ImageIcon, ListChecks, Loader2, Pencil, Puzzle, RefreshCw, Search, Terminal, Undo2, Waypoints, Wrench, type IconComponent,
+  Github, Globe, History, Image as ImageIcon, Info, ListChecks, Loader2, Pencil, Puzzle, RefreshCw, Search, Terminal, Undo2, Waypoints, Wrench, type IconComponent,
 } from '@/components/icons'
 import { ImageLightbox } from '@/components/chat/image-lightbox'
 import { Markdown } from '@/components/chat/markdown'
@@ -16,7 +16,7 @@ import type { WorkBlock, WorkFileChange, WorkImage, WorkInterruptedTurn, WorkMes
 import { fileIconFor } from '@/lib/file-icon'
 import { cn } from '@/lib/utils'
 import { argPath, connectorToolName, fileName, formatDuration, isEditTool, isImageEdit, patchStats, splitAttachedFiles, withAttachedFiles } from './work-format'
-import { buildTurns, modelKey, splitTurn, turnUsage, type TurnUsage, type WorkStep, type WorkTurn } from './work-model'
+import { buildTurns, isConnectionError, modelKey, splitTurn, turnUsage, type TurnUsage, type WorkStep, type WorkTurn } from './work-model'
 import { formatWorkCredits, isAccountModel, useWorkAccount } from '@/lib/work-account-state'
 import { WorkPathLabel } from './work-ui'
 import { DiffStat, GitDiffView } from './workspace/git-diff-view'
@@ -190,7 +190,15 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
       {error ? (
         <div role="alert" className="flex items-start gap-2 rounded-[12px] bg-[var(--color-danger-soft)] px-3 py-2 text-[13px] text-[var(--color-danger)]">
           <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{error}</span>
+          {isConnectionError(error) ? (
+            <div className="min-w-0 flex-1" data-work-connection-error>
+              <p>{t('session.connectionError')}</p>
+              <details className="mt-1 text-[12px] opacity-80">
+                <summary className="cursor-pointer select-none">{t('session.errorDetails')}</summary>
+                <p className="mt-1 break-words">{error}</p>
+              </details>
+            </div>
+          ) : <span className="min-w-0 flex-1 break-words">{error}</span>}
         </div>
       ) : null}
 
@@ -268,14 +276,8 @@ function TurnFooter({ text, usage, modelName, modelIcon, timestamp, elapsed }: {
   const locale = i18n?.resolvedLanguage ?? i18n?.language
   const number = new Intl.NumberFormat(locale)
   const tokens = usage.tokens > 0 ? t('session.tokens', { count: usage.tokens, formatted: number.format(usage.tokens) }) : ''
-  const breakdown = usage.input || usage.output ? t('session.tokenBreakdown', { input: number.format(usage.input), output: number.format(usage.output) }) : ''
   const credits = formatWorkCredits(usage.credits)
   const meta: { key: string; node: ReactNode }[] = []
-  if (tokens) {
-    meta.push({ key: 'tokens', node: breakdown
-      ? <Tooltip content={breakdown}><span tabIndex={0} className="cursor-default rounded-[4px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]" data-work-reply-tokens>{tokens}</span></Tooltip>
-      : <span className="tabular-nums" data-work-reply-tokens>{tokens}</span> })
-  }
   if (elapsed) {
     meta.push({ key: 'elapsed', node: (
       <span className="inline-flex items-center gap-1 tabular-nums" title={t('session.elapsed')}>
@@ -292,16 +294,19 @@ function TurnFooter({ text, usage, modelName, modelIcon, timestamp, elapsed }: {
   }
   return (
     <div data-work-reply-footer className="-mt-1 flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] text-[var(--color-fg-subtle)]">
-      {text && (
+      {(text || tokens) && (
         <div className="flex items-center gap-0.5" data-work-reply-actions>
-          <Tooltip content={copied ? t('session.copied') : t('session.copy')}>
-            <button type="button" onClick={() => void copy(text)} aria-label={copied ? t('session.copied') : t('session.copy')} className={FOOTER_ACTION}>
-              {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
-            </button>
-          </Tooltip>
+          {text && (
+            <Tooltip content={copied ? t('session.copied') : t('session.copy')}>
+              <button type="button" onClick={() => void copy(text)} aria-label={copied ? t('session.copied') : t('session.copy')} className={FOOTER_ACTION}>
+                {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+              </button>
+            </Tooltip>
+          )}
+          {tokens && <UsageInfo usage={usage} format={number.format} />}
         </div>
       )}
-      {text && (modelName || usage.account || meta.length > 0) && <span aria-hidden className="h-3.5 w-px bg-[var(--color-divider)]" />}
+      {(text || tokens) && (modelName || usage.account || meta.length > 0) && <span aria-hidden className="h-3.5 w-px bg-[var(--color-divider)]" />}
       {modelName && (
         <span className="inline-flex h-6 min-w-0 max-w-[16rem] items-center gap-1.5 rounded-full bg-[var(--color-bg-muted)] pl-1 pr-2.5 text-[var(--color-fg-muted)]" title={modelName} data-work-reply-model>
           <span className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--color-surface)]"><ModelIcon icon={modelIcon} size={13} /></span>
@@ -326,6 +331,41 @@ function TurnFooter({ text, usage, modelName, modelIcon, timestamp, elapsed }: {
         </span>
       )}
     </div>
+  )
+}
+
+/** The turn's token usage behind an info button: fresh input, cache reads and writes, output and the total. */
+function UsageInfo({ usage, format }: { usage: TurnUsage; format: (value: number) => string }) {
+  const { t } = useTranslation('work')
+  const rows: [string, number][] = [
+    [t('session.usage.input'), usage.input],
+    [t('session.usage.cacheRead'), usage.cacheRead],
+    [t('session.usage.cacheWrite'), usage.cacheWrite],
+    [t('session.usage.output'), usage.output],
+  ]
+  const content = (
+    <div className="min-w-[10.5rem] py-0.5 font-normal" data-work-usage-details>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 tabular-nums">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="opacity-70">{label}</dt>
+            <dd className="text-right">{format(value)}</dd>
+          </div>
+        ))}
+        <div className="contents">
+          <dt className="mt-1 border-t border-current/20 pt-1 font-medium">{t('session.usage.total')}</dt>
+          <dd className="mt-1 border-t border-current/20 pt-1 text-right font-medium">{format(usage.tokens)}</dd>
+        </div>
+      </dl>
+      {usage.calls > 1 && <p className="mt-1.5 opacity-70">{t('session.usage.calls', { count: usage.calls })}</p>}
+    </div>
+  )
+  return (
+    <Tooltip content={content}>
+      <button type="button" aria-label={t('session.usage.label')} className={FOOTER_ACTION} data-work-reply-usage>
+        <Info size={14} aria-hidden />
+      </button>
+    </Tooltip>
   )
 }
 

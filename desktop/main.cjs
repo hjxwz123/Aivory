@@ -1,5 +1,5 @@
 const { app, BrowserWindow, Menu, dialog, shell, session, nativeTheme, screen, Tray, nativeImage, ipcMain, net, Notification, utilityProcess, safeStorage, WebContentsView, clipboard } = require('electron')
-const { mkdirSync } = require('node:fs')
+const { existsSync, mkdirSync } = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
 const { pathToFileURL } = require('node:url')
@@ -150,6 +150,15 @@ function webPreviewFor() {
   return webPreview
 }
 
+// fd and rg ship in the installer's resources (bin/), or come from the last
+// development build of them (desktop/generated/tools/<platform>-<arch>).
+function searchToolsDir() {
+  const dir = app.isPackaged
+    ? path.join(process.resourcesPath, 'bin')
+    : path.join(__dirname, 'generated', 'tools', `${process.platform}-${process.arch}`)
+  return existsSync(dir) ? dir : null
+}
+
 function registerDesktopBridge() {
   const localFrontend = (url) => localAppUrl(url) && !/^\/api(?:\/|$)/.test(new URL(url).pathname)
   const trusted = (event) => Boolean(mainWindow && event.sender === mainWindow.webContents
@@ -163,6 +172,7 @@ function registerDesktopBridge() {
       fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options),
       hostPath: path.join(app.getAppPath(), 'agent', 'host.mjs'),
       agentDir: path.join(app.getPath('userData'), 'agent'),
+      toolsDir: searchToolsDir(),
       legacySafeStorage: safeStorage,
       pickDirectory: async () => {
         const options = { properties: ['openDirectory', 'createDirectory'] }

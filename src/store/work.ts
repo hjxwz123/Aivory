@@ -72,7 +72,12 @@ interface WorkState {
   forgetWorkspace: (path: string) => Promise<void>
   revealWorkspace: (path: string) => Promise<void>
   openSession: (sessionId: string) => Promise<WorkSessionView>
-  startSession: (input: { cwd?: string; permission: WorkPermission; text: string; images?: WorkImage[]; files?: string[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel; preset?: string }) => Promise<string>
+  /**
+   * Creates a task and sends its first message. `onCreated` runs as soon as the
+   * task exists, before the message is sent, so the page can open it and its
+   * stop button works while the first request is still starting.
+   */
+  startSession: (input: { cwd?: string; permission: WorkPermission; text: string; images?: WorkImage[]; files?: string[]; provider?: string; modelId?: string; thinkingLevel?: WorkThinkingLevel; preset?: string; onCreated?: (sessionId: string) => void }) => Promise<string>
   /** `files`: paths the user attached from the computer, readable by the agent. */
   prompt: (sessionId: string, text: string, images?: WorkImage[], files?: string[]) => Promise<void>
   /** Sends a message while the agent works; it joins the queue for the next model call. */
@@ -382,7 +387,7 @@ export const useWork = create<WorkState>((set, get) => {
       return view
     },
 
-    startSession: async ({ cwd, permission, text, images, files, provider, modelId, thinkingLevel, preset }) => {
+    startSession: async ({ cwd, permission, text, images, files, provider, modelId, thinkingLevel, preset, onCreated }) => {
       const view = await agentCall<WorkSessionView>('sessions.create', {
         ...(cwd ? { cwd } : {}),
         permission,
@@ -395,6 +400,7 @@ export const useWork = create<WorkState>((set, get) => {
         views: { ...s.views, [view.sessionId]: view },
         streams: { ...s.streams, [view.sessionId]: EMPTY_STREAM },
       }))
+      onCreated?.(view.sessionId)
       await get().prompt(view.sessionId, text, images, files)
       return view.sessionId
     },

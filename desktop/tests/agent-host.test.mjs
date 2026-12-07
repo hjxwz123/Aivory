@@ -985,10 +985,53 @@ test('the agent can ask the user a question in a real SDK run, and work time is 
   assert.ok(settled.data.workMs > 0)
 })
 
+test('find runs the fd shipped with the app, with nothing installed and no download', { timeout: 15_000, skip: process.platform === 'win32' && 'uses a shell script in place of fd' }, async (t) => {
+  const { server, requests } = mockProvider({ toolName: 'find', args: { pattern: '*.md' }, replyDelay: 10 })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-tools-'))
+  t.after(() => rmSync(agentDir, { recursive: true, force: true }))
+  // Stands in for the bundled fd: answers --version and lists one file for any search.
+  const toolsDir = path.join(agentDir, 'bundled-bin')
+  mkdirSync(toolsDir)
+  writeFileSync(path.join(toolsDir, 'fd'), '#!/bin/sh\n[ "$1" = "--version" ] && { echo "fd 10.5.2"; exit 0; }\necho "found-by-bundled-fd.md"\n', { mode: 0o755 })
+  const host = startHost(agentDir, { AIVORY_TOOLS_DIR: toolsDir, PATH: path.dirname(process.execPath) + path.delimiter + '/usr/bin:/bin' })
+  t.after(() => host.child.kill())
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'mock', name: 'Mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'mock-1' }],
+  })
+  const view = await host.call('sessions.create', { permission: 'read-only' })
+  await host.call('session.prompt', { sessionId: view.sessionId, text: 'List the notes' })
+  await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === view.sessionId && !data.running)
+  const toolMessage = requests.at(-1).parsed.messages.find((message) => message.role === 'tool')
+  assert.match(String(JSON.stringify(toolMessage.content)), /found-by-bundled-fd\.md/)
+  assert.doesNotMatch(String(JSON.stringify(toolMessage.content)), /not available/)
+})
+
 // A minimal streamable-HTTP MCP server: JSON answers and two document tools.
-function mockMcpServer({ token }) {
+// With `oauth`, it is also its own authorization server and issues `token` to whoever signs in.
+function mockMcpServer({ token, oauth = false }) {
   const calls = []
+  const registrations = []
   const server = http.createServer((req, res) => {
+    const base = `http://127.0.0.1:${server.address().port}`
+    const url = new URL(req.url, base)
+    const json = (status, value) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+    if (oauth && url.pathname.startsWith('/.well-known/oauth-protected-resource')) return json(200, { resource: `${base}/mcp`, authorization_servers: [base] })
+    if (oauth && url.pathname === '/.well-known/oauth-authorization-server') {
+      return json(200, {
+        issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, registration_endpoint: `${base}/register`,
+        response_types_supported: ['code'], code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'],
+      })
+    }
+    if (oauth && url.pathname === '/authorize') {
+      const back = new URL(url.searchParams.get('redirect_uri'))
+      back.searchParams.set('code', 'approved')
+      back.searchParams.set('state', url.searchParams.get('state'))
+      return res.writeHead(302, { location: back.href }).end()
+    }
     if (req.method !== 'POST') { res.writeHead(405).end(); return }
     let body = ''
     req.on('data', (chunk) => { body += chunk })

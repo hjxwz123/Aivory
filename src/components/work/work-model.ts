@@ -94,23 +94,39 @@ export function splitTurn(turn: WorkTurn, live: WorkMessage | null): { steps: Wo
   return { steps, answer }
 }
 
+// Failures to reach the model's server, from Node, the provider SDKs and Chromium.
+const CONNECTION_ERROR = /UND_ERR_(CONNECT_TIMEOUT|SOCKET|HEADERS_TIMEOUT)|Connect Timeout Error|\bE(CONNREFUSED|CONNRESET|NOTFOUND|TIMEDOUT|AI_AGAIN|NETUNREACH|HOSTUNREACH)\b|\bnet::ERR_|^(fetch failed|Connection error\.?|Request timed out\.?|socket hang up)/i
+
+/** Whether a turn's error says the server could not be reached (rather than what the model or tool reported). */
+export function isConnectionError(error: string | null | undefined) {
+  return Boolean(error && CONNECTION_ERROR.test(error.trim()))
+}
+
 export interface TurnUsage {
   tokens: number
-  /** Prompt tokens (cache reads and writes included) and generated tokens. */
+  /** Prompt tokens sent fresh, without the cached part. */
   input: number
+  /** Prompt tokens read from and written to the provider's prompt cache. */
+  cacheRead: number
+  cacheWrite: number
+  /** Generated tokens. */
   output: number
+  /** Model calls in the turn (a call per tool round). */
+  calls: number
   /** Credits charged by the Aivory account (the usage cost of account-model calls). */
   credits: number
   /** Whether any call in the turn used an account model. */
   account: boolean
 }
 
-/** Tokens and account credits used by a turn so far, the streaming call included. */
 export function turnUsage(assistants: WorkMessage[], live: WorkMessage | null): TurnUsage {
-  const usage: TurnUsage = { tokens: 0, input: 0, output: 0, credits: 0, account: false }
+  const usage: TurnUsage = { tokens: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, calls: 0, credits: 0, account: false }
   for (const message of live ? [...assistants, live] : assistants) {
+    if (message.usage) usage.calls += 1
     usage.tokens += message.usage?.totalTokens ?? 0
-    usage.input += (message.usage?.input ?? 0) + (message.usage?.cacheRead ?? 0) + (message.usage?.cacheWrite ?? 0)
+    usage.input += message.usage?.input ?? 0
+    usage.cacheRead += message.usage?.cacheRead ?? 0
+    usage.cacheWrite += message.usage?.cacheWrite ?? 0
     usage.output += message.usage?.output ?? 0
     if (message.model?.startsWith(`${ACCOUNT_PROVIDER}/`)) {
       usage.account = true

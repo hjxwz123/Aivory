@@ -153,13 +153,13 @@ describe('work account models', () => {
   })
 
   it('totals a turn\'s tokens and the credits of account-model calls, the streaming call included', () => {
-    // Input counts cached tokens too; the footer's tooltip shows input and output.
+    // Fresh input, cache reads and writes and output stay apart for the footer's usage tooltip.
     const message = (model: string, totalTokens: number, cost: number): WorkMessage => ({
       id: `${model}-${totalTokens}`, role: 'assistant', timestamp: '', blocks: [], model,
       usage: { input: totalTokens * 0.6, output: totalTokens * 0.3, cacheRead: totalTokens * 0.1, cacheWrite: 0, totalTokens, cost },
     })
     expect(turnUsage([message('aivory/glm-4.6', 1000, 0.25), message('openai/gpt-5', 500, 0.9)], message('aivory/glm-4.6', 200, 0.05)))
-      .toEqual({ tokens: 1700, input: 1190, output: 510, credits: 0.3, account: true })
-    expect(turnUsage([message('openai/gpt-5', 500, 0.9)], null)).toEqual({ tokens: 500, input: 350, output: 150, credits: 0, account: false })
+      .toEqual({ tokens: 1700, input: 1020, cacheRead: 170, cacheWrite: 0, output: 510, calls: 3, credits: 0.3, account: true })
+    expect(turnUsage([message('openai/gpt-5', 500, 0.9)], null)).toEqual({ tokens: 500, input: 300, cacheRead: 50, cacheWrite: 0, output: 150, calls: 1, credits: 0, account: false })
   })
 })

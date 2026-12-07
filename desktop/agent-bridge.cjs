@@ -69,12 +69,14 @@ function cleanId(value, field = 'id') {
 }
 
 class AgentBridge {
-  constructor({ fork, hostPath, agentDir, homeDir = null, legacySafeStorage, pickDirectory, pickFiles = null, openPath = null, revealPath = null, openExternal = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
+  constructor({ fork, hostPath, agentDir, homeDir = null, toolsDir = null, legacySafeStorage, pickDirectory, pickFiles = null, openPath = null, revealPath = null, openExternal = null, send, fs = fsp, log = console, shellEnv = getShellEnv, requestTimeoutMs = REQUEST_TIMEOUT_MS, serverBaseUrl = () => '', fetchWorkKey = fetch }) {
     this.fork = fork
     this.hostPath = hostPath
     this.agentDir = agentDir
     // Aivory's folder (~/.aivory by default): global work-mode memory.
     this.homeDir = homeDir ?? path.dirname(agentDir)
+    // fd and rg from the installer, for the agent's find and grep tools.
+    this.toolsDir = toolsDir
     this.legacySafeStorage = legacySafeStorage
     this.openExternal = openExternal
     this.pickDirectory = pickDirectory
@@ -150,7 +152,7 @@ class AgentBridge {
       if (this.hostReady !== ready) return reject(new BridgeError('host_exited', 'The agent stopped'))
       const child = this.fork(this.hostPath, [], {
         serviceName: 'Aivory Agent',
-        env: { ...env, AIVORY_AGENT_HOST: '1', AIVORY_AGENT_DIR: this.agentDir, AIVORY_HOME: this.homeDir },
+        env: { ...env, AIVORY_AGENT_HOST: '1', AIVORY_AGENT_DIR: this.agentDir, AIVORY_HOME: this.homeDir, ...(this.toolsDir ? { AIVORY_TOOLS_DIR: this.toolsDir } : {}) },
       })
       this.child = child
       child.on('message', (message) => this.onHostMessage(child, message, () => resolve(child)))

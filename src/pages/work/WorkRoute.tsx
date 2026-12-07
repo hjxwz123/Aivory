@@ -218,7 +218,13 @@ function WorkHome() {
         toast.error(t('errors.model_not_found'))
         return false
       }
+      let opened = false
+      const open = (id: string) => {
+        opened = true
+        navigate(`/work/${encodeURIComponent(id)}`)
+      }
       const id = await useWork.getState().startSession({
+        onCreated: open,
         cwd: current?.path,
         permission,
         text,
@@ -228,7 +234,7 @@ function WorkHome() {
         ...(selectedThinking ? { thinkingLevel: selectedThinking } : {}),
         ...(currentPreset ? { preset: currentPreset } : {}),
       })
-      navigate(`/work/${encodeURIComponent(id)}`)
+      if (!opened) open(id)
       return true
     } catch (error) {
       toast.error(workErrorMessage(t, error))

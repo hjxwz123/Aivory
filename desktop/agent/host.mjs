@@ -16,13 +16,14 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { useChromiumNetwork } from './chromium-fetch.mjs'
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai'
 import providerOptions from '../work-providers.cjs'
 import { MemoryCredentialStore } from './credential-store.mjs'
 import { ProviderLoginController } from './provider-login.mjs'
 import { TerminalRegistry } from './terminals.mjs'
 import { DEFAULT_PERMISSION, isPermission, ToolPermissions, WORK_TOOLS } from './tool-permissions.mjs'
-import { interruptedTurn, isUser, latestDescendant, OUTCOME_ENTRY, REQUEST_ENTRY, requestForUser, SELECTION_ENTRY, userBranches, workTime } from './session-tree.mjs'
+import { interruptedTurn, isUser, lastRequestText, latestDescendant, OUTCOME_ENTRY, persistSessionNow, REQUEST_ENTRY, requestForUser, SELECTION_ENTRY, unfinishedTurn, userBranches, workTime } from './session-tree.mjs'
 import { ASK_USER_TOOL, askUserTool, UserQuestions } from './ask-user.mjs'
 import { WorkTools } from './work-tools.mjs'
 import { compactionReserve, limitedContextUsage } from './work-compaction.mjs'
@@ -776,12 +777,26 @@ export class AgentHost {
   async listSessions() {
     const infos = await this.sdk.SessionManager.listAll(this.sessionDir)
     this.known = new Map(infos.map((info) => [info.id, { path: info.path, cwd: info.cwd }]))
-    return infos
-      .map((info) => {
-        const rt = this.runtimes.get(info.id)
-        return { ...projectSessionInfo(info, { open: Boolean(rt), running: Boolean(rt?.session.isStreaming) }), scratch: this.isScratch(info.cwd) }
-      })
-      .sort((a, b) => b.modified.localeCompare(a.modified))
+    const rows = await Promise.all(infos.map(async (info) => {
+      const rt = this.runtimes.get(info.id)
+      // A task whose first turn has not started yet is named after its request.
+      const request = info.messageCount ? '' : await this.requestTitle(info, rt)
+      return {
+        ...projectSessionInfo(info, { open: Boolean(rt), running: Boolean(rt?.session.isStreaming || rt?.prompting), request }),
+        scratch: this.isScratch(info.cwd),
+      }
+    }))
+    return rows.sort((a, b) => b.modified.localeCompare(a.modified))
+  }
+
+  async requestTitle(info, rt) {
+    try {
+      if (rt) return lastRequestText(rt.session.sessionManager.getEntries())
+      const file = await this.insideSessionDir(info.path)
+      return lastRequestText(this.sdk.SessionManager.open(file, this.sessionDir).getEntries())
+    } catch {
+      return ''
+    }
   }
 
   resolveModel(params) {
@@ -883,7 +898,26 @@ export class AgentHost {
       }
     }
     const rt = await this.attach(this.sdk.SessionManager.open(file, this.sessionDir), {})
+    this.recoverUnfinishedTurn(rt)
     return this.view(rt)
+  }
+
+  /**
+   * A turn the app closed in the middle of shows as stopped, with its message
+   * and a retry, instead of disappearing (no reply was written for it).
+   */
+  recoverUnfinishedTurn(rt) {
+    if (rt.pendingRun || rt.prompting) return
+    const manager = rt.session.sessionManager
+    const unfinished = unfinishedTurn(manager.getBranch())
+    if (!unfinished) return
+    safe(() => {
+      const { request } = unfinished
+      const userId = unfinished.userId ?? manager.appendMessage({ role: 'user', timestamp: this.now(), content: [
+        ...(request.text ? [{ type: 'text', text: request.text }] : []), ...(Array.isArray(request.images) ? request.images : []),
+      ] })
+      manager.appendCustomEntry(OUTCOME_ENTRY, { userId, status: 'aborted', error: null, tools: [] })
+    }, null)
   }
 
   /**
@@ -1793,6 +1827,8 @@ export class AgentHost {
     const request = { text: message, images, model: modelRef(model), thinkingLevel: rt.session.thinkingLevel }
     if (attached.length) request.files = attached
     const run = { id: manager.appendCustomEntry(REQUEST_ENTRY, request), model, providerConfig: this.custom.get(model?.provider), stopped: false, tools: {}, error: null }
+    // The task joins the list now and survives the app closing before the first reply.
+    const persisted = safe(() => persistSessionNow(manager), false)
     rt.pendingRun = run
     rt.stream = emptyStream()
     rt.runStartedAt = Date.parse(manager.getEntry(run.id)?.timestamp) || Date.now()
@@ -1833,6 +1869,7 @@ export class AgentHost {
     })
     if (replaceView) this.emit('session.view', this.view(rt))
     else this.emitState(rt, true)
+    if (persisted) this.emit('sessions.changed', {})
     return { accepted: true }
   }
 
@@ -2234,6 +2271,10 @@ function createTransport() {
 async function main() {
   const agentDir = process.env.AIVORY_AGENT_DIR
   if (!agentDir) throw new Error('AIVORY_AGENT_DIR is required')
+  // Requests use the system proxy and Chromium's connection handling, before any SDK captures fetch.
+  useChromiumNetwork()
+  // The bundled fd and rg come first, so find and grep work without anything installed.
+  if (process.env.AIVORY_TOOLS_DIR) process.env.PATH = [process.env.AIVORY_TOOLS_DIR, process.env.PATH].filter(Boolean).join(path.delimiter)
   // No automatic requests to pi.dev; the only traffic is to configured providers.
   process.env.PI_OFFLINE = '1'
   // Pi's own files (MCP sign-ins, logs) live in Aivory's agent folder, never ~/.pi.

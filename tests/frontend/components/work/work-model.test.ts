@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTurns, matchCommands, modelKey, splitTurn } from '@/components/work/work-model'
+import { buildTurns, isConnectionError, matchCommands, modelKey, splitTurn } from '@/components/work/work-model'
 import type { WorkMessage } from '@/lib/desktop-agent'
 
 const user = (id: string, text: string): WorkMessage => ({ id, role: 'user', timestamp: '', blocks: [{ kind: 'text', text }] })
@@ -60,5 +60,23 @@ describe('work transcript model', () => {
     expect(matchCommands(commands, 'PL').map(({ name }) => name)).toEqual(['plan', 'scout-and-plan', 'implement'])
     expect(matchCommands(commands, '')).toHaveLength(3)
     expect(matchCommands(commands, 'zzz')).toEqual([])
+  })
+})
+
+describe('isConnectionError', () => {
+  it('recognizes failures to reach the server from Node, the SDKs and Chromium', () => {
+    for (const error of [
+      'Request timed out.: Connect Timeout Error (attempted addresses: 104.21.41.163:443, timeout: 10000ms) (UND_ERR_CONNECT_TIMEOUT)',
+      'Connection error.',
+      'fetch failed',
+      'connect ECONNREFUSED 127.0.0.1:8080',
+      'getaddrinfo ENOTFOUND api.example.com',
+      'net::ERR_PROXY_CONNECTION_FAILED',
+    ]) expect(isConnectionError(error), error).toBe(true)
+  })
+  it('leaves what the model or a tool reported as it is', () => {
+    for (const error of ['provider unavailable', '400 Invalid request: model not found', 'Rate limit exceeded', '', null, undefined]) {
+      expect(isConnectionError(error), String(error)).toBe(false)
+    }
   })
 })
