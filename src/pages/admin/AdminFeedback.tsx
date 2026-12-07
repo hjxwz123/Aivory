@@ -241,7 +241,7 @@ export default function AdminFeedback() {
                   <div className="mt-2 flex min-h-36 items-center justify-center overflow-hidden rounded-[8px] bg-[var(--color-surface-sunken)]">
                     {screenshotLoading ? (
                       <span className="flex items-center gap-2 text-sm text-[var(--color-fg-muted)]" role="status">
-                        <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden />
+                        <span className="inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden />
                         {t('admin:userFeedback.loading')}
                       </span>
                     ) : screenshotUrl ? (

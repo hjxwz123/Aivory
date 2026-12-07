@@ -954,7 +954,7 @@ function IconAction({
   )
   const spinner = (
     <span
-      className="inline-block size-3.5 rounded-full border-2 border-current border-r-transparent animate-[spin_700ms_linear_infinite]"
+      className="inline-block size-3.5 shrink-0 rounded-full border-2 border-current border-r-transparent animate-[spin_700ms_linear_infinite]"
       aria-hidden
     />
   )

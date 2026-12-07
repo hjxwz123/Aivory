@@ -676,11 +676,11 @@ function ComparisonChart({
         <span className="text-[12px] text-[var(--color-fg-muted)]">{selected ? label(selected.bucketStart) : '—'}</span>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] tabular-nums">
           <span className="inline-flex items-center gap-1.5 text-[var(--color-fg)]">
-            <span className="size-2 rounded-xs bg-[var(--color-fg)]" aria-hidden />
+            <span className="size-2 rounded-full bg-[var(--color-fg)]" aria-hidden />
             {currentLabel} <strong className="font-medium">{format(selected?.current ?? 0)}</strong>
           </span>
           <span className="inline-flex items-center gap-1.5 text-[var(--color-fg-muted)]">
-            <span className="size-2 rounded-xs border border-[var(--color-border-strong)]" aria-hidden />
+            <span className="size-2 rounded-full border border-[var(--color-border-strong)]" aria-hidden />
             {previousLabel} <strong className="font-medium">{format(selected?.previous ?? 0)}</strong>
           </span>
         </div>
@@ -809,7 +809,7 @@ function TokenComposition({
         {rows.map(([label, value, color]) => (
           <div key={label} className="flex items-center justify-between gap-4 py-2.5">
             <dt className="inline-flex min-w-0 items-center gap-2 text-[12px] text-[var(--color-fg-muted)]">
-              <span className={cn('size-2 shrink-0 rounded-xs', color)} aria-hidden />{label}
+              <span className={cn('size-2 shrink-0 rounded-full', color)} aria-hidden />{label}
             </dt>
             <dd className="shrink-0 text-[13px] font-medium tabular-nums text-[var(--color-fg)]">{formatNumber(value)}</dd>
           </div>
@@ -1081,7 +1081,7 @@ function BreakdownDesktopRow(props: BreakdownRowProps) {
           </span>
           <span className="text-[12px] text-[var(--color-fg-muted)]">{formatPercent(share)}</span>
         </div>
-        <div className="mt-1.5 h-1 overflow-hidden rounded-xs bg-[var(--color-bg-muted)]">
+        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--color-bg-muted)]">
           <div className="h-full bg-[var(--color-fg-muted)]" style={{ width: `${share * 100}%` }} />
         </div>
       </td>

@@ -1,4 +1,5 @@
 import * as ToastPrimitive from '@radix-ui/react-toast'
+import { createPortal } from 'react-dom'
 import { DangerSolid, InfoSolid, SuccessSolid, WarningSolid, X } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { useToastStore } from '@/hooks/use-toast'
@@ -40,7 +41,10 @@ export function Toaster() {
             duration={1000 * 60 * 60 * 24}
             onOpenChange={(o) => !o && dismiss(toast.id)}
             className={cn(
-              'group/toast pointer-events-auto',
+              // Important: Radix sets pointer-events: none inline on toasts that were
+              // open before a modal dialog. They show above its overlay, so they must
+              // stay clickable; the viewport is a dismissable branch, so the dialog stays open.
+              'group/toast !pointer-events-auto',
               'grid w-[min(22.5rem,calc(100vw-1rem))] grid-cols-[1rem_minmax(0,1fr)_1.5rem] items-start gap-x-2.5',
               'rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)]',
               'py-3 pl-3.5 pr-2.5 shadow-[var(--shadow-lg)]',
@@ -84,12 +88,18 @@ export function Toaster() {
           </ToastPrimitive.Root>
         )
       })}
-      <ToastPrimitive.Viewport
-        className={cn(
-          'fixed z-[80] bottom-4 right-4 max-sm:bottom-2 max-sm:right-2 max-sm:left-2',
-          'flex flex-col items-end gap-2 outline-none max-sm:items-stretch',
-        )}
-      />
+      {/* #root is position: fixed, a stacking context of its own, so inside it
+          z-80 cannot rise above dialogs portalled to <body> at z-60: their
+          blurred overlay covered every toast. The viewport joins them in <body>. */}
+      {createPortal(
+        <ToastPrimitive.Viewport
+          className={cn(
+            'fixed z-[80] bottom-4 right-4 max-sm:bottom-2 max-sm:right-2 max-sm:left-2',
+            'flex flex-col items-end gap-2 outline-none max-sm:items-stretch',
+          )}
+        />,
+        document.body,
+      )}
     </ToastPrimitive.Provider>
   )
 }

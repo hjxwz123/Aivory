@@ -71,7 +71,7 @@ export function InlineHTML({ code, live }: { code: string; live: boolean }) {
     {(!ready || invalid) && <div role="status" className="flex min-h-24 items-center gap-3 text-sm text-[var(--color-fg-muted)]">
       <div className="min-w-0 flex-1 space-y-2">
         <p className="m-0">{t(invalid || failed ? 'generative.failed' : live ? 'generative.generating' : 'generative.loading')}</p>
-        {!failed && !invalid && <div aria-hidden className="flex gap-2 motion-safe:animate-pulse"><span className="h-2 w-24 rounded bg-[var(--color-bg-muted)]" /><span className="h-2 w-12 rounded bg-[var(--color-bg-muted)]" /></div>}
+        {!failed && !invalid && <div aria-hidden className="flex gap-2 motion-safe:animate-pulse"><span className="h-2 w-24 rounded-full bg-[var(--color-bg-muted)]" /><span className="h-2 w-12 rounded-full bg-[var(--color-bg-muted)]" /></div>}
       </div>
       {failed && !invalid && <button type="button" onClick={() => setReload(value => value + 1)} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--color-bg-muted)] px-3 py-1.5 text-sm text-[var(--color-fg)] hover:bg-[var(--color-surface-sunken)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"><RotateCcw size={14} />{t('generative.retry')}</button>}
     </div>}

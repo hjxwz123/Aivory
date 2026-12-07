@@ -69,7 +69,7 @@
 .activity span {
   width: 20px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: 999px;
   background: var(--color-tool-selection-text);
   opacity: 0.18;
   animation: activity-pulse 1.8s ease-in-out infinite;

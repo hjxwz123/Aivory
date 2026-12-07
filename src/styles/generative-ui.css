@@ -1238,7 +1238,7 @@
   height: 18px;
   flex-basis: 32px;
   margin-top: 2px;
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--color-fg-muted);
   transition: background-color 160ms ease-out;
 }

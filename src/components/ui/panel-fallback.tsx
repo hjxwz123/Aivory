@@ -27,7 +27,7 @@ export function PanelFallback({ scope = 'panel' }: { scope?: 'panel' | 'screen' 
     >
       <span
         aria-hidden
-        className="inline-block size-5 rounded-full border-2 border-[var(--color-fg-faint)] border-r-transparent animate-[spin_900ms_linear_infinite] motion-reduce:animate-none"
+        className="inline-block size-5 shrink-0 rounded-full border-2 border-[var(--color-fg-faint)] border-r-transparent animate-[spin_900ms_linear_infinite] motion-reduce:animate-none"
       />
       <span className="text-[13px]">{t('common.loading', { defaultValue: 'Loading…' })}</span>
     </div>

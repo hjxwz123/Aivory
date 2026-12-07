@@ -32,6 +32,19 @@ function toastElement(): HTMLElement {
 }
 
 describe('Toaster', () => {
+  it('renders its viewport in <body>, outside the app root, so dialogs portalled there cannot cover it', async () => {
+    await act(async () => root.render(createElement(Toaster)))
+    await act(async () => {
+      useToastStore.getState().push({ title: 'Saved', variant: 'success', duration: 0 })
+    })
+    const viewport = document.querySelector('ol.fixed')
+    expect(viewport?.className).toContain('z-[80]')
+    expect(container.contains(viewport)).toBe(false)
+    expect(viewport?.closest('body')).toBe(document.body)
+    expect(viewport?.contains(toastElement())).toBe(true)
+    expect(toastElement().className).toContain('!pointer-events-auto')
+  })
+
   it('lays out icon, text and close on one grid row without a tinted icon chip', async () => {
     await act(async () => root.render(createElement(Toaster)))
     await act(async () => {

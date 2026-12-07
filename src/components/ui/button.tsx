@@ -62,6 +62,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const resolvedSize = size ?? (compact ? 'sm' : 'md')
   const Comp = asChild ? Slot : 'button'
   const isLoading = Boolean(loading)
+  // An icon button swaps its icon for the spinner: both side by side overflow
+  // its fixed width, and flex then squeezes the spinner into an oval.
+  const swapIcon = isLoading && !asChild && (resolvedSize === 'icon' || resolvedSize === 'icon-sm' || resolvedSize === 'icon-lg')
   // For native <button>, default type="button" so we never accidentally submit a form.
   // When using asChild (e.g. wrapping <a>), don't spread `disabled` (anchors don't have it).
   const nativeProps = asChild
@@ -92,13 +95,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     >
       {isLoading ? (
         <span
-          className="inline-block size-3.5 rounded-full border-2 border-current border-r-transparent animate-[spin_700ms_linear_infinite]"
+          className="inline-block size-3.5 shrink-0 rounded-full border-2 border-current border-r-transparent animate-[spin_700ms_linear_infinite]"
           aria-hidden
         />
       ) : leadingIcon ? (
         <span className="-ml-0.5 inline-flex">{leadingIcon}</span>
       ) : null}
-      <Slottable>{children}</Slottable>
+      {swapIcon ? null : <Slottable>{children}</Slottable>}
       {!isLoading && trailingIcon ? <span className="-mr-0.5 inline-flex">{trailingIcon}</span> : null}
       {isLoading && <span className="sr-only">{t('aria.loading')}</span>}
     </Comp>

@@ -824,7 +824,7 @@ export default function AdminChannels() {
             </div>
             {modelDiscovery.loading ? (
               <div className="flex h-72 items-center justify-center text-sm text-[var(--color-fg-muted)]">
-                <span className="mr-2 inline-block size-4 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden />
+                <span className="mr-2 inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden />
                 {t('admin:channels.modelAdd.loading')}
               </div>
             ) : modelDiscovery.error ? (

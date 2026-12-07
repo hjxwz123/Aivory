@@ -176,7 +176,7 @@ export function Heatmap({ block }: { block: Extract<UIBlock, { type: 'heatmap' }
       </table>
     </div>
     <div className="gui-inspection" aria-live="polite">{block.yLabels[activeRow]} · {block.xLabels[activeColumn]}: {formatValue(block.values[activeRow][activeColumn], i18n.language)}</div>
-    <div className="flex items-center gap-3 text-xs text-[var(--color-fg-muted)]"><span>{formatValue(min, i18n.language)}</span><span aria-hidden className="h-2 w-20 rounded" style={{ background: 'linear-gradient(to right, color-mix(in oklch, var(--color-accent) 8%, var(--color-surface)), color-mix(in oklch, var(--color-accent) 36%, var(--color-surface)))' }} /><span>{formatValue(max, i18n.language)}</span></div>
+    <div className="flex items-center gap-3 text-xs text-[var(--color-fg-muted)]"><span>{formatValue(min, i18n.language)}</span><span aria-hidden className="h-2 w-20 rounded-full" style={{ background: 'linear-gradient(to right, color-mix(in oklch, var(--color-accent) 8%, var(--color-surface)), color-mix(in oklch, var(--color-accent) 36%, var(--color-surface)))' }} /><span>{formatValue(max, i18n.language)}</span></div>
   </figure>
 }
 
