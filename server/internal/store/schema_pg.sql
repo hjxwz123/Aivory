@@ -850,6 +850,16 @@ CREATE INDEX IF NOT EXISTS idx_message_feedback_updated ON message_feedback(upda
 CREATE INDEX IF NOT EXISTS idx_message_feedback_model_updated ON message_feedback(model_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_message_feedback_rating_updated ON message_feedback(rating, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_message_feedback_conversation ON message_feedback(conversation_id);
+-- What retrieval found for an assistant turn (knowledge bases, project library,
+-- uploaded documents), cited in the answer or not, for admin triage:
+-- JSON {status,scope,mode,strategy,kb_ids,sources:[{index,title,source,url,snippet}]}.
+CREATE TABLE IF NOT EXISTS message_retrievals (
+  message_id      TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  data            TEXT NOT NULL DEFAULT '{}',
+  created_at      BIGINT NOT NULL DEFAULT (extract(epoch from now())::bigint)
+);
+CREATE INDEX IF NOT EXISTS idx_message_retrievals_conversation ON message_retrievals(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_message_feedback_user_message ON message_feedback(user_id, message_id);
 
 -- User-submitted product issue reports, separate from model-quality ratings.

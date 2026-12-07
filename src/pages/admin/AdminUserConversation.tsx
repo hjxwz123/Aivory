@@ -9,7 +9,7 @@
  * Read-only: no edit / regenerate / fork actions surfaced; the admin scope is
  * intentionally limited to inspection. Style follows the rest of /admin.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { FileText, HardDrive, RefreshCw, Trash2, ExternalLink, ChevronDown } from '@/components/icons'
@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button'
 import { AdminDetailHeader } from '@/components/admin/admin-detail-header'
 import { AdminTable } from '@/components/admin/AdminTable'
 import { adminApi, ApiError } from '@/api'
-import type { ApiConversation, ApiUser, SandboxUnavailableReason } from '@/api/types'
+import type { ApiAdminConversationContext, ApiConversation, ApiTurnRetrieval, ApiUser, SandboxUnavailableReason } from '@/api/types'
 import type { Message } from '@/types/chat'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/hooks/use-toast'
@@ -25,8 +25,10 @@ import { MessageRow } from '@/components/chat/message-row'
 import { useModels } from '@/store/models'
 import { toLocalMessage } from '@/store/conversations'
 import { cn } from '@/lib/utils'
+import { citationMarkersInText } from '@/lib/citations'
 import { PanelFallback } from '@/components/ui/panel-fallback'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
+import { ConversationContextPanel, TurnRetrieval } from '@/components/admin/conversation-context'
 
 function formatStamp(unixMs: number): string {
   if (!unixMs) return ''
@@ -47,6 +49,10 @@ export default function AdminUserConversation() {
   const [tree, setTree] = useState<Message[]>([])
   const [activeLeaf, setActiveLeaf] = useState('')
   const [users, setUsers] = useState<ApiUser[]>([])
+  // What answers drew on besides the messages: the conversation's project,
+  // knowledge bases and files, and each answer's retrieved passages.
+  const [context, setContext] = useState<ApiAdminConversationContext | null>(null)
+  const [retrievals, setRetrievals] = useState<Record<string, ApiTurnRetrieval>>({})
   const [loading, setLoading] = useState(true)
   const messages = useMemo(() => buildBranchPath(tree, activeLeaf), [tree, activeLeaf])
   // MessageRow resolves the assistant's model name/icon from the shared models
@@ -63,16 +69,19 @@ export default function AdminUserConversation() {
     async function load() {
       setLoading(true)
       try {
-        const [c, msgs, us] = await Promise.all([
+        const [c, msgs, us, ctx] = await Promise.all([
           adminApi.conversation(cid),
           // Pull the whole tree so every branch is inspectable, not just the
           // user's current active path.
           adminApi.conversationMessages(cid, 'tree'),
           adminApi.users('', 200, 0).then((r) => r.users).catch(() => [] as ApiUser[]),
+          adminApi.conversationContext(cid).catch(() => null),
         ])
         if (cancelled) return
         setConv(c)
         setTree(msgs.map(toLocalMessage))
+        setContext(ctx)
+        setRetrievals(Object.fromEntries(msgs.flatMap((m) => (m.retrieval ? [[m.id, m.retrieval]] : []))))
         setActiveLeaf(c.active_leaf_id || '')
         setUsers(us)
       } catch (e) {
@@ -123,6 +132,7 @@ export default function AdminUserConversation() {
         </Link>
       </AdminPageHeader>
 
+      {context ? <ConversationContextPanel context={context} /> : null}
       <SandboxPanel convId={cid} />
 
       <section className="mt-6">
@@ -137,14 +147,18 @@ export default function AdminUserConversation() {
           // so the admin sees exactly what the user saw (§8.1).
           <div className="flex flex-col gap-8 mx-auto w-full max-w-[var(--layout-message-max-w)]">
             {messages.map((m) => (
-              <MessageRow
-                key={m.id}
-                message={m}
-                userName={userLabel}
-                readOnly
-                userMessageMarkdown={userMessageMarkdown}
-                onBranchSwitch={(leafId) => setActiveLeaf(deepestLeaf(tree, leafId))}
-              />
+              <Fragment key={m.id}>
+                <MessageRow
+                  message={m}
+                  userName={userLabel}
+                  readOnly
+                  userMessageMarkdown={userMessageMarkdown}
+                  onBranchSwitch={(leafId) => setActiveLeaf(deepestLeaf(tree, leafId))}
+                />
+                {retrievals[m.id] ? (
+                  <TurnRetrieval retrieval={retrievals[m.id]} cited={citationMarkersInText(m.content)} />
+                ) : null}
+              </Fragment>
             ))}
           </div>
         )}

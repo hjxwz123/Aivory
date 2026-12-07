@@ -3651,6 +3651,13 @@ func (o *Orchestrator) Run(ctx context.Context, req RunRequest, onEvent func(Sse
 				onEvent(SseEvent{Type: "citation", Citation: &cc})
 			}
 		}
+		// Kept for admin triage: every passage the model is given, cited or not.
+		if ctx.Err() == nil {
+			record, _ := json.Marshal(newTurnRetrieval(kbIDs, ragMode, decision, snippets, ragErr, ragTimedOut))
+			if err := store.SaveMessageRetrieval(ctx, o.db, assistantMsg.ID, conv.ID, record); err != nil && o.logger != nil {
+				o.logger.Printf("rag: retrieval record for message %s: %v", assistantMsg.ID, err)
+			}
+		}
 	}
 	if ctx.Err() != nil {
 		_ = finishMessage(ctx, store.MessageFinishPatch{

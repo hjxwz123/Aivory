@@ -122,3 +122,40 @@ export function searchResultImages(citations: readonly Citation[]): SearchResult
     return [{ citation, original, thumbnail: safeSearchImageUrl(citation.thumbnailUrl) || original }]
   })
 }
+
+/**
+ * The `[n]` citation markers an answer uses, by the server's rule
+ * (citationMarkersOutsideCode): not inside inline or fenced code, not escaped
+ * (`\[1]`) or an image (`![1]`), and not a Markdown link label (`[1](url)`).
+ */
+export function citationMarkersInText(text: string): Set<number> {
+  const used = new Set<number>()
+  for (let i = 0; i < text.length;) {
+    if (text[i] === '`') {
+      let runEnd = i + 1
+      while (runEnd < text.length && text[runEnd] === '`') runEnd++
+      const close = text.indexOf(text.slice(i, runEnd), runEnd)
+      if (close < 0) break
+      i = close + (runEnd - i)
+      continue
+    }
+    if (text[i] !== '[' || (i > 0 && (text[i - 1] === '\\' || text[i - 1] === '!'))) {
+      i++
+      continue
+    }
+    let end = i + 1
+    while (end < text.length && end - i <= 3 && text[end] >= '0' && text[end] <= '9') end++
+    if (end === i + 1 || end >= text.length || text[end] !== ']') {
+      i++
+      continue
+    }
+    if (text[end + 1] === '(') {
+      i = end + 1
+      continue
+    }
+    const index = Number(text.slice(i + 1, end))
+    if (index > 0) used.add(index)
+    i = end + 1
+  }
+  return used
+}

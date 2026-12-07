@@ -38,7 +38,7 @@ var backupTableOrder = []string{
 	"models", "model_channel_bindings", "model_group_quotas", "model_tags", "image_styles",
 	"work_channels", "work_models", "work_model_channels", "work_channel_affinity",
 	"redeem_codes", "redeem_redemptions",
-	"model_skills", "knowledge_bases", "knowledge_base_shares", "workspace_kb_member_permissions", "projects", "conversations", "conversation_compaction_leases", "conversation_generation_leases", "messages", "message_feedback", "user_feedback",
+	"model_skills", "knowledge_bases", "knowledge_base_shares", "workspace_kb_member_permissions", "projects", "conversations", "conversation_compaction_leases", "conversation_generation_leases", "messages", "message_feedback", "message_retrievals", "user_feedback",
 	"conversation_shares", "work_shares", "html_preview_shares", "files", "web_artifacts", "web_artifact_files", "documents", "chunks", "vector_points", "memories",
 	// AI PPT decks reference users and (via file_id, without a FK) the mirrored
 	// file above, so they restore after both.
@@ -446,6 +446,7 @@ var tablePrimaryKeys = map[string][]string{
 	"conversations":                   {"id"},
 	"messages":                        {"id"},
 	"message_feedback":                {"id"},
+	"message_retrievals":              {"message_id"},
 	"user_feedback":                   {"id"},
 	"conversation_shares":             {"id"},
 	"work_shares":                     {"id"},

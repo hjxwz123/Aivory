@@ -1920,6 +1920,44 @@ export interface ApiCitation {
   image_display?: boolean
 }
 
+/**
+ * What retrieval found for an assistant turn (admin conversation view): every
+ * passage the model was given, cited in the answer or not, or why it had none.
+ */
+export interface ApiTurnRetrieval {
+  status: 'found' | 'no_hit' | 'skipped' | 'error' | 'timed_out'
+  scope: 'knowledge_base' | 'documents'
+  mode: string
+  strategy?: string
+  queries?: string[]
+  kb_ids?: string[]
+  sources: { index: number; title: string; source?: string; url?: string; snippet?: string }[]
+}
+
+/** What a conversation's answers can draw on besides its messages (admin view). */
+export interface ApiAdminConversationContext {
+  rag_mode: string
+  project: {
+    id: string
+    name: string
+    has_instructions: boolean
+    documents: ApiAdminContextDocument[]
+    document_count: number
+  } | null
+  knowledge_bases: { id: string; name: string; document_count: number; missing?: boolean }[]
+  documents: ApiAdminContextDocument[]
+  document_count: number
+  files: { id: string; filename: string; mime_type: string; size_bytes: number; draft: boolean; created_at: number }[]
+  file_count: number
+}
+
+export interface ApiAdminContextDocument {
+  id: string
+  filename: string
+  status: string
+  created_at: number
+}
+
 export interface ApiMessage {
   id: string
   conversation_id: string
@@ -1956,6 +1994,8 @@ export interface ApiMessage {
   /** Verify mode (§verify): persisted secondary-auditor result (snake_case from
    *  the Go json tags). Absent when the turn was never audited. */
   verify?: ApiVerifyResult
+  /** Admin conversation view only: what retrieval found for this turn. */
+  retrieval?: ApiTurnRetrieval
   created_at: number
   /** Sibling navigation (only on the path response). */
   branch_index?: number

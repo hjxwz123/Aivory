@@ -82,6 +82,7 @@ import type {
   ApiGroupUsersPage,
   ApiMemory,
   ApiMessage,
+  ApiAdminConversationContext,
   ApiModel,
   ApiModelChannelBinding,
   ApiSelectableTool,
@@ -1623,6 +1624,9 @@ export const adminApi = {
     api<ApiMessage[]>(
       `/admin/conversations/${encodeURIComponent(id)}/messages${mode ? `?mode=${mode}` : ''}`,
     ),
+  /** The project, knowledge bases and files a conversation's answers can draw on. */
+  conversationContext: (id: string) =>
+    api<ApiAdminConversationContext>(`/admin/conversations/${encodeURIComponent(id)}/context`),
   deleteConversation: (id: string) =>
     api<{ ok: true }>(`/admin/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   // Sandbox inspector (§ admin tools): list / preview / clear a conversation's

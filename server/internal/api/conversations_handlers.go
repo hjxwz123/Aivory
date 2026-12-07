@@ -1028,6 +1028,9 @@ type enrichedMessage struct {
 	// user turn). Empty outside workspaces / on legacy rows.
 	AuthorName   string `json:"author_name,omitempty"`
 	AuthorAvatar string `json:"author_avatar,omitempty"`
+	// Retrieval is what retrieval found for an assistant turn. Admin views only;
+	// user responses never set it.
+	Retrieval json.RawMessage `json:"retrieval,omitempty"`
 }
 
 // enrichWithAuthors resolves author_id → display name + avatar in ONE batched

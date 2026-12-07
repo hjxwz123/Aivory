@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   boundedCitationSnippet,
+  citationMarkersInText,
   citationsInDisplayOrder,
   documentCitationContentUrl,
   documentIdFromCitationUrl,
@@ -84,5 +85,15 @@ describe('search image URL guard', () => {
     for (const url of [undefined, '', '/api/files/image', '//images.test/photo.jpg', 'data:image/png,aaa', 'javascript:alert(1)', 'file:///photo.jpg', 'mailto:a@b.test', 'https://user:password@images.test/photo.jpg']) {
       expect(safeSearchImageUrl(url)).toBeUndefined()
     }
+  })
+})
+
+describe('citationMarkersInText', () => {
+  it('finds the markers an answer uses, by the server rule', () => {
+    expect([...citationMarkersInText('Scores are in summary.csv [1], judgments too [3][12].')].sort((a, b) => a - b)).toEqual([1, 3, 12])
+  })
+  it('ignores code, escapes, images, link labels and malformed markers', () => {
+    const text = 'Use `[2]` or\n```\n[4]\n```\n\\[5] ![6] [7](https://example.test) [abc] [12345] [0]'
+    expect([...citationMarkersInText(text)]).toEqual([])
   })
 })

@@ -699,6 +699,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("GET", "/api/admin/conversations/:id/sandbox/file", requireAdmin(d, sandboxFileGetAdmin))
 	mux.handle("DELETE", "/api/admin/conversations/:id/sandbox", requireAdmin(d, sandboxClearAdmin))
 	mux.handle("GET", "/api/admin/conversations/:id/messages", requireAdmin(d, listConversationMessagesAdmin))
+	mux.handle("GET", "/api/admin/conversations/:id/context", requireAdmin(d, getConversationContextAdmin))
 	mux.handle("GET", "/api/admin/domains", requireAdmin(d, adminListDomainsHandler))
 	mux.handle("POST", "/api/admin/domains", requireAdmin(d, adminSaveDomainHandler))
 	mux.handle("PATCH", "/api/admin/domains/:domain", requireAdmin(d, adminSaveDomainHandler))
