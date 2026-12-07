@@ -38,7 +38,9 @@ import { GitHubIssues, ISSUE_TOOL, githubRepo, issueToolDefinition } from './git
 import { CODEMODE_TOOL, TOOL_SEARCH_TOOL, codemodeFactories, declaredTools } from './work-codemode.mjs'
 import { WorkSkills } from './work-skills.mjs'
 import { WorkMcp } from './work-mcp.mjs'
+import { McpSignIn, usesOAuth } from './work-mcp-auth.mjs'
 import { fillMcpConfig, normalizeCatalog, skillSearchTool, SKILL_SEARCH_NAME, SKILL_SEARCH_TOOL, WorkMarket } from './work-market.mjs'
+import { McpRegistry, REGISTRY_API, registryItem, remoteConfig, suggestedName } from './work-registry.mjs'
 import { WorkPackages } from './work-packages.mjs'
 import { PRESET_ENTRY, presetName, taskPreset, WorkPresets } from './work-presets.mjs'
 import { handoffRequest, responseText } from './work-handoff.mjs'
@@ -180,8 +182,12 @@ export class AgentHost {
     this.terminals = new TerminalRegistry(emit)
     this.workTools = new WorkTools({ dir: path.join(agentDir, 'aivory-tools'), emit: (event, data) => this.emit(event, data) })
     this.mcp = new WorkMcp({ agentDir, codemode: () => this.codemodeEnabled })
+    // Connector sign-in pages open in the default browser through the main process.
+    this.mcpAuth = new McpSignIn({ openUrl: (url) => this.emit('mcp.openUrl', { url: String(url) }) })
     this.skills = new WorkSkills({ agentDir, parseFrontmatter: this.sdk.parseFrontmatter })
     this.market = new WorkMarket({ agentDir })
+    // AIVORY_MCP_REGISTRY points tests at a local catalog.
+    this.registry = new McpRegistry({ baseUrl: process.env.AIVORY_MCP_REGISTRY || REGISTRY_API })
     this.skillWrites = Promise.resolve()
     this.localResourceScan = Promise.resolve()
     this.resourceRefresh = Promise.resolve()
@@ -257,6 +263,7 @@ export class AgentHost {
     this.disposing = true
     clearInterval(this.idleTimer)
     this.login.close()
+    this.mcpAuth.cancelAll()
     await Promise.allSettled([...this.runtimeOpens.values(), ...this.runtimeReloads.values(), ...this.runtimeAttaches])
     await Promise.all([
       ...this.runtimeCloses.values(),
@@ -503,32 +510,43 @@ export class AgentHost {
         return this.changeSkills(() => this.skills.remove(params.name))
       case 'mcp.list':
         await this.scanLocalResources()
-        return this.mcp.view()
+        return this.mcpView()
       case 'mcp.setServer': {
         if (typeof params.name !== 'string') throw new HostError('invalid_input', 'Expected a server name')
         await this.mcpCall(() => this.mcp.setServer(params.name, { enabled: params.enabled, exposure: params.exposure }))
-        return this.mcp.view()
+        return this.mcpView()
       }
       case 'mcp.add': {
         await this.mcpCall(() => this.mcp.addLocal(params.name, params.config))
-        return this.mcp.view()
+        return this.mcpView()
       }
       case 'mcp.importLocal':
         await this.mcpCall(() => this.mcp.importLocal(params.config))
-        return this.mcp.view()
+        return this.mcpView()
       case 'mcp.localConfig':
         return this.mcp.localConfig(params.name)
       case 'mcp.editLocal':
         await this.mcpCall(() => this.mcp.editLocal(params.name, params.config))
-        return this.mcp.view()
+        return this.mcpView()
       case 'mcp.remove': {
         if (typeof params.name !== 'string') throw new HostError('invalid_input', 'Expected a server name')
         await this.mcpCall(() => this.mcp.removeLocal(params.name))
-        return this.mcp.view()
+        return this.mcpView()
       }
       case 'mcp.reload': {
         await this.mcpCall(() => this.mcp.reloadLocal())
-        return this.mcp.view()
+        return this.mcpView()
+      }
+      case 'mcp.signIn':
+        return this.startMcpSignIn(params.name)
+      case 'mcp.cancelSignIn':
+        if (typeof params.name !== 'string') throw new HostError('invalid_input', 'Expected a server name')
+        return { cancelled: this.mcpAuth.cancel(params.name) }
+      case 'mcp.signOut': {
+        const config = this.oauthServer(params.name)
+        await this.mcpAuth.signOut(params.name, config)
+        await this.resourcesChanged()
+        return this.mcpView()
       }
       case 'market.list':
         return this.marketCall(() => this.market.list({ kind: params.kind, search: params.search, page: params.page, locale: params.locale }))
@@ -549,8 +567,14 @@ export class AgentHost {
           const config = fillMcpConfig(params.config, params.values)
           return this.mcp.addLocal(params.name, { ...config, ...(description && !config.description ? { description } : {}), catalog })
         })
-        return this.mcp.view()
+        return this.mcpView()
       }
+      case 'registry.list':
+        return this.marketCall(() => this.registry.list({ search: params.search, cursor: params.cursor, locale: params.locale }))
+      case 'registry.mcpDraft':
+        return this.marketCall(() => this.registry.draft(params.id, new Set(this.mcp.view().local.map((server) => server.name))))
+      case 'registry.installMcp':
+        return this.installRegistryMcp(params)
       case 'market.settings':
         return this.market.settings()
       case 'market.setToken':
@@ -1492,12 +1516,79 @@ export class AgentHost {
   }
 
   /** A ModelScope request, with its failure as a host error the renderer can name. */
+  /**
+   * Adds a connector from the MCP Registry: its latest published address (read
+   * again here, not taken from the window) with the member's values. Answers
+   * the connector list and the name used, so the window can start its sign-in.
+   */
+  async installRegistryMcp(params) {
+    const entry = await this.marketCall(() => this.registry.entry(params?.id))
+    const item = registryItem(entry.server)
+    // The card's title in the member's language; the address always comes from the catalog.
+    const title = typeof params?.title === 'string' && params.title.trim() ? params.title : item?.name
+    const catalog = normalizeCatalog({ source: 'registry', id: entry.id, title, logo: item?.logo, url: item?.url })
+    const taken = new Set(this.mcp.view().local.map((server) => server.name))
+    if (this.mcp.view().local.some((server) => server.catalog?.source === 'registry' && server.catalog.id === entry.id)) {
+      throw new HostError('mcp_exists', 'This connector is already added')
+    }
+    const name = typeof params?.name === 'string' && params.name ? params.name : suggestedName(entry.id, taken, entry.serverName)
+    const description = item?.description.slice(0, 1_000) ?? ''
+    await this.mcpCall(() => {
+      const config = remoteConfig(entry.remote, params?.values)
+      return this.mcp.addLocal(name, { ...config, ...(description ? { description } : {}), catalog })
+    })
+    return { view: await this.mcpView(), name }
+  }
+
   async marketCall(request) {
     try {
       return await request()
     } catch (error) {
       throw new HostError(error?.code ?? 'market_failed', truncate(String(error?.message ?? error), 400))
     }
+  }
+
+  /** The connector list, with each OAuth connector's sign-in state on this computer. */
+  async mcpView() {
+    const view = this.mcp.view()
+    // Servers are asked together: one that does not answer holds the list up once (5 s), not once each.
+    await Promise.all(view.local.map(async (server) => {
+      const config = this.mcp.serverConfig(server.name)
+      if (!usesOAuth(config)) return
+      const auth = this.mcpAuth.signingIn(server.name) ? 'signing-in' : await this.mcpAuth.status(server.name, config)
+      if (auth) server.auth = auth
+    }))
+    return view
+  }
+
+  oauthServer(name) {
+    if (typeof name !== 'string') throw new HostError('invalid_input', 'Expected a server name')
+    const config = this.mcp.serverConfig(name)
+    if (!config) throw new HostError('not_found', 'Unknown MCP server')
+    if (!usesOAuth(config)) throw new HostError('mcp_no_oauth', 'This connector does not sign in with an account')
+    return config
+  }
+
+  /**
+   * Starts a connector sign-in and answers at once: the member may take
+   * minutes in the browser. `mcp.signIn` reports how it ended; open tasks
+   * reconnect with the new account.
+   */
+  startMcpSignIn(name) {
+    const config = this.oauthServer(name)
+    void this.mcpAuth.signIn(name, config).then(
+      async () => {
+        await this.resourcesChanged()
+        this.emit('mcp.signIn', { name, status: 'signed-in' })
+      },
+      (error) => {
+        const status = error?.code === 'mcp_signin_cancelled' ? 'cancelled' : error?.code === 'mcp_signin_timeout' ? 'timeout' : 'failed'
+        // A newer attempt replaced this one: it reports for itself.
+        if (status === 'cancelled' && this.mcpAuth.signingIn(name)) return
+        this.emit('mcp.signIn', { name, status, ...(status === 'failed' ? { message: truncate(String(error?.message ?? error), 400) } : {}) })
+      },
+    )
+    return { started: true }
   }
 
   /** Runs a settings change and reconnects open tasks if the servers changed. */

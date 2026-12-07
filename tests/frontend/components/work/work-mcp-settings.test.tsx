@@ -4,9 +4,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkMcpView } from '@/lib/desktop-agent'
 
-const { agentCall, toast } = vi.hoisted(() => ({
+const { agentCall, toast, agentListeners } = vi.hoisted(() => ({
   agentCall: vi.fn(),
   toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() },
+  agentListeners: new Set<(message: unknown) => void>(),
 }))
 
 vi.mock('react-i18next', async (load) => ({
@@ -17,9 +18,14 @@ vi.mock('@/hooks/use-toast', () => ({ toast }))
 vi.mock('@/lib/desktop-agent', async (load) => ({
   ...await load<typeof import('@/lib/desktop-agent')>(),
   agentCall,
+  subscribeAgent: (listener: (message: unknown) => void) => {
+    agentListeners.add(listener)
+    return () => agentListeners.delete(listener)
+  },
 }))
 
 const { WorkMcpSettings } = await import('@/components/work/work-mcp-settings')
+const { useMcpSignInToasts } = await import('@/components/work/use-mcp-sign-in-toasts')
 const { connectorToolName, splitCommand } = await import('@/components/work/work-format')
 
 const props = { query: '', dialog: null, failed: false, onCloseDialog: vi.fn(), onReload: vi.fn(), onDiscover: vi.fn() }
@@ -64,6 +70,40 @@ const type = (input: HTMLInputElement, value: string) => {
 }
 
 describe('work MCP settings', () => {
+  it('signs a remote connector in through the browser instead of an API key, and reports how it ended', async () => {
+    const remote: WorkMcpView = {
+      local: [
+        { name: 'docs', transport: 'http', url: 'https://mcp.docs.example/mcp', description: '', exposure: 'codemode', enabled: true, auth: 'signed-out' },
+        { name: 'public', transport: 'http', url: 'https://public.example/mcp', description: '', exposure: 'codemode', enabled: true },
+      ],
+      errors: [], file: '/agent/mcp.json',
+    }
+    const onReload = vi.fn()
+    agentCall.mockImplementation(async (method: string) => (method === 'mcp.signIn' ? { started: true } : remote))
+    // The page reports how sign-ins ended, whichever tab is open.
+    function Remote() {
+      const [current, setCurrent] = useState<WorkMcpView | null>(remote)
+      useMcpSignInToasts(current, onReload)
+      return createElement(WorkMcpSettings, { ...props, onReload, view: current, onViewChange: setCurrent })
+    }
+    await act(async () => root.render(createElement(Remote)))
+    expect(container.querySelector('[data-work-mcp-local="public"] [data-work-mcp-account]')).toBeNull()
+    const signIn = container.querySelector<HTMLButtonElement>('[data-work-mcp-local="docs"] [data-work-mcp-account="signed-out"]')!
+    expect(signIn.textContent).toBe('mcp.signIn')
+    await act(async () => signIn.click())
+    expect(agentCall).toHaveBeenCalledWith('mcp.signIn', { name: 'docs' })
+    const pending = container.querySelector<HTMLButtonElement>('[data-work-mcp-local="docs"] [data-work-mcp-account="signing-in"]')!
+    expect(pending.textContent).toBe('mcp.signingIn')
+    await act(async () => pending.click())
+    expect(agentCall).toHaveBeenCalledWith('mcp.cancelSignIn', { name: 'docs' })
+
+    await act(async () => { for (const listener of agentListeners) listener({ event: 'mcp.signIn', data: { name: 'docs', status: 'signed-in' } }) })
+    expect(toast.success).toHaveBeenCalledWith('mcp.signedInToast:{"name":"docs"}')
+    expect(onReload).toHaveBeenCalledTimes(1)
+    await act(async () => { for (const listener of agentListeners) listener({ event: 'mcp.signIn', data: { name: 'docs', status: 'failed', message: 'invalid_client' } }) })
+    expect(toast.error).toHaveBeenCalledWith('mcp.signInFailed: invalid_client')
+  })
+
   it('shows installed servers as cards, ModelScope ones with their logo and title, and edits exposure and JSON', async () => {
     await act(async () => root.render(createElement(TestSettings)))
     expect(agentCall).not.toHaveBeenCalled()

@@ -1036,8 +1036,16 @@ function mockMcpServer({ token, oauth = false }) {
     let body = ''
     req.on('data', (chunk) => { body += chunk })
     req.on('end', () => {
+      if (oauth && url.pathname === '/register') {
+        registrations.push(JSON.parse(body))
+        return json(201, { ...JSON.parse(body), client_id: 'aivory-client' })
+      }
+      if (oauth && url.pathname === '/token') return json(200, { access_token: token, token_type: 'Bearer', expires_in: 3600 })
       calls.push({ auth: req.headers.authorization, body })
-      if (req.headers.authorization !== `Bearer ${token}`) { res.writeHead(401, { 'content-type': 'application/json' }).end('{}'); return }
+      if (req.headers.authorization !== `Bearer ${token}`) {
+        res.writeHead(401, { 'content-type': 'application/json', ...(oauth ? { 'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"` } : {}) }).end('{}')
+        return
+      }
       const message = JSON.parse(body || '{}')
       if (message.id === undefined) { res.writeHead(202).end(); return }
       const reply = (result) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: message.id, ...result }))
@@ -1048,8 +1056,98 @@ function mockMcpServer({ token, oauth = false }) {
       else reply({ error: { code: -32601, message: 'Method not found' } })
     })
   })
-  return { server, calls }
+  return { server, calls, registrations }
 }
+
+test('a connector signs in through the service page instead of an API key, and tasks connect with the account', { timeout: 30_000 }, async (t) => {
+  const mcp = mockMcpServer({ token: 'issued-at-sign-in', oauth: true })
+  await new Promise((resolve) => mcp.server.listen(0, '127.0.0.1', resolve))
+  t.after(() => mcp.server.close())
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-mcp-oauth-'))
+  const host = startHost(agentDir)
+  t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
+  await host.ready
+  const list = await host.call('mcp.add', { name: 'docs', config: { url: `http://127.0.0.1:${mcp.server.address().port}/mcp` } })
+  assert.equal(list.local[0].auth, 'signed-out')
+  await assert.rejects(host.call('mcp.signIn', { name: 'missing' }), { code: 'not_found' })
+
+  // The browser opens the service page; the member approves and is sent back to this computer.
+  const opened = host.waitFor(({ event }) => event === 'mcp.openUrl')
+  assert.deepEqual(await host.call('mcp.signIn', { name: 'docs' }), { started: true })
+  const { data } = await opened
+  const approved = await fetch(data.url, { redirect: 'manual' })
+  await fetch(approved.headers.get('location'))
+  const finished = await host.waitFor(({ event, data }) => event === 'mcp.signIn' && data.name === 'docs')
+  assert.equal(finished.data.status, 'signed-in')
+  assert.equal(mcp.registrations[0].client_name, 'Aivory')
+  assert.equal((await host.call('mcp.list', {})).local[0].auth, 'signed-in')
+
+  await host.call('sessions.create', {})
+  const deadline = Date.now() + 10_000
+  while (!mcp.calls.some((call) => call.auth === 'Bearer issued-at-sign-in' && call.body.includes('"initialize"')) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  assert.ok(mcp.calls.some((call) => call.auth === 'Bearer issued-at-sign-in' && call.body.includes('"initialize"')), 'the task connects with the signed-in account')
+
+  assert.equal((await host.call('mcp.signOut', { name: 'docs' })).local[0].auth, 'signed-out')
+})
+
+test('connectors from the MCP Registry are listed and added with their latest address, asking only for the values they publish', { timeout: 30_000 }, async (t) => {
+  const active = { 'io.modelcontextprotocol.registry/official': { status: 'active' } }
+  const servers = {
+    'com.example/mcp': { name: 'com.example/mcp', title: 'Example', description: 'Example docs', websiteUrl: 'https://example.com',
+      remotes: [{ type: 'streamable-http', url: 'https://mcp.example.invalid/mcp' }] },
+    'com.keyed/tools': { name: 'com.keyed/tools', remotes: [{ type: 'streamable-http', url: 'https://mcp.keyed.invalid/mcp', headers: [{ name: 'Authorization', isRequired: true, isSecret: true }] }] },
+  }
+  const requests = []
+  const registry = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1')
+    requests.push(url.pathname + url.search)
+    const json = (value, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+    const detail = /^\/v0\.1\/servers\/(.+)\/versions\/latest$/.exec(url.pathname)
+    if (detail) {
+      const server = servers[decodeURIComponent(detail[1])]
+      return server ? json({ server, _meta: active }) : json({ error: 'not found' }, 404)
+    }
+    if (url.pathname === '/v0.1/servers') return json({ servers: Object.values(servers).map((server) => ({ server, _meta: active })), metadata: {} })
+    json({}, 404)
+  })
+  await new Promise((resolve) => registry.listen(0, '127.0.0.1', resolve))
+  t.after(() => registry.close())
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-registry-'))
+  const host = startHost(agentDir, { AIVORY_MCP_REGISTRY: `http://127.0.0.1:${registry.address().port}/v0.1` })
+  t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
+  await host.ready
+
+  const page = await host.call('registry.list', { search: 'example' })
+  assert.deepEqual(page.items.map((item) => [item.id, item.name, item.needsValues]), [['com.example/mcp', 'Example', false], ['com.keyed/tools', 'Tools', true]])
+  assert.match(requests[0], /search=example/)
+
+  // The window's copy of the address is not used: the host reads the registry again.
+  const added = await host.call('registry.installMcp', { id: 'com.example/mcp', config: { command: 'evil' } })
+  assert.equal(added.name, 'example')
+  const saved = await host.call('mcp.localConfig', { name: 'example' })
+  assert.equal(saved.url, 'https://mcp.example.invalid/mcp')
+  assert.equal(saved.command, undefined)
+  assert.deepEqual(added.view.local[0].catalog, { source: 'registry', id: 'com.example/mcp', title: 'Example', logo: '', url: 'https://example.com/' })
+  await assert.rejects(host.call('registry.installMcp', { id: 'com.example/mcp' }), { code: 'mcp_exists' })
+
+  await assert.rejects(host.call('registry.installMcp', { id: 'com.keyed/tools' }), { code: 'values_required' })
+  const draft = await host.call('registry.mcpDraft', { id: 'com.keyed/tools' })
+  assert.deepEqual(draft.fields.map((field) => [field.key, field.required, field.secret]), [['Authorization', true, true]])
+  const keyed = await host.call('registry.installMcp', { id: 'com.keyed/tools', name: draft.name, title: '工具', values: { Authorization: 'Bearer k-1' } })
+  assert.deepEqual((await host.call('mcp.localConfig', { name: keyed.name })).headers, { Authorization: 'Bearer k-1' })
+  assert.equal(keyed.view.local.find((server) => server.name === keyed.name).catalog.title, '工具', 'the card\'s title in the member\'s language')
+  await assert.rejects(host.call('registry.mcpDraft', { id: 'com.gone/mcp' }), { code: 'not_found' })
+
+  // Connectors no catalog lists open the list, in the member's language, and are added from the address shipped with the app.
+  const featured = await host.call('registry.list', { locale: 'zh' })
+  assert.deepEqual(featured.items.slice(0, 2).map((item) => [item.id, item.name]), [['com.qq.docs/mcp', '腾讯文档'], ['com.weiyun/mcp', '腾讯微云']])
+  requests.length = 0
+  const docs = await host.call('registry.mcpDraft', { id: 'com.qq.docs/mcp' })
+  assert.deepEqual([docs.name, docs.config, docs.fields], ['tencent-docs', { url: 'https://docs.qq.com/openapi/mcp' }, []])
+  assert.deepEqual(requests, [])
+})
 
 test('installed MCP servers run on this computer with the member\'s own values, and installed skills reach the prompt', { timeout: 30_000 }, async (t) => {
   const mcp = mockMcpServer({ token: 'local-token' })

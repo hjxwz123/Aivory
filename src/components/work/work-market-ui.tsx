@@ -110,10 +110,12 @@ export function WorkInstalledMark() {
 }
 
 /** Opens an item's ModelScope page in the browser. */
-export function WorkMarketLink({ href, name }: { href: string; name: string }) {
+/** The item's page: on ModelScope, or (`site`) a registry connector's own site. */
+export function WorkMarketLink({ href, name, site = false }: { href: string; name: string; site?: boolean }) {
   const { t } = useTranslation('work')
+  const label = t(site ? 'library.openSite' : 'library.viewOnModelScope', { name })
   return (
-    <a href={href} target="_blank" rel="noreferrer" aria-label={t('library.viewOnModelScope', { name })} title={t('library.viewOnModelScope', { name })}
+    <a href={href} target="_blank" rel="noreferrer" aria-label={label} title={label}
       className="grid size-7 place-items-center rounded-[7px] text-[var(--color-fg-subtle)] interactive hover:bg-[var(--color-surface)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100">
       <ExternalLink size={13} aria-hidden />
     </a>

@@ -57,9 +57,19 @@ export function validCatalogId(value) {
   return typeof value === 'string' && ID.test(value) && !value.split('/').some((part) => /^@?\.{1,2}$/.test(part))
 }
 
-/** Where a skill or connector came from, as kept beside it (mcp.json, the skill's marker file). */
+/** Registry names (com.notion/mcp); work-registry.mjs lists them. */
+const REGISTRY_ID = /^[A-Za-z0-9][A-Za-z0-9.-]{0,199}\/[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/
+
+/**
+ * Where a skill or connector came from, as kept beside it (mcp.json, the
+ * skill's marker file): ModelScope, or the MCP Registry with the service's site.
+ */
 export function normalizeCatalog(input) {
   const value = plain(input)
+  if (value?.source === 'registry' && typeof value.id === 'string' && REGISTRY_ID.test(value.id) && !value.id.includes('..')) {
+    const url = httpsUrl(value.url)
+    return { source: 'registry', id: value.id, title: clean(value.title, 120) || value.id.split('/').pop(), logo: httpsUrl(value.logo), ...(url ? { url } : {}) }
+  }
   if (!value || value.source !== 'modelscope' || !validCatalogId(value.id)) return null
   return { source: 'modelscope', id: value.id, title: clean(value.title, 120) || value.id.split('/').pop(), logo: httpsUrl(value.logo) }
 }

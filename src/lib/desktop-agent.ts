@@ -178,11 +178,14 @@ export type WorkMcpExposure = 'codemode' | 'deferred' | 'direct' | 'hidden'
 
 /** Where an installed skill or connector came from (ModelScope), kept beside it on this computer. */
 export interface WorkCatalogOrigin {
-  source: 'modelscope'
+  /** ModelScope, or the MCP Registry (remote connectors). */
+  source: 'modelscope' | 'registry'
   id: string
   title: string
   /** An https image, or empty. */
   logo: string
+  /** Registry connectors: the service's site. */
+  url?: string
 }
 
 /** A server from the member's own mcp.json. */
@@ -195,6 +198,20 @@ export interface WorkMcpLocal {
   exposure: WorkMcpExposure
   enabled: boolean
   catalog?: WorkCatalogOrigin
+  /**
+   * Remote connectors that sign in with an account (OAuth): whether this
+   * computer is signed in. Absent for connectors that need no account.
+   */
+  auth?: WorkMcpAuth
+}
+
+export type WorkMcpAuth = 'signed-in' | 'signed-out' | 'signing-in'
+
+/** How a connector sign-in that `mcp.signIn` started ended. */
+export interface WorkMcpSignInResult {
+  name: string
+  status: 'signed-in' | 'cancelled' | 'timeout' | 'failed'
+  message?: string
 }
 
 export interface WorkMcpView {
@@ -219,6 +236,8 @@ export interface WorkSkillView {
 }
 
 export type WorkMarketKind = 'skill' | 'mcp'
+/** Where 发现 lists connectors from: every remote connector in the MCP Registry, or ModelScope's community catalog. */
+export type WorkMarketSource = 'registry' | 'modelscope'
 
 /** A skill or MCP server in ModelScope's public catalog. */
 export interface WorkMarketItem {
@@ -233,7 +252,11 @@ export interface WorkMarketItem {
   downloads: number
   views: number
   verified?: boolean
-  /** The item's page on ModelScope. */
+  /** Absent: ModelScope. */
+  source?: WorkMarketSource
+  /** Registry connectors that ask for values (API keys) before they can be added. */
+  needsValues?: boolean
+  /** The item's page on ModelScope, or a registry connector's site. */
   url: string
 }
 
@@ -245,6 +268,10 @@ export interface WorkMarketPage {
   more: boolean
   /** MCP: ModelScope lists only the first 100 servers; search finds the rest. */
   capped: boolean
+  /** Registry: where the next page starts. */
+  cursor?: string
+  /** Registry: it could not be reached, so only the connectors shipped with the app are listed. */
+  partial?: boolean
 }
 
 /** A value an MCP server's published config leaves to the member (an environment variable or `${NAME}`). */
@@ -648,6 +675,7 @@ export type WorkEvent =
   | { event: 'host.exit'; data: { code: number | null } }
   | { event: 'packages.changed'; data: WorkPackagesChange }
   | { event: 'resources.changed'; data: { skills: boolean; mcp: boolean } }
+  | { event: 'mcp.signIn'; data: WorkMcpSignInResult }
 
 export class AgentError extends Error {
   readonly code: string

@@ -35,6 +35,10 @@ export function workLibraryErrorKey(error: unknown) {
       case 'market_too_large': return 'library.marketTooLarge'
       case 'market_failed':
       case 'not_found': return 'library.marketFailed'
+      case 'registry_unreachable': return 'library.registryUnreachable'
+      case 'registry_failed':
+      case 'registry_no_remote': return 'library.registryFailed'
+      case 'values_required': return 'library.valuesRequired'
     }
   }
   return 'library.failed'

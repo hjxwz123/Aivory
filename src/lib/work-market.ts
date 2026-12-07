@@ -1,10 +1,12 @@
 import { normalizeLanguage } from '@/i18n/language'
-import { agentCall, type WorkMarketItem, type WorkMarketKind, type WorkMarketPage, type WorkMcpDraft, type WorkMcpView, type WorkSkillEntry } from '@/lib/desktop-agent'
+import { agentCall, type WorkCatalogOrigin, type WorkMarketItem, type WorkMarketKind, type WorkMarketPage, type WorkMarketSource, type WorkMcpDraft, type WorkMcpView, type WorkSkillEntry } from '@/lib/desktop-agent'
 
 /**
- * Work mode's public catalog: ModelScope, requested by the desktop agent on
- * this computer (desktop/agent/work-market.mjs). Nothing here goes through
- * the Aivory server.
+ * Work mode's public catalogs, requested by the desktop agent on this
+ * computer: ModelScope's skills and community connectors
+ * (desktop/agent/work-market.mjs), and every remote connector in the MCP
+ * Registry (desktop/agent/work-registry.mjs). Nothing here goes through the
+ * Aivory server or is kept on disk.
  */
 
 export const MODELSCOPE_HOME = 'https://www.modelscope.cn'
@@ -18,8 +20,31 @@ export function marketLocale(language: string | undefined): 'zh' | 'en' {
   return (normalizeLanguage(language) ?? 'en').startsWith('zh') ? 'zh' : 'en'
 }
 
-export function listMarket(kind: WorkMarketKind, { search, page, language }: { search: string; page: number; language?: string }) {
+export function listMarket(kind: WorkMarketKind, { search, page, cursor, language, source = 'modelscope' }: {
+  search: string
+  page: number
+  cursor?: string
+  language?: string
+  source?: WorkMarketSource
+}) {
+  if (kind === 'mcp' && source === 'registry') {
+    return agentCall<WorkMarketPage>('registry.list', { search, cursor: cursor ?? '', locale: normalizeLanguage(language) ?? 'en' })
+  }
   return agentCall<WorkMarketPage>('market.list', { kind, search, page, locale: marketLocale(language) })
+}
+
+/** An installed item's page: on ModelScope, or a registry connector's site. */
+export function catalogItemUrl(kind: WorkMarketKind, catalog: WorkCatalogOrigin) {
+  return catalog.source === 'registry' ? catalog.url ?? '' : marketItemUrl(kind, catalog.id)
+}
+
+export function registryMcpDraft(id: string) {
+  return agentCall<WorkMcpDraft>('registry.mcpDraft', { id })
+}
+
+/** Adds a registry connector under the card's title; the host reads its address from the registry again. */
+export function installRegistryMcp(item: WorkMarketItem, input: { name?: string; values?: Record<string, string> } = {}) {
+  return agentCall<{ view: WorkMcpView; name: string }>('registry.installMcp', { id: item.id, title: item.name, ...input })
 }
 
 export function workSkillDescription(skill: WorkSkillEntry, language?: string) {

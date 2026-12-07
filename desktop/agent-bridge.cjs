@@ -24,8 +24,8 @@ const FORWARDED = new Set([
   'tools.sync', 'tools.respond',
   'skills.list', 'skills.import', 'skills.setEnabled', 'skills.remove',
   'mcp.list', 'mcp.setServer', 'mcp.add', 'mcp.remove', 'mcp.reload',
-  'mcp.importLocal', 'mcp.localConfig', 'mcp.editLocal',
-  'market.list', 'market.mcpDraft', 'market.installSkill', 'market.installMcp', 'market.settings', 'market.setToken',
+  'mcp.importLocal', 'mcp.localConfig', 'mcp.editLocal', 'mcp.signIn', 'mcp.cancelSignIn', 'mcp.signOut',
+  'market.list', 'registry.list', 'registry.mcpDraft', 'registry.installMcp', 'market.mcpDraft', 'market.installSkill', 'market.installMcp', 'market.settings', 'market.setToken',
   'packages.list', 'packages.install', 'packages.update', 'packages.remove',
   'sessions.fork', 'sessions.handoff', 'presets.list', 'presets.save', 'presets.remove', 'session.setPreset',
 ])

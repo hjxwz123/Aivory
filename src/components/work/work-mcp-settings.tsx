@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileText, Globe, Search, Terminal } from '@/components/icons'
+import { Check, FileText, Globe, Loader2, LogIn, LogOut, Search, Terminal } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -9,8 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/hooks/use-toast'
-import { agentCall, type WorkMcpExposure, type WorkMcpLocal, type WorkMcpView } from '@/lib/desktop-agent'
-import { marketItemUrl } from '@/lib/work-market'
+import { agentCall, type WorkMcpAuth, type WorkMcpExposure, type WorkMcpLocal, type WorkMcpView } from '@/lib/desktop-agent'
+import { catalogItemUrl } from '@/lib/work-market'
 import { workLibraryErrorKey } from './work-errors'
 import { splitCommand } from './work-format'
 import { WorkImportDialog, WorkRemoveResource } from './work-library-dialog'
@@ -20,12 +20,47 @@ import { WorkEmptyState, WorkNotice } from './work-ui'
 
 const EXPOSURES: WorkMcpExposure[] = ['codemode', 'deferred', 'direct', 'hidden']
 
-function ConnectorDialog({ server, busy, onClose, onExposure, onJson }: {
+/**
+ * A remote connector's account: Sign in opens the service's own sign-in page
+ * in the browser (no API key), and the connector connects once it is approved.
+ */
+function ConnectorAccount({ server, busy, onSignIn, onCancel }: {
+  server: WorkMcpLocal
+  busy: boolean
+  onSignIn: () => void
+  onCancel: () => void
+}) {
+  const { t } = useTranslation('work')
+  if (server.auth === 'signing-in') {
+    return (
+      <Button size="xs" variant="ghost" className="shrink-0" onClick={onCancel} title={t('mcp.cancelSignIn')} data-work-mcp-account="signing-in"
+        leadingIcon={<Loader2 size={12} aria-hidden className="animate-spin" />}>{t('mcp.signingIn')}</Button>
+    )
+  }
+  if (server.auth === 'signed-out') {
+    return (
+      <Button size="xs" variant="secondary" className="shrink-0" disabled={busy} onClick={onSignIn} data-work-mcp-account="signed-out"
+        leadingIcon={<LogIn size={12} aria-hidden />}>{t('mcp.signIn')}</Button>
+    )
+  }
+  if (server.auth === 'signed-in') {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 text-[11.5px] text-[var(--color-success)]" data-work-mcp-account="signed-in">
+        <Check size={12} aria-hidden />{t('mcp.signedIn')}
+      </span>
+    )
+  }
+  return null
+}
+
+function ConnectorDialog({ server, busy, onClose, onExposure, onJson, onSignIn, onSignOut }: {
   server: WorkMcpLocal
   busy: boolean
   onClose: () => void
   onExposure: (exposure: WorkMcpExposure) => void
   onJson: (name: string) => void
+  onSignIn: () => void
+  onSignOut: () => void
 }) {
   const { t } = useTranslation('work')
   const exposureId = useId()
@@ -44,6 +79,21 @@ function ConnectorDialog({ server, busy, onClose, onExposure, onJson }: {
               <SelectContent>{EXPOSURES.map((value) => <SelectItem key={value} value={value}>{t(`mcp.exposures.${value}`)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
+          {server.auth && (
+            <div className="flex flex-wrap items-center justify-between gap-2" data-work-mcp-dialog-account>
+              <div className="min-w-0">
+                <p className="text-[13px] font-medium">{t('mcp.account')}</p>
+                <p className="text-xs text-[var(--color-fg-muted)]">
+                  {t(server.auth === 'signed-in' ? 'mcp.signedInDetail' : server.auth === 'signing-in' ? 'mcp.signingInDetail' : 'mcp.signInDetail')}
+                </p>
+              </div>
+              {server.auth === 'signed-in' ? (
+                <Button size="sm" variant="secondary" disabled={busy} leadingIcon={<LogOut size={14} aria-hidden />} onClick={onSignOut}>{t('mcp.signOut')}</Button>
+              ) : server.auth === 'signed-out' ? (
+                <Button size="sm" disabled={busy} leadingIcon={<LogIn size={14} aria-hidden />} onClick={onSignIn}>{t('mcp.signIn')}</Button>
+              ) : null}
+            </div>
+          )}
           <p className="text-xs leading-relaxed text-[var(--color-fg-muted)]">{t('library.configHint')}</p>
         </DialogBody>
         <DialogFooter>
@@ -150,6 +200,21 @@ export function WorkMcpSettings({ view, failed, query, dialog, onReload, onViewC
     } finally { setBusy(false) }
   }
 
+  const setAuth = (name: string, auth: WorkMcpAuth) => {
+    if (view) onViewChange({ ...view, local: view.local.map((item) => (item.name === name ? { ...item, auth } : item)) })
+  }
+  const signIn = async (name: string) => {
+    setAuth(name, 'signing-in')
+    try {
+      await agentCall('mcp.signIn', { name })
+    } catch (error) {
+      const key = workLibraryErrorKey(error)
+      toast.error(key === 'library.failed' && error instanceof Error && error.message ? error.message : t(key))
+      onReload()
+    }
+  }
+  const cancelSignIn = (name: string) => { void agentCall('mcp.cancelSignIn', { name }).catch(() => onReload()) }
+
   const term = query.trim().toLowerCase()
   const rows = (view?.local ?? []).filter((server) =>
     [server.catalog?.title, server.name, server.description, server.url, server.command].some((value) => value?.toLowerCase().includes(term)))
@@ -185,12 +250,19 @@ export function WorkMcpSettings({ view, failed, query, dialog, onReload, onViewC
                     title={title}
                     corner={(
                       <>
-                        {server.catalog && <WorkMarketLink href={marketItemUrl('mcp', server.catalog.id)} name={title} />}
+                        {server.catalog && catalogItemUrl('mcp', server.catalog) && (
+                          <WorkMarketLink href={catalogItemUrl('mcp', server.catalog)} name={title} site={server.catalog.source === 'registry'} />
+                        )}
                         <WorkResourceMenu name={title} busy={busy} onConfigure={() => setSelected(server.name)} onRemove={() => setRemoving(server)} />
                       </>
                     )}
                     description={server.description}
-                    footer={<span className="truncate font-mono text-[11.5px] text-[var(--color-fg-subtle)]" title={address}>{address}</span>}
+                    footer={(
+                      <>
+                        <span className="min-w-0 truncate font-mono text-[11.5px] text-[var(--color-fg-subtle)]" title={address}>{address}</span>
+                        <ConnectorAccount server={server} busy={busy} onSignIn={() => void signIn(server.name)} onCancel={() => cancelSignIn(server.name)} />
+                      </>
+                    )}
                     action={<Switch checked={server.enabled} disabled={busy} aria-label={t('mcp.enable', { name: title })}
                       onCheckedChange={(enabled) => void run('mcp.setServer', { name: server.name, enabled })} />} />
                 )
@@ -208,7 +280,9 @@ export function WorkMcpSettings({ view, failed, query, dialog, onReload, onViewC
       {details && (
         <ConnectorDialog server={details} busy={busy} onClose={() => setSelected(null)}
           onExposure={(exposure) => void run('mcp.setServer', { name: details.name, exposure })}
-          onJson={(name) => void edit(name)} />
+          onJson={(name) => void edit(name)}
+          onSignIn={() => void signIn(details.name)}
+          onSignOut={() => void run('mcp.signOut', { name: details.name }, t('mcp.signedOutToast'))} />
       )}
       {removing && <WorkRemoveResource name={removing.catalog?.title ?? removing.name} busy={busy} onClose={() => setRemoving(null)} onRemove={() => {
         void run('mcp.remove', { name: removing.name }, t('mcp.removed')).then((ok) => { if (ok) setRemoving(null) })

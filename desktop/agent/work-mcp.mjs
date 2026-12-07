@@ -203,6 +203,11 @@ export class WorkMcp {
     return titles
   }
 
+  /** A server's checked config from mcp.json, or null. */
+  serverConfig(name) {
+    return this.#local.servers.find((server) => server.name === name)?.config ?? null
+  }
+
   get configured() {
     return this.#local.servers.length > 0
   }

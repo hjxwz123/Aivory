@@ -12,6 +12,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { useWorkLibrary } from '@/components/work/use-work-library'
 import { WorkDiscover } from '@/components/work/work-discover'
 import { WorkMarketTokenDialog } from '@/components/work/work-market-token'
+import { useMcpSignInToasts } from '@/components/work/use-mcp-sign-in-toasts'
 import { WorkMcpSettings } from '@/components/work/work-mcp-settings'
 import { WorkSkillsSettings } from '@/components/work/work-skills-settings'
 import { workModeAvailable, type WorkMarketKind } from '@/lib/desktop-agent'
@@ -22,8 +23,9 @@ type View = 'discover' | 'mine'
 
 /**
  * 连接器与技能 in work mode. Everything here is local: 发现 lists ModelScope's
- * public skills and MCP servers (requested from this computer), 我的 what is
- * installed on it. Nothing is read from the Aivory account.
+ * public skills and every remote connector in the MCP Registry (requested from
+ * this computer), 我的 what is installed on it. Nothing is read from the
+ * Aivory account.
  */
 export default function WorkToolsRoute() {
   const { t } = useTranslation('work')
@@ -35,6 +37,7 @@ export default function WorkToolsRoute() {
   const [reloading, setReloading] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const library = useWorkLibrary(personal && workModeAvailable())
+  useMcpSignInToasts(library.connectors, () => void library.reloadConnectors())
 
   const installedIds = useMemo(() => new Set(kind === 'skill'
     ? (library.skills?.installed ?? []).flatMap((skill) => skill.catalog ? [skill.catalog.id] : [])
@@ -139,7 +142,7 @@ export default function WorkToolsRoute() {
           </div>
           <TabsContent value="discover" className="mt-0">
             <WorkDiscover key={kind} kind={kind} query={query} scrollRef={scrollRef} installedIds={installedIds}
-              onSkills={library.setInstalledSkills} onConnectors={library.setConnectors} />
+              connectors={library.connectors} onSkills={library.setInstalledSkills} onConnectors={library.setConnectors} />
           </TabsContent>
           <TabsContent value="mine" className="mt-0">
             {kind === 'skill' ? (

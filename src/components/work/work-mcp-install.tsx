@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/hooks/use-toast'
 import { AgentError, type WorkMarketItem, type WorkMcpDraft, type WorkMcpView } from '@/lib/desktop-agent'
-import { configSummary, installMarketMcp, marketMcpDraft } from '@/lib/work-market'
+import { configSummary, installMarketMcp, installRegistryMcp, marketMcpDraft, registryMcpDraft } from '@/lib/work-market'
 import { workLibraryErrorKey } from './work-errors'
 import { WorkCatalogLogo } from './work-market-ui'
 import { WorkNotice } from './work-ui'
@@ -22,15 +22,18 @@ function parseConfig(text: string): Record<string, unknown> | null {
 }
 
 /**
- * Installs a ModelScope MCP server into this computer's mcp.json: shows what
- * will run or be reached, asks for the values its published config leaves
- * open (API keys and the like), and lets the config itself be edited.
+ * Installs a connector into this computer's mcp.json: shows what will run or
+ * be reached and asks for the values its published config leaves open (API
+ * keys and the like). A ModelScope config can also be edited; a registry
+ * connector's address is read from the registry again by the host.
  */
 export function WorkMcpInstallDialog({ item, onClose, onInstalled }: {
   item: WorkMarketItem
   onClose: () => void
-  onInstalled: (view: WorkMcpView) => void
+  /** The connector list after the install, and the name it was saved under. */
+  onInstalled: (view: WorkMcpView, name: string) => void
 }) {
+  const registry = item.source === 'registry'
   const { t, i18n } = useTranslation('work')
   const [draft, setDraft] = useState<WorkMcpDraft | null>(null)
   const [loadError, setLoadError] = useState<unknown>(null)
@@ -47,7 +50,7 @@ export function WorkMcpInstallDialog({ item, onClose, onInstalled }: {
     setLoadError(null)
     setDraft(null)
     try {
-      const next = await marketMcpDraft(item.id, language)
+      const next = registry ? await registryMcpDraft(item.id) : await marketMcpDraft(item.id, language)
       setDraft(next)
       setName(next.name)
       setValues(Object.fromEntries(next.fields.map((field) => [field.key, field.value])))
@@ -55,7 +58,7 @@ export function WorkMcpInstallDialog({ item, onClose, onInstalled }: {
     } catch (failure) {
       setLoadError(failure ?? new Error('failed'))
     }
-  }, [item.id, language])
+  }, [item.id, language, registry])
   useEffect(() => { void load() }, [load])
 
   const config = useMemo(() => parseConfig(json), [json])
@@ -66,15 +69,20 @@ export function WorkMcpInstallDialog({ item, onClose, onInstalled }: {
   const install = async (event: FormEvent) => {
     event.preventDefault()
     if (busy || !ready || !validName) return
-    if (!config) {
+    if (!registry && !config) {
       setError(t('library.invalidMcp'))
       return
     }
     setBusy(true)
     setError('')
     try {
-      onInstalled(await installMarketMcp(item, { name, config, values }))
-      toast.success(t('library.installedToast', { name: item.name }))
+      if (registry) {
+        const result = await installRegistryMcp(item, { name, values })
+        onInstalled(result.view, result.name)
+      } else {
+        onInstalled(await installMarketMcp(item, { name, config: config!, values }), name)
+        toast.success(t('library.installedToast', { name: item.name }))
+      }
       onClose()
     } catch (failure) {
       setError(failure instanceof AgentError && failure.code === 'mcp_exists' ? t('library.nameTaken') : t(workLibraryErrorKey(failure)))
@@ -89,7 +97,7 @@ export function WorkMcpInstallDialog({ item, onClose, onInstalled }: {
             <WorkCatalogLogo src={item.logo} name={item.name} seed={item.id} />
             <div className="min-w-0">
               <DialogTitle className="truncate">{t('library.installTitle', { name: item.name })}</DialogTitle>
-              <DialogDescription className="mt-0.5">{t('library.installScope')}</DialogDescription>
+              <DialogDescription className="mt-0.5">{t(registry ? 'library.registryScope' : 'library.installScope')}</DialogDescription>
             </div>
           </div>
         </DialogHeader>
@@ -142,21 +150,25 @@ export function WorkMcpInstallDialog({ item, onClose, onInstalled }: {
                   ))}
                 </section>
               )}
-              <details className="group/config">
+              {!registry && <details className="group/config">
                 <summary className="cursor-pointer rounded-sm text-[13px] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]">
                   {t('library.editConfig')}
                 </summary>
                 <Textarea aria-label={t('library.mcpConfig')} spellCheck={false} value={json} disabled={busy} maxLength={256 * 1024}
                   aria-invalid={!config || undefined} className="mt-2 min-h-40 resize-y font-mono text-[12.5px]"
                   onChange={(event) => { setJson(event.target.value); setError('') }} />
-              </details>
+              </details>}
             </form>
           )}
           {error && !loadError && <p role="alert" className="text-[13px] text-[var(--color-danger)]">{error}</p>}
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={onClose}>{t('library.close')}</Button>
-          {ready && <Button type="submit" form={formId} loading={busy} disabled={!validName || !config}>{t('library.install')}</Button>}
+          {ready && (
+            <Button type="submit" form={formId} loading={busy} disabled={!validName || (!registry && !config)}>
+              {t(registry ? 'mcp.add' : 'library.install')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
