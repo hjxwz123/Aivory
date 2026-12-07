@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 860" width="1200" height="860" role="img" aria-label="Aivory 架构">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#121019"/><stop offset="1" stop-color="#0b0b10"/></linearGradient>
+  <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b6cff"/><stop offset="1" stop-color="#4fbf8f"/></linearGradient>
+  <linearGradient id="pi" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a2145"/><stop offset="1" stop-color="#1c2b27"/></linearGradient>
+  <radialGradient id="glow" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#7c5cff" stop-opacity="0.18"/><stop offset="1" stop-color="#7c5cff" stop-opacity="0"/></radialGradient>
+  <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#ffffff" fill-opacity="0.045"/></pattern>
+  <marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8b6cff"/></marker>
+  <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4fbf8f"/></marker>
+</defs>
+<rect width="1200" height="860" rx="24" fill="url(#bg)"/>
+<rect width="1200" height="860" rx="24" fill="url(#dots)"/>
+<rect width="1200" height="860" rx="24" fill="url(#glow)"/>
+<rect x="0.5" y="0.5" width="1199" height="859" rx="23.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+<path d="M52 66 L64 44 L76 66 Z" fill="none" stroke="url(#brand)" stroke-width="4" stroke-linejoin="round"/>
+<text x="90" y="64" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="26" font-weight="600" fill="#ffffff" text-anchor="start">Aivory 架构</text>
+<text x="52" y="96" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="14.5" font-weight="400" fill="#9a96ad" text-anchor="start">一台自部署服务器承载对话、知识库与团队协作；桌面 Agent 直接处理你电脑上的项目。</text>
+<text x="40" y="136" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#9a96ad" text-anchor="start" letter-spacing="1.4">客户端</text>
+<rect x="40" y="148" width="360" height="64" rx="14" fill="#17151f" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="60" y="176" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600" fill="#ffffff" text-anchor="start">网页端</text>
+<text x="60" y="197" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="12.5" font-weight="400" fill="#9a96ad" text-anchor="start">React 19 · 任意浏览器</text>
+<rect x="420" y="148" width="360" height="64" rx="14" fill="#17151f" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="440" y="176" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600" fill="#ffffff" text-anchor="start">移动端 / PWA</text>
+<text x="440" y="197" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="12.5" font-weight="400" fill="#9a96ad" text-anchor="start">拍照、语音、可安装</text>
+<rect x="800" y="148" width="360" height="64" rx="14" fill="#17151f" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="820" y="176" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600" fill="#ffffff" text-anchor="start">桌面客户端</text>
+<text x="820" y="197" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="12.5" font-weight="400" fill="#9a96ad" text-anchor="start">Electron · Windows · macOS · Linux</text>
+<rect x="40" y="262" width="740" height="300" rx="18" fill="#151320" stroke="#8b6cff" stroke-opacity="0.55"/>
+<text x="62" y="294" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#8b6cff" text-anchor="start" letter-spacing="1.4">AIVORY 服务端</text>
+<text x="62" y="316" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="12.5" font-weight="400" fill="#9a96ad" text-anchor="start">Go · 单应用容器 · 同时提供界面和 API</text>
+<rect x="62" y="336" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="80" cy="360" r="4" fill="#8b6cff"/>
+<text x="92" y="365" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">对话与流式输出</text>
+<text x="78" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">SSE · 分支 · 分享</text>
+<rect x="238" y="336" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="256" cy="360" r="4" fill="#4fbf8f"/>
+<text x="268" y="365" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">渠道路由</text>
+<text x="254" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">优先级 · 权重 · 自动切换</text>
+<rect x="414" y="336" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="432" cy="360" r="4" fill="#8b6cff"/>
+<text x="444" y="365" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">知识库 (RAG)</text>
+<text x="430" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">文档库 · 来源引用</text>
+<rect x="590" y="336" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="608" cy="360" r="4" fill="#4fbf8f"/>
+<text x="620" y="365" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">工具与 MCP</text>
+<text x="606" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">搜索 · 深度研究 · 技能</text>
+<rect x="62" y="434" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="80" cy="458" r="4" fill="#4fbf8f"/>
+<text x="92" y="463" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">团队与项目</text>
+<text x="78" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">工作空间 · 成员</text>
+<rect x="238" y="434" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="256" cy="458" r="4" fill="#8b6cff"/>
+<text x="268" y="463" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">认证与 OAuth</text>
+<text x="254" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">单点登录 · 注册规则</text>
+<rect x="414" y="434" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="432" cy="458" r="4" fill="#4fbf8f"/>
+<text x="444" y="463" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">套餐与计费</text>
+<text x="430" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">积分 · 额度 · 支付</text>
+<rect x="590" y="434" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="608" cy="458" r="4" fill="#8b6cff"/>
+<text x="620" y="463" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">管理与运维</text>
+<text x="606" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">审计 · 备份 · 一键更新</text>
+<rect x="800" y="262" width="360" height="300" rx="18" fill="#121a18" stroke="#4fbf8f" stroke-opacity="0.55"/>
+<text x="822" y="294" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#4fbf8f" text-anchor="start" letter-spacing="1.4">「工作」模式 AGENT</text>
+<text x="822" y="316" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="12.5" font-weight="400" fill="#9a96ad" text-anchor="start">运行在你自己的电脑上</text>
+<rect x="822" y="334" width="316" height="62" rx="12" fill="url(#pi)" stroke="url(#brand)" stroke-width="1.5"/>
+<text x="842" y="361" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="18" font-weight="700" fill="#ffffff" text-anchor="start">Pi SDK</text>
+<text x="842" y="383" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#b9b4d0" text-anchor="start">pi-coding-agent · pi-ai</text>
+<text x="1118" y="361" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="26" font-weight="600" fill="#4fbf8f" text-anchor="end">π</text>
+<path d="M828 425 l4 4 l8 -8" fill="none" stroke="#4fbf8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="848" y="430" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">文件 · Git · 终端 · 网页预览</text>
+<path d="M828 457 l4 4 l8 -8" fill="none" stroke="#4fbf8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="848" y="462" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">计划确认、逐项批准、文件检查点</text>
+<path d="M828 489 l4 4 l8 -8" fill="none" stroke="#4fbf8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="848" y="494" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">技能 · 连接器 · 子代理</text>
+<path d="M828 521 l4 4 l8 -8" fill="none" stroke="#4fbf8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="848" y="526" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">本地使用，无需服务器</text>
+<rect x="40" y="640" width="480" height="180" rx="18" fill="#15141c" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="62" y="672" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#9a96ad" text-anchor="start" letter-spacing="1.4">数据层</text>
+<path d="M92 700 v26 a18 6 0 0 0 36 0 v-26" fill="#1f1c2b" stroke="#8b6cff" stroke-opacity="0.7"/>
+<ellipse cx="110" cy="700" rx="18" ry="6" fill="#2a2440" stroke="#8b6cff" stroke-opacity="0.7"/>
+<text x="110" y="764" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="middle">PostgreSQL</text>
+<text x="110" y="785" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="middle">或 SQLite</text>
+<path d="M204 700 v26 a18 6 0 0 0 36 0 v-26" fill="#1f1c2b" stroke="#8b6cff" stroke-opacity="0.7"/>
+<ellipse cx="222" cy="700" rx="18" ry="6" fill="#2a2440" stroke="#8b6cff" stroke-opacity="0.7"/>
+<text x="222" y="764" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="middle">Redis</text>
+<text x="222" y="785" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="middle">缓存 · 队列</text>
+<path d="M316 700 v26 a18 6 0 0 0 36 0 v-26" fill="#1f1c2b" stroke="#8b6cff" stroke-opacity="0.7"/>
+<ellipse cx="334" cy="700" rx="18" ry="6" fill="#2a2440" stroke="#8b6cff" stroke-opacity="0.7"/>
+<text x="334" y="764" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="middle">Qdrant</text>
+<text x="334" y="785" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="middle">或 SQLite 向量</text>
+<path d="M428 700 v26 a18 6 0 0 0 36 0 v-26" fill="#1f1c2b" stroke="#8b6cff" stroke-opacity="0.7"/>
+<ellipse cx="446" cy="700" rx="18" ry="6" fill="#2a2440" stroke="#8b6cff" stroke-opacity="0.7"/>
+<text x="446" y="764" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="middle">文件存储</text>
+<text x="446" y="785" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="middle">上传 · 备份</text>
+<rect x="540" y="640" width="240" height="180" rx="18" fill="#15141c" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="562" y="672" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#9a96ad" text-anchor="start" letter-spacing="1.4">沙箱</text>
+<rect x="562" y="688" width="196" height="58" rx="9" fill="#0e0d13" stroke="#ffffff" stroke-opacity="0.1"/>
+<circle cx="575" cy="700" r="3.2" fill="#ff6b6b" fill-opacity="0.85"/>
+<circle cx="586" cy="700" r="3.2" fill="#ffd166" fill-opacity="0.85"/>
+<circle cx="597" cy="700" r="3.2" fill="#4fbf8f" fill-opacity="0.85"/>
+<text x="574" y="732" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#4fbf8f" text-anchor="start">$ python run.py</text>
+<text x="562" y="774" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">隔离运行环境</text>
+<text x="562" y="795" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">代码 · 图表 · 文档</text>
+<rect x="800" y="640" width="360" height="180" rx="18" fill="#15141c" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="822" y="672" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#9a96ad" text-anchor="start" letter-spacing="1.4">模型服务商</text>
+<rect x="822" y="690" width="8" height="8" rx="2" transform="rotate(45 826 694)" fill="#8b6cff"/>
+<text x="842" y="699" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">OpenAI Chat / Responses</text>
+<rect x="822" y="719" width="8" height="8" rx="2" transform="rotate(45 826 723)" fill="#4fbf8f"/>
+<text x="842" y="728" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">Anthropic Messages</text>
+<rect x="822" y="748" width="8" height="8" rx="2" transform="rotate(45 826 752)" fill="#8b6cff"/>
+<text x="842" y="757" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">Gemini · DeepSeek</text>
+<rect x="822" y="777" width="8" height="8" rx="2" transform="rotate(45 826 781)" fill="#4fbf8f"/>
+<text x="842" y="786" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">任意 OpenAI 兼容端点</text>
+<path d="M220 212 V258" fill="none" stroke-width="1.8" stroke="#8b6cff" marker-end="url(#ap)"/>
+<path d="M600 212 V258" fill="none" stroke-width="1.8" stroke="#8b6cff" marker-end="url(#ap)"/>
+<path d="M980 212 V258" fill="none" stroke-width="1.8" stroke="#4fbf8f" marker-end="url(#ag)"/>
+<path d="M860 212 C860 240 760 230 740 258" fill="none" stroke-width="1.8" stroke="#8b6cff" stroke-dasharray="5 5" marker-end="url(#ap)"/>
+<text x="872" y="242" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#b9b4d0" text-anchor="start">对话模式</text>
+<rect x="690" y="532" width="200" height="26" rx="13" fill="#1a1d22" stroke="url(#brand)" stroke-width="1.2"/>
+<text x="790" y="549.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="500" fill="#d9d5ea" text-anchor="middle">⇄  账号模型 · 任务同步</text>
+<path d="M280 562 V636" fill="none" stroke-width="1.8" stroke="#8b6cff" marker-end="url(#ap)"/>
+<path d="M660 562 V636" fill="none" stroke-width="1.8" stroke="#8b6cff" marker-end="url(#ap)"/>
+<path d="M740 562 C740 610 900 600 920 636" fill="none" stroke-width="1.8" stroke="#8b6cff" marker-end="url(#ap)"/>
+<path d="M1080 562 V636" fill="none" stroke-width="1.8" stroke="#4fbf8f" marker-end="url(#ag)"/>
+<text x="1090" y="606" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#b9b4d0" text-anchor="start">自己的密钥 / OAuth</text>
+</svg>

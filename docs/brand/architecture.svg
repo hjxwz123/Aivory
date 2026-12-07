@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 860" width="1200" height="860" role="img" aria-label="How Aivory fits together">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#121019"/><stop offset="1" stop-color="#0b0b10"/></linearGradient>
+  <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b6cff"/><stop offset="1" stop-color="#4fbf8f"/></linearGradient>
+  <linearGradient id="pi" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a2145"/><stop offset="1" stop-color="#1c2b27"/></linearGradient>
+  <radialGradient id="glow" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#7c5cff" stop-opacity="0.18"/><stop offset="1" stop-color="#7c5cff" stop-opacity="0"/></radialGradient>
+  <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#ffffff" fill-opacity="0.045"/></pattern>
+  <marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8b6cff"/></marker>
+  <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4fbf8f"/></marker>
+</defs>
+<rect width="1200" height="860" rx="24" fill="url(#bg)"/>
+<rect width="1200" height="860" rx="24" fill="url(#dots)"/>
+<rect width="1200" height="860" rx="24" fill="url(#glow)"/>
+<rect x="0.5" y="0.5" width="1199" height="859" rx="23.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+<path d="M52 66 L64 44 L76 66 Z" fill="none" stroke="url(#brand)" stroke-width="4" stroke-linejoin="round"/>
+<text x="90" y="64" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="26" font-weight="600" fill="#ffffff" text-anchor="start">How Aivory fits together</text>
+<text x="52" y="96" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="14.5" font-weight="400" fill="#9a96ad" text-anchor="start">One self-hosted server for chat, knowledge and teams; a desktop agent for work on your own files.</text>
+<text x="40" y="136" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#9a96ad" text-anchor="start" letter-spacing="1.4">CLIENTS</text>
+<rect x="40" y="148" width="360" height="64" rx="14" fill="#17151f" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="60" y="176" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600" fill="#ffffff" text-anchor="start">Web app</text>
+<text x="60" y="197" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="12.5" font-weight="400" fill="#9a96ad" text-anchor="start">React 19 · any browser</text>
+<rect x="420" y="148" width="360" height="64" rx="14" fill="#17151f" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="440" y="176" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600" fill="#ffffff" text-anchor="start">Mobile / PWA</text>
+<text x="440" y="197" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="12.5" font-weight="400" fill="#9a96ad" text-anchor="start">Camera, voice, installable</text>
+<rect x="800" y="148" width="360" height="64" rx="14" fill="#17151f" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="820" y="176" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="16" font-weight="600" fill="#ffffff" text-anchor="start">Desktop app</text>
+<text x="820" y="197" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="12.5" font-weight="400" fill="#9a96ad" text-anchor="start">Electron · Windows · macOS · Linux</text>
+<rect x="40" y="262" width="740" height="300" rx="18" fill="#151320" stroke="#8b6cff" stroke-opacity="0.55"/>
+<text x="62" y="294" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#8b6cff" text-anchor="start" letter-spacing="1.4">AIVORY SERVER</text>
+<text x="62" y="316" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="12.5" font-weight="400" fill="#9a96ad" text-anchor="start">Go · single app container · web UI + API</text>
+<rect x="62" y="336" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="80" cy="360" r="4" fill="#8b6cff"/>
+<text x="92" y="365" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">Chat &amp; streaming</text>
+<text x="78" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">SSE · branches · sharing</text>
+<rect x="238" y="336" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="256" cy="360" r="4" fill="#4fbf8f"/>
+<text x="268" y="365" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">Channel router</text>
+<text x="254" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">Priority · weight · failover</text>
+<rect x="414" y="336" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="432" cy="360" r="4" fill="#8b6cff"/>
+<text x="444" y="365" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">Knowledge (RAG)</text>
+<text x="430" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">Libraries · cited sources</text>
+<rect x="590" y="336" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="608" cy="360" r="4" fill="#4fbf8f"/>
+<text x="620" y="365" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">Tools &amp; MCP</text>
+<text x="606" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">Search · research · skills</text>
+<rect x="62" y="434" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="80" cy="458" r="4" fill="#4fbf8f"/>
+<text x="92" y="463" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">Teams &amp; projects</text>
+<text x="78" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">Workspaces · members</text>
+<rect x="238" y="434" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="256" cy="458" r="4" fill="#8b6cff"/>
+<text x="268" y="463" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">Auth &amp; OAuth</text>
+<text x="254" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">SSO · registration rules</text>
+<rect x="414" y="434" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="432" cy="458" r="4" fill="#4fbf8f"/>
+<text x="444" y="463" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">Plans &amp; billing</text>
+<text x="430" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">Credits · quotas · payment</text>
+<rect x="590" y="434" width="164" height="86" rx="12" fill="#1d1a29" stroke="#ffffff" stroke-opacity="0.08"/>
+<circle cx="608" cy="458" r="4" fill="#8b6cff"/>
+<text x="620" y="463" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">Admin &amp; ops</text>
+<text x="606" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">Audit · backups · updates</text>
+<rect x="800" y="262" width="360" height="300" rx="18" fill="#121a18" stroke="#4fbf8f" stroke-opacity="0.55"/>
+<text x="822" y="294" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#4fbf8f" text-anchor="start" letter-spacing="1.4">WORK MODE AGENT</text>
+<text x="822" y="316" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="12.5" font-weight="400" fill="#9a96ad" text-anchor="start">Runs on your computer</text>
+<rect x="822" y="334" width="316" height="62" rx="12" fill="url(#pi)" stroke="url(#brand)" stroke-width="1.5"/>
+<text x="842" y="361" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="18" font-weight="700" fill="#ffffff" text-anchor="start">Pi SDK</text>
+<text x="842" y="383" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#b9b4d0" text-anchor="start">pi-coding-agent · pi-ai</text>
+<text x="1118" y="361" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="26" font-weight="600" fill="#4fbf8f" text-anchor="end">π</text>
+<path d="M828 425 l4 4 l8 -8" fill="none" stroke="#4fbf8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="848" y="430" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">Files · Git · terminal · preview</text>
+<path d="M828 457 l4 4 l8 -8" fill="none" stroke="#4fbf8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="848" y="462" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">Plans, approvals, checkpoints</text>
+<path d="M828 489 l4 4 l8 -8" fill="none" stroke="#4fbf8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="848" y="494" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">Skills · connectors · subagents</text>
+<path d="M828 521 l4 4 l8 -8" fill="none" stroke="#4fbf8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="848" y="526" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">Local mode — no server needed</text>
+<rect x="40" y="640" width="480" height="180" rx="18" fill="#15141c" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="62" y="672" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#9a96ad" text-anchor="start" letter-spacing="1.4">DATA</text>
+<path d="M92 700 v26 a18 6 0 0 0 36 0 v-26" fill="#1f1c2b" stroke="#8b6cff" stroke-opacity="0.7"/>
+<ellipse cx="110" cy="700" rx="18" ry="6" fill="#2a2440" stroke="#8b6cff" stroke-opacity="0.7"/>
+<text x="110" y="764" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="middle">PostgreSQL</text>
+<text x="110" y="785" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="middle">or SQLite</text>
+<path d="M204 700 v26 a18 6 0 0 0 36 0 v-26" fill="#1f1c2b" stroke="#8b6cff" stroke-opacity="0.7"/>
+<ellipse cx="222" cy="700" rx="18" ry="6" fill="#2a2440" stroke="#8b6cff" stroke-opacity="0.7"/>
+<text x="222" y="764" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="middle">Redis</text>
+<text x="222" y="785" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="middle">cache · queue</text>
+<path d="M316 700 v26 a18 6 0 0 0 36 0 v-26" fill="#1f1c2b" stroke="#8b6cff" stroke-opacity="0.7"/>
+<ellipse cx="334" cy="700" rx="18" ry="6" fill="#2a2440" stroke="#8b6cff" stroke-opacity="0.7"/>
+<text x="334" y="764" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="middle">Qdrant</text>
+<text x="334" y="785" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="middle">or SQLite vectors</text>
+<path d="M428 700 v26 a18 6 0 0 0 36 0 v-26" fill="#1f1c2b" stroke="#8b6cff" stroke-opacity="0.7"/>
+<ellipse cx="446" cy="700" rx="18" ry="6" fill="#2a2440" stroke="#8b6cff" stroke-opacity="0.7"/>
+<text x="446" y="764" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="middle">Files</text>
+<text x="446" y="785" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="middle">uploads · backups</text>
+<rect x="540" y="640" width="240" height="180" rx="18" fill="#15141c" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="562" y="672" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#9a96ad" text-anchor="start" letter-spacing="1.4">SANDBOX</text>
+<rect x="562" y="688" width="196" height="58" rx="9" fill="#0e0d13" stroke="#ffffff" stroke-opacity="0.1"/>
+<circle cx="575" cy="700" r="3.2" fill="#ff6b6b" fill-opacity="0.85"/>
+<circle cx="586" cy="700" r="3.2" fill="#ffd166" fill-opacity="0.85"/>
+<circle cx="597" cy="700" r="3.2" fill="#4fbf8f" fill-opacity="0.85"/>
+<text x="574" y="732" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="400" fill="#4fbf8f" text-anchor="start">$ python run.py</text>
+<text x="562" y="774" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600" fill="#ffffff" text-anchor="start">Isolated runner</text>
+<text x="562" y="795" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#9a96ad" text-anchor="start">Code · charts · documents</text>
+<rect x="800" y="640" width="360" height="180" rx="18" fill="#15141c" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="822" y="672" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="600" fill="#9a96ad" text-anchor="start" letter-spacing="1.4">MODEL PROVIDERS</text>
+<rect x="822" y="690" width="8" height="8" rx="2" transform="rotate(45 826 694)" fill="#8b6cff"/>
+<text x="842" y="699" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">OpenAI Chat / Responses</text>
+<rect x="822" y="719" width="8" height="8" rx="2" transform="rotate(45 826 723)" fill="#4fbf8f"/>
+<text x="842" y="728" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">Anthropic Messages</text>
+<rect x="822" y="748" width="8" height="8" rx="2" transform="rotate(45 826 752)" fill="#8b6cff"/>
+<text x="842" y="757" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">Gemini · DeepSeek</text>
+<rect x="822" y="777" width="8" height="8" rx="2" transform="rotate(45 826 781)" fill="#4fbf8f"/>
+<text x="842" y="786" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="400" fill="#e8e6f3" text-anchor="start">Any OpenAI-compatible endpoint</text>
+<path d="M220 212 V258" fill="none" stroke-width="1.8" stroke="#8b6cff" marker-end="url(#ap)"/>
+<path d="M600 212 V258" fill="none" stroke-width="1.8" stroke="#8b6cff" marker-end="url(#ap)"/>
+<path d="M980 212 V258" fill="none" stroke-width="1.8" stroke="#4fbf8f" marker-end="url(#ag)"/>
+<path d="M860 212 C860 240 760 230 740 258" fill="none" stroke-width="1.8" stroke="#8b6cff" stroke-dasharray="5 5" marker-end="url(#ap)"/>
+<text x="872" y="242" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#b9b4d0" text-anchor="start">Chat mode</text>
+<rect x="690" y="532" width="200" height="26" rx="13" fill="#1a1d22" stroke="url(#brand)" stroke-width="1.2"/>
+<text x="790" y="549.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="500" fill="#d9d5ea" text-anchor="middle">⇄  account models · synced tasks</text>
+<path d="M280 562 V636" fill="none" stroke-width="1.8" stroke="#8b6cff" marker-end="url(#ap)"/>
+<path d="M660 562 V636" fill="none" stroke-width="1.8" stroke="#8b6cff" marker-end="url(#ap)"/>
+<path d="M740 562 C740 610 900 600 920 636" fill="none" stroke-width="1.8" stroke="#8b6cff" marker-end="url(#ap)"/>
+<path d="M1080 562 V636" fill="none" stroke-width="1.8" stroke="#4fbf8f" marker-end="url(#ag)"/>
+<text x="1090" y="606" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="11.5" font-weight="400" fill="#b9b4d0" text-anchor="start">your keys / OAuth</text>
+</svg>
