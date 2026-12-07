@@ -159,6 +159,7 @@
     "compact": "压缩上下文",
     "compactHint": "总结较早的对话，为后续步骤腾出空间",
     "contextTokens": "已用 {{used}} / {{total}} tokens",
+    "contextLimit": "自动压缩上限 {{limit}}，模型上下文 {{max}}",
     "revealFolder": "在文件管理器中打开",
     "imageMissing": "图片已无法读取",
     "queuedIdleHint": "将随下一条消息一起发送",
@@ -1101,6 +1102,14 @@
     "hint": "在输入框旁的「预设」里选用。也可以直接编辑代理目录里的 presets.json（与 Pi 的格式相同）。",
     "empty": "还没有预设。",
     "modelMissing": "预设里的模型在这台电脑上不可用，已保留当前模型。"
+  },
+  "compaction": {
+    "title": "上下文压缩",
+    "body": "工作模式在长任务中会自动总结较早的对话。设置一个较低的上限，可以更早压缩、减少每次请求的 token 用量。",
+    "label": "自动压缩上限",
+    "hint": "上下文达到此大小前开始压缩。超过模型最大上下文时，按模型上限处理。",
+    "auto": "跟随模型上限",
+    "option": "{{size}} tokens"
   },
   "handoff": {
     "title": "交接到新任务",

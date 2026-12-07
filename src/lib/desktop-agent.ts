@@ -371,8 +371,12 @@ export interface WorkModel {
 
 export interface WorkContextUsage {
   tokens: number | null
+  /** The model's own context window. */
   contextWindow: number
+  /** Percent of `limit` when one applies, else of the context window. */
   percent: number | null
+  /** The member's automatic compaction limit when it is below the model's window. */
+  limit?: number | null
 }
 
 export interface WorkSessionState {

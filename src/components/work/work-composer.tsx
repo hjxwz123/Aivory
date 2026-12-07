@@ -4,7 +4,7 @@ import { ArrowUp, AudioWaveform, Brain, Check, ChevronDown, CircleDotDashed, Clo
 import { AttachmentChip } from '@/components/chat/composer-attachment-chip'
 import { SceneOrnament } from '@/components/chat/home-scene'
 import { ModelIcon } from '@/components/chat/model-icon'
-import { ACCOUNT_PROVIDER, isAccountModel, useWorkAccount } from '@/lib/work-account-state'
+import { ACCOUNT_PROVIDER, formatContextWindow, isAccountModel, useWorkAccount } from '@/lib/work-account-state'
 import { ModelMeta } from './work-account-models'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -634,10 +634,13 @@ export function WorkComposer({ placeholder, running = false, disabled = false, a
 const compactNumber = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 
 /** How full the model's context is, as a small ring beside the model picker; opens a compaction action. */
-export function ContextMeter({ percent, tokens, contextWindow, onCompact, onHandoff, disabled }: {
+export function ContextMeter({ percent, tokens, contextWindow, limit, onCompact, onHandoff, disabled }: {
+  /** Of `limit` when one applies, else of the context window. */
   percent: number | null | undefined
   tokens?: number | null
   contextWindow?: number
+  /** The member's automatic compaction limit, when it is below the model's window. */
+  limit?: number | null
   /** Summarizes earlier conversation to free context. */
   onCompact?: () => void
   /** Continues in a new task from a summary written for the next goal. */
@@ -669,8 +672,12 @@ export function ContextMeter({ percent, tokens, contextWindow, onCompact, onHand
       </Tooltip>
     )
   }
-  const usage = typeof tokens === 'number' && contextWindow
-    ? t('session.contextTokens', { used: compactNumber.format(tokens), total: compactNumber.format(contextWindow) })
+  const total = limit || contextWindow
+  const usage = typeof tokens === 'number' && total
+    ? t('session.contextTokens', { used: compactNumber.format(tokens), total: compactNumber.format(total) })
+    : null
+  const limitNote = limit && contextWindow
+    ? t('session.contextLimit', { limit: formatContextWindow(limit), max: formatContextWindow(contextWindow) })
     : null
   return (
     <DropdownMenu>
@@ -681,6 +688,7 @@ export function ContextMeter({ percent, tokens, contextWindow, onCompact, onHand
         <div className="px-2 pb-2 pt-1.5">
           <p className="text-[13px] font-medium text-[var(--color-fg)]">{label}</p>
           {usage && <p className="mt-0.5 text-[12px] tabular-nums text-[var(--color-fg-muted)]">{usage}</p>}
+          {limitNote && <p className="mt-0.5 text-[12px] tabular-nums text-[var(--color-fg-muted)]" data-work-context-limit>{limitNote}</p>}
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--color-bg-muted)]">
             <div className="h-full rounded-full" style={{ width: `${value}%`, background: tone }} />
           </div>

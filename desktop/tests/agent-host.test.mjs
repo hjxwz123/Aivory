@@ -376,6 +376,117 @@ test('Pi compacts older context and retains the transcript and recent turns', { 
   assert.match(JSON.stringify(requests.at(-1)), /Compacted history/)
 })
 
+test('the member compaction limit lowers the threshold below the model window and never raises it', { timeout: 20_000 }, async (t) => {
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-compaction-limit-'))
+  // No reserve here: the limit works from Pi's default reserve (16384).
+  writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify({ compaction: { keepRecentTokens: 20 } }))
+  const requests = []
+  const server = http.createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const { messages } = JSON.parse(body)
+    requests.push(messages)
+    const system = messages.find(({ role }) => role === 'system')?.content ?? ''
+    const chat = system.includes('Aivory Work Mode')
+    const last = JSON.stringify(messages.findLast(({ role }) => role === 'user')?.content ?? '')
+    const content = chat ? 'A response with enough words to keep the recent turn.' : 'Compacted history'
+    // 50K tokens: under a 1M window's threshold, over a 64K limit's (64000 - 16384).
+    const prompt_tokens = chat && last.includes('Recent prompt') ? 50_000 : 60
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.end(`data: ${JSON.stringify({
+      id: 'compaction-limit-test', object: 'chat.completion.chunk',
+      choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage: { prompt_tokens, completion_tokens: 20, total_tokens: prompt_tokens + 20 },
+    })}\n\ndata: [DONE]\n\n`)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const host = startHost(agentDir)
+  t.after(() => {
+    host.child.kill()
+    server.closeAllConnections()
+    server.close()
+    rmSync(agentDir, { recursive: true, force: true })
+  })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'limit-mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'wide-1', contextWindow: 1_000_000 }, { id: 'narrow-1', contextWindow: 32_000 }],
+  })
+  const { sessionId } = await host.call('sessions.create', { provider: 'limit-mock', modelId: 'wide-1' })
+  const send = async (text, count) => {
+    await host.call('session.prompt', { sessionId, text })
+    await host.waitFor(({ event, data }) => event === 'session.view' && !data.running &&
+      data.messages.filter(({ role }) => role === 'user').length === count)
+  }
+  await send('Earlier prompt', 1)
+  await send('Recent prompt', 2)
+  let view = await host.call('session.get', { sessionId })
+  assert.ok(!view.messages.some((message) => message.kind === 'compaction'), 'the model window alone does not compact at 50K')
+  assert.equal(view.contextUsage.limit, null)
+  assert.equal(view.contextUsage.contextWindow, 1_000_000)
+
+  await host.call('tools.sync', { features: { compactionLimit: 64_000 } })
+  const state = await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === sessionId && data.contextUsage?.limit === 64_000)
+  assert.equal(state.data.contextUsage.contextWindow, 1_000_000)
+  assert.ok(Math.abs(state.data.contextUsage.percent - (state.data.contextUsage.tokens / 64_000) * 100) < 1e-9)
+
+  await send('Follow-up', 3)
+  view = await host.call('session.get', { sessionId })
+  assert.ok(view.messages.some((message) => message.kind === 'compaction'), 'the limit compacts before the next response')
+  assert.match(JSON.stringify(requests.at(-1)), /Compacted history/)
+
+  // A model whose own window is below the limit keeps its own threshold.
+  await host.call('session.setModel', { sessionId, provider: 'limit-mock', modelId: 'narrow-1' })
+  view = await host.call('session.get', { sessionId })
+  assert.equal(view.contextUsage.limit, null)
+  assert.equal(view.contextUsage.contextWindow, 32_000)
+})
+
+test('a new task is listed and saved before its first reply, and a turn the app closed in shows stopped with a retry', { timeout: 30_000 }, async (t) => {
+  // The provider takes the request and never answers, like a connection that hangs.
+  let requestSent
+  const sent = new Promise((resolve) => { requestSent = resolve })
+  const server = http.createServer((req) => { req.resume(); requestSent() })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => { server.closeAllConnections(); server.close() })
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-early-'))
+  let host = startHost(agentDir)
+  t.after(() => { host.child.kill(); rmSync(agentDir, { recursive: true, force: true }) })
+  await host.ready
+  const provider = {
+    id: 'hang', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, apiKey: 'test-key', models: [{ id: 'slow-1' }],
+  }
+  await host.call('providers.registerCustom', provider)
+
+  // Stop before any reply: the task is listed, named after the request, and stopping is prompt.
+  const first = await host.call('sessions.create', {})
+  await host.call('session.prompt', { sessionId: first.sessionId, text: 'Summarize the quarterly numbers' })
+  const listed = (await host.call('sessions.list', {})).find((row) => row.id === first.sessionId)
+  assert.equal(listed?.title, 'Summarize the quarterly numbers')
+  assert.equal(listed?.running, true)
+  assert.ok(existsSync(listed.path), 'the session file exists before any reply')
+  await sent
+  const started = Date.now()
+  await host.call('session.abort', { sessionId: first.sessionId })
+  assert.ok(Date.now() - started < 5_000, 'stopping does not wait for the hung request')
+  const stopped = await host.call('session.get', { sessionId: first.sessionId })
+  assert.equal(stopped.retry?.status, 'aborted')
+  assert.deepEqual(stopped.messages.filter(({ role }) => role === 'user').map((message) => message.blocks[0].text), ['Summarize the quarterly numbers'])
+
+  // The app closes while the first request of another task is still waiting.
+  const second = await host.call('sessions.create', {})
+  await host.call('session.prompt', { sessionId: second.sessionId, text: 'Draft the launch email' })
+  host.child.kill('SIGKILL')
+  host = startHost(agentDir)
+  await host.ready
+  await host.call('providers.registerCustom', provider)
+  const row = (await host.call('sessions.list', {})).find((item) => item.id === second.sessionId)
+  assert.equal(row?.title, 'Draft the launch email')
+  const reopened = await host.call('sessions.open', { sessionId: second.sessionId })
+  assert.equal(reopened.retry?.status, 'aborted')
+  assert.deepEqual(reopened.messages.filter(({ role }) => role === 'user').map((message) => message.blocks[0].text), ['Draft the launch email'])
+})
+
 test('the host runs a Pi session end to end: tool call, streaming, transcript and session files', { timeout: 60_000 }, async () => {
   const { server, requests, titleRequests } = mockProvider({ title: 'Inspect note.txt' })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))

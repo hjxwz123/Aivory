@@ -45,3 +45,21 @@ test('feature sync leaves the old catalog and cached skills intact and relays se
   controller.abort()
   await assert.rejects(aborted, /cancelled/)
 })
+
+test('the compaction limit persists with the features and an invalid one follows the model', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'aivory-tools-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const tools = new WorkTools({ dir, emit: () => {} })
+  await tools.load()
+  assert.equal(tools.features.compactionLimit, null)
+  await tools.sync({ features: { compactionLimit: 128_000 } })
+  assert.equal(tools.features.compactionLimit, 128_000)
+
+  const reloaded = new WorkTools({ dir, emit: () => {} })
+  await reloaded.load()
+  assert.equal(reloaded.features.compactionLimit, 128_000)
+  await reloaded.sync({ features: { compactionLimit: 1_000 } })
+  assert.equal(reloaded.features.compactionLimit, null)
+  await reloaded.sync({ features: {} })
+  assert.equal(reloaded.features.compactionLimit, null)
+})

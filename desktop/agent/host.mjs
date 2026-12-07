@@ -25,6 +25,7 @@ import { DEFAULT_PERMISSION, isPermission, ToolPermissions, WORK_TOOLS } from '.
 import { interruptedTurn, isUser, latestDescendant, OUTCOME_ENTRY, REQUEST_ENTRY, requestForUser, SELECTION_ENTRY, userBranches, workTime } from './session-tree.mjs'
 import { ASK_USER_TOOL, askUserTool, UserQuestions } from './ask-user.mjs'
 import { WorkTools } from './work-tools.mjs'
+import { compactionReserve, limitedContextUsage } from './work-compaction.mjs'
 import { GENERATE_IMAGE_TOOL, PUBLISH_ARTIFACT_TOOL } from './work-builtins.mjs'
 import workMemory from './work-memory.cjs'
 import workExtensions from './work-extensions.cjs'
@@ -479,8 +480,15 @@ export class AgentHost {
       }
       case 'tools.sync': {
         const before = this.codemodeEnabled
+        const limit = this.workTools.features.compactionLimit
         await this.workTools.sync(params)
         for (const rt of this.runtimes.values()) this.refreshTools(rt)
+        if (this.workTools.features.compactionLimit !== limit) {
+          for (const rt of this.runtimes.values()) {
+            this.applyCompactionLimit(rt)
+            this.emitState(rt)
+          }
+        }
         if (this.codemodeEnabled !== before && this.mcp.configured) await this.resourcesChanged()
         return { ok: true }
       }
@@ -579,6 +587,7 @@ export class AgentHost {
         const model = this.modelRuntime.getModel(text(params.provider, 'provider', { max: 64 }), text(params.modelId, 'modelId'))
         if (!model) throw new HostError('model_not_found', 'The selected model is not available')
         await rt.session.setModel(model)
+        this.applyCompactionLimit(rt)
         this.emitState(rt)
         return this.state(rt)
       }
@@ -1044,8 +1053,25 @@ export class AgentHost {
       session.agent.state.model = this.modelRuntime.getModel(selected.provider, selected.id)
     }
     this.applyToolPermissions(rt)
+    this.applyCompactionLimit(rt)
     rt.unsubscribe = session.subscribe((event) => this.onEvent(rt, event))
     return rt
+  }
+
+  /**
+   * Holds automatic compaction at the member's limit for the task's current
+   * model. Pi re-reads its settings files on reload, which drops in-memory
+   * overrides, so this runs again before every prompt and after model changes.
+   * The limit only ever lowers the threshold below the model's own window.
+   */
+  applyCompactionLimit(rt) {
+    const session = rt.session
+    const model = session.model
+    const settings = session.settingsManager
+    if (!model || typeof settings?.applyOverrides !== 'function') return
+    const base = safe(() => settings.getCompactionTokenSetting('reserveTokens'), 16_384)
+    const reserveTokens = compactionReserve(model.contextWindow, this.workTools.features.compactionLimit, base)
+    safe(() => settings.applyOverrides({ compaction: { modelOverrides: { [`${model.provider}/${model.id}`]: { reserveTokens } } } }), null)
   }
 
   /**
@@ -1214,6 +1240,7 @@ export class AgentHost {
     rt.prompting = true
     rt.permissions.beginTurn()
     this.emitState(rt, true)
+    this.applyCompactionLimit(rt)
     void Promise.resolve().then(() => rt.session.prompt(message)).catch((error) => {
       this.emit('session.extensionNotice', { sessionId: rt.session.sessionId, level: 'error', message: truncate(String(error?.message ?? error), 600) })
     }).finally(async () => {
@@ -1772,12 +1799,18 @@ export class AgentHost {
     rt.permissions.beginTurn()
     if (attached.length) rt.permissions.allowRead(attached)
     rt.prompting = true
-    run.done = Promise.resolve().then(() => this.refreshContext(rt)).then(() => this.saveCheckpoint(rt, run)).then(() => rt.session.prompt(message, {
-      images,
-      preflightResult: (status) => {
-        if (status === 'started' && run.stopped) void rt.session.abort()
-      },
-    })).catch((error) => {
+    run.done = Promise.resolve().then(() => this.refreshContext(rt)).then(() => this.saveCheckpoint(rt, run)).then(() => {
+      // Stopped while the checkpoint was saved: never start the model call (finishRun records the stop).
+      if (run.stopped) return
+      // A session reload (resources changed, an extension's ctx.reload()) re-reads Pi's settings and drops the override.
+      this.applyCompactionLimit(rt)
+      return rt.session.prompt(message, {
+        images,
+        preflightResult: (status) => {
+          if (status === 'started' && run.stopped) void rt.session.abort()
+        },
+      })
+    }).catch((error) => {
       run.error = truncate(String(error?.message ?? error), 2_000)
     }).finally(async () => {
       try {
@@ -2014,7 +2047,7 @@ export class AgentHost {
       approvals: rt.permissions.requests,
       questions: rt.questions?.requests ?? [],
       extensions: { ...(rt.extensions ?? NO_EXTENSIONS), ...(rt.extensionUI?.state ?? NO_EXTENSION_UI) },
-      contextUsage: safe(() => session.getContextUsage(), null),
+      contextUsage: safe(() => limitedContextUsage(session.getContextUsage(), this.workTools.features.compactionLimit), null),
       queue: queueOf(session),
       workMs: rt.workMs,
       runStartedAt: rt.runStartedAt,

@@ -21,6 +21,7 @@ import { persistUserSettings } from '@/lib/user-settings'
 
 const LocalWorkModels = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-model-settings')) : null
 const WorkPresets = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-presets-settings')) : null
+const WorkCompaction = __AIVORY_DESKTOP_AGENT__ ? lazy(() => import('@/components/work/work-compaction-settings')) : null
 
 export default function Models() {
   const models = useSettings((s) => s.models)
@@ -100,6 +101,9 @@ export default function Models() {
       <SettingsPageHeader title={t('settings:models.title')} />
       {__AIVORY_DESKTOP_AGENT__ && LocalWorkModels && !workspaceId && !domainLocked && window.aivoryDesktop?.agent && (
         <Suspense fallback={null}><LocalWorkModels /></Suspense>
+      )}
+      {__AIVORY_DESKTOP_AGENT__ && WorkCompaction && !workspaceId && !domainLocked && window.aivoryDesktop?.agent && (
+        <Suspense fallback={null}><WorkCompaction /></Suspense>
       )}
       {__AIVORY_DESKTOP_AGENT__ && WorkPresets && !workspaceId && !domainLocked && window.aivoryDesktop?.agent && (
         <Suspense fallback={null}><WorkPresets /></Suspense>

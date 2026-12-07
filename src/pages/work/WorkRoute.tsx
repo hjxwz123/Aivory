@@ -722,7 +722,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
             trailing={view.readOnly ? null : (
               <>
                 <ContextMeter percent={view.contextUsage?.percent} tokens={view.contextUsage?.tokens} contextWindow={view.contextUsage?.contextWindow}
-                  disabled={view.running} onCompact={() => run(() => useWork.getState().compact(sessionId))} onHandoff={() => setHandingOff(true)} />
+                  limit={view.contextUsage?.limit} disabled={view.running} onCompact={() => run(() => useWork.getState().compact(sessionId))} onHandoff={() => setHandingOff(true)} />
                 <ThinkingPicker levels={view.thinkingLevels} value={view.thinkingLevel} disabled={view.running}
                   onChange={(level) => run(() => useWork.getState().setThinkingLevel(sessionId, level))} />
                 <ModelPicker models={models} value={view.model} disabled={view.running} providerNames={providerNames}

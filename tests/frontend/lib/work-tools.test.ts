@@ -93,4 +93,40 @@ describe('work tools', () => {
       method: 'POST', body: { prompt: 'make it blue', n: undefined, size: undefined, action: 'edit', images: [{ data: 'iVBORw0KGgo=', mime_type: 'image/png' }] },
     })
   })
+
+  it('keeps the compaction limit on this computer, offers only listed sizes and sends it with the local features', async () => {
+    vi.resetModules()
+    mocks.user = null
+    const store: Record<string, string> = { 'aivory.work.compactionLimit': '1000' }
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store[key] ?? null,
+      setItem: (key: string, value: string) => { store[key] = value },
+      removeItem: (key: string) => { delete store[key] },
+    })
+    const calls: { method: string; params: Record<string, unknown> }[] = []
+    const agent = {
+      call: vi.fn(async (method: string, params: Record<string, unknown>) => { calls.push({ method, params }); return { ok: true } }),
+      subscribe: vi.fn(() => () => {}),
+    }
+    Object.assign(window, { aivoryDesktop: { agent } })
+    const tools = await import('@/lib/work-tools')
+    // A stored value outside the list follows the model.
+    expect(tools.workToolsSnapshot().compactionLimit).toBeNull()
+
+    await tools.activateWorkTools()
+    expect(calls.at(-1)?.params).toEqual({ features: expect.objectContaining({ compactionLimit: null }) })
+
+    tools.setWorkCompactionLimit(128_000)
+    expect(tools.workToolsSnapshot().compactionLimit).toBe(128_000)
+    expect(store['aivory.work.compactionLimit']).toBe('128000')
+    await tools.syncWorkTools()
+    expect(calls.at(-1)?.params).toEqual({ features: expect.objectContaining({ compactionLimit: 128_000 }) })
+
+    tools.setWorkCompactionLimit(100_000)
+    expect(tools.workToolsSnapshot().compactionLimit).toBeNull()
+    expect(store).not.toHaveProperty('aivory.work.compactionLimit')
+    await tools.syncWorkTools()
+    expect(calls.at(-1)?.params).toEqual({ features: expect.objectContaining({ compactionLimit: null }) })
+    mocks.user = { id: 'u1' }
+  })
 })

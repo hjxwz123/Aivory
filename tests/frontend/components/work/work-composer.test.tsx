@@ -242,6 +242,21 @@ describe('context meter', () => {
     await render(createElement(ContextMeter, { percent: null, onCompact: vi.fn() }))
     expect(container.innerHTML).toBe('')
   })
+
+  it('names the member compaction limit in its menu only when one applies', async () => {
+    const open = async () => {
+      const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!
+      await act(async () => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    }
+    await render(createElement(ContextMeter, { percent: 25, tokens: 32_000, contextWindow: 1_000_000, limit: 128_000, onCompact: vi.fn() }))
+    await open()
+    expect(document.body.querySelector('[data-work-context-limit]')?.textContent).toBe('session.contextLimit')
+    // Unmount the open menu before the next case.
+    await render(createElement('div'))
+    await render(createElement(ContextMeter, { percent: 3.2, tokens: 32_000, contextWindow: 1_000_000, limit: null, onCompact: vi.fn() }))
+    await open()
+    expect(document.body.querySelector('[data-work-context-limit]')).toBeNull()
+  })
 })
 
 describe('work composer drafts and mentions', () => {

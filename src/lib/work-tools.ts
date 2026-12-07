@@ -32,7 +32,16 @@ export type WorkBuiltin = 'artifacts' | 'image_generation' | 'memory' | 'subagen
 export const builtinKey = (id: WorkBuiltin) => `builtin:${id}`
 
 const OFF_KEY = 'aivory.work.toolsOff'
+const COMPACTION_KEY = 'aivory.work.compactionLimit'
 const EMPTY: WorkToolCatalog = { features: {} }
+
+/**
+ * Automatic compaction limits a member can pick, in tokens. The desktop agent
+ * applies the smaller of this and the model's own context window (for account
+ * models, the one the site configured), so the limit only saves tokens. Below
+ * 64K, the context Pi keeps after compacting would trigger the next compaction.
+ */
+export const WORK_COMPACTION_LIMITS = [64_000, 96_000, 128_000, 160_000, 200_000, 256_000, 400_000, 512_000] as const
 
 type Bridge = NonNullable<NonNullable<Window['aivoryDesktop']>['agent']>
 type Listener = () => void
@@ -40,6 +49,7 @@ type CatalogState = 'idle' | 'loading' | 'ready' | 'failed'
 
 let catalog: WorkToolCatalog = EMPTY
 let off = readOff()
+let compactionLimit = readCompactionLimit()
 let catalogState: CatalogState = 'idle'
 /** Set once work mode opens, so a chat-only session never starts the agent process. */
 let active = false
@@ -60,10 +70,19 @@ function readOff(): Set<string> {
   }
 }
 
-let snapshot: { catalog: WorkToolCatalog; off: Set<string>; catalogState: CatalogState } = { catalog, off, catalogState }
+function readCompactionLimit(): number | null {
+  try {
+    const value = Number(localStorage.getItem(COMPACTION_KEY))
+    return (WORK_COMPACTION_LIMITS as readonly number[]).includes(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+let snapshot: { catalog: WorkToolCatalog; off: Set<string>; catalogState: CatalogState; compactionLimit: number | null } = { catalog, off, catalogState, compactionLimit }
 
 function emit() {
-  snapshot = { catalog, off, catalogState }
+  snapshot = { catalog, off, catalogState, compactionLimit }
   for (const listener of listeners) listener()
 }
 
@@ -87,6 +106,19 @@ export function setWorkToolEnabled(key: string, enabled: boolean) {
   void syncWorkTools()
 }
 
+/** Sets the automatic compaction limit in tokens; null follows each model's context window. */
+export function setWorkCompactionLimit(limit: number | null) {
+  const next = limit !== null && (WORK_COMPACTION_LIMITS as readonly number[]).includes(limit) ? limit : null
+  if (next === compactionLimit) return
+  compactionLimit = next
+  try {
+    if (next === null) localStorage.removeItem(COMPACTION_KEY)
+    else localStorage.setItem(COMPACTION_KEY, String(next))
+  } catch { /* storage unavailable */ }
+  emit()
+  void syncWorkTools()
+}
+
 function localFeatures() {
   return {
     memory: !off.has(builtinKey('memory')),
@@ -95,6 +127,7 @@ function localFeatures() {
     codemode: !off.has(builtinKey('codemode')),
     guard: !off.has(builtinKey('guard')),
     checkpoints: !off.has(builtinKey('checkpoints')),
+    compactionLimit,
   }
 }
 

@@ -163,6 +163,7 @@
     "compact": "Compacter le contexte",
     "compactHint": "Résume les échanges précédents pour libérer de la place",
     "contextTokens": "{{used}} / {{total}} tokens utilisés",
+    "contextLimit": "Compactage auto à {{limit}} · contexte du modèle {{max}}",
     "revealFolder": "Afficher dans le gestionnaire de fichiers",
     "imageMissing": "L’image ne peut plus être lue",
     "queuedIdleHint": "envoyé avec votre prochain message",
@@ -1131,6 +1132,14 @@
     "hint": "Choisissez-en un dans « Préréglage » à côté de la zone de message. Vous pouvez aussi modifier presets.json dans le dossier d'agent (format de Pi).",
     "empty": "Aucun préréglage pour l'instant.",
     "modelMissing": "Le modèle du préréglage n'est pas disponible sur cet ordinateur ; le modèle actuel est conservé."
+  },
+  "compaction": {
+    "title": "Compactage du contexte",
+    "body": "Sur les longues tâches, le mode travail résume automatiquement la conversation antérieure. Une limite plus basse compacte plus tôt et consomme moins de tokens par requête.",
+    "label": "Limite de compactage automatique",
+    "hint": "Le compactage démarre avant que le contexte n’atteigne cette taille. Les modèles au contexte plus petit gardent leur propre limite.",
+    "auto": "Maximum du modèle",
+    "option": "{{size}} tokens"
   },
   "handoff": {
     "title": "Passer à une nouvelle tâche",

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { builtinDefinitions, GENERATE_IMAGE_TOOL, PUBLISH_ARTIFACT_TOOL } from './work-builtins.mjs'
+import { normalizeCompactionLimit } from './work-compaction.mjs'
 
 const CALL_TIMEOUT_MS = 200_000
 const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
@@ -17,6 +18,8 @@ function normalizeFeatures(features) {
     codemode: features?.codemode !== false,
     guard: features?.guard !== false,
     checkpoints: features?.checkpoints !== false,
+    // Tokens; null follows each model's own context window.
+    compactionLimit: normalizeCompactionLimit(features?.compactionLimit),
   }
 }
 

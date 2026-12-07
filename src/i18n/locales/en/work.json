@@ -163,6 +163,7 @@
     "compact": "Compact context",
     "compactHint": "Summarize earlier conversation to make room for more steps",
     "contextTokens": "{{used}} / {{total}} tokens used",
+    "contextLimit": "Auto-compacts at {{limit}} · model context {{max}}",
     "revealFolder": "Show in file manager",
     "imageMissing": "The image can no longer be read",
     "queuedIdleHint": "sent with your next message",
@@ -1130,6 +1131,14 @@
     "hint": "Pick one from \"Preset\" next to the message box. You can also edit presets.json in the agent folder (Pi's format).",
     "empty": "No presets yet.",
     "modelMissing": "The preset's model isn't available on this computer, so the current model stays."
+  },
+  "compaction": {
+    "title": "Context compaction",
+    "body": "On long tasks, work mode summarizes earlier conversation automatically. A lower limit compacts sooner and uses fewer tokens per request.",
+    "label": "Automatic compaction limit",
+    "hint": "Compaction starts before the context reaches this size. Models with a smaller context use their own limit.",
+    "auto": "Model maximum",
+    "option": "{{size}} tokens"
   },
   "handoff": {
     "title": "Hand off to a new task",
