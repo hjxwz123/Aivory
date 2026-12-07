@@ -3127,7 +3127,7 @@
   },
   "files": {
     "title": "Files",
-    "lead": "Every upload across conversations and knowledge bases. Deleting removes the database rows, vectors, and the file on disk.",
+    "lead": "Every file across conversations, knowledge bases and Artifacts. Deleting removes the database rows, vectors, and the file on disk.",
     "deleteSelected": "Delete selected ({{count}})",
     "selectedCount": "{{count}} selected",
     "clearSelection": "Clear selection",
@@ -3157,7 +3157,8 @@
     "origin": {
       "all": "All sources",
       "conversation": "Conversation",
-      "kb": "Knowledge base"
+      "kb": "Knowledge base",
+      "artifact": "Artifacts"
     },
     "sort": {
       "newest": "Newest first",
@@ -3194,7 +3195,7 @@
   },
   "htmlPreviews": {
     "title": "Artifacts",
-    "lead": "Review and revoke the Artifacts members published from chat or work mode, including older HTML preview links. Revoking only disables the link; the files stay in the member’s My files.",
+    "lead": "Review and revoke the Artifacts members published from chat or work mode, including older HTML preview links. When revoking, you can also delete its files from the member’s files.",
     "searchPlaceholder": "Search titles, links, names or emails",
     "loadFailed": "Couldn’t load Artifacts.",
     "empty": "No Artifacts yet",

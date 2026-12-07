@@ -146,5 +146,17 @@
     "body": "你的資料不受影響。可以重試，或切換到其他頁面。",
     "updatedTitle": "Aivory 已更新",
     "updatedBody": "重新載入後即可使用新版本。"
+  },
+  "artifactRevoke": {
+    "title": "撤銷這個 Artifact 的連結？",
+    "description": "撤銷後，任何人都無法再開啟這個連結。",
+    "descriptionLegacy": "撤銷後，任何人都無法再開啟這個連結。原始內容會保留。",
+    "deleteFiles": "同時刪除它的 {{count}} 個檔案",
+    "deleteFilesHint": "這些檔案在「檔案 › Artifacts」中，刪除後無法復原。",
+    "deleteFilesHintAdmin": "這些檔案在成員的檔案中，刪除後無法復原。",
+    "confirm": "撤銷連結",
+    "confirmDelete": "撤銷並刪除檔案",
+    "revoked": "連結已撤銷",
+    "revokedAndDeleted": "連結已撤銷，檔案已刪除"
   }
 }

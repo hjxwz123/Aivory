@@ -14,7 +14,8 @@
   "origin": {
     "all": "All sources",
     "conversation": "Conversation",
-    "kb": "Knowledge base"
+    "kb": "Knowledge base",
+    "artifact": "Artifacts"
   },
   "sort": {
     "newest": "Newest first",
@@ -50,7 +51,8 @@
     "failed": "Could not load the preview.",
     "metadata": "{{type}} · {{size}}",
     "details": "Details",
-    "source": "Source"
+    "source": "Source",
+    "gone": "This file no longer exists."
   },
   "pdf": {
     "previousPage": "Previous page",
@@ -121,5 +123,13 @@
   "empty": {
     "title": "No files yet",
     "body": "Files you upload in conversations or knowledge bases will appear here."
-  }
+  },
+  "folder": {
+    "expand": "Expand {{folder}}",
+    "collapse": "Collapse {{folder}}",
+    "remove": "Delete {{folder}}"
+  },
+  "artifactFolderNote": "Some of these files belong to a published Artifact; its link will stop working.",
+  "artifactFileNote": "This file belongs to a published Artifact; its page may stop displaying correctly.",
+  "downloadFailed": "Couldn’t download the file."
 }

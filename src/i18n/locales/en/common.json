@@ -146,5 +146,18 @@
     "body": "Your data is safe. Try again, or switch to another page.",
     "updatedTitle": "Aivory has been updated",
     "updatedBody": "Reload to start using the new version."
+  },
+  "artifactRevoke": {
+    "title": "Revoke this Artifact’s link?",
+    "description": "Nobody will be able to open this link any more.",
+    "descriptionLegacy": "Nobody will be able to open this link any more. The original content is kept.",
+    "deleteFiles_one": "Also delete its file",
+    "deleteFiles_other": "Also delete its {{count}} files",
+    "deleteFilesHint": "They’re in Files › Artifacts. Deleted files can’t be recovered.",
+    "deleteFilesHintAdmin": "They’re in the member’s files. Deleted files can’t be recovered.",
+    "confirm": "Revoke link",
+    "confirmDelete": "Revoke and delete files",
+    "revoked": "Link revoked",
+    "revokedAndDeleted": "Link revoked and files deleted"
   }
 }

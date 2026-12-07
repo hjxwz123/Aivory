@@ -14,7 +14,8 @@
   "origin": {
     "all": "全部來源",
     "conversation": "對話",
-    "kb": "知識庫"
+    "kb": "知識庫",
+    "artifact": "Artifacts"
   },
   "sort": {
     "newest": "最新在前",
@@ -50,7 +51,8 @@
     "failed": "無法載入預覽。",
     "metadata": "{{type}} · {{size}}",
     "details": "詳細資料",
-    "source": "來源"
+    "source": "來源",
+    "gone": "這個檔案已不存在。"
   },
   "pdf": {
     "previousPage": "上一頁",
@@ -121,5 +123,13 @@
   "empty": {
     "title": "還沒有檔案",
     "body": "你在對話或知識庫中上傳的檔案會顯示在這裡。"
-  }
+  },
+  "folder": {
+    "expand": "展開 {{folder}}",
+    "collapse": "收合 {{folder}}",
+    "remove": "刪除 {{folder}}"
+  },
+  "artifactFolderNote": "其中有已發布 Artifact 的檔案，刪除後對應的連結會失效。",
+  "artifactFileNote": "這個檔案屬於已發布的 Artifact，刪除後它的頁面可能無法正常顯示。",
+  "downloadFailed": "無法下載檔案。"
 }

@@ -17,11 +17,12 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip } from '@/components/ui/tooltip'
 import { SettingsBlock, SettingsRow, SettingsSection } from '@/components/settings/settings-section'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ArtifactRevokeDialog, type ArtifactRevokeTarget } from '@/components/artifacts/artifact-revoke-dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 type View = 'archived' | 'shared' | 'html'
-type Entry = { id: string; title: string; createdAt: number; url?: string; meta?: string }
+type Entry = { id: string; title: string; createdAt: number; url?: string; meta?: string; artifact?: ArtifactRevokeTarget }
 type Confirmation = { row: Entry; action: 'delete' | 'revoke' }
 const PAGE_SIZE = 20
 
@@ -139,6 +140,7 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
           entries = result.items.map((row) => ({
             id: row.id, title: row.title || t('settings:conversations.untitledArtifact'), createdAt: row.created_at,
             url: artifactPublicUrl(row.url),
+            artifact: { id: row.id, kind: row.kind, fileCount: row.kind === 'legacy' ? 0 : row.file_count },
             meta: [
               t('settings:conversations.artifactFiles', { count: row.file_count || 1 }),
               row.size_bytes ? formatBytes(row.size_bytes) : '',
@@ -164,7 +166,7 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
     return () => { requestRef.current += 1 }
   }, [key, page, revision, userId, version, view, t])
 
-  async function mutate(row: Entry, action: 'restore' | 'delete' | 'revoke') {
+  async function mutate(row: Entry, action: 'restore' | 'delete' | 'revoke', deleteFiles = false) {
     if (busyRef.current) return
     busyRef.current = true
     setBusy(row.id)
@@ -177,13 +179,15 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
       } else if (view === 'shared') {
         await userLinksApi.revokeConversation(row.id)
       } else {
-        await webArtifactsApi.revoke(row.id)
+        await webArtifactsApi.revoke(row.id, { deleteFiles })
       }
       if (!mountedRef.current || useAuth.getState().user?.id !== userId) return
       setConfirmation(null)
       if (action === 'delete') onConversationDeleted()
       else setVersion((value) => value + 1)
-      toast.success(t(`settings:conversations.${action === 'restore' ? 'restored' : action === 'delete' ? 'deleted' : 'revoked'}`))
+      toast.success(deleteFiles
+        ? t('common:artifactRevoke.revokedAndDeleted')
+        : t(`settings:conversations.${action === 'restore' ? 'restored' : action === 'delete' ? 'deleted' : 'revoked'}`))
     } catch (error) {
       if (mountedRef.current && useAuth.getState().user?.id === userId) toast.error(t('settings:conversations.actionFailed'), error instanceof Error ? error.message : undefined)
     } finally {
@@ -205,21 +209,6 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
   return (
     <SettingsSection id={`settings-conversations-${view}`}>
       <div data-conversation-view={view} aria-busy={loading || Boolean(busy) || undefined}>
-        {confirmation && (
-          <div className="mb-3 rounded-[10px] bg-[var(--color-bg-muted)] px-4 py-4" role="alert">
-            <p className="break-words text-sm leading-relaxed">
-              {t(`settings:conversations.${confirmation.action === 'delete' ? 'deleteConfirm' : 'revokeConfirm'}`, { title: confirmation.row.title })}
-            </p>
-            <div className="mt-3 flex flex-wrap justify-end gap-2">
-              <Button size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => setConfirmation(null)}>
-                {t('common:actions.cancel')}
-              </Button>
-              <Button size="sm" variant="destructive" loading={busy === confirmation.row.id} onClick={() => void mutate(confirmation.row, confirmation.action)}>
-                {t(`settings:conversations.${confirmation.action}`)}
-              </Button>
-            </div>
-          </div>
-        )}
         {view !== 'archived' && !canShare && (
           <SettingsBlock>
             <p className="text-sm text-[var(--color-fg-muted)]">{t(view === 'html' ? 'settings:conversations.artifactsDisabled' : 'settings:conversations.sharingDisabled')}</p>
@@ -327,6 +316,37 @@ function ConversationSection({ userId, view, revision, onConversationDeleted, on
           </div>
         )}
       </div>
+      {/* Confirmations open as dialogs, so they show wherever the row sits in a long list. */}
+      <ArtifactRevokeDialog
+        target={confirmation?.row.artifact && confirmation.action === 'revoke' ? confirmation.row.artifact : null}
+        audience="owner"
+        busy={Boolean(busy)}
+        onCancel={() => setConfirmation(null)}
+        onConfirm={(deleteFiles) => confirmation && void mutate(confirmation.row, 'revoke', deleteFiles)}
+      />
+      <Dialog open={Boolean(confirmation && !confirmation.row.artifact)} onOpenChange={(next) => !next && !busy && setConfirmation(null)}>
+        <DialogContent size="sm" closeDisabled={Boolean(busy)}>
+          <DialogHeader>
+            <DialogTitle>{t(confirmation?.action === 'delete' ? 'settings:conversations.delete' : 'settings:conversations.revoke')}</DialogTitle>
+            <DialogDescription className="break-words">
+              {confirmation ? t(`settings:conversations.${confirmation.action === 'delete' ? 'deleteConfirm' : 'revokeConfirm'}`, { title: confirmation.row.title }) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" disabled={Boolean(busy)} onClick={() => setConfirmation(null)}>
+              {t('common:actions.cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              loading={Boolean(confirmation && busy === confirmation.row.id)}
+              leadingIcon={confirmation?.action === 'delete' ? <Trash2 size={14} aria-hidden /> : <Unlink size={14} aria-hidden />}
+              onClick={() => confirmation && void mutate(confirmation.row, confirmation.action)}
+            >
+              {confirmation ? t(`settings:conversations.${confirmation.action}`) : null}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </SettingsSection>
   )
 }

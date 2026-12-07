@@ -3127,7 +3127,7 @@
   },
   "files": {
     "title": "Fichiers",
-    "lead": "Tous les fichiers téléversés dans les conversations et les bases de connaissances. La suppression retire les enregistrements, les vecteurs et le fichier sur disque.",
+    "lead": "Tous les fichiers des conversations, des bases de connaissances et des Artifacts. La suppression retire les enregistrements, les vecteurs et le fichier sur disque.",
     "deleteSelected": "Supprimer la sélection ({{count}})",
     "selectedCount": "{{count}} sélectionné(s)",
     "clearSelection": "Effacer la sélection",
@@ -3157,7 +3157,8 @@
     "origin": {
       "all": "Toutes les sources",
       "conversation": "Conversation",
-      "kb": "Base de connaissances"
+      "kb": "Base de connaissances",
+      "artifact": "Artifacts"
     },
     "sort": {
       "newest": "Plus récents d'abord",
@@ -3194,7 +3195,7 @@
   },
   "htmlPreviews": {
     "title": "Artifacts",
-    "lead": "Consultez et révoquez les Artifacts publiés par les membres depuis le chat ou le mode travail, y compris les anciens liens d’aperçu HTML. La révocation désactive seulement le lien ; les fichiers restent dans Mes fichiers du membre.",
+    "lead": "Consultez et révoquez les Artifacts publiés par les membres depuis le chat ou le mode travail, y compris les anciens liens d’aperçu HTML. Lors de la révocation, vous pouvez aussi supprimer ses fichiers des fichiers du membre.",
     "searchPlaceholder": "Rechercher un titre, un lien, un nom ou un e-mail",
     "loadFailed": "Impossible de charger les Artifacts.",
     "empty": "Aucun Artifact pour l’instant",

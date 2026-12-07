@@ -146,5 +146,18 @@
     "body": "Vos données ne sont pas affectées. Réessayez ou passez à une autre page.",
     "updatedTitle": "Aivory a été mis à jour",
     "updatedBody": "Rechargez la page pour utiliser la nouvelle version."
+  },
+  "artifactRevoke": {
+    "title": "Révoquer le lien de cet Artifact ?",
+    "description": "Plus personne ne pourra ouvrir ce lien.",
+    "descriptionLegacy": "Plus personne ne pourra ouvrir ce lien. Le contenu d’origine est conservé.",
+    "deleteFiles_one": "Supprimer aussi son fichier",
+    "deleteFiles_other": "Supprimer aussi ses {{count}} fichiers",
+    "deleteFilesHint": "Ils se trouvent dans Fichiers › Artifacts. Les fichiers supprimés ne peuvent pas être récupérés.",
+    "deleteFilesHintAdmin": "Ils se trouvent dans les fichiers du membre. Les fichiers supprimés ne peuvent pas être récupérés.",
+    "confirm": "Révoquer le lien",
+    "confirmDelete": "Révoquer et supprimer les fichiers",
+    "revoked": "Lien révoqué",
+    "revokedAndDeleted": "Lien révoqué et fichiers supprimés"
   }
 }

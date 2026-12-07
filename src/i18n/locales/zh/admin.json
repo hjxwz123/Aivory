@@ -3119,7 +3119,7 @@
   },
   "files": {
     "title": "文件",
-    "lead": "所有用户在对话与知识库中上传的文件。删除会同时清除数据库记录、向量索引与磁盘上的文件。",
+    "lead": "所有用户在对话、知识库和 Artifacts 中的文件。删除会同时清除数据库记录、向量索引与磁盘上的文件。",
     "deleteSelected": "删除所选({{count}})",
     "selectedCount": "已选 {{count}} 项",
     "clearSelection": "取消选择",
@@ -3149,7 +3149,8 @@
     "origin": {
       "all": "全部来源",
       "conversation": "对话",
-      "kb": "知识库"
+      "kb": "知识库",
+      "artifact": "Artifacts"
     },
     "sort": {
       "newest": "最新在前",
@@ -3186,7 +3187,7 @@
   },
   "htmlPreviews": {
     "title": "Artifacts",
-    "lead": "查看并撤销成员从对话或工作模式发布的 Artifact（含旧版 HTML 预览链接）。撤销只会让链接失效，文件仍保留在成员的我的文件中。",
+    "lead": "查看并撤销成员从对话或工作模式发布的 Artifact（含旧版 HTML 预览链接）。撤销时可以选择同时删除它在成员文件中的文件。",
     "total": "共 {{count}} 个 Artifact",
     "searchPlaceholder": "搜索标题、链接、姓名或邮箱",
     "loadFailed": "无法加载 Artifacts。",

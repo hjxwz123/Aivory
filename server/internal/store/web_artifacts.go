@@ -194,14 +194,23 @@ func WebArtifactPaths(ctx context.Context, db *sql.DB, artifactID string) ([]str
 	return paths, rows.Err()
 }
 
+// webArtifactLive holds while an Artifact's entry page still exists. Its files
+// are ordinary rows in the owner's file space, so deleting them there (one by
+// one or as the folder) must not leave a dead link listed with stale counts.
+const webArtifactLive = `EXISTS (SELECT 1 FROM web_artifact_files e WHERE e.artifact_id=a.id AND e.path=a.entry)`
+
 // publishedArtifactsQuery unions Artifacts with the legacy preview links so
 // both lists keep showing (and revoking) links made before Artifacts existed.
+// Counts are read live from the files that remain.
 const publishedArtifactsQuery = `
 	SELECT t.id, t.kind, t.user_id, COALESCE(u.email,''), COALESCE(u.name,''), t.title, t.entry, t.source, t.file_count, t.size_bytes, t.created_at
 	  FROM (
 	    SELECT a.id AS id, 'artifact' AS kind, a.user_id AS user_id, a.title AS title, a.entry AS entry, a.source AS source,
-	           a.file_count AS file_count, a.size_bytes AS size_bytes, a.created_at AS created_at
+	           (SELECT COUNT(*) FROM web_artifact_files m WHERE m.artifact_id=a.id) AS file_count,
+	           (SELECT COALESCE(SUM(f.size_bytes),0) FROM web_artifact_files m JOIN files f ON f.id=m.file_id WHERE m.artifact_id=a.id) AS size_bytes,
+	           a.created_at AS created_at
 	      FROM web_artifacts a
+	     WHERE `+webArtifactLive+`
 	    UNION ALL
 	    SELECT s.id, 'legacy', s.user_id, '', 'index.html', 'chat', 1, LENGTH(s.html), s.created_at
 	      FROM html_preview_shares s
@@ -251,6 +260,65 @@ func CountPublishedArtifacts(ctx context.Context, db *sql.DB, userID, search str
 	var total int
 	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+publishedArtifactsQuery+where+`) counted`, args...).Scan(&total)
 	return total, err
+}
+
+// PruneDeadWebArtifacts removes Artifacts whose entry page was deleted from
+// the file space (userID "" = every owner). The public route already stops
+// serving them; this drops the link record too.
+func PruneDeadWebArtifacts(ctx context.Context, db *sql.DB, userID string) error {
+	query := `DELETE FROM web_artifacts WHERE NOT EXISTS (SELECT 1 FROM web_artifact_files e WHERE e.artifact_id=web_artifacts.id AND e.path=web_artifacts.entry)`
+	args := []any{}
+	if userID != "" {
+		query += ` AND user_id=?`
+		args = append(args, userID)
+	}
+	_, err := db.ExecContext(ctx, query, args...)
+	return err
+}
+
+// WebArtifactStoredFile is one file an Artifact published, as stored in the
+// owner's file space.
+type WebArtifactStoredFile struct {
+	ID          string
+	StoragePath string
+}
+
+// WebArtifactStoredFiles lists an Artifact's files that are still standalone
+// rows of its owner (userID "" = administrator, any owner). It returns the
+// owner so the caller can delete through the owner's file space.
+func WebArtifactStoredFiles(ctx context.Context, db *sql.DB, id, userID string) (string, []WebArtifactStoredFile, error) {
+	var owner string
+	query := `SELECT user_id FROM web_artifacts WHERE id=?`
+	args := []any{strings.TrimSpace(id)}
+	if userID != "" {
+		query += ` AND user_id=?`
+		args = append(args, userID)
+	}
+	if err := db.QueryRowContext(ctx, query, args...).Scan(&owner); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil, ErrNotFound
+		}
+		return "", nil, err
+	}
+	rows, err := db.QueryContext(ctx, `
+		SELECT DISTINCT f.id, f.storage_path
+		  FROM web_artifact_files m
+		  JOIN files f ON f.id=m.file_id
+		 WHERE m.artifact_id=? AND f.user_id=? AND f.conversation_id IS NULL
+		 ORDER BY f.id`, strings.TrimSpace(id), owner)
+	if err != nil {
+		return "", nil, err
+	}
+	defer rows.Close()
+	files := []WebArtifactStoredFile{}
+	for rows.Next() {
+		var file WebArtifactStoredFile
+		if err := rows.Scan(&file.ID, &file.StoragePath); err != nil {
+			return "", nil, err
+		}
+		files = append(files, file)
+	}
+	return owner, files, rows.Err()
 }
 
 // DeletePublishedArtifact revokes a link (userID "" = administrator). The

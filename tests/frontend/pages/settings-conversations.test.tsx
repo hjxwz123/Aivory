@@ -28,7 +28,9 @@ vi.mock('@/hooks/use-toast', () => ({ toast: { success: mocks.success, error: mo
 vi.mock('@/components/ui/tooltip', () => ({ Tooltip: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/components/ui/dialog', () => {
   const Content = ({ children }: { children: ReactNode }) => children
-  return { Dialog: Content, DialogContent: Content, DialogHeader: Content, DialogTitle: Content, DialogDescription: Content, DialogBody: Content }
+  const Dialog = ({ open, children }: { open?: boolean; children: ReactNode }) => (open ? children : null)
+  const Footer = ({ children }: { children: ReactNode }) => createElement('div', { 'data-dialog-footer': '' }, children)
+  return { Dialog, DialogContent: Content, DialogHeader: Content, DialogTitle: Content, DialogDescription: Content, DialogBody: Content, DialogFooter: Footer }
 })
 vi.mock('react-i18next', () => {
   const t = (key: string) => key
@@ -67,6 +69,9 @@ function section(view: string) {
 async function selectHTML() {
   await act(async () => container.querySelector<HTMLButtonElement>('[role="tab"][id$="trigger-html"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
 }
+function confirmButton() {
+  return container.querySelector<HTMLButtonElement>('[data-dialog-footer] button:last-child')!
+}
 async function click(label: string, view = 'archived') {
   const button = section(view).querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
   await act(async () => button.click())
@@ -92,7 +97,7 @@ describe('conversation and link settings', () => {
     await click('common:actions.delete')
     expect(mocks.remove).not.toHaveBeenCalled()
     mocks.remove.mockResolvedValue(false)
-    await act(async () => container.querySelector<HTMLButtonElement>('[role="alert"] button:last-child')!.click())
+    await act(async () => confirmButton().click())
     expect(container.textContent).toContain('Archived conversation')
     expect(mocks.success).not.toHaveBeenCalled()
   })
@@ -104,12 +109,28 @@ describe('conversation and link settings', () => {
     await click('settings:conversations.revoke', 'shared')
     expect(mocks.revokeShared).not.toHaveBeenCalled()
     mocks.shared.mockResolvedValue({ items: [], has_more: false })
-    await act(async () => container.querySelector<HTMLButtonElement>('[role="alert"] button:last-child')!.click())
+    await act(async () => confirmButton().click())
     expect(mocks.revokeShared).toHaveBeenCalledWith('sh_own')
     expect(container.textContent).not.toContain('Shared conversation')
     await selectHTML()
     await click('settings:conversations.copyLink', 'html')
     expect(mocks.copy).toHaveBeenLastCalledWith(new URL('/api/public/html-previews/hp_own', window.location.origin).href)
+  })
+
+  it('offers to delete an Artifact\'s files when revoking its link', async () => {
+    mocks.html.mockResolvedValue({ items: [{ id: 'wa_own', kind: 'artifact', title: 'Timer', source: 'chat', file_count: 3, size_bytes: 9000, created_at: 1775001600, url: '/api/public/web-artifacts/wa_own/' }], has_more: false })
+    await render('links')
+    await selectHTML()
+    await click('settings:conversations.revoke', 'html')
+    expect(container.textContent).toContain('artifactRevoke.deleteFiles')
+    expect(confirmButton().textContent).toContain('artifactRevoke.confirm')
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
+    expect(confirmButton().textContent).toContain('artifactRevoke.confirmDelete')
+    mocks.html.mockResolvedValue({ items: [], has_more: false })
+    await act(async () => confirmButton().click())
+    expect(mocks.revokeHTML).toHaveBeenCalledWith('wa_own', { deleteFiles: true })
+    expect(mocks.success).toHaveBeenCalledWith('common:artifactRevoke.revokedAndDeleted')
+    expect(container.querySelector('[data-dialog-footer]')).toBeNull()
   })
 
   it('shows each link tab its own disabled notice: conversation sharing and Artifacts are separate permissions', async () => {
@@ -147,7 +168,7 @@ describe('conversation and link settings', () => {
     await click('common:actions.delete')
     mocks.archived.mockResolvedValue({ conversations: [], has_more: false })
     mocks.shared.mockResolvedValue({ items: [], has_more: false })
-    await act(async () => section('archived').querySelector<HTMLButtonElement>('[role="alert"] button:last-child')!.click())
+    await act(async () => confirmButton().click())
     expect(mocks.remove).toHaveBeenCalledWith('archived-1')
     expect(section('archived').textContent).not.toContain('Archived conversation')
     await render('links')

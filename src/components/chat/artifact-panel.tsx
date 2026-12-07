@@ -25,7 +25,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { useArtifactPublish } from '@/hooks/use-artifact-publish'
 import { inlineHtmlAssets, type WebArtifactAsset } from '@/lib/web-artifact-files'
 import { toast } from '@/hooks/use-toast'
-import { assertNetworkOnline, getAccessToken } from '@/api/client'
+import { ApiError, assertNetworkOnline, getAccessToken } from '@/api/client'
 import { authApi } from '@/api/endpoints'
 import { documentPreviewKind } from '@/lib/file-preview-kind'
 import { apiFetch } from '@/lib/api-fetch'
@@ -194,7 +194,7 @@ function FileBody({ file, onClose }: { file: FileSource; onClose: () => void }) 
   const objectUrlRef = useRef<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const { url, authenticated, kind, backendKind, name, onLoadError } = file
+  const { url, authenticated, kind, backendKind, name, onLoadError, load } = file
 
   useEffect(() => {
     if (!url) {
@@ -213,17 +213,27 @@ function FileBody({ file, onClose }: { file: FileSource; onClose: () => void }) 
     void (async () => {
       try {
         assertNetworkOnline()
-        const token = authenticated ? getAccessToken() : null
-        const response = await apiFetch(url, {
-          credentials: 'include',
-          headers: token ? { authorization: `Bearer ${token}` } : undefined,
-          signal: controller.signal,
-        })
-        if (!response.ok) {
-          onLoadError?.(response.status)
-          throw new Error(`preview failed (${response.status})`)
+        let blob: Blob
+        if (load) {
+          try {
+            blob = await load(controller.signal)
+          } catch (error) {
+            if (!controller.signal.aborted && error instanceof ApiError) onLoadError?.(error.status)
+            throw error
+          }
+        } else {
+          const token = authenticated ? getAccessToken() : null
+          const response = await apiFetch(url, {
+            credentials: 'include',
+            headers: token ? { authorization: `Bearer ${token}` } : undefined,
+            signal: controller.signal,
+          })
+          if (!response.ok) {
+            onLoadError?.(response.status)
+            throw new Error(`preview failed (${response.status})`)
+          }
+          blob = await response.blob()
         }
-        const blob = await response.blob()
         const data = await blob.arrayBuffer()
         if (disposed) return
         const objectUrl = URL.createObjectURL(blob)
@@ -246,7 +256,7 @@ function FileBody({ file, onClose }: { file: FileSource; onClose: () => void }) 
         objectUrlRef.current = null
       }
     }
-  }, [attempt, authenticated, url, onLoadError, t])
+  }, [attempt, authenticated, url, onLoadError, load, t])
 
   const actionUrl = preview.objectUrl ?? (authenticated ? undefined : url)
 

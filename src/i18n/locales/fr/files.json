@@ -14,7 +14,8 @@
   "origin": {
     "all": "Toutes les sources",
     "conversation": "Conversation",
-    "kb": "Base de connaissances"
+    "kb": "Base de connaissances",
+    "artifact": "Artifacts"
   },
   "sort": {
     "newest": "Plus récents d'abord",
@@ -50,7 +51,8 @@
     "failed": "Impossible de charger l'aperçu.",
     "metadata": "{{type}} · {{size}}",
     "details": "Détails",
-    "source": "Source"
+    "source": "Source",
+    "gone": "Ce fichier n’existe plus."
   },
   "pdf": {
     "previousPage": "Page précédente",
@@ -121,5 +123,13 @@
   "empty": {
     "title": "Aucun fichier",
     "body": "Les fichiers téléversés dans vos conversations ou bases de connaissances apparaîtront ici."
-  }
+  },
+  "folder": {
+    "expand": "Développer {{folder}}",
+    "collapse": "Réduire {{folder}}",
+    "remove": "Supprimer {{folder}}"
+  },
+  "artifactFolderNote": "Certains de ces fichiers appartiennent à un Artifact publié ; son lien ne fonctionnera plus.",
+  "artifactFileNote": "Ce fichier appartient à un Artifact publié ; sa page risque de ne plus s’afficher correctement.",
+  "downloadFailed": "Impossible de télécharger le fichier."
 }

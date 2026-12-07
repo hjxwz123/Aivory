@@ -14,7 +14,8 @@
   "origin": {
     "all": "すべてのソース",
     "conversation": "会話",
-    "kb": "ナレッジベース"
+    "kb": "ナレッジベース",
+    "artifact": "Artifacts"
   },
   "sort": {
     "newest": "新しい順",
@@ -50,7 +51,8 @@
     "failed": "プレビューを読み込めませんでした。",
     "metadata": "{{type}} · {{size}}",
     "details": "詳細",
-    "source": "ソース"
+    "source": "ソース",
+    "gone": "このファイルはもう存在しません。"
   },
   "pdf": {
     "previousPage": "前のページ",
@@ -121,5 +123,13 @@
   "empty": {
     "title": "ファイルはまだありません",
     "body": "会話やナレッジベースでアップロードしたファイルがここに表示されます。"
-  }
+  },
+  "folder": {
+    "expand": "{{folder}} を開く",
+    "collapse": "{{folder}} を閉じる",
+    "remove": "{{folder}} を削除"
+  },
+  "artifactFolderNote": "公開中の Artifact のファイルが含まれています。削除するとそのリンクは使えなくなります。",
+  "artifactFileNote": "このファイルは公開中の Artifact の一部です。削除するとページが正しく表示されなくなる場合があります。",
+  "downloadFailed": "ファイルをダウンロードできませんでした。"
 }

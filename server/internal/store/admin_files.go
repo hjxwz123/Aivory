@@ -15,7 +15,7 @@ import (
 type AdminFile struct {
 	ID             string `json:"id"`
 	Source         string `json:"source"` // "file" (files table) | "document" (documents table)
-	Origin         string `json:"origin"` // "conversation" | "kb"
+	Origin         string `json:"origin"` // "conversation" | "kb" | "artifact"
 	UserID         string `json:"user_id"`
 	UserEmail      string `json:"user_email"`
 	UserName       string `json:"user_name"`
@@ -52,7 +52,7 @@ type AdminFileFilter struct {
 	// (case-insensitive) — same semantics as the usage page's user filter, so
 	// the admin can type instead of scrolling a dropdown of every user.
 	UserQ  string
-	Origin string // "" (all) | "conversation" | "kb"
+	Origin string // "" (all) | "conversation" | "kb" | "artifact"
 	Type   string // ""/"all" | "pdf" | "document" | "presentation" | "spreadsheet" | "image" | "text" | "other"
 	Sort   string // "created_at" (default) | "size_bytes" | "filename"
 	Order  string // "desc" (default) | "asc"
@@ -61,7 +61,7 @@ type AdminFileFilter struct {
 // adminFilesBaseQuery is the union both List and Count select from. documents
 // rows whose storage path is also a files row are excluded (see AdminFile).
 const adminFilesBaseQuery = `
-SELECT f.id AS id, 'file' AS source, 'conversation' AS origin,
+SELECT f.id AS id, 'file' AS source, CASE WHEN f.kind='web' THEN 'artifact' ELSE 'conversation' END AS origin,
        f.user_id AS user_id, COALESCE(u.email,'') AS user_email, COALESCE(u.name,'') AS user_name,
        f.filename AS filename, f.mime_type AS mime_type, f.size_bytes AS size_bytes, f.created_at AS created_at,
        COALESCE(f.conversation_id,'') AS conversation_id, '' AS kb_id, '' AS kb_name,
@@ -206,7 +206,7 @@ func adminFilesWhere(f AdminFileFilter) (string, []any) {
 		conds = append(conds, "(t.user_id = ? OR LOWER(t.user_email) LIKE ? OR LOWER(t.user_name) LIKE ?)")
 		args = append(args, q, like, like)
 	}
-	if f.Origin == "conversation" || f.Origin == "kb" {
+	if f.Origin == "conversation" || f.Origin == "kb" || f.Origin == "artifact" {
 		conds = append(conds, "t.origin = ?")
 		args = append(args, f.Origin)
 	}

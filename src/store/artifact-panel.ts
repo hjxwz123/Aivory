@@ -42,6 +42,11 @@ export type ArtifactSource =
        */
       backendKind?: string
       onLoadError?: (status?: number) => void
+      /**
+       * Fetches the bytes itself, for endpoints that need a signed request
+       * (the Files page). Rejects with an ApiError so `onLoadError` gets the status.
+       */
+      load?: (signal: AbortSignal) => Promise<Blob>
     }
 
 interface ArtifactPanelStore {

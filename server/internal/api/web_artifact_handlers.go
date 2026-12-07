@@ -527,9 +527,10 @@ func listMyWebArtifactsHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// deleteMyWebArtifactHandler revokes a link. Its files stay in the file space.
+// deleteMyWebArtifactHandler revokes a link. Its files stay in the file space
+// unless ?delete_files=1 asks to remove them too.
 func deleteMyWebArtifactHandler(d Deps, w http.ResponseWriter, r *http.Request) {
-	err := store.DeletePublishedArtifact(r.Context(), d.DB, pathParam(r, "id"), authUser(r).ID)
+	deleted, err := deletePublishedArtifact(d, r, pathParam(r, "id"), authUser(r).ID, r.URL.Query().Get("delete_files") == "1")
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, errNotFound)
 		return
@@ -538,7 +539,43 @@ func deleteMyWebArtifactHandler(d Deps, w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted_files": deleted})
+}
+
+// deletePublishedArtifact revokes a link (userID "" = administrator) and, with
+// deleteFiles, removes the files it published from the owner's file space.
+// Files the owner has since deleted or moved into a conversation are skipped.
+func deletePublishedArtifact(d Deps, r *http.Request, id, userID string, deleteFiles bool) (int, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return 0, store.ErrNotFound
+	}
+	var owner string
+	var files []store.WebArtifactStoredFile
+	if deleteFiles && strings.HasPrefix(id, store.WebArtifactIDPrefix) {
+		var err error
+		if owner, files, err = store.WebArtifactStoredFiles(r.Context(), d.DB, id, userID); err != nil {
+			return 0, err
+		}
+	}
+	if err := store.DeletePublishedArtifact(r.Context(), d.DB, id, userID); err != nil {
+		return 0, err
+	}
+	deleted := 0
+	paths := make([]string, 0, len(files))
+	for _, file := range files {
+		if err := store.DeleteStandaloneFileForUser(r.Context(), d.DB, file.ID, owner); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				continue
+			}
+			cleanupStoragePaths(r.Context(), d, paths, "delete artifact "+id)
+			return deleted, err
+		}
+		paths = append(paths, file.StoragePath)
+		deleted++
+	}
+	cleanupStoragePaths(r.Context(), d, paths, "delete artifact "+id)
+	return deleted, nil
 }
 
 func listWebArtifactsAdmin(d Deps, w http.ResponseWriter, r *http.Request) {
@@ -565,12 +602,13 @@ func deleteWebArtifactAdmin(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errInvalidInput)
 		return
 	}
-	if err := store.DeletePublishedArtifact(r.Context(), d.DB, id, ""); errors.Is(err, store.ErrNotFound) {
+	deleted, err := deletePublishedArtifact(d, r, id, "", r.URL.Query().Get("delete_files") == "1")
+	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, errNotFound)
 		return
 	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted_files": deleted})
 }

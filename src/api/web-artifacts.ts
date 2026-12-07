@@ -68,11 +68,14 @@ export const webArtifactsApi = {
     return { ...created, absoluteUrl: artifactPublicUrl(created.url) }
   },
   list: (limit = 20, offset = 0) => api<PublishedArtifactsPage>(`/web-artifacts?limit=${limit}&offset=${offset}`),
-  revoke: (id: string) => api<{ ok: true }>(`/web-artifacts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** Revokes the link; `deleteFiles` also removes its files from the file space. */
+  revoke: (id: string, options: { deleteFiles?: boolean } = {}) =>
+    api<{ ok: true; deleted_files?: number }>(`/web-artifacts/${encodeURIComponent(id)}${options.deleteFiles ? '?delete_files=1' : ''}`, { method: 'DELETE' }),
   adminList: (params: { q?: string; limit?: number; offset?: number }) => {
     const query = new URLSearchParams({ limit: String(params.limit ?? 50), offset: String(params.offset ?? 0) })
     if (params.q?.trim()) query.set('q', params.q.trim())
     return api<AdminPublishedArtifactsPage>(`/admin/web-artifacts?${query}`)
   },
-  adminRevoke: (id: string) => api<{ ok: true }>(`/admin/web-artifacts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  adminRevoke: (id: string, options: { deleteFiles?: boolean } = {}) =>
+    api<{ ok: true; deleted_files?: number }>(`/admin/web-artifacts/${encodeURIComponent(id)}${options.deleteFiles ? '?delete_files=1' : ''}`, { method: 'DELETE' }),
 }

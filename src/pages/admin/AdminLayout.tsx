@@ -366,7 +366,6 @@ export default function AdminLayout() {
 
   const path = location.pathname
   const currentGroup = adminNavGroupForPath(path)
-  const filesWorkspace = underAdminPath(path, '/admin/files')
   const activityVisible = navigationTarget !== null || requestActivity.active
   const activityMessage = navigationTarget !== null
     ? t('admin:activity.navigating')
@@ -714,10 +713,7 @@ export default function AdminLayout() {
 
         <main
           aria-busy={activityVisible || undefined}
-          className={cn(
-            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-            filesWorkspace && 'overscroll-y-contain',
-          )}
+          className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
           {activityVisible ? (
             <div className="pointer-events-none absolute inset-x-0 top-0 z-50">
@@ -743,10 +739,7 @@ export default function AdminLayout() {
           {/* The desktop rail names the area; its destinations share one toolbar. */}
           <header className="shrink-0 bg-[var(--color-bg)] pt-[var(--safe-top)]">
             <div
-              className={cn(
-                'grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-4 sm:gap-x-3 sm:px-8 lg:flex',
-                !filesWorkspace && 'mx-auto max-w-[var(--layout-content-max-w)]',
-              )}
+              className="mx-auto grid w-full max-w-[var(--layout-content-max-w)] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-4 sm:gap-x-3 sm:px-8 lg:flex"
             >
               <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
                 <SheetTrigger asChild>
@@ -790,28 +783,18 @@ export default function AdminLayout() {
 
           <DesktopUpdateNotice />
 
-          {filesWorkspace ? (
-            <div className="flex min-h-0 w-full flex-1 flex-col">
+          <div
+            ref={contentScrollRef}
+            className="relative min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain scrollbar-thin"
+          >
+            <div className="admin-content mx-auto w-full min-w-0 max-w-[var(--layout-content-max-w)] px-4 pb-[max(1.5rem,var(--safe-bottom))] pt-3 sm:px-8 sm:pb-12 sm:pt-4">
               <RouteErrorBoundary resetKey={location.pathname}>
                 <Suspense fallback={<PanelFallback />}>
                   <Outlet />
                 </Suspense>
               </RouteErrorBoundary>
             </div>
-          ) : (
-            <div
-              ref={contentScrollRef}
-              className="relative min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain scrollbar-thin"
-            >
-              <div className="admin-content mx-auto w-full min-w-0 max-w-[var(--layout-content-max-w)] px-4 pb-[max(1.5rem,var(--safe-bottom))] pt-3 sm:px-8 sm:pb-12 sm:pt-4">
-                <RouteErrorBoundary resetKey={location.pathname}>
-                  <Suspense fallback={<PanelFallback />}>
-                    <Outlet />
-                  </Suspense>
-                </RouteErrorBoundary>
-              </div>
-            </div>
-          )}
+          </div>
         </main>
         {(onboardingOpen || onboardingRefreshKey > 0 || (
           onboardingAutoEligible &&

@@ -2033,7 +2033,8 @@ export interface ApiMemory {
 export interface ApiAdminFile {
   id: string
   source: 'file' | 'document'
-  origin: 'conversation' | 'kb'
+  /** `artifact`: a file an Artifact published (Artifacts/<title>/…). */
+  origin: 'conversation' | 'kb' | 'artifact'
   user_id: string
   user_email: string
   user_name: string

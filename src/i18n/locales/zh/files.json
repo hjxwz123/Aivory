@@ -14,7 +14,8 @@
   "origin": {
     "all": "全部来源",
     "conversation": "对话",
-    "kb": "知识库"
+    "kb": "知识库",
+    "artifact": "Artifacts"
   },
   "sort": {
     "newest": "最新在前",
@@ -50,7 +51,8 @@
     "failed": "无法加载预览。",
     "metadata": "{{type}} · {{size}}",
     "details": "详情",
-    "source": "来源"
+    "source": "来源",
+    "gone": "这个文件已不存在。"
   },
   "pdf": {
     "previousPage": "上一页",
@@ -121,5 +123,13 @@
   "empty": {
     "title": "还没有文件",
     "body": "你在对话或知识库中上传的文件会显示在这里。"
-  }
+  },
+  "folder": {
+    "expand": "展开 {{folder}}",
+    "collapse": "收起 {{folder}}",
+    "remove": "删除 {{folder}}"
+  },
+  "artifactFolderNote": "其中有已发布 Artifact 的文件，删除后对应的链接会失效。",
+  "artifactFileNote": "这个文件属于已发布的 Artifact，删除后它的页面可能无法正常显示。",
+  "downloadFailed": "无法下载文件。"
 }

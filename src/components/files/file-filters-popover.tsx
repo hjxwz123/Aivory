@@ -125,6 +125,7 @@ export function FileFiltersPopover({
                 <SelectItem value="all">{t('files:origin.all')}</SelectItem>
                 <SelectItem value="conversation">{t('files:origin.conversation')}</SelectItem>
                 <SelectItem value="kb">{t('files:origin.kb')}</SelectItem>
+                <SelectItem value="artifact">{t('files:origin.artifact')}</SelectItem>
               </SelectContent>
             </Select>
           </div>

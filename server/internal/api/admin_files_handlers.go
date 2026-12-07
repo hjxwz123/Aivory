@@ -130,6 +130,13 @@ func deleteFilesAdmin(d Deps, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if deleted > 0 {
+		// An Artifact whose entry page was just deleted can no longer be served;
+		// drop its link so the Artifacts lists stay accurate.
+		if err := store.PruneDeadWebArtifacts(r.Context(), d.DB, ""); err != nil {
+			logStorageCleanup(d, "admin delete files: prune artifacts: %v", err)
+		}
+	}
 	writeJSON(w, 200, map[string]any{"deleted": deleted})
 }
 

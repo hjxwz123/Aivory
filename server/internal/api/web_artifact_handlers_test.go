@@ -275,6 +275,72 @@ func TestWebArtifactListIncludesLegacyPreviewsAndRevokes(t *testing.T) {
 	}
 }
 
+func myArtifactRequest(method, target, userID string, params map[string]string, body string) *http.Request {
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	ctx := context.WithValue(req.Context(), userCtxKey{}, &store.User{ID: userID, Role: "admin", Status: "active"})
+	if params != nil {
+		ctx = context.WithValue(ctx, pathCtxKey{}, params)
+	}
+	return req.WithContext(ctx)
+}
+
+func TestWebArtifactDeleteWithFilesAndPruneAfterFileDelete(t *testing.T) {
+	d, mx := newWebArtifactFixture(t)
+	files := []webArtifactUpload{{"index.html", "<p>a</p>"}, {"app.js", "console.log(1)"}}
+	first := createTestWebArtifact(t, d, map[string]any{"title": "Timer", "paths": []string{"index.html", "app.js"}}, files)["id"].(string)
+	second := createTestWebArtifact(t, d, map[string]any{"title": "Notes", "paths": []string{"index.html", "app.js"}}, files)["id"].(string)
+
+	// The file inventory labels Artifact files as their own origin.
+	inventory, err := store.ListAdminFiles(context.Background(), d.DB, store.AdminFileFilter{Origin: "artifact"}, 50, 0)
+	if err != nil || len(inventory) != 4 {
+		t.Fatalf("artifact origin rows=%d err=%v", len(inventory), err)
+	}
+
+	// Deleting one non-entry file updates the live count.
+	var jsID string
+	_ = d.DB.QueryRow(`SELECT f.id FROM web_artifact_files m JOIN files f ON f.id=m.file_id WHERE m.artifact_id=? AND m.path='app.js'`, second).Scan(&jsID)
+	rec := httptest.NewRecorder()
+	deleteMyFilesHandler(d, rec, myArtifactRequest(http.MethodPost, "/api/me/files/delete", "artifact-owner", nil, `{"items":[{"id":"`+jsID+`","source":"file"}]}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete file status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	items, err := store.ListPublishedArtifacts(context.Background(), d.DB, "artifact-owner", "", 10, 0)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("list=%+v err=%v", items, err)
+	}
+	for _, item := range items {
+		if item.ID == second && item.FileCount != 1 {
+			t.Fatalf("live file count=%d", item.FileCount)
+		}
+	}
+
+	// Deleting the entry page drops the dead link.
+	var entryID string
+	_ = d.DB.QueryRow(`SELECT f.id FROM web_artifact_files m JOIN files f ON f.id=m.file_id WHERE m.artifact_id=? AND m.path='index.html'`, second).Scan(&entryID)
+	rec = httptest.NewRecorder()
+	deleteMyFilesHandler(d, rec, myArtifactRequest(http.MethodPost, "/api/me/files/delete", "artifact-owner", nil, `{"items":[{"id":"`+entryID+`","source":"file"}]}`))
+	var remaining int
+	_ = d.DB.QueryRow(`SELECT COUNT(*) FROM web_artifacts WHERE id=?`, second).Scan(&remaining)
+	if rec.Code != http.StatusOK || remaining != 0 {
+		t.Fatalf("dead artifact kept: status=%d remaining=%d", rec.Code, remaining)
+	}
+
+	// Revoking with delete_files removes the link and its files.
+	rec = httptest.NewRecorder()
+	deleteMyWebArtifactHandler(d, rec, myArtifactRequest(http.MethodDelete, "/api/web-artifacts/"+first+"?delete_files=1", "artifact-owner", map[string]string{"id": first}, ""))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"deleted_files":2`) {
+		t.Fatalf("delete with files status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var left int
+	_ = d.DB.QueryRow(`SELECT COUNT(*) FROM files WHERE user_id='artifact-owner'`).Scan(&left)
+	if left != 0 {
+		t.Fatalf("files left=%d", left)
+	}
+	if rec := getArtifact(mx, "/api/public/web-artifacts/"+first+"/", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("deleted artifact status=%d", rec.Code)
+	}
+}
+
 func TestMuxRestWildcard(t *testing.T) {
 	params, ok := matchPath(splitPath("/a/:id/*rest"), splitPath("/a/x/b/c.css"))
 	if !ok || params["id"] != "x" || params["rest"] != "b/c.css" {

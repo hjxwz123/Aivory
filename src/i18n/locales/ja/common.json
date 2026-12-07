@@ -146,5 +146,17 @@
     "body": "データは影響を受けていません。再試行するか、別のページに移動してください。",
     "updatedTitle": "Aivory が更新されました",
     "updatedBody": "再読み込みすると新しいバージョンを使用できます。"
+  },
+  "artifactRevoke": {
+    "title": "この Artifact のリンクを取り消しますか？",
+    "description": "取り消すと、このリンクは誰も開けなくなります。",
+    "descriptionLegacy": "取り消すと、このリンクは誰も開けなくなります。元の内容は残ります。",
+    "deleteFiles": "{{count}} 個のファイルも削除する",
+    "deleteFilesHint": "ファイルは「ファイル › Artifacts」にあります。削除すると元に戻せません。",
+    "deleteFilesHintAdmin": "ファイルはメンバーのファイルにあります。削除すると元に戻せません。",
+    "confirm": "リンクを取り消す",
+    "confirmDelete": "取り消してファイルを削除",
+    "revoked": "リンクを取り消しました",
+    "revokedAndDeleted": "リンクを取り消し、ファイルを削除しました"
   }
 }

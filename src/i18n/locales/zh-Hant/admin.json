@@ -3119,7 +3119,7 @@
   },
   "files": {
     "title": "檔案",
-    "lead": "所有使用者在對話與知識庫中上傳的檔案。刪除會同時清除資料庫記錄、向量索引與磁碟上的檔案。",
+    "lead": "所有使用者在對話、知識庫和 Artifacts 中的檔案。刪除會同時清除資料庫記錄、向量索引與磁碟上的檔案。",
     "deleteSelected": "刪除所選({{count}})",
     "selectedCount": "已選 {{count}} 項",
     "clearSelection": "取消選取",
@@ -3149,7 +3149,8 @@
     "origin": {
       "all": "全部來源",
       "conversation": "對話",
-      "kb": "知識庫"
+      "kb": "知識庫",
+      "artifact": "Artifacts"
     },
     "sort": {
       "newest": "最新在前",
@@ -3186,7 +3187,7 @@
   },
   "htmlPreviews": {
     "title": "Artifacts",
-    "lead": "查看並撤銷成員從對話或工作模式發布的 Artifact（含舊版 HTML 預覽連結）。撤銷只會讓連結失效，檔案仍保留在成員的我的檔案中。",
+    "lead": "查看並撤銷成員從對話或工作模式發布的 Artifact（含舊版 HTML 預覽連結）。撤銷時可以選擇同時刪除它在成員檔案中的檔案。",
     "total": "共 {{count}} 個 Artifact",
     "searchPlaceholder": "搜尋標題、連結、姓名或電子郵件",
     "loadFailed": "無法載入 Artifacts。",
