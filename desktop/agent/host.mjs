@@ -1041,7 +1041,14 @@ export class AgentHost {
       // tools and rebuilds the prompt before the next model call.
       planToolDefinition({
         questions,
-        approve: async (mode) => {
+        beginReview: () => {
+          if (!rt || permissions.mode === 'read-only') throw new Error('Plan review is unavailable in this session.')
+          // Pi can re-enable an allowlisted tool when an extension registers
+          // another tool. Enforce plan mode before showing the review card.
+          permissions.setMode('plan')
+          this.applyToolPermissions(rt)
+        },
+        approve: (mode) => {
           if (!rt || permissions.mode !== 'plan') return false
           permissions.setMode(mode)
           this.applyToolPermissions(rt)

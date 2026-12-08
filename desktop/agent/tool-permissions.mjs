@@ -204,7 +204,8 @@ export class ToolPermissions {
   async check({ toolName, input }, origin = {}) {
     if (this.#stopping) return BLOCKED
     if (toolName === ASK_USER_TOOL || this.#freeReadOnly.has(toolName)) return
-    if (this.mode === 'plan' && this.planTools.includes(toolName)) return
+    // The plan tool opens its own review before allowing changes.
+    if (this.mode !== 'read-only' && this.planTools.includes(toolName)) return
     const guarded = await this.#touchesProtected(toolName, input)
     if (guarded && EDIT_TOOLS.includes(toolName)) return { block: true, reason: 'This file holds the user\'s extension approvals and can only be changed in Aivory\'s settings.' }
     const risk = this.readOnly ? null : await this.#risk(toolName, input)

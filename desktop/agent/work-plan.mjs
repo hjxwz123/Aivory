@@ -99,10 +99,10 @@ export function normalizePlan(params) {
 }
 
 /**
- * The plan tool, active only in plan mode. `questions` shows the approval card;
- * `approve(mode)` leaves plan mode for 'ask' or 'full' and returns true when it did.
+ * `beginReview` enforces plan mode before `questions` shows the approval card.
+ * `approve(mode)` switches to the selected execution mode and reports success.
  */
-export function planToolDefinition({ questions, approve }) {
+export function planToolDefinition({ questions, beginReview, approve }) {
   return {
     name: PLAN_TOOL,
     label: 'Plan',
@@ -124,22 +124,24 @@ export function planToolDefinition({ questions, approve }) {
     execute: async (_toolCallId, params, signal) => {
       const plan = normalizePlan(params)
       if (!plan.steps.length) throw new PlanError('A plan needs at least one step.')
+      if (!signal?.aborted) beginReview()
       const [answer] = await questions.ask([{
         kind: 'plan', question: plan.steps[0], header: '', multiSelect: false, allowText: true, maxText: MAX_FEEDBACK,
         options: PLAN_CHOICES.map((label) => ({ label, description: '' })),
       }], signal, { source: 'plan', plan }) ?? []
+      if (signal?.aborted) {
+        return { content: [{ type: 'text', text: 'The plan was not reviewed because the task was stopped.' }], details: { plan: { ...plan, decision: 'stopped', feedback: '' } } }
+      }
       const choice = answer?.selected?.[0]
       const feedback = (answer?.text ?? '').trim()
-      if ((choice === 'ask' || choice === 'full') && await approve(choice)) {
+      if (choice === 'ask' || choice === 'full') {
+        if (!approve(choice)) throw new Error('The plan was approved, but the session could not switch to the selected execution mode.')
         const items = plan.steps.map((text, index) => ({ text, status: index === 0 ? 'in_progress' : 'pending' }))
         const note = feedback ? `\n\nThe user added:\n${feedback}` : ''
         return {
           content: [{ type: 'text', text: `The user approved the plan. Plan mode is off (${choice === 'full' ? 'full access' : 'changes ask for approval'}), so you can now make changes. Carry out the steps in order, starting with step 1, and keep the todo list current — it now holds the plan's steps.${note}` }],
           details: { plan: { ...plan, decision: 'approved', mode: choice, feedback }, todo: { items } },
         }
-      }
-      if (signal?.aborted) {
-        return { content: [{ type: 'text', text: 'The plan was not reviewed because the task was stopped.' }], details: { plan: { ...plan, decision: 'stopped', feedback: '' } } }
       }
       if (choice === 'refine' || feedback) {
         return {

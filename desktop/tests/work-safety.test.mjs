@@ -2,6 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { fork } from 'node:child_process'
+import { EventEmitter, once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -13,6 +14,8 @@ import { normalizeTodos, planToolDefinition, todoToolDefinition } from '../agent
 import { planView, todoView } from '../agent/projection.mjs'
 import { Checkpoints } from '../agent/work-checkpoints.mjs'
 import { GitHubIssues, issueToolDefinition, parseGitHubRemote } from '../agent/github-issues.mjs'
+import { AgentHost } from '../agent/host.mjs'
+import { loadWorkSdk } from '../agent/sdk-identity.mjs'
 
 const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
 const cleanup = []
@@ -138,6 +141,7 @@ test('plan mode reads only, offers the plan tool, and the todo list runs without
   assert.ok(permissions.tools.includes('todo'))
   permissions.setMode('read-only')
   assert.ok(permissions.tools.includes('todo'))
+  assert.equal((await permissions.check({ toolName: 'submit_plan', input: {} })).block, true)
 })
 
 test('the todo tool replaces the whole list; results and plans project for the transcript', async () => {
@@ -156,7 +160,7 @@ test('the todo tool replaces the whole list; results and plans project for the t
 test('submitting a plan: approve leaves plan mode and seeds the todo list; changes keep planning', async () => {
   const questions = new UserQuestions(() => {})
   const approved = []
-  const tool = planToolDefinition({ questions, approve: async (mode) => { approved.push(mode); return true } })
+  const tool = planToolDefinition({ questions, beginReview() {}, approve: (mode) => { approved.push(mode); return true } })
   await assert.rejects(tool.execute('p0', { summary: 'x', steps: [] }), /at least one step/)
 
   const first = tool.execute('p1', { summary: '## Plan\nTouch two files.', steps: ['Edit a.ts', 'Test'] })
@@ -180,6 +184,13 @@ test('submitting a plan: approve leaves plan mode and seeds the todo list; chang
   const third = tool.execute('p3', { summary: 'x', steps: ['y'] })
   questions.answer(questions.requests[0].id, null)
   assert.equal((await third).details.plan.decision, 'dismissed')
+
+  const stop = new AbortController()
+  const fourth = tool.execute('p4', { summary: 'x', steps: ['y'] }, stop.signal)
+  questions.answer(questions.requests[0].id, [{ selected: ['full'] }])
+  stop.abort()
+  assert.equal((await fourth).details.plan.decision, 'stopped')
+  assert.deepEqual(approved, ['full'])
 })
 
 function scriptedProvider(script) {
@@ -293,6 +304,84 @@ test('approving a plan switches modes mid-run: the next model call can edit, and
   assert.deepEqual(plan.todo.items.map(({ text, status }) => [text, status]), [['Write out.txt', 'in_progress'], ['Check it', 'pending']])
   assert.ok(existsSync(path.join(project, 'out.txt')))
 })
+
+for (const mode of ['ask', 'full']) {
+  test(`approving a plan exposed by Pi's tool refresh continues in ${mode} mode`, { timeout: 30_000 }, async (t) => {
+    const { server, requests } = scriptedProvider((request) => {
+      const count = toolResults(request).length
+      if (count === 0) return { tool: { name: 'read', args: { path: 'input.txt' } } }
+      if (count === 1) return { tool: { name: 'submit_plan', args: { summary: 'Write the file.', steps: ['Write out.txt'] } } }
+      if (count === 2) return { tool: { name: 'write', args: { path: 'out.txt', content: 'planned' } } }
+      return { text: 'Done.' }
+    })
+    const agentDir = tempDir('refresh-host')
+    const project = tempDir('refresh-project')
+    const output = path.join(project, 'out.txt')
+    writeFileSync(path.join(project, 'input.txt'), 'context')
+    const decisions = new EventEmitter()
+    const host = new AgentHost({
+      sdk: await loadWorkSdk(), agentDir, homeDir: path.join(agentDir, 'home'),
+      emit(event, data) {
+        if (event === 'session.state' && (data.questions.length || data.approvals.length)) decisions.emit('pending', data)
+      },
+    })
+    t.after(async () => {
+      await host.dispose()
+      server.closeAllConnections()
+      server.close()
+    })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    await host.init()
+    await host.handle('providers.registerCustom', {
+      id: 'mock', api: 'openai-completions', apiKey: 'test-key',
+      baseUrl: `http://127.0.0.1:${server.address().port}/v1`, models: [{ id: 'mock-1' }],
+    })
+    const { sessionId } = await host.handle('sessions.create', { cwd: project, permission: mode, provider: 'mock', modelId: 'mock-1' })
+    const rt = host.require(sessionId)
+    await host.bindExtensions(rt)
+    rt.session.subscribe((event) => {
+      if (event.type === 'tool_execution_end' && event.toolName === 'read') {
+        rt.extension.api.registerTool({
+          name: 'test_refresh', description: 'Refresh the Pi tool registry.', parameters: { type: 'object' },
+          execute: async () => ({ content: [{ type: 'text', text: 'Refreshed' }] }),
+        })
+      }
+    })
+
+    const reviewPending = once(decisions, 'pending', { signal: AbortSignal.timeout(10_000) })
+    await host.handle('session.prompt', { sessionId, text: 'Plan and write out.txt' })
+    const [review] = await reviewPending
+    assert.ok(!toolNames(requests[0]).includes('submit_plan'))
+    assert.ok(toolNames(requests[1]).includes('submit_plan'), 'Pi exposed the plan tool after registering another tool')
+    const question = review.questions.find(({ source }) => source === 'plan')
+    assert.ok(question, 'submitting a plan opens the plan card directly')
+    assert.equal(review.permission, 'plan')
+    assert.equal((await rt.permissions.check({ toolName: 'write', input: { path: 'out.txt' } })).block, true)
+    assert.ok(!existsSync(output))
+
+    const done = rt.pendingRun.done
+    const approvalPending = mode === 'ask' ? once(decisions, 'pending', { signal: AbortSignal.timeout(10_000) }) : null
+    await host.handle('session.answer', { sessionId, id: question.id, answers: [{ selected: [mode] }] })
+    if (approvalPending) {
+      const [working] = await approvalPending
+      const [approval] = working.approvals
+      assert.equal(working.permission, 'ask')
+      assert.equal(approval?.toolName, 'write')
+      assert.ok(!existsSync(output))
+      await host.handle('session.respondPermission', { sessionId, id: approval.id, allow: true })
+    }
+    await done
+
+    const view = await host.handle('session.get', { sessionId })
+    assert.equal(view.permission, mode)
+    assert.ok(toolNames(requests[2]).includes('write') && !toolNames(requests[2]).includes('submit_plan'))
+    assert.equal(readFileSync(output, 'utf8'), 'planned')
+    const plan = view.messages.find(({ toolName }) => toolName === 'submit_plan')
+    assert.equal(plan.plan.decision, 'approved')
+    assert.equal(plan.plan.mode, mode)
+    assert.deepEqual(plan.todo.items, [{ text: 'Write out.txt', status: 'in_progress' }])
+  })
+}
 
 test('checkpoints save a folder outside its own Git, honour .gitignore, rewind and undo', { timeout: 60_000 }, async () => {
   const data = tempDir('checkpoints')
