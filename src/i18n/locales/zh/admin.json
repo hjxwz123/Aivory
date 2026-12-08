@@ -3612,7 +3612,7 @@
       "credits": "积分",
       "cost": "上游成本"
     },
-    "search": "搜索用户或模型",
+    "search": "搜索用户、模型或对话标题",
     "allModels": "全部模型",
     "status": {
       "all": "全部状态",
@@ -3644,6 +3644,8 @@
     "stream": "流式",
     "yes": "是",
     "no": "否",
-    "error": "错误信息"
+    "error": "错误信息",
+    "sessionTitle": "工作对话标题",
+    "sessionId": "工作会话 ID"
   }
 }

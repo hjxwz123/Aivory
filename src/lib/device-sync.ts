@@ -439,6 +439,7 @@ async function runCommand(current: Link, command: Extract<ServerEvent, { type: '
         throw error
       })
       await call('session.prompt', { sessionId: view.sessionId, text: command.text, images: [] })
+      await uploadView(current, view.sessionId).catch(() => enqueueView(current, view.sessionId))
       reply = { ok: true, session_id: view.sessionId }
       scheduleIndex(current)
     } else {

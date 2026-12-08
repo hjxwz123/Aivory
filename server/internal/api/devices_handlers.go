@@ -446,6 +446,16 @@ func sendDeviceMessageHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusConflict, errors.New(code))
 				return
 			}
+			if !deviceSessionIDPattern.MatchString(ack.SessionID) || (action == "send" && ack.SessionID != req.SessionID) {
+				writeError(w, http.StatusConflict, errDeviceSessionAbsent)
+				return
+			}
+			if action == "create" {
+				if err := store.EnsureDeviceSession(r.Context(), d.DB, u.ID, device.ID, ack.SessionID, clipRunes(text, 120)); err != nil {
+					writeError(w, http.StatusInternalServerError, err)
+					return
+				}
+			}
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "session_id": ack.SessionID})
 			return
 		}

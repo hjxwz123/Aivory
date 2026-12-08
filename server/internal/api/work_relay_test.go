@@ -348,7 +348,7 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 	// Streamed Chat Completions: the failing first channel is skipped, the
 	// model id is swapped, usage is requested, and the reported usage billed.
 	recorder := relay("/api/work/v1/chat/completions", `{"model":"aivory-chat","stream":true,"messages":[{"role":"user","content":"hi"}],"temperature":0.3}`,
-		map[string]string{"Authorization": "Bearer " + memberKey, "Accept": "text/event-stream"})
+		map[string]string{"Authorization": "Bearer " + memberKey, "Accept": "text/event-stream", "X-Aivory-Work-Session": "work-test-session", "X-Aivory-Work-Title": "%E4%BF%AE%E5%A4%8D%E7%99%BB%E5%BD%95"})
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"content":"lo"`) || !strings.Contains(recorder.Body.String(), "[DONE]") {
 		t.Fatalf("stream: %d %s", recorder.Code, recorder.Body.String())
 	}
@@ -370,6 +370,9 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 		t.Fatalf("usage rows = %+v", rows)
 	}
 	row := rows[0]
+	if row.WorkSessionID != "work-test-session" || row.WorkSessionTitle != "修复登录" {
+		t.Fatalf("missing work task association: %+v", row)
+	}
 	// (800×2 + 500×8 + 200×0.5) / 1M USD × 10 credits/USD
 	if row.Status != "ok" || row.ChannelID != good.ID || row.InputTokens != 800 || row.CacheReadTokens != 200 || row.OutputTokens != 500 ||
 		!row.Stream || row.Estimated || math.Abs(row.Credits-0.057) > 1e-9 || math.Abs(row.Cost-0.0057) > 1e-12 || row.FirstByteMS <= 0 {

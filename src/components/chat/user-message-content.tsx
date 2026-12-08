@@ -9,7 +9,7 @@ export function UserMessageContent({ text, children }: { text: string; children:
   const id = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ collapsible: false, height: 0 })
+  const [size, setSize] = useState<{ text: string | null; collapsible: boolean; height: number }>({ text: null, collapsible: false, height: 0 })
   const { collapsible, height } = size
   const [disclosure, setDisclosure] = useState({ text, expanded: false })
   const expanded = disclosure.text === text && disclosure.expanded
@@ -22,9 +22,11 @@ export function UserMessageContent({ text, children }: { text: string; children:
       const style = getComputedStyle(root)
       const lines = Number(style.getPropertyValue('--user-message-preview-lines')) || 6
       const limit = parseFloat(style.lineHeight) * lines
-      const height = Math.ceil(content.getBoundingClientRect().height)
+      // Entrance/view-transition transforms change the painted rectangle, not
+      // layout height. Measure layout so expansion and clipping agree.
+      const height = content.offsetHeight
       const collapsible = height > limit + 1
-      setSize((last) => last.height === height && last.collapsible === collapsible ? last : { height, collapsible })
+      setSize((last) => last.text === text && last.height === height && last.collapsible === collapsible ? last : { text, height, collapsible })
     }
     measure()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
@@ -42,6 +44,7 @@ export function UserMessageContent({ text, children }: { text: string; children:
       className={styles.viewport}
       style={collapsible ? { '--user-message-full-height': `${height}px` } as CSSProperties : undefined}
       data-user-message-viewport
+      data-measuring={size.text !== text}
       data-collapsible={collapsible}
       data-collapsed={collapsible && !expanded}
       onFocusCapture={() => { if (collapsible && !expanded) setDisclosure({ text, expanded: true }) }}

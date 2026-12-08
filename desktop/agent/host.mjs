@@ -247,7 +247,10 @@ export class AgentHost {
     const accountFetch = this.accountFetch
     const relayOptions = { ...options, fetch: (input, init) => {
       if (!accountFetch || this.accountFetch !== accountFetch) throw new Error('Aivory work authorization changed')
-      return accountFetch(input, init, { session: options?.sessionId })
+      const runtime = this.runtimes.get(options?.sessionId)
+      const first = context.messages.find((message) => message.role === 'user')
+      const fallback = typeof first?.content === 'string' ? first.content : first?.content?.filter((block) => block.type === 'text').map((block) => block.text).join(' ')
+      return accountFetch(input, init, { session: options?.sessionId, title: runtime?.session.sessionName || truncate(fallback || '', 120) })
     } }
     const geminiModel = model.api === 'google-generative-ai' && this.accountGeminiModels.get(model.id)
     return geminiModel ? streamGeminiAlias(stream, model, geminiModel, context, relayOptions) : stream(model, context, relayOptions)
@@ -2133,7 +2136,7 @@ export class AgentHost {
     try {
       let title
       if (model.provider === ACCOUNT_PROVIDER) {
-        const { result } = await this.workTools.relay('aivory:generate_title', { text }, controller.signal, TITLE_TIMEOUT_MS)
+        const { result } = await this.workTools.relay('aivory:generate_title', { text, session_id: session.sessionId, session_title: truncate(session.sessionName || text, 120) }, controller.signal, TITLE_TIMEOUT_MS)
         title = typeof result?.title === 'string' ? result.title.trim() : ''
       } else {
         // The raw request leaves output limits to the selected provider's protocol defaults.

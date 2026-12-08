@@ -3612,7 +3612,7 @@
       "credits": "點數",
       "cost": "上游成本"
     },
-    "search": "搜尋使用者或模型",
+    "search": "搜尋使用者、模型或對話標題",
     "allModels": "全部模型",
     "status": {
       "all": "全部狀態",
@@ -3644,6 +3644,8 @@
     "stream": "串流",
     "yes": "是",
     "no": "否",
-    "error": "錯誤訊息"
+    "error": "錯誤訊息",
+    "sessionTitle": "工作對話標題",
+    "sessionId": "工作工作階段 ID"
   }
 }

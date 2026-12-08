@@ -615,6 +615,22 @@ func Migrate(db *sql.DB) error {
 	} {
 		_, _ = db.Exec(ddl)
 	}
+	for _, table := range []string{"usage_logs", "work_usage_logs"} {
+		for _, column := range []string{"work_session_id", "work_session_title"} {
+			optional := ""
+			if usePostgres {
+				optional = "IF NOT EXISTS "
+			}
+			if _, err := db.Exec("ALTER TABLE " + table + " ADD COLUMN " + optional + column + " TEXT NOT NULL DEFAULT ''"); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+				return fmt.Errorf("add %s.%s: %w", table, column, err)
+			}
+		}
+	}
+	for _, table := range []string{"usage_logs", "work_usage_logs"} {
+		if _, err := db.Exec("CREATE INDEX IF NOT EXISTS idx_" + table + "_work_session ON " + table + "(user_id, work_session_id)"); err != nil {
+			return err
+		}
+	}
 	if err := backfillModelChannelConfiguration(context.Background(), db); err != nil {
 		return fmt.Errorf("backfill model channel configuration: %w", err)
 	}

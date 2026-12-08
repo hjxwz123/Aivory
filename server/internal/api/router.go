@@ -592,6 +592,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("DELETE", "/api/admin/work/channels/:id", requireAdmin(d, deleteWorkChannelAdmin))
 	mux.handle("GET", "/api/admin/work/models", requireAdmin(d, listWorkModelsAdmin))
 	mux.handle("POST", "/api/admin/work/models", requireAdmin(d, createWorkModelAdmin))
+	mux.handle("PATCH", "/api/admin/work/models/reorder", requireAdmin(d, reorderWorkModelsAdmin))
 	mux.handle("PATCH", "/api/admin/work/models/:id", requireAdmin(d, updateWorkModelAdmin))
 	mux.handle("DELETE", "/api/admin/work/models/:id", requireAdmin(d, deleteWorkModelAdmin))
 	mux.handle("GET", "/api/admin/work/usage", requireAdmin(d, workUsageAdmin))

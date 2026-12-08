@@ -417,6 +417,8 @@ export default function AdminUsage() {
                               {t('usage.aippt.tag', { defaultValue: 'PPT' })} · {aipptEventLabel(r.aippt.event)}
                             </span>
                           </button>
+                        ) : r.work_session_id ? (
+                          <span className="min-w-0 truncate text-[var(--color-fg-muted)]" title={r.work_session_id}>{r.work_session_title || r.work_session_id}</span>
                         ) : r.conversation_deleted ? (
                           <span className="min-w-0 truncate text-[var(--color-fg-faint)] italic">
                             {t('usage.conversationDeleted', { defaultValue: 'Deleted' })}
@@ -569,6 +571,12 @@ export default function AdminUsage() {
               <DetailItem label={t('usage.detail.fallback', { defaultValue: 'Fallback channel' })} value={selectedRecord?.fallback ? t('common.yes', { defaultValue: 'Yes' }) : t('common.no', { defaultValue: 'No' })} />
               {selectedRecord?.ttft_fallback_model ? <DetailItem label={t('usage.ttftFallbackShort', { defaultValue: 'Timeout fallback' })} value={selectedRecord.ttft_fallback_model} /> : null}
             </dl>
+            {selectedRecord?.work_session_id && (
+              <div className="space-y-2">
+                <DetailItem label={t('workUsage.sessionTitle')} value={selectedRecord.work_session_title || '—'} />
+                <DetailItem label={t('workUsage.sessionId')} value={selectedRecord.work_session_id} />
+              </div>
+            )}
             {selectedRecord?.conversation_id ? (
               <div>
                 <h3 className="mb-1 text-[12px] font-medium text-[var(--color-fg-subtle)]">{t('usage.table.conversation', { defaultValue: 'Conversation' })}</h3>

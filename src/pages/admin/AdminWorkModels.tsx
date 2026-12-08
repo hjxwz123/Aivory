@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Brain, Clock, Cpu, Image as ImageIcon, KeyRound, Layers, Pencil, Pin, Plus, Trash2, X } from '@/components/icons'
 import { ApiError } from '@/api/client'
 import {
   WORK_MODEL_APIS, WORK_THINKING_LEVELS,
   createAdminWorkChannel, createAdminWorkModel, deleteAdminWorkChannel, deleteAdminWorkModel,
-  listAdminWorkChannels, listAdminWorkModels, updateAdminWorkChannel, updateAdminWorkModel,
+  listAdminWorkChannels, listAdminWorkModels, reorderAdminWorkModels, updateAdminWorkChannel, updateAdminWorkModel,
   type ApiWorkChannel, type ApiWorkChannelInput, type ApiWorkModel, type ApiWorkModelBinding, type ApiWorkModelInput,
   type WorkModelAPI, type WorkModelThinkingLevel, type WorkPrice, type WorkPricePeriod,
 } from '@/api/work-models'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
+import { AdminSortableList } from '@/components/admin/AdminSortableList'
 import { AdminTable } from '@/components/admin/AdminTable'
 import { IconUploader } from '@/components/admin/icon-uploader'
 import { ModelIcon } from '@/components/chat/model-icon'
@@ -131,6 +132,7 @@ export default function AdminWorkModels() {
   const { t } = useTranslation(['admin', 'common'])
   const [tab, setTab] = useState<Tab>('models')
   const [models, setModels] = useState<ApiWorkModel[]>([])
+  const orderQueue = useRef(Promise.resolve())
   const [channels, setChannels] = useState<ApiWorkChannel[]>([])
   const [ratio, setRatio] = useState(0)
   const [zone, setZone] = useState('')
@@ -162,6 +164,14 @@ export default function AdminWorkModels() {
 
   const refreshChannels = async () => {
     try { setChannels(await listAdminWorkChannels()) } catch { /* the next load corrects counts */ }
+  }
+
+  const ordered = (rows: ApiWorkModel[]) => rows.map((row, sort_order) => ({ ...row, sort_order }))
+  const persistOrder = (next: ApiWorkModel[]) => {
+    orderQueue.current = orderQueue.current.then(async () => {
+      try { await reorderAdminWorkModels(next.map((row) => row.id)) }
+      catch (error) { toast.error(errorText(t, error)); await load() }
+    })
   }
 
   const saveModel = async () => {
@@ -248,7 +258,7 @@ export default function AdminWorkModels() {
 
   const ready = !loading && !loadFailed
   const create = () => tab === 'models'
-    ? setModelEditor({ row: null, draft: modelDraft(null, channels) })
+    ? setModelEditor({ row: null, draft: { ...modelDraft(null, channels), sort_order: Math.max(-1, ...models.map((row) => row.sort_order)) + 1 } })
     : setChannelEditor({ row: null, draft: channelDraft(null) })
 
   return (
@@ -289,10 +299,14 @@ export default function AdminWorkModels() {
               description={channels.length ? t('admin:workModels.emptyModelsBody') : t('admin:workModels.emptyNeedsChannel')}
               action={channels.length ? undefined : <Button size="sm" variant="secondary" onClick={() => { setTab('channels'); setChannelEditor({ row: null, draft: channelDraft(null) }) }}>{t('admin:workModels.newChannel')}</Button>} />
           ) : (
-            <AdminTable
+            <AdminSortableList
               items={models}
-              rowKey={(row) => row.id}
-              label={t('admin:workModels.tabs.models')}
+              onItemsChange={(next) => setModels(ordered(next))}
+              onOrderCommit={persistOrder}
+              dragHandleLabel={t('admin:common.dragHandle')}
+              moveUpLabel={t('admin:common.moveUp')}
+              moveDownLabel={t('admin:common.moveDown')}
+              tableLabel={t('admin:workModels.tabs.models')}
               columns={[
                 { id: 'model', header: t('admin:workModels.fields.model'), width: 250, render: (row) => (
                   <div className="flex min-w-0 items-center gap-2.5">

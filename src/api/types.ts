@@ -2121,6 +2121,8 @@ export interface ApiUsageRecord {
   user_email: string
   conversation_id: string
   conversation_title: string
+  work_session_id?: string
+  work_session_title?: string
   /** True when the row's conversation was deleted — show "deleted", not the id. */
   conversation_deleted: boolean
   model_id: string

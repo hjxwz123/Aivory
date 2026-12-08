@@ -552,3 +552,18 @@ func myWorkUsageHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"records": rows, "totals": totals, "total": totals.Requests})
 }
+
+func reorderWorkModelsAdmin(d Deps, w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IDs []string `json:"ids"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, errInvalidInput)
+		return
+	}
+	if err := store.ReorderWorkModels(r.Context(), d.DB, body.IDs); err != nil {
+		writeWorkStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}

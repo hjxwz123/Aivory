@@ -51,6 +51,15 @@ type DeviceSession struct {
 	View string `json:"-"`
 }
 
+// EnsureDeviceSession makes a newly acknowledged task immediately readable,
+// including with older clients that acknowledge before uploading their mirror.
+// A mirror already uploaded by a newer client must never be overwritten.
+func EnsureDeviceSession(ctx context.Context, db *sql.DB, userID, deviceID, id, title string) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO device_work_sessions(user_id,device_id,id,title,workspace,scratch,running,message_count,modified_at)
+ VALUES(?,?,?,?,'',1,1,1,?) ON CONFLICT(user_id,device_id,id) DO NOTHING`, userID, deviceID, id, title, time.Now().UnixMilli())
+	return err
+}
+
 // RegisterUserDevice creates or refreshes a device row. A new device beyond
 // MaxUserDevices is refused; an existing one is always updated.
 func RegisterUserDevice(ctx context.Context, db *sql.DB, userID, id, name, platform, appVersion string) (UserDevice, error) {

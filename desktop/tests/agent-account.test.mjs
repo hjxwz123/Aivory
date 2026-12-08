@@ -72,7 +72,7 @@ test('account models go to the server relay with the work key and report credits
     const message = ['aivory/work-proof/v1', timestamp, nonce, req.method, req.url, digest(token ?? ''), digest(body)].join('\0')
     const signed = signature && req.headers['x-aivory-work-body-sha256'] === digest(body)
       && verify(null, Buffer.from(message), publicKey, Buffer.from(signature, 'base64url'))
-    requests.push({ url: req.url, auth: req.headers.authorization, key: req.headers['x-api-key'], googleKey: req.headers['x-goog-api-key'], session: req.headers['x-aivory-work-session'], body: parsed, nonce, signed })
+    requests.push({ url: req.url, auth: req.headers.authorization, key: req.headers['x-api-key'], googleKey: req.headers['x-goog-api-key'], session: req.headers['x-aivory-work-session'], title: req.headers['x-aivory-work-title'], body: parsed, nonce, signed })
     if (!signed) {
       res.writeHead(401, { 'content-type': 'application/json' })
       return res.end('{"error":{"message":"No valid work proof"}}')
@@ -153,9 +153,10 @@ test('account models go to the server relay with the work key and report credits
   assert.equal(chatRequest.body.model, 'aivory-chat')
   // Each request names its task so the relay can keep it on one channel.
   assert.equal(chatRequest.session, chat.sessionId)
+  assert.equal(decodeURIComponent(chatRequest.title), 'Hello account')
 
   const title = await host.waitFor(({ event, data }) => event === 'tool.call' && data.name === 'aivory:generate_title')
-  assert.deepEqual(title.data.arguments, { text: 'Hello account' })
+  assert.deepEqual(title.data.arguments, { text: 'Hello account', session_id: chat.sessionId, session_title: 'Hello account' })
   await host.call('tools.respond', { requestId: title.data.requestId, ok: true, result: { title: 'Account greeting' } })
   await host.waitFor(({ event, data }) => event === 'session.state' && data.sessionId === chat.sessionId && data.name === 'Account greeting')
   assert.equal(requests.length, 1)

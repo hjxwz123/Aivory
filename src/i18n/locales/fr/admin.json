@@ -3624,7 +3624,7 @@
       "credits": "Crédits",
       "cost": "Coût amont"
     },
-    "search": "Rechercher un utilisateur ou un modèle",
+    "search": "Rechercher un utilisateur, modèle ou titre",
     "allModels": "Tous les modèles",
     "status": {
       "all": "Tous les statuts",
@@ -3656,6 +3656,8 @@
     "stream": "Flux",
     "yes": "Oui",
     "no": "Non",
-    "error": "Erreur"
+    "error": "Erreur",
+    "sessionTitle": "Conversation de travail",
+    "sessionId": "ID de session de travail"
   }
 }

@@ -553,6 +553,22 @@ func UpdateWorkModel(ctx context.Context, db *sql.DB, model WorkModel) (*WorkMod
 	return saveWorkModel(ctx, db, model, false)
 }
 
+// ReorderWorkModels persists the complete catalog order atomically.
+func ReorderWorkModels(ctx context.Context, db *sql.DB, ids []string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := time.Now().Unix()
+	for i, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE work_models SET sort_order=?, updated_at=? WHERE id=?`, i, now, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func DeleteWorkModel(ctx context.Context, db *sql.DB, id string) error {
 	result, err := db.ExecContext(ctx, `DELETE FROM work_models WHERE id=?`, id)
 	if err != nil {
@@ -758,6 +774,8 @@ func RecordWorkRouteResult(ctx context.Context, db *sql.DB, modelID string, chan
 
 // WorkUsage is one relayed request. Cost is in USD; Credits is what was charged.
 type WorkUsage struct {
+	WorkSessionID    string  `json:"work_session_id,omitempty"`
+	WorkSessionTitle string  `json:"work_session_title,omitempty"`
 	ID               string  `json:"id"`
 	UserID           string  `json:"user_id"`
 	UserEmail        string  `json:"user_email,omitempty"`
@@ -799,11 +817,11 @@ func InsertWorkUsage(ctx context.Context, db *sql.DB, usage WorkUsage) error {
 		usage.CreatedAt = time.Now().Unix()
 	}
 	_, err := db.ExecContext(ctx, `INSERT INTO work_usage_logs(id, user_id, model_id, model, model_label, channel_id, api, input_tokens, output_tokens,
-		cache_read_tokens, cache_write_tokens, cost, credits, status, error, http_status, first_byte_ms, duration_ms, period, stream, estimated, created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		cache_read_tokens, cache_write_tokens, cost, credits, status, error, http_status, first_byte_ms, duration_ms, period, stream, estimated, created_at, work_session_id, work_session_title)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		usage.ID, usage.UserID, usage.ModelID, usage.Model, usage.ModelLabel, usage.ChannelID, usage.API, usage.InputTokens, usage.OutputTokens,
 		usage.CacheReadTokens, usage.CacheWriteTokens, usage.Cost, usage.Credits, usage.Status, usage.Error, usage.HTTPStatus, usage.FirstByteMS,
-		usage.DurationMS, usage.Period, boolInt(usage.Stream), boolInt(usage.Estimated), usage.CreatedAt)
+		usage.DurationMS, usage.Period, boolInt(usage.Stream), boolInt(usage.Estimated), usage.CreatedAt, usage.WorkSessionID, usage.WorkSessionTitle)
 	return err
 }
 
@@ -849,7 +867,7 @@ func ListWorkUsage(ctx context.Context, db *sql.DB, filter WorkUsageFilter) ([]W
 	}
 	if query := strings.TrimSpace(filter.Query); query != "" {
 		like := "%" + strings.ToLower(query) + "%"
-		where, args = append(where, "(lower(u.email) LIKE ? OR lower(u.name) LIKE ? OR lower(l.model) LIKE ?)"), append(args, like, like, like)
+		where, args = append(where, "(lower(u.email) LIKE ? OR lower(u.name) LIKE ? OR lower(l.model) LIKE ? OR lower(l.work_session_title) LIKE ? OR lower(l.work_session_id) LIKE ?)"), append(args, like, like, like, like, like)
 	}
 	if filter.From > 0 {
 		where, args = append(where, "l.created_at>=?"), append(args, filter.From)
@@ -871,7 +889,7 @@ func ListWorkUsage(ctx context.Context, db *sql.DB, filter WorkUsageFilter) ([]W
 	}
 	rows, err := db.QueryContext(ctx, `SELECT l.id, l.user_id, COALESCE(u.email,''), COALESCE(u.name,''), l.model_id, l.model, l.model_label, l.channel_id, COALESCE(c.name,''),
 		l.api, l.input_tokens, l.output_tokens, l.cache_read_tokens, l.cache_write_tokens, l.cost, l.credits, l.status, l.error, l.http_status,
-		l.first_byte_ms, l.duration_ms, l.period, l.stream, l.estimated, l.created_at`+clause+` ORDER BY l.created_at DESC, l.id DESC LIMIT ? OFFSET ?`,
+		l.first_byte_ms, l.duration_ms, l.period, l.stream, l.estimated, l.created_at, l.work_session_id, l.work_session_title`+clause+` ORDER BY l.created_at DESC, l.id DESC LIMIT ? OFFSET ?`,
 		append(args, limit, max(filter.Offset, 0))...)
 	if err != nil {
 		return nil, totals, err
@@ -884,7 +902,7 @@ func ListWorkUsage(ctx context.Context, db *sql.DB, filter WorkUsageFilter) ([]W
 		if err := rows.Scan(&usage.ID, &usage.UserID, &usage.UserEmail, &usage.UserName, &usage.ModelID, &usage.Model, &usage.ModelLabel, &usage.ChannelID,
 			&usage.ChannelName, &usage.API, &usage.InputTokens, &usage.OutputTokens, &usage.CacheReadTokens, &usage.CacheWriteTokens, &usage.Cost,
 			&usage.Credits, &usage.Status, &usage.Error, &usage.HTTPStatus, &usage.FirstByteMS, &usage.DurationMS, &usage.Period, &stream, &estimated,
-			&usage.CreatedAt); err != nil {
+			&usage.CreatedAt, &usage.WorkSessionID, &usage.WorkSessionTitle); err != nil {
 			return nil, totals, err
 		}
 		usage.Stream, usage.Estimated = stream == 1, estimated == 1

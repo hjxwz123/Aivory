@@ -11,14 +11,19 @@
 }
 
 .viewport { min-inline-size: 0; max-inline-size: 100%; }
-.viewport[data-collapsible='true'] {
+.viewport[data-collapsible='true'], .viewport[data-measuring='true'] {
   max-block-size: var(--user-message-full-height);
-  overflow: clip;
+  /* Keep the full text's scrollable overflow inside the disclosure, including
+     during the route/message entrance animation and Safari's clip handling. */
+  overflow: hidden;
+  contain: layout paint;
   --aivory-user-message-fade: 0px;
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--aivory-user-message-fade)), transparent);
   transition: max-block-size var(--duration-slow) var(--ease-out), --aivory-user-message-fade var(--duration-base) ease;
 }
-.viewport[data-collapsed='true'] {
+/* Cap the very first layout too: the optimistic route/view transition must
+   never capture the full height of an as-yet unmeasured long question. */
+.viewport[data-collapsed='true'], .viewport[data-measuring='true'] {
   max-block-size: calc(var(--user-message-preview-lines) * 1lh);
   --aivory-user-message-fade: 1.4lh;
 }

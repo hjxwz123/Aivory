@@ -126,6 +126,20 @@ func TestDevicesMirrorSessionsAndRelayTextOnlyWhileOnline(t *testing.T) {
 		t.Fatal("send did not return after the ack")
 	}
 
+	// The browser follows the acknowledged URL before a legacy desktop has
+	// uploaded its first index/transcript. It must be readable, never a 404.
+	createdParams := map[string]string{"id": deviceID, "sid": "s-new"}
+	if rec := call("owner", "GET", "/api/devices/x/sessions/s-new", createdParams, nil, getDeviceSessionHandler); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"pending":true`) {
+		t.Fatalf("newly acknowledged task missing: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := call("other", "GET", "/api/devices/x/sessions/s-new", createdParams, nil, getDeviceSessionHandler); rec.Code != 404 {
+		t.Fatalf("task leaked to another account: %d", rec.Code)
+	}
+	// Consume the on-demand sync event before the next command assertion.
+	if payload := waitEvent(t, conn.ch, 3*time.Second); !strings.Contains(payload, `"type":"sync"`) {
+		t.Fatalf("expected mirror request: %s", payload)
+	}
+
 	// A device error code is passed through; free text is not.
 	go func() {
 		done <- call("owner", "POST", "/api/devices/x/messages", dev, map[string]string{"session_id": "s-1", "text": "go on"}, sendDeviceMessageHandler)

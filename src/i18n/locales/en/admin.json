@@ -3624,7 +3624,7 @@
       "credits": "Credits",
       "cost": "Upstream cost"
     },
-    "search": "Search users or models",
+    "search": "Search user, model, or conversation title",
     "allModels": "All models",
     "status": {
       "all": "All statuses",
@@ -3656,6 +3656,8 @@
     "stream": "Streamed",
     "yes": "Yes",
     "no": "No",
-    "error": "Error"
+    "error": "Error",
+    "sessionTitle": "Work conversation",
+    "sessionId": "Work session ID"
   }
 }

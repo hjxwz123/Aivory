@@ -699,6 +699,8 @@ CREATE TABLE IF NOT EXISTS work_channel_affinity (
 CREATE INDEX IF NOT EXISTS idx_work_channel_affinity_updated ON work_channel_affinity(updated_at);
 
 CREATE TABLE IF NOT EXISTS work_usage_logs (
+  work_session_id    TEXT NOT NULL DEFAULT '',
+  work_session_title TEXT NOT NULL DEFAULT '',
   id                 TEXT PRIMARY KEY,
   user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   model_id           TEXT NOT NULL DEFAULT '',
@@ -1118,6 +1120,8 @@ CREATE INDEX IF NOT EXISTS idx_tool_logs_status_time ON tool_call_logs(status, c
 CREATE INDEX IF NOT EXISTS idx_tool_logs_user_time ON tool_call_logs(user_id, created_at_ms DESC);
 
 CREATE TABLE IF NOT EXISTS usage_logs (
+  work_session_id    TEXT NOT NULL DEFAULT '',
+  work_session_title TEXT NOT NULL DEFAULT '',
   id                 INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   conversation_id    TEXT,

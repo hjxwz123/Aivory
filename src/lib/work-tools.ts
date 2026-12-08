@@ -215,7 +215,7 @@ async function relay(agent: Bridge, data: { requestId: string; name: string; arg
     if (data.name === 'aivory:generate_title') {
       const result = await api<{ title: string }>('/work/title', {
         method: 'POST',
-        body: { text: args.text, locale: normalizeLanguage(i18n.resolvedLanguage ?? i18n.language) },
+        body: { text: args.text, session_id: args.session_id, session_title: args.session_title, locale: normalizeLanguage(i18n.resolvedLanguage ?? i18n.language) },
         signal: AbortSignal.timeout(32_000),
       })
       await agent.call('tools.respond', { requestId: data.requestId, ok: true, result })

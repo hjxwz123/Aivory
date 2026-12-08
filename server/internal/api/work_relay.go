@@ -14,6 +14,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -508,12 +509,25 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 		ratio := workCreditsPerUSD(d)
 		charge := !workPriceZero(price) && store.CreditBillingApplies(d.DB, user.Role)
 		requestID := store.NewWorkUsageID()
+		sessionID := r.Header.Get("X-Aivory-Work-Session")
+		if !store.ValidWorkSessionKey(sessionID) {
+			sessionID = ""
+		}
+		sessionTitle, _ := url.PathUnescape(r.Header.Get("X-Aivory-Work-Title"))
+		sessionTitle = clipRunes(strings.TrimSpace(sessionTitle), 120)
+		if sessionID == "" {
+			sessionTitle = ""
+		}
 		usage := store.WorkUsage{
 			ID: requestID, UserID: user.ID, ModelID: model.ID, Model: model.Model, ModelLabel: model.Label, API: model.API,
 			Period: periodLabel, Stream: stream, CreatedAt: started.Unix(),
+			WorkSessionID: sessionID, WorkSessionTitle: sessionTitle,
 		}
 		background := func() (context.Context, context.CancelFunc) {
 			return context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Second)
+		}
+		if sessionTitle != "" {
+			_ = store.UpdateWorkSessionTitle(r.Context(), d.DB, user.ID, sessionID, sessionTitle)
 		}
 		var reserved float64
 		if charge {

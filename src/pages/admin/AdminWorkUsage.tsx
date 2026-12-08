@@ -75,6 +75,7 @@ export default function AdminWorkUsage() {
     { id: 'time', header: t('logs.table.time'), width: 140, render: (row) => <span className="whitespace-nowrap text-[12px] text-[var(--color-fg-muted)]">{timeFmt.format(row.created_at * 1000)}</span> },
     { id: 'user', header: t('workUsage.user'), width: 160, render: (row) => <Identity primary={row.user_name || row.user_email || row.user_id} secondary={row.user_name ? row.user_email : ''} /> },
     { id: 'model', header: t('workUsage.model'), width: 170, render: (row) => <Identity primary={row.model_label || row.model} secondary={row.model_label ? row.model : ''} mono /> },
+    { id: 'task', header: t('workUsage.sessionTitle'), width: 200, render: (row) => <Identity primary={row.work_session_title || '—'} secondary={row.work_session_id} mono /> },
     { id: 'channel', header: t('workUsage.channel'), width: 120, render: (row) => <span className="block truncate text-[12px] text-[var(--color-fg-muted)]">{row.channel_name || '—'}</span> },
     { id: 'status', header: t('workUsage.statusHeader'), width: 90, render: statusCell },
     { id: 'tokens', header: t('workUsage.tokens'), width: 180, render: (row) => (
@@ -173,6 +174,8 @@ export default function AdminWorkUsage() {
               <dl className="grid grid-cols-1 gap-x-4 gap-y-4 text-[12px] min-[380px]:grid-cols-2">
                 <DetailItem label={t('logs.table.time')} value={timeFmt.format(selected.created_at * 1000)} />
                 <DetailItem label={t('workUsage.user')} value={selected.user_email || selected.user_id} />
+                <DetailItem label={t('workUsage.sessionTitle')} value={selected.work_session_title || ''} />
+                <DetailItem label={t('workUsage.sessionId')} value={selected.work_session_id || ''} mono />
                 <DetailItem label={t('workUsage.model')} value={selected.model} mono />
                 <DetailItem label={t('workUsage.api')} value={selected.api} mono />
                 <DetailItem label={t('workUsage.channel')} value={selected.channel_name || selected.channel_id || ''} />

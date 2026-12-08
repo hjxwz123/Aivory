@@ -14,7 +14,7 @@ export function createWorkRelayFetch(server, token, signingKey) {
   const key = createPrivateKey(signingKey)
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('Invalid work relay signing key')
   const tokenDigest = sha256(token)
-  return async (input, options, { session } = {}) => {
+  return async (input, options, { session, title } = {}) => {
     const request = new Request(input, options)
     const url = new URL(request.url)
     const gemini = GEMINI_PATH.exec(url.pathname)
@@ -34,7 +34,11 @@ export function createWorkRelayFetch(server, token, signingKey) {
     headers.delete('x-goog-api-key')
     headers.delete('cookie')
     headers.delete('x-aivory-work-session')
-    if (typeof session === 'string' && SESSION.test(session)) headers.set('x-aivory-work-session', session)
+    headers.delete('x-aivory-work-title')
+    if (typeof session === 'string' && SESSION.test(session)) {
+      headers.set('x-aivory-work-session', session)
+      if (typeof title === 'string') headers.set('x-aivory-work-title', encodeURIComponent(Array.from(title.trim()).slice(0, 120).join('')))
+    }
     if (url.pathname.endsWith('/messages')) headers.set('x-api-key', token)
     else headers.set('authorization', `Bearer ${token}`)
     headers.set('x-aivory-work-time', timestamp)

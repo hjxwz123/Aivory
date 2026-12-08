@@ -130,6 +130,8 @@ export interface ApiWorkCatalog {
 }
 
 export interface ApiWorkUsage {
+  work_session_id?: string
+  work_session_title?: string
   id: string
   user_id: string
   user_email?: string
@@ -212,3 +214,5 @@ export const listAdminWorkUsage = (params: WorkUsageQuery) => api<ApiWorkUsagePa
 export const listMyWorkUsage = (params: WorkUsageQuery) => api<ApiWorkUsagePage>(`/me/work-usage${query(params)}`)
 
 export const listWorkCatalog = () => api<ApiWorkCatalog>('/work/models')
+
+export const reorderAdminWorkModels = (ids: string[]) => api<{ ok: true }>('/admin/work/models/reorder', { method: 'PATCH', body: { ids } })

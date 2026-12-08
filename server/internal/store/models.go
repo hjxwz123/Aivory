@@ -715,6 +715,8 @@ type Memory struct {
 
 // UsageLog — §8.3 row.
 type UsageLog struct {
+	WorkSessionID    string  `json:"work_session_id,omitempty"`
+	WorkSessionTitle string  `json:"work_session_title,omitempty"`
 	ID               int64   `json:"id"`
 	UserID           string  `json:"user_id"`
 	ConversationID   string  `json:"conversation_id"`
