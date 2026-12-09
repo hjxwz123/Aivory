@@ -402,10 +402,14 @@ func TestAutomaticRouterReceivesOnlySelectedCandidates(t *testing.T) {
 		t.Fatalf("task requests=%d, want 1", len(provider.taskRequests))
 	}
 	prompt := provider.taskRequests[0].SystemPrompt
-	if !strings.Contains(prompt, "mcp_train_lookup:") {
+	if !strings.Contains(prompt, "- mcp_train_lookup_abc123: Look up train schedules") {
 		t.Fatalf("router did not receive selected MCP tool: %s", prompt)
 	}
-	for _, forbidden := range []string{"aivory_web_search:", "python_execute:", "mcp_paper_search"} {
+	// Retain the broader paper-name guard alongside the exact fixture names.
+	for _, forbidden := range []string{
+		"aivory_web_search:", "python_execute:", "mcp_paper_search",
+		"mcp_paper_search_def456:", "mcp_private_notes_123abc:", "mcp_team_docs_456def:",
+	} {
 		if strings.Contains(prompt, forbidden) {
 			t.Fatalf("router received unselected capability %q: %s", forbidden, prompt)
 		}
