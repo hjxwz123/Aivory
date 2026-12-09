@@ -28,6 +28,8 @@
 
 **一个可以自己部署的 AI 工作空间，个人和团队都能用。** 对话、搜索研究、知识库、文件和团队协作都在一个地方。模型接你自己选择的服务商，数据留在你自己的服务器上。
 
+Aivory 基于 [Apache License 2.0](./LICENSE) 开源。**个人和商业使用都免费，包括在公司内部使用，无需授权码，也不用登记。**
+
 桌面客户端还提供 **「工作」模式**：Agent 可以直接读写你电脑上的项目文件、运行命令，每个任务的对话、改动和结果都留在同一处。它可以使用 Aivory 服务器上的账号模型，也可以不连服务器单独使用。
 
 ![Aivory 产品概览：对话、团队空间、沙箱与管理后台](docs/screenshots/aivory-readme-cover.png)
@@ -248,11 +250,20 @@ docker compose --env-file .env.personal -f docker-compose.personal.yml up -d --n
 | [更新日志](docs/releases) | 各版本的改动 |
 | [在线体验](https://demo.aivorygo.com) | 无需安装，直接试用 |
 
-## 🤝 参与贡献
+## 🏢 谁在使用 Aivory
 
-欢迎提 issue 和 PR。较大的改动请先开 issue 讨论。PR 请说明要解决的问题和用户能看到的效果，并附上改动有效的证据。
+已经有团队在日常工作中使用 Aivory。如果你的团队也在用，欢迎让我们把你们展示在这里和项目网站上。
 
-如果 Aivory 对你有帮助，点个 ⭐ 能让更多人看到它。
+**如何加入展示：** 发邮件至 [support@aivorygo.com](mailto:support@aivorygo.com)，附上：
+
+1. 团队或公司名称，以及网站链接
+2. Logo（SVG 或透明背景的 PNG）
+3. 可选：一句话介绍你们怎么使用 Aivory
+4. 同意我们展示你们名称和 Logo 的确认
+
+加入展示的团队，反馈和功能建议会被优先处理，也可以优先获得技术支持和定制开发服务。是否加入完全自愿，随时可以要求撤下。
+
+<!-- 用户展示：团队书面确认后，在这里添加 Logo。 -->
 
 ## 💼 支持与定制开发
 
@@ -264,6 +275,12 @@ docker compose --env-file .env.personal -f docker-compose.personal.yml up -d --n
 
 对其他人也有帮助的 bug 和功能建议，欢迎直接[提 issue](https://github.com/hjxwz123/Aivory/issues)。
 
+## 🤝 参与贡献
+
+欢迎提 issue 和 PR。较大的改动请先开 issue 讨论。PR 请说明要解决的问题和用户能看到的效果，并附上改动有效的证据。
+
+如果 Aivory 对你有帮助，点个 ⭐ 能让更多人看到它。
+
 ## 🙏 致谢
 
 - **[LINUX DO](https://linux.do)**：感谢 LINUX DO 社区的佬友们。大家的反馈、bug 报告和建议，一个版本接一个版本地塑造了今天的 Aivory。
@@ -272,4 +289,6 @@ docker compose --env-file .env.personal -f docker-compose.personal.yml up -d --n
 
 ## 📄 许可证
 
-[Apache License 2.0](./LICENSE)。第三方声明和源码信息请参阅[分发许可证说明](./licenses/README.md)。
+Aivory 采用 [Apache License 2.0](./LICENSE)。你可以自由使用、修改和分发，包括商业用途，只需保留许可证和版权声明。第三方声明和源码信息请参阅[分发许可证说明](./licenses/README.md)。
+
+**名称与 Logo：** Apache License 不授予 Aivory 名称和 Logo 的使用权（第 6 条）。欢迎说明你的产品“基于 Aivory”或“由 Aivory 驱动”；但未经书面许可，请不要把 Aivory 的名称或 Logo 用作你自己的产品或服务名称，也不要以让人误以为获得官方认可的方式使用。如有疑问，请联系 [support@aivorygo.com](mailto:support@aivorygo.com)。
