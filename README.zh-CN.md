@@ -20,7 +20,8 @@
   <a href="https://docs.aivorygo.com"><strong>产品文档</strong></a> ·
   <a href="https://github.com/hjxwz123/Aivory/releases"><strong>桌面版下载</strong></a> ·
   <a href="#-部署"><strong>快速部署</strong></a> ·
-  <a href="deploy/README.zh-CN.md"><strong>部署指南</strong></a>
+  <a href="deploy/README.zh-CN.md"><strong>部署指南</strong></a> ·
+  <a href="#-支持与定制开发"><strong>获取支持</strong></a>
 </p>
 
 # Aivory
@@ -252,6 +253,16 @@ docker compose --env-file .env.personal -f docker-compose.personal.yml up -d --n
 欢迎提 issue 和 PR。较大的改动请先开 issue 讨论。PR 请说明要解决的问题和用户能看到的效果，并附上改动有效的证据。
 
 如果 Aivory 对你有帮助，点个 ⭐ 能让更多人看到它。
+
+## 💼 支持与定制开发
+
+需要部署或运维方面的帮助，或者想为团队定制功能，请发邮件至 **[support@aivorygo.com](mailto:support@aivorygo.com)**。可以提供：
+
+- **部署与运维：** 私有化部署、版本升级、数据迁移、备份和故障排查。
+- **定制开发：** 新功能开发，对接内部系统和模型服务商，品牌定制，单点登录。
+- **团队落地：** 为你的组织配置工作空间、模型、套餐和权限。
+
+对其他人也有帮助的 bug 和功能建议，欢迎直接[提 issue](https://github.com/hjxwz123/Aivory/issues)。
 
 ## 🙏 致谢
 

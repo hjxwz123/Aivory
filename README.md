@@ -20,7 +20,8 @@
   <a href="https://docs.aivorygo.com"><strong>Documentation</strong></a> ·
   <a href="https://github.com/hjxwz123/Aivory/releases"><strong>Desktop download</strong></a> ·
   <a href="#-deploy"><strong>Deploy</strong></a> ·
-  <a href="deploy/README.md"><strong>Deployment guide</strong></a>
+  <a href="deploy/README.md"><strong>Deployment guide</strong></a> ·
+  <a href="#-support-and-custom-development"><strong>Support</strong></a>
 </p>
 
 # Aivory
@@ -252,6 +253,16 @@ For version-specific deployment, proxy configuration, storage paths, and recover
 Issues and pull requests are welcome. For substantial changes, open an issue before you start. Pull requests should explain the problem being solved, describe the user-facing result, and include evidence that the change works.
 
 If Aivory is useful to you, a ⭐ helps others find it.
+
+## 💼 Support and custom development
+
+Need help deploying or running Aivory, or want features built for your team? Email **[support@aivorygo.com](mailto:support@aivorygo.com)**. We can help with:
+
+- **Deployment and operations:** private deployment, upgrades, migration, backups, and troubleshooting.
+- **Custom development:** features, integrations with your internal systems and model providers, branding, and single sign-on.
+- **Team rollout:** setting up workspaces, models, plans, and permissions for your organization.
+
+For bug reports and feature requests that others can benefit from, please [open an issue](https://github.com/hjxwz123/Aivory/issues) instead.
 
 ## 🙏 Acknowledgements
 
