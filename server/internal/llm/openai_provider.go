@@ -768,7 +768,7 @@ func prepareResponsesReplayItems(items []map[string]any) []map[string]any {
 	}
 	prepared := make([]map[string]any, 0, len(items))
 	for _, item := range items {
-		item = responsesPortableReasoningReplayItem(item)
+		item, _ = responsesPortableReasoningReplayItem(item)
 		if responsesOutputMessageReplayable(item) {
 			prepared = append(prepared, responsesCompletedReplayItem(item))
 			continue
@@ -993,18 +993,18 @@ func openAIResponsesStreamError(event map[string]any) error {
 // one backend, then route the tool continuation to a stricter backend that
 // requires the same thinking payload as reasoning_text. Official stateless
 // responses use encrypted_content, which remains authoritative and untouched.
-func responsesPortableReasoningReplayItem(item map[string]any) map[string]any {
+func responsesPortableReasoningReplayItem(item map[string]any) (map[string]any, bool) {
 	itemType, _ := item["type"].(string)
 	if itemType != "reasoning" || !responsesJSONValueEmpty(item["encrypted_content"]) {
-		return item
+		return item, false
 	}
 	if content, ok := jsonArrayItems(item["content"]); ok && len(content) > 0 {
-		return item
+		return item, false
 	}
 
 	summary, ok := jsonArrayItems(item["summary"])
 	if !ok || len(summary) == 0 {
-		return item
+		return item, false
 	}
 	content := make([]map[string]any, 0, len(summary))
 	for _, rawPart := range summary {
@@ -1019,7 +1019,7 @@ func responsesPortableReasoningReplayItem(item map[string]any) map[string]any {
 		content = append(content, map[string]any{"type": "reasoning_text", "text": text})
 	}
 	if len(content) == 0 {
-		return item
+		return item, false
 	}
 
 	clone := make(map[string]any, len(item)+1)
@@ -1027,7 +1027,45 @@ func responsesPortableReasoningReplayItem(item map[string]any) map[string]any {
 		clone[key] = value
 	}
 	clone["content"] = content
-	return clone
+	return clone, true
+}
+
+// PrepareResponsesReasoningInput applies the same compatibility conversion to
+// a relayed Responses request, preserving the other input items and their order.
+func PrepareResponsesReasoningInput(input json.RawMessage) (json.RawMessage, error) {
+	var items []json.RawMessage
+	if json.Unmarshal(input, &items) != nil {
+		return input, nil
+	}
+	changed := false
+	for i, raw := range items {
+		var kind struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(raw, &kind) != nil || kind.Type != "reasoning" {
+			continue
+		}
+		var item map[string]any
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		if decoder.Decode(&item) != nil {
+			continue
+		}
+		prepared, updated := responsesPortableReasoningReplayItem(item)
+		if !updated {
+			continue
+		}
+		encoded, err := json.Marshal(prepared)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = encoded
+		changed = true
+	}
+	if !changed {
+		return input, nil
+	}
+	return json.Marshal(items)
 }
 
 type responsesOutputMergeStage uint8

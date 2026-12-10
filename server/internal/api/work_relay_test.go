@@ -106,6 +106,20 @@ func startWorkUpstream(t *testing.T) *workUpstream {
 		case "/good/messages":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":100,"output_tokens":20,"cache_read_input_tokens":40,"cache_creation_input_tokens":10}}`)
+		case "/strict/responses":
+			input, _ := body["input"].([]any)
+			var ready bool
+			if len(input) == 6 {
+				item, _ := input[1].(map[string]any)
+				content, _ := item["content"].([]any)
+				ready = len(content) > 0
+			}
+			if !ready {
+				http.Error(w, `{"error":{"message":"The reasoning_text in the thinking mode must be passed back to the API."}}`, http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, `data: {"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":5}}}`+"\n\ndata: [DONE]\n\n")
 		case "/good/responses":
 			if body["stream"] == true {
 				w.Header().Set("Content-Type", "text/event-stream")
@@ -601,6 +615,45 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 			t.Fatalf("failed frame lost reported usage: %+v", row)
 		}
 	}
+
+	t.Run("DeepSeek Responses tool continuation", func(t *testing.T) {
+		strict, err := store.CreateWorkChannel(ctx, db, store.WorkChannel{Name: "Strict Responses", BaseURL: upstream.URL + "/strict", Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.CreateWorkModel(ctx, db, store.WorkModel{
+			Model: "deepseek-flash", Label: "DeepSeek Flash", API: store.WorkAPIResponses, Reasoning: true, Enabled: true,
+			Channels: []store.WorkModelChannel{{ChannelID: strict.ID, UpstreamModel: "provider-flash", Priority: 1, Weight: 1}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		const input = `[
+			{"role":"user","content":"use the tool"},
+			{"type":"reasoning","id":"rs_summary","summary":[{"type":"summary_text","text":"inspect the file"}]},
+			{"type":"reasoning","id":"rs_native","content":[{"type":"reasoning_text","text":"native thinking"}],"summary":[{"type":"summary_text","text":"shorter summary"}]},
+			{"type":"reasoning","id":"rs_encrypted","encrypted_content":"opaque","summary":[{"type":"summary_text","text":"private thinking summary"}]},
+			{"type":"function_call","call_id":"call_1","name":"read","arguments":"{}"},
+			{"type":"function_call_output","call_id":"call_1","output":"file contents"}
+		]`
+		rec := relay("/api/work/v1/responses", `{"model":"deepseek-flash","stream":true,"input":`+input+`}`, map[string]string{"Authorization": "Bearer " + memberKey})
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "response.completed") {
+			t.Fatalf("tool continuation: %d %s", rec.Code, rec.Body.String())
+		}
+		calls := upstream.calls("/strict/responses")
+		if len(calls) != 1 || calls[0]["model"] != "provider-flash" {
+			t.Fatalf("upstream calls = %v", calls)
+		}
+		var original []map[string]any
+		if err := json.Unmarshal([]byte(input), &original); err != nil {
+			t.Fatal(err)
+		}
+		original[1]["content"] = []any{map[string]any{"type": "reasoning_text", "text": "inspect the file"}}
+		want, _ := json.Marshal(original)
+		got, _ := json.Marshal(calls[0]["input"])
+		if string(got) != string(want) {
+			t.Fatalf("replayed input = %s, want %s", got, want)
+		}
+	})
 
 	for _, tc := range []struct{ user, needle, status string }{
 		{"close-at-done", "[DONE]", "ok"},

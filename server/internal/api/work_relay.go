@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"aivory/server/internal/auth"
+	"aivory/server/internal/llm"
 	"aivory/server/internal/requestheaders"
 	"aivory/server/internal/store"
 )
@@ -288,9 +289,8 @@ func settleWorkCredits(ctx context.Context, d Deps, sourceID string, actual, res
 	return debit.Total
 }
 
-// workRequestBody returns the upstream body: the client's fields with the
-// upstream model id, and usage requested on streamed Chat Completions.
-func workRequestBody(fields map[string]json.RawMessage, endpoint, upstreamModel string, stream bool) ([]byte, error) {
+// workRequestBody adapts the client's fields to the upstream model and format.
+func workRequestBody(fields map[string]json.RawMessage, endpoint, modelName, upstreamModel string, stream bool) ([]byte, error) {
 	out := make(map[string]json.RawMessage, len(fields)+1)
 	for key, value := range fields {
 		out[key] = value
@@ -306,7 +306,21 @@ func workRequestBody(fields map[string]json.RawMessage, endpoint, upstreamModel 
 		raw, _ := json.Marshal(options)
 		out["stream_options"] = raw
 	}
+	if input, present := fields["input"]; present && endpoint == workEndpointResponses && (workDeepSeekModel(modelName) || workDeepSeekModel(upstreamModel)) {
+		// Some DeepSeek Responses gateways emit only summary_text but require
+		// reasoning_text when the client returns the tool results.
+		prepared, err := llm.PrepareResponsesReasoningInput(input)
+		if err != nil {
+			return nil, err
+		}
+		out["input"] = prepared
+	}
 	return json.Marshal(out)
+}
+
+func workDeepSeekModel(name string) bool {
+	name = strings.ToLower(name[strings.LastIndexByte(name, '/')+1:])
+	return name == "deepseek" || strings.HasPrefix(name, "deepseek-")
 }
 
 func workRetryable(status int) bool {
@@ -582,7 +596,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			}
 			upstreamBody := body
 			if endpoint != workEndpointGemini {
-				upstreamBody, err = workRequestBody(fields, endpoint, route.UpstreamModel, stream)
+				upstreamBody, err = workRequestBody(fields, endpoint, model.Model, route.UpstreamModel, stream)
 				if err != nil {
 					lastError, clientError = err.Error(), err.Error()
 					break
