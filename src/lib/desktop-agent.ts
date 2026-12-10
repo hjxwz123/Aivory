@@ -143,6 +143,8 @@ export interface WorkMessage {
   role: 'user' | 'assistant' | 'tool' | 'notice'
   timestamp: string
   blocks: WorkBlock[]
+  /** This user message was added to a task already running. */
+  steering?: boolean
   /** Notices: a compaction, an extension command the user ran, or an extension's message (`source` is its type). */
   kind?: 'compaction' | 'custom' | 'command' | 'restore'
   source?: string
@@ -539,6 +541,7 @@ export interface WorkMessageBranches {
 export interface WorkInterruptedTurn {
   userId: string
   status: 'aborted' | 'error'
+  resumable?: boolean
   error?: string | null
   tools?: WorkStreamTool[]
 }

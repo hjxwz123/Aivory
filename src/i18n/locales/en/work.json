@@ -135,6 +135,8 @@
     "imagePlaceholder": "[image]",
     "redacted": "Thinking hidden",
     "retryRequest": "Retry request",
+    "resumeTask": "Resume task",
+    "addedInstruction": "Added instruction",
     "editAndSend": "Edit and resend",
     "log": {
       "thinking": "Thinking…",

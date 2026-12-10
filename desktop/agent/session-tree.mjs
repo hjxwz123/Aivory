@@ -4,6 +4,7 @@ import path from 'node:path'
 export const REQUEST_ENTRY = 'aivory.request'
 export const OUTCOME_ENTRY = 'aivory.outcome'
 export const SELECTION_ENTRY = 'aivory.selection'
+export const COMMAND_ENTRY = 'aivory.command'
 
 export function isUser(entry) {
   return entry?.type === 'message' && entry.message.role === 'user'
@@ -19,21 +20,39 @@ function logicalParent(parent, byId) {
   return entry?.id ?? null
 }
 
-export function userBranches(manager, branch = manager.getBranch()) {
-  const entries = manager.getEntries()
+/** Recover which user messages were delivered inside a request, including legacy retries of them. */
+export function userMessageGroups(entries, branch) {
   const byId = new Map(entries.map((entry) => [entry.id, entry]))
+  const hasRequestUser = new Map()
   const groups = new Map()
   for (const entry of entries) {
-    if (!isUser(entry)) continue
-    const parent = logicalParent(entry.parentId, byId)
-    let siblings = groups.get(parent)
-    if (!siblings) groups.set(parent, siblings = [])
-    siblings.push(entry.id)
+    let hasUser = hasRequestUser.get(entry.parentId)
+    if (entry.type === 'custom') {
+      if (entry.customType === REQUEST_ENTRY) hasUser = Boolean(entry.data?.resumeUserId)
+      else if (entry.customType === OUTCOME_ENTRY || entry.customType === COMMAND_ENTRY) hasUser = undefined
+    }
+    if (isUser(entry)) {
+      const parent = logicalParent(entry.parentId, byId)
+      let group = groups.get(parent)
+      if (!group) groups.set(parent, group = { siblings: [], steering: false })
+      group.siblings.push(entry.id)
+      // Editing or retrying a steering message can put a fresh request entry
+      // before its replacement. Its siblings identify it as the same input.
+      if (hasUser) group.steering = true
+      if (hasUser !== undefined) hasUser = true
+    }
+    if (hasUser !== undefined) hasRequestUser.set(entry.id, hasUser)
   }
-  return Object.fromEntries(branch.filter(isUser).flatMap((entry) => {
-    const siblings = groups.get(logicalParent(entry.parentId, byId))
-    return siblings.length > 1 ? [[entry.id, { siblings, index: siblings.indexOf(entry.id) }]] : []
-  }))
+  const branches = []
+  const steering = new Set()
+  for (const entry of branch) {
+    if (!isUser(entry)) continue
+    const group = groups.get(logicalParent(entry.parentId, byId))
+    if (!group) continue
+    if (group.steering) steering.add(entry.id)
+    if (group.siblings.length > 1) branches.push([entry.id, { siblings: group.siblings, index: group.siblings.indexOf(entry.id) }])
+  }
+  return { branches: Object.fromEntries(branches), steering }
 }
 
 export function latestDescendant(manager, rootId) {
@@ -79,40 +98,53 @@ export function persistSessionNow(manager) {
 
 /** The text of the branch's last request, for naming a task whose first turn has not started. */
 export function lastRequestText(entries) {
-  const request = entries.findLast((entry) => entry.type === 'custom' && entry.customType === REQUEST_ENTRY)
+  const request = entries.findLast((entry) => entry.type === 'custom' && entry.customType === REQUEST_ENTRY && !entry.data?.resumeUserId)
   return typeof request?.data?.text === 'string' ? request.data.text : ''
 }
 
 /**
- * A turn the app closed in the middle of: the last request has no reply and no
- * outcome. Returns what to record so it shows as stopped and can be retried:
- * the user message when Pi had not written it yet, and the outcome.
+ * A turn the app closed before a final reply or an outcome was written.
+ * Returns the request and the user message to which the stop belongs.
  */
 export function unfinishedTurn(branch) {
   const requestIndex = branch.findLastIndex((entry) => entry.type === 'custom' && entry.customType === REQUEST_ENTRY)
   if (requestIndex < 0) return null
+  const request = branch[requestIndex].data ?? {}
   const after = branch.slice(requestIndex + 1)
-  const user = after.find(isUser)
-  if (!user && after.some(isVisibleMessage)) return null
-  if (user) {
-    const rest = after.slice(after.indexOf(user) + 1)
-    if (rest.some((entry) => entry.type === 'message' && entry.message.role === 'assistant')) return null
-    if (rest.some((entry) => entry.type === 'custom' && entry.customType === OUTCOME_ENTRY && entry.data?.userId === user.id)) return null
-  }
-  return { request: branch[requestIndex].data ?? {}, userId: user?.id ?? null }
+  const lastUser = after.findLastIndex(isUser)
+  const userId = after[lastUser]?.id ?? request.resumeUserId ?? null
+  if (!userId && after.some(isVisibleMessage)) return null
+  const rest = after.slice(lastUser + 1)
+  if (rest.some((entry) => entry.type === 'custom' && entry.customType === OUTCOME_ENTRY && entry.data?.userId === userId)) return null
+  const assistant = rest.findLast((entry) => entry.type === 'message' && entry.message.role === 'assistant')
+  if (assistant && assistant.message.stopReason !== 'toolUse') return null
+  return { request, userId }
 }
 
 export function interruptedTurn(branch) {
   const index = branch.findLastIndex(isUser)
   if (index < 0) return null
   const userId = branch[index].id
-  for (let i = branch.length - 1; i > index; i--) {
-    const entry = branch[i]
-    if (entry.type === 'custom' && entry.customType === OUTCOME_ENTRY && entry.data?.userId === userId) return entry.data
-  }
-  const assistant = branch.slice(index + 1).findLast((entry) => entry.type === 'message' && entry.message.role === 'assistant')?.message
-  if (!['aborted', 'error'].includes(assistant?.stopReason)) return null
-  return { userId, status: assistant.stopReason }
+  const after = branch.slice(index + 1)
+  const latest = after.findLast((entry) =>
+    (entry.type === 'custom' && entry.customType === OUTCOME_ENTRY && entry.data?.userId === userId)
+    || (entry.type === 'message' && entry.message.role === 'assistant'))
+  const status = latest?.type === 'custom' ? latest.data.status : latest?.message.stopReason
+  if (status !== 'aborted' && status !== 'error') return null
+
+  // A steered message can land after an earlier tool round in the same run.
+  // Include progress since the original request, through any previous retries.
+  const requestIndex = branch.slice(0, index).findLastIndex((entry) =>
+    entry.type === 'custom' && entry.customType === REQUEST_ENTRY && !entry.data?.resumeUserId)
+  const progress = branch.slice((requestIndex >= 0 ? requestIndex : index) + 1).some((entry) => {
+    if (entry.type !== 'message') return false
+    const { role, content, stopReason } = entry.message
+    return role === 'toolResult' || (role === 'assistant' && Array.isArray(content)
+      && content.some((block) => (block.type === 'text' && block.text?.trim())
+        || (block.type === 'toolCall' && stopReason === 'toolUse')))
+  })
+  const result = latest.type === 'custom' ? latest.data : { userId, status }
+  return progress ? { ...result, resumable: true } : result
 }
 
 const MAX_RUN_MS = 12 * 60 * 60 * 1000

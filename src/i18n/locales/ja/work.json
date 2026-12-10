@@ -134,6 +134,8 @@
     "imagePlaceholder": "[画像]",
     "redacted": "思考内容は非表示です",
     "retryRequest": "リクエストを再試行",
+    "resumeTask": "タスクを再開",
+    "addedInstruction": "追加の指示",
     "editAndSend": "編集して再送信",
     "log": {
       "thinking": "考え中…",

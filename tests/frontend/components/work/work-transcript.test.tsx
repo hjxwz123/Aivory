@@ -264,6 +264,50 @@ describe('work transcript', () => {
     expect(alert?.querySelector('details > p')?.textContent).toBe(raw)
   })
 
+  it('offers to resume a task with progress and keeps its tool output visible while resuming', async () => {
+    const failed = { ...base.messages[3], stopReason: 'error', error: 'provider unavailable' }
+    const view: WorkSessionView = {
+      ...base, messages: [...base.messages.slice(0, 3), failed],
+      retry: { userId: 'u', status: 'error', resumable: true, error: failed.error },
+    }
+    const onRetry = vi.fn()
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: view.stream, onRetry })))
+    const resume = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'session.resumeTask')
+    expect(resume).toBeDefined()
+    await act(async () => resume?.click())
+    expect(onRetry).toHaveBeenCalledOnce()
+    await act(async () => root.render(createElement(WorkTranscript, { view: { ...view, running: true, retry: null }, stream: view.stream, onRetry })))
+    expect(container.querySelector('[data-work-tool="read"]')?.getAttribute('data-state')).toBe('done')
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('groups added instructions with the original task and leaves later requests in separate turns', async () => {
+    const added = { ...base.messages[0], id: 'steered', steering: true, blocks: [{ kind: 'text' as const, text: 'Include the file name' }] }
+    const view: WorkSessionView = {
+      ...base, messages: [...base.messages.slice(0, 3), added, base.messages[3]],
+      branches: { [added.id]: { siblings: ['older', added.id], index: 1 } },
+      retry: { userId: added.id, status: 'error', resumable: true },
+    }
+    const onRetry = vi.fn()
+    const onSwitchBranch = vi.fn()
+    const render = (next: WorkSessionView) => act(async () => root.render(createElement(WorkTranscript, { view: next, stream: next.stream, onRetry, onSwitchBranch })))
+    await render(view)
+    const [task] = container.querySelectorAll('[data-work-turn]')
+    expect(container.querySelectorAll('[data-work-turn]')).toHaveLength(1)
+    const instruction = task.querySelector('[data-work-added-instruction]')!
+    expect(instruction.textContent).toContain('Include the file name')
+    expect(instruction.textContent).toContain('work:session.addedInstruction')
+    await act(async () => instruction.querySelector<HTMLButtonElement>('[aria-label="chat:actions.prevBranch"]')?.click())
+    expect(onSwitchBranch).toHaveBeenCalledWith('older')
+    expect(task.querySelectorAll('[data-work-reply-footer]')).toHaveLength(1)
+    const resume = Array.from(task.querySelectorAll('button')).find((button) => button.textContent === 'session.resumeTask')
+    await act(async () => resume?.click())
+    expect(onRetry).toHaveBeenCalledOnce()
+
+    await render({ ...view, retry: null, messages: [...view.messages, { ...base.messages[0], id: 'next' }] })
+    expect(container.querySelectorAll('[data-work-turn]')).toHaveLength(2)
+  })
+
   it('forks from one of the user\'s messages, but not while the agent works', async () => {
     const onFork = vi.fn()
     await act(async () => root.render(createElement(WorkTranscript, { view: base, stream: base.stream, onFork })))

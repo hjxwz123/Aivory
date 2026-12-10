@@ -13,6 +13,8 @@ export interface WorkTurn {
   user: WorkMessage | null
   /** An extension command the user ran (a turn of its own, without a model reply). */
   command?: WorkMessage
+  additions: WorkMessage[]
+  assistantsBeforeAddition?: number
   assistants: WorkMessage[]
   results: Record<string, WorkMessage>
   notices: WorkMessage[]
@@ -26,7 +28,7 @@ export interface WorkTurn {
 export function visibleTodo(messages: readonly WorkMessage[], running: boolean): WorkTodo | null {
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]
-    if (message.role === 'user') {
+    if (message.role === 'user' && !message.steering) {
       // Older lists only show while unfinished.
       for (let older = index - 1; older >= 0; older--) {
         const todo = messages[older].role === 'tool' && !messages[older].isError ? messages[older].todo : undefined
@@ -49,17 +51,22 @@ export function buildTurns(messages: WorkMessage[]): WorkTurn[] {
   let current: WorkTurn | null = null
   for (const message of messages) {
     if (message.role === 'user') {
-      current = { key: message.id, user: message, assistants: [], results: {}, notices: [] }
+      if (message.steering && current?.user) {
+        current.additions.push(message)
+        current.assistantsBeforeAddition = current.assistants.length
+        continue
+      }
+      current = { key: message.id, user: message, additions: [], assistants: [], results: {}, notices: [] }
       turns.push(current)
       continue
     }
     if (message.role === 'notice' && message.kind === 'command') {
-      current = { key: message.id, user: null, command: message, assistants: [], results: {}, notices: [] }
+      current = { key: message.id, user: null, command: message, additions: [], assistants: [], results: {}, notices: [] }
       turns.push(current)
       continue
     }
     if (!current) {
-      current = { key: `lead-${message.id}`, user: null, assistants: [], results: {}, notices: [] }
+      current = { key: `lead-${message.id}`, user: null, additions: [], assistants: [], results: {}, notices: [] }
       turns.push(current)
     }
     if (message.role === 'assistant') current.assistants.push(message)
@@ -81,7 +88,7 @@ export type WorkStep =
 export function splitTurn(turn: WorkTurn, live: WorkMessage | null): { steps: WorkStep[]; answer: WorkMessage | null } {
   const assistants = live ? [...turn.assistants, live] : turn.assistants
   const last = assistants.at(-1)
-  const answer = last && !last.blocks.some((block) => block.kind === 'toolCall') ? last : null
+  const answer = last && assistants.length > (turn.assistantsBeforeAddition ?? 0) && !last.blocks.some((block) => block.kind === 'toolCall') ? last : null
   const steps: WorkStep[] = []
   for (const message of assistants) {
     message.blocks.forEach((block, index) => {

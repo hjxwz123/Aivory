@@ -764,6 +764,79 @@ test('aborted and failed requests are replayable after reopening, and edited tur
   assert.deepEqual(received.at(-1).messages.at(-1).content, [{ type: 'text', text: 'Edited question' }])
 })
 
+test('retry resumes a failed task after reopening and keeps its completed tool results', { timeout: 20_000 }, async (t) => {
+  const requests = []
+  const server = http.createServer(async (req, res) => {
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    const { messages } = JSON.parse(raw)
+    requests.push(messages)
+    if (requests.length === 2 || requests.length === 3) {
+      res.writeHead(400, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: { message: `Synthetic provider error ${requests.length}` } }))
+      return
+    }
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    const send = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({
+      id: 'reply', object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }],
+    })}\n\n`)
+    if (requests.length === 1) {
+      send({ role: 'assistant', content: 'Writing the draft.' })
+      send({ tool_calls: [{ index: 0, id: 'call_write', type: 'function', function: { name: 'write', arguments: JSON.stringify({ path: 'draft.txt', content: 'first draft' }) } }] })
+      send({}, 'tool_calls')
+    } else {
+      send({ role: 'assistant', content: 'Finished the remaining work.' }, 'stop')
+    }
+    res.end('data: [DONE]\n\n')
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-continue-'))
+  const host = startHost(agentDir)
+  t.after(() => {
+    host.child.kill()
+    server.closeAllConnections()
+    server.close()
+    rmSync(agentDir, { recursive: true, force: true })
+  })
+  await host.ready
+  await host.call('providers.registerCustom', {
+    id: 'mock', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    apiKey: 'test-key', models: [{ id: 'mock-1' }],
+  })
+  const { sessionId, cwd } = await host.call('sessions.create', { provider: 'mock', modelId: 'mock-1', permission: 'full' })
+  await host.call('sessions.rename', { sessionId, name: 'Continue task test' })
+  const settled = async (match) => (await host.waitFor(({ event, data }) =>
+    event === 'session.view' && data.sessionId === sessionId && !data.running && match(data))).data
+  await host.call('session.prompt', { sessionId, text: 'Write the draft and finish the task' })
+  const failed = await settled((view) => view.retry?.error?.includes('error 2'))
+  const userId = failed.messages[0].id
+  const completedTool = failed.messages.find(({ role }) => role === 'tool')
+  assert.equal(readFileSync(path.join(cwd, 'draft.txt'), 'utf8'), 'first draft')
+  assert.ok(completedTool)
+
+  await host.call('sessions.close', { sessionId })
+  const reopened = await host.call('sessions.open', { sessionId })
+  await host.call('session.retry', { sessionId })
+  const failedAgain = await settled((view) => view.retry?.error?.includes('error 3'))
+  assert.deepEqual(failedAgain.messages.filter(({ role }) => role === 'tool'), [completedTool])
+  assert.equal(failedAgain.retry.userId, userId)
+  assert.equal(reopened.retry.resumable, true)
+  assert.equal(failedAgain.retry.resumable, true)
+  await host.call('session.retry', { sessionId })
+  const finished = await settled((view) => view.messages.at(-1)?.blocks[0]?.text === 'Finished the remaining work.')
+  assert.equal(finished.retry, null)
+  assert.deepEqual(finished.messages.filter(({ role }) => role === 'user').map(({ id }) => id), [userId])
+  assert.deepEqual(finished.messages.filter(({ role }) => role === 'tool'), [completedTool])
+  assert.ok(finished.messages.some(({ blocks }) => blocks.some(({ text }) => text === 'Writing the draft.')))
+  assert.equal(requests.length, 4)
+  for (const messages of requests.slice(2)) {
+    assert.deepEqual(messages.filter(({ role }) => role === 'tool'), requests[1].filter(({ role }) => role === 'tool'))
+    assert.match(JSON.stringify(messages.at(-1).content), /Continue the interrupted task/)
+  }
+  await host.call('sessions.close', { sessionId })
+  assert.equal((await host.call('sessions.open', { sessionId })).retry, null)
+})
+
 function queueRuntime() {
   const queue = { steering: [], followUp: [] }
   const emitted = []
@@ -914,7 +987,7 @@ test('manual compaction reports running, refreshes the view, and can be stopped'
   assert.deepEqual(await host.handle('session.compact', { sessionId }), { ok: true })
 })
 
-test('a message steered during the answer reaches the real SDK as the next turn', { timeout: 20_000 }, async (t) => {
+test('steering reaches the SDK and is projected as an addition in live and reopened transcripts', { timeout: 20_000 }, async (t) => {
   const { server, requests } = mockProvider({ replyDelay: 250 })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-steer-'))
@@ -946,11 +1019,19 @@ test('a message steered during the answer reaches the real SDK as the next turn'
   const finished = await host.waitFor(({ event }) => event === 'session.finished')
   assert.equal(finished.data.status, 'done')
   const view = await host.call('session.get', { sessionId })
-  const users = view.messages.filter(({ role }) => role === 'user').map((message) => message.blocks[0].text)
-  assert.deepEqual(users, ['What is in note.txt?', 'Also mention the file name.'])
+  const users = view.messages.filter(({ role }) => role === 'user')
+  assert.deepEqual(users.map((message) => message.blocks[0].text), ['What is in note.txt?', 'Also mention the file name.'])
+  assert.equal(users[0].steering, undefined)
+  assert.equal(users[1].steering, true)
+  assert.equal(host.events.find(({ event, data }) => event === 'session.append' && data.message.blocks[0]?.text === 'Also mention the file name.').data.message.steering, true)
   assert.deepEqual(view.queue, { steering: [], followUp: [] })
   assert.equal(view.running, false)
   assert.ok(JSON.stringify(requests.at(-1).parsed.messages).includes('Also mention the file name.'))
+  await host.call('sessions.close', { sessionId })
+  const snapshot = await host.call('sessions.snapshot', { sessionId })
+  assert.equal(snapshot.messages.find(({ id }) => id === users[1].id).steering, true)
+  const reopened = await host.call('sessions.open', { sessionId })
+  assert.equal(reopened.messages.find(({ id }) => id === users[1].id).steering, true)
 })
 
 test('the agent can ask the user a question in a real SDK run, and work time is tracked', { timeout: 15_000 }, async (t) => {

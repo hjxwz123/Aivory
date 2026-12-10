@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { lastRequestText, OUTCOME_ENTRY, persistSessionNow, REQUEST_ENTRY, unfinishedTurn } from '../agent/session-tree.mjs'
+import { interruptedTurn, lastRequestText, OUTCOME_ENTRY, persistSessionNow, REQUEST_ENTRY, unfinishedTurn } from '../agent/session-tree.mjs'
 import { projectSessionInfo } from '../agent/projection.mjs'
 
 const request = (id, text) => ({ type: 'custom', id, customType: REQUEST_ENTRY, data: { text, images: [] } })
@@ -37,6 +37,19 @@ test('a turn without a reply or outcome is unfinished; replies, outcomes and old
   assert.equal(unfinishedTurn([request('r1', 'Hi'), message('u1', 'user'), outcome('o1', 'u1')]), null)
   assert.equal(unfinishedTurn([message('u0', 'user'), message('a0', 'assistant', 'stop')]), null)
   assert.equal(unfinishedTurn([]), null)
+})
+
+test('closing during a continuation keeps the original user and any saved tool rounds', () => {
+  const branch = [request('r1', 'Hi'), message('u1', 'user'), message('a1', 'assistant', 'toolUse'), message('t1', 'toolResult')]
+  assert.equal(unfinishedTurn(branch).userId, 'u1')
+  branch.push(outcome('o1', 'u1'), { ...request('r2', ''), data: { resumeUserId: 'u1' } })
+  assert.deepEqual(unfinishedTurn(branch), { request: { resumeUserId: 'u1' }, userId: 'u1' })
+  branch.push(message('a2', 'assistant', 'toolUse'), message('t2', 'toolResult'), outcome('o2', 'u1'))
+  assert.equal(unfinishedTurn(branch), null)
+  assert.equal(interruptedTurn(branch).resumable, true)
+  branch.push({ ...request('r3', ''), data: { resumeUserId: 'u1' } }, message('a3', 'assistant', 'stop'))
+  assert.equal(unfinishedTurn(branch), null)
+  assert.equal(interruptedTurn(branch), null)
 })
 
 test('the session list names a task with no messages yet after its request, never Pi\'s placeholder', () => {

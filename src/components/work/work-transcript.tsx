@@ -104,14 +104,15 @@ export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, o
       {turns.map((turn, index) => {
         const last = index === turns.length - 1
         const current = last && view.running
-        const retry = view.retry?.userId === turn.user?.id ? view.retry ?? undefined : undefined
+        const retry = view.retry && (view.retry.userId === turn.user?.id || turn.additions.some(({ id }) => id === view.retry?.userId))
+          ? view.retry : undefined
         const model = turn.assistants.at(-1)?.model ?? ''
         const id = shortModel(model)
         const catalogModel = isAccountModel(model) ? account.get(id) : undefined
         const name = catalogModel?.label || modelNames.get(model) || id
         return <TurnView key={turn.key} turn={turn} live={current ? stream.message : null} running={current} tools={tools}
           modelName={name} modelIcon={catalogModel?.icon}
-          retry={retry} branch={turn.user ? view.branches?.[turn.user.id] : undefined} disabled={view.running || view.readOnly}
+          retry={retry} branches={view.branches} disabled={view.running || view.readOnly}
           onSwitchBranch={onSwitchBranch} onEdit={onEdit} onFork={onFork} onRetry={onRetry} onOpenChanges={onOpenChanges}
           onRequestRewind={canRewind ? setRewinding : undefined} onUndoRewind={onUndoRewind}
           imageScope={view.sessionId} onLoadImage={onLoadImage} onLoadFile={onLoadFile} />
@@ -128,7 +129,7 @@ interface TurnProps {
   modelIcon?: string
   tools: Record<string, WorkStreamTool>
   retry?: WorkInterruptedTurn
-  branch?: WorkMessageBranches
+  branches?: WorkSessionView['branches']
   disabled: boolean
   onSwitchBranch?: WorkTranscriptProps['onSwitchBranch']
   onEdit?: WorkTranscriptProps['onEdit']
@@ -143,7 +144,7 @@ interface TurnProps {
   onLoadFile?: LoadWorkFile
 }
 
-const TurnView = memo(function TurnView({ turn, live, running, modelName, modelIcon, tools, retry, branch, disabled, onSwitchBranch, onEdit, onFork, onRetry, onOpenChanges, onRequestRewind, onUndoRewind, imageScope, onLoadImage, onLoadFile }: TurnProps) {
+const TurnView = memo(function TurnView({ turn, live, running, modelName, modelIcon, tools, retry, branches, disabled, onSwitchBranch, onEdit, onFork, onRetry, onOpenChanges, onRequestRewind, onUndoRewind, imageScope, onLoadImage, onLoadFile }: TurnProps) {
   const { t } = useTranslation('work')
   const { steps, answer } = splitTurn(turn, live)
   const last = turn.assistants.at(-1)
@@ -151,7 +152,7 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
   const tokens = usage.tokens
   const answerText = textOf(answer)
   const stopped = !running && (retry?.status === 'aborted' || last?.stopReason === 'aborted')
-  const error = retry?.error || last?.error
+  const error = running ? null : retry?.error || last?.error
   const toolOf = (block: WorkBlock) => block.toolCallId ? tools[block.toolCallId] ?? retry?.tools?.find(({ toolCallId }) => toolCallId === block.toolCallId) : undefined
   const elapsed = useMemo(() => {
     const start = Date.parse(turn.user?.timestamp ?? '')
@@ -164,8 +165,16 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
 
   return (
     <section className="group/turn flex flex-col gap-3" data-work-turn>
-      {turn.user ? <UserBubble message={turn.user} branch={branch} disabled={disabled} onSwitchBranch={onSwitchBranch} onEdit={onEdit} onFork={onFork}
-        onRewind={rewind} imageScope={imageScope} onLoadImage={onLoadImage} /> : null}
+      {turn.user ? (
+        <div className="flex flex-col gap-1">
+          <UserBubble message={turn.user} branch={branches?.[turn.user.id]} disabled={disabled} onSwitchBranch={onSwitchBranch} onEdit={onEdit} onFork={onFork}
+            onRewind={rewind} imageScope={imageScope} onLoadImage={onLoadImage} />
+          {turn.additions.map((message) => (
+            <UserBubble key={message.id} message={message} branch={branches?.[message.id]} disabled={disabled} onSwitchBranch={onSwitchBranch} onEdit={onEdit} onFork={onFork}
+              onRewind={message.checkpoint && onRequestRewind ? () => onRequestRewind(message.id) : undefined} imageScope={imageScope} onLoadImage={onLoadImage} />
+          ))}
+        </div>
+      ) : null}
       {turn.command ? <CommandChip message={turn.command} /> : null}
 
       {steps.length > 0 ? (
@@ -208,7 +217,9 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
             <span className="inline-flex h-6 items-center rounded-full bg-[var(--color-bg-muted)] px-2.5 text-[12px] text-[var(--color-fg-muted)]">{t('session.aborted')}</span>
           )}
           {retry && onRetry && !disabled && (
-            <Button size="xs" variant="secondary" onClick={onRetry} leadingIcon={<RefreshCw size={13} aria-hidden />}>{t('session.retryRequest')}</Button>
+            <Button size="xs" variant="secondary" onClick={onRetry} leadingIcon={<RefreshCw size={13} aria-hidden />}>
+              {t(retry.resumable ? 'session.resumeTask' : 'session.retryRequest')}
+            </Button>
           )}
         </div>
       ) : null}
@@ -876,7 +887,8 @@ function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, onFork,
   }
 
   return (
-    <div className="group/user flex flex-col items-end">
+    <div className="group/user flex flex-col items-end" data-work-added-instruction={message.steering || undefined}>
+      {message.steering && <span className="mb-1 px-1 text-[12px] text-[var(--color-fg-muted)]">{t('work:session.addedInstruction')}</span>}
       {images.length > 0 && (
         <div className="mb-1.5 flex max-w-[85%] flex-wrap justify-end gap-1.5">
           {images.map((image, index) => (
@@ -901,7 +913,10 @@ function UserBubble({ message, branch, disabled, onSwitchBranch, onEdit, onFork,
         </ul>
       )}
       {text && (
-        <div style={continuousRadius(18)} className="w-fit max-w-[85%] whitespace-pre-wrap break-words bg-[var(--color-user-bubble)] px-4 py-2.5 text-[length:var(--text-chat-body)] leading-relaxed text-[var(--color-fg)]">
+        <div style={continuousRadius(message.steering ? 14 : 18)} className={cn(
+          'w-fit max-w-[85%] whitespace-pre-wrap break-words leading-relaxed text-[var(--color-fg)]',
+          message.steering ? 'bg-[var(--color-bg-muted)] px-3 py-2 text-[13.5px]' : 'bg-[var(--color-user-bubble)] px-4 py-2.5 text-[length:var(--text-chat-body)]',
+        )}>
           {text}
         </div>
       )}

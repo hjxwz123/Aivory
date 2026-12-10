@@ -4,8 +4,8 @@
 // transcript always stays in the session file.
 
 import { scriptSummary } from './work-codemode.mjs'
+import { COMMAND_ENTRY, userMessageGroups } from './session-tree.mjs'
 
-export const COMMAND_ENTRY = 'aivory.command'
 const CHECKPOINT_ENTRY = 'aivory.checkpoint'
 const RESTORE_ENTRY = 'aivory.restore'
 const FILE_CHANGES = new Set(['added', 'modified', 'deleted'])
@@ -252,7 +252,7 @@ export function projectEntry(entry) {
  * Entries → transcript. A user message saved with a file checkpoint is marked
  * (it can be rewound to), and a restore that was undone later says so.
  */
-export function projectEntries(entries) {
+export function projectEntries(entries, steering) {
   const out = []
   const undone = new Set((entries ?? []).filter((entry) => entry?.type === 'custom' && entry.customType === RESTORE_ENTRY && typeof entry.data?.undoOf === 'string').map((entry) => entry.data.undoOf))
   let checkpoint = false
@@ -263,11 +263,17 @@ export function projectEntries(entries) {
     }
     const view = projectEntry(entry)
     if (view?.role === 'user' && checkpoint) view.checkpoint = true
+    if (view?.role === 'user' && steering?.has(entry.id)) view.steering = true
     if (view?.kind === 'restore' && undone.has(view.id)) view.restore.undone = true
     if (entry?.type === 'compaction' || (entry?.type === 'message' && ['user', 'assistant', 'toolResult'].includes(entry.message?.role))) checkpoint = false
     if (view) out.push(view)
   }
   return out
+}
+
+export function projectTranscript(manager, branch = manager.getBranch()) {
+  const { branches, steering } = userMessageGroups(manager.getEntries(), branch)
+  return { messages: projectEntries(branch, steering), branches }
 }
 
 /** The session's display title: its explicit name, else the first user text. */

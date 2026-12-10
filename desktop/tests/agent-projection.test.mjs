@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LIMITS, contentBlocks, partialOutput, projectEntries, projectMessage, projectSessionInfo, sessionTitle, toolSummary, truncate } from '../agent/projection.mjs'
+import { LIMITS, contentBlocks, partialOutput, projectEntries, projectMessage, projectSessionInfo, projectTranscript, sessionTitle, toolSummary, truncate } from '../agent/projection.mjs'
+import { OUTCOME_ENTRY, REQUEST_ENTRY } from '../agent/session-tree.mjs'
 
 test('bookkeeping entries and system prompts are left out of the transcript', () => {
   const entries = [
@@ -15,6 +16,22 @@ test('bookkeeping entries and system prompts are left out of the transcript', ()
   const view = projectEntries(entries)
   assert.deepEqual(view.map((message) => [message.id, message.role]), [['d', 'user'], ['e', 'notice']])
   assert.equal(view[1].kind, 'compaction')
+})
+
+test('a legacy retry of an added instruction stays grouped and keeps its branch controls', () => {
+  const custom = (id, parentId, customType) => ({ type: 'custom', id, parentId, customType })
+  const message = (id, parentId, role) => ({ type: 'message', id, parentId, message: { role, content: [] } })
+  const entries = [
+    custom('r1', null, REQUEST_ENTRY), message('u1', 'r1', 'user'), message('a1', 'u1', 'assistant'),
+    message('s1', 'a1', 'user'), custom('o1', 's1', OUTCOME_ENTRY),
+    custom('retry', 'a1', REQUEST_ENTRY), message('s2', 'retry', 'user'), message('a2', 's2', 'assistant'),
+    custom('r2', 'a2', REQUEST_ENTRY), message('u2', 'r2', 'user'),
+  ]
+  const branch = entries.filter(({ id }) => id !== 's1' && id !== 'o1')
+  const view = projectTranscript({ getEntries: () => entries }, branch)
+  assert.deepEqual(view.messages.filter(({ role }) => role === 'user').map(({ id, steering }) => [id, steering]),
+    [['u1', undefined], ['s2', true], ['u2', undefined]])
+  assert.deepEqual(view.branches, { s2: { siblings: ['s1', 's2'], index: 1 } })
 })
 
 test('assistant messages carry text, thinking, tool calls, usage and errors', () => {

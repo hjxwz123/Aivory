@@ -135,6 +135,8 @@
     "imagePlaceholder": "[image]",
     "redacted": "Réflexion masquée",
     "retryRequest": "Relancer la requête",
+    "resumeTask": "Reprendre la tâche",
+    "addedInstruction": "Instruction ajoutée",
     "editAndSend": "Modifier et renvoyer",
     "log": {
       "thinking": "Réflexion…",

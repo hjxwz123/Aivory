@@ -134,6 +134,8 @@
     "imagePlaceholder": "[圖片]",
     "redacted": "思考內容已隱藏",
     "retryRequest": "重試請求",
+    "resumeTask": "繼續任務",
+    "addedInstruction": "追加要求",
     "editAndSend": "編輯並重新傳送",
     "log": {
       "thinking": "正在思考…",

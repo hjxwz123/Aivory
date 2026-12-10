@@ -23,7 +23,7 @@ import { MemoryCredentialStore } from './credential-store.mjs'
 import { ProviderLoginController } from './provider-login.mjs'
 import { TerminalRegistry } from './terminals.mjs'
 import { DEFAULT_PERMISSION, isPermission, ToolPermissions, WORK_TOOLS } from './tool-permissions.mjs'
-import { interruptedTurn, isUser, lastRequestText, latestDescendant, OUTCOME_ENTRY, persistSessionNow, REQUEST_ENTRY, requestForUser, SELECTION_ENTRY, unfinishedTurn, userBranches, workTime } from './session-tree.mjs'
+import { COMMAND_ENTRY, interruptedTurn, isUser, lastRequestText, latestDescendant, OUTCOME_ENTRY, persistSessionNow, REQUEST_ENTRY, requestForUser, SELECTION_ENTRY, unfinishedTurn, userMessageGroups, workTime } from './session-tree.mjs'
 import { ASK_USER_TOOL, askUserTool, UserQuestions } from './ask-user.mjs'
 import { WorkTools } from './work-tools.mjs'
 import { compactionReserve, limitedContextUsage } from './work-compaction.mjs'
@@ -47,7 +47,7 @@ import { handoffRequest, responseText } from './work-handoff.mjs'
 import * as files from './workspace-files.mjs'
 import * as git from './workspace-git.mjs'
 import { mkdir, mkdtemp, realpath, rm, stat, unlink } from 'node:fs/promises'
-import { COMMAND_ENTRY, partialOutput, projectEntries, projectEntry, projectMessage, projectSessionInfo, sessionTitle, subagentView, toolSummary, truncate } from './projection.mjs'
+import { partialOutput, projectEntry, projectMessage, projectSessionInfo, projectTranscript, sessionTitle, subagentView, toolSummary, truncate } from './projection.mjs'
 import { loadWorkSdk } from './sdk-identity.mjs'
 import { createWorkRelayFetch, streamGeminiAlias } from './work-relay.mjs'
 
@@ -76,6 +76,7 @@ const isMcpTool = (name) => name.startsWith('mcp__') || MCP_RESOURCE_TOOLS.inclu
 const MAX_COMMANDS = 60
 const NO_EXTENSIONS = Object.freeze({ enabled: false, loaded: [], pending: [], errors: [] })
 const NO_EXTENSION_UI = Object.freeze({ statuses: [], widgets: [] })
+const RESUME_PROMPT = 'Continue the interrupted task from the next unfinished step, using the existing conversation and tool results. Do not repeat completed actions. Check the current state before retrying any action whose result is missing.'
 
 export class HostError extends Error {
   constructor(code, message) {
@@ -915,7 +916,7 @@ export class AgentHost {
     if (!(await isDirectory(known.cwd))) {
       // The project folder moved or was deleted: show the transcript read-only.
       const manager = this.sdk.SessionManager.open(file, this.sessionDir)
-      const messages = projectEntries(manager.getBranch())
+      const { messages } = projectTranscript(manager)
       return {
         sessionId, path: file, cwd: known.cwd, name: sessionTitle(manager.getSessionName(), messages),
         model: null, thinkingLevel: null, thinkingLevels: ['off'], running: false, contextUsage: null,
@@ -958,14 +959,14 @@ export class AgentHost {
     const known = await this.locate(sessionId)
     const manager = this.sdk.SessionManager.open(await this.insideSessionDir(known.path), this.sessionDir)
     const branch = manager.getBranch()
-    const messages = projectEntries(branch)
+    const { messages, branches } = projectTranscript(manager, branch)
     const missing = !(await isDirectory(known.cwd))
     return {
       sessionId, path: '', cwd: known.cwd, name: sessionTitle(manager.getSessionName(), messages),
       model: null, thinkingLevel: null, thinkingLevels: ['off'], running: false, contextUsage: null,
       scratch: this.isScratch(known.cwd), permission: DEFAULT_PERMISSION, approvals: [], questions: [],
       workMs: workTime(manager.getEntries()), runStartedAt: null,
-      messages, branches: userBranches(manager, branch), retry: interruptedTurn(branch),
+      messages, branches, retry: interruptedTurn(branch),
       stream: emptyStream(), readOnly: missing, notice: missing ? 'cwd_missing' : null,
     }
   }
@@ -1888,9 +1889,30 @@ export class AgentHost {
 
   async retry(rt) {
     this.assertIdle(rt)
-    const interrupted = interruptedTurn(rt.session.sessionManager.getBranch())
+    const manager = rt.session.sessionManager
+    const interrupted = interruptedTurn(manager.getBranch())
     if (!interrupted) throw new HostError('retry_unavailable', 'There is no interrupted request to retry')
-    return this.replay(rt, interrupted.userId)
+    const { userId, resumable } = interrupted
+    if (!resumable) return this.replay(rt, userId)
+
+    const request = requestForUser(manager, manager.getEntry(userId))
+    rt.navigating = true
+    try {
+      await this.restoreRequestModel(rt, request)
+      this.applyToolPermissions(rt)
+    } finally {
+      rt.navigating = false
+    }
+    const reply = this.prompt(rt, '', [], { replaceView: true, attached: request.files ?? [], resumeUserId: userId })
+    return { ...reply, view: this.view(rt) }
+  }
+
+  async restoreRequestModel(rt, request) {
+    if (!request.model) return
+    const model = this.modelRuntime.getModel(request.model.provider, request.model.id)
+    if (!model) throw new HostError('model_not_found', 'The model used in this request is unavailable')
+    if (rt.session.model?.provider !== model.provider || rt.session.model?.id !== model.id) await rt.session.setModel(model)
+    if (THINKING_LEVELS.includes(request.thinkingLevel)) rt.session.setThinkingLevel(request.thinkingLevel)
   }
 
   async replay(rt, userId, { editedText } = {}) {
@@ -1903,12 +1925,7 @@ export class AgentHost {
 
     rt.navigating = true
     try {
-      if (editedText === undefined && request.model) {
-        const model = this.modelRuntime.getModel(request.model.provider, request.model.id)
-        if (!model) throw new HostError('model_not_found', 'The model used in this request is unavailable')
-        if (rt.session.model?.provider !== model.provider || rt.session.model?.id !== model.id) await rt.session.setModel(model)
-        if (THINKING_LEVELS.includes(request.thinkingLevel)) rt.session.setThinkingLevel(request.thinkingLevel)
-      }
+      if (editedText === undefined) await this.restoreRequestModel(rt, request)
       await this.navigate(rt, userId)
     } finally {
       rt.navigating = false
@@ -1917,15 +1934,18 @@ export class AgentHost {
     return { ...reply, view: this.view(rt) }
   }
 
-  prompt(rt, message, images, { replaceView = false, attached = [] } = {}) {
+  prompt(rt, message, images, { replaceView = false, attached = [], resumeUserId } = {}) {
     this.assertIdle(rt)
-    if (!images.length && this.isExtensionCommand(rt, message)) {
+    if (!resumeUserId && !images.length && this.isExtensionCommand(rt, message)) {
       this.recordAttached(rt, attached)
       return this.runCommand(rt, message)
     }
     const manager = rt.session.sessionManager
     const model = rt.session.model
-    const request = { text: message, images, model: modelRef(model), thinkingLevel: rt.session.thinkingLevel }
+    const request = {
+      ...(resumeUserId ? { resumeUserId } : { text: message, images }),
+      model: modelRef(model), thinkingLevel: rt.session.thinkingLevel,
+    }
     if (attached.length) request.files = attached
     const run = { id: manager.appendCustomEntry(REQUEST_ENTRY, request), model, providerConfig: this.custom.get(model?.provider), stopped: false, tools: {}, error: null }
     // The task joins the list now and survives the app closing before the first reply.
@@ -1936,11 +1956,17 @@ export class AgentHost {
     rt.permissions.beginTurn()
     if (attached.length) rt.permissions.allowRead(attached)
     rt.prompting = true
-    run.done = Promise.resolve().then(() => this.refreshContext(rt)).then(() => this.saveCheckpoint(rt, run)).then(() => {
+    run.done = Promise.resolve().then(() => this.refreshContext(rt)).then(async () => {
+      if (!resumeUserId) await this.saveCheckpoint(rt, run)
       // Stopped while the checkpoint was saved: never start the model call (finishRun records the stop).
       if (run.stopped) return
       // A session reload (resources changed, an extension's ctx.reload()) re-reads Pi's settings and drops the override.
       this.applyCompactionLimit(rt)
+      if (resumeUserId) {
+        // Keep the current branch, including the completed tool rounds. Pi
+        // excludes errored assistant messages from the provider transcript.
+        return rt.session.sendCustomMessage({ customType: 'aivory.resume', content: RESUME_PROMPT, display: false }, { triggerTurn: true })
+      }
       return rt.session.prompt(message, {
         images,
         preflightResult: (status) => {
@@ -2118,7 +2144,7 @@ export class AgentHost {
     const status = run.stopped ? 'aborted' : run.error ? 'error' : assistant?.stopReason
     run.status = status === 'aborted' || status === 'error' ? status : 'done'
     if (status === 'aborted' || status === 'error') {
-      let userId = entries.find(isUser)?.id
+      let userId = entries.findLast(isUser)?.id ?? request.resumeUserId
       if (!userId) {
         // Pi's preflight can fail before it appends a user message.
         userId = manager.appendMessage({ role: 'user', timestamp: this.now(), content: [
@@ -2198,7 +2224,7 @@ export class AgentHost {
     const session = rt.session
     const manager = session.sessionManager
     const branch = manager.getBranch()
-    const messages = projectEntries(branch)
+    const { messages, branches } = projectTranscript(manager, branch)
     return {
       ...this.state(rt),
       name: sessionTitle(session.sessionName, messages),
@@ -2207,7 +2233,7 @@ export class AgentHost {
       github: rt.github ? { repo: rt.github } : null,
       scratch: rt.scratch,
       messages,
-      branches: userBranches(manager, branch),
+      branches,
       retry: rt.prompting ? null : interruptedTurn(branch),
       stream: this.streamPayload(rt),
       readOnly: false,
@@ -2268,6 +2294,15 @@ export class AgentHost {
         break
       case 'message_end': {
         const view = projectMessage(event.message, this.entryIdFor(rt, event.message), event.message?.timestamp)
+        if (view?.role === 'user') {
+          const manager = rt.session.sessionManager
+          const stored = manager.getEntry(view.id)
+          // Pi emits message_end before it appends the message to disk.
+          const entry = stored ?? { type: 'message', id: view.id, parentId: manager.getLeafId(), message: event.message }
+          const entries = manager.getEntries()
+          const { steering } = userMessageGroups(stored ? entries : [...entries, entry], [entry])
+          if (steering.has(entry.id)) view.steering = true
+        }
         if (event.message?.role === 'assistant') rt.stream.message = null
         if (view) this.emit('session.append', { sessionId, message: view })
         if (event.message?.role === 'assistant') this.scheduleStream(rt, true)
