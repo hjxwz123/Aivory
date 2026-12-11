@@ -4402,11 +4402,11 @@ func (o *Orchestrator) Run(ctx context.Context, req RunRequest, onEvent func(Sse
 		}
 	}
 	if err != nil {
-		// §6.2 stop-button semantics: when the user (or the kill switch) cancels
-		// the context, the provider returns ctx.Err() — preserve whatever the
-		// provider streamed so far (artifacts + text + tool rounds it managed to
-		// finish before cancel) rather than blanking the message.
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		// §6.2 stop-button semantics: preserve whatever the provider streamed before
+		// cancellation, even if it returns a buffered non-context error. A successful
+		// provider completion still wins over a late Stop.
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+			(ctx.Err() != nil && !providerCompleted) {
 			// The turn context is dead, so DB writes on it would be rejected and
 			// the partial reply would be LOST. Persist on a detached context so a
 			// stop / kill / timeout still saves what the model produced.
