@@ -80,6 +80,7 @@
   },
   "about": {
     "desktopVersion": "桌面應用程式",
+    "buildId": "組建識別碼",
     "checkUpdates": "檢查更新",
     "title": "關於",
     "tagline": "面向個人與團隊的自托管開源 AI 空間",

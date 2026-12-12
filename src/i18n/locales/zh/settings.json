@@ -80,6 +80,7 @@
   },
   "about": {
     "desktopVersion": "桌面应用",
+    "buildId": "构建标识",
     "checkUpdates": "检查更新",
     "title": "关于",
     "tagline": "面向个人与团队的自托管开源 AI 空间",

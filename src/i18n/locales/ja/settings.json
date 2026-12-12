@@ -80,6 +80,7 @@
   },
   "about": {
     "desktopVersion": "デスクトップアプリ",
+    "buildId": "ビルド ID",
     "checkUpdates": "更新を確認",
     "title": "について",
     "tagline": "個人とチームのためのセルフホスト型オープンソース AI スペース",

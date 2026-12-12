@@ -80,11 +80,11 @@ export default function About() {
   const desktop = window.aivoryDesktop
   // Local use has no server: no update feed, legal pages or support address.
   const local = isLocalDesktop()
-  const [desktopVersion, setDesktopVersion] = useState<string>()
+  const [desktopInfo, setDesktopInfo] = useState<{ version: string; buildId?: string }>()
   const [checking, setChecking] = useState(false)
   useEffect(() => {
     let active = true
-    void desktop?.getInfo().then((info) => { if (active) setDesktopVersion(info.version) }).catch(() => {})
+    void desktop?.getInfo().then((info) => { if (active) setDesktopInfo(info) }).catch(() => {})
     return () => { active = false }
   }, [desktop])
 
@@ -95,8 +95,13 @@ export default function About() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <TracedLogo size="lg" />
           <span className="shrink-0 rounded-full bg-[var(--color-bg-muted)] px-2.5 py-1 font-mono text-[11px] tabular-nums text-[var(--color-fg-muted)]">
-            v{desktopVersion || APP_VERSION}
+            v{desktopInfo?.version || APP_VERSION}
           </span>
+          {desktopInfo?.buildId && (
+            <span className="inline-flex select-text items-center gap-1.5 text-xs text-[var(--color-fg-muted)]">
+              {t('about.buildId')} <span className="font-mono">{desktopInfo.buildId}</span>
+            </span>
+          )}
         </div>
         <p className="mt-1 text-xs font-medium text-[var(--color-fg-subtle)]">{t('about.tagline')}</p>
         {local ? <LocalUse /> : desktop ? <div className="mt-3 flex items-center gap-3">

@@ -10,6 +10,7 @@ const { UpdateChecker } = require('./updates.cjs')
 const { BrowserAuth } = require('./browser-auth.cjs')
 const { resolveServerConfig, saveServerConfig, readLocalChoice, saveLocalChoice, desktopUserAgent } = require('./server-config.cjs')
 const embeddedServerUrl = require('./server-origin.cjs')
+const { aivoryBuildId } = require('./package.json')
 const { windowChromeOptions, attachWindowChrome } = require('./window-chrome.cjs')
 const { attachCloseToMinimize } = require('./window-lifecycle.cjs')
 const { APP_URL, localAppUrl, createLocalHandler } = require('./local-web.cjs')
@@ -242,7 +243,7 @@ function registerDesktopBridge() {
   let deviceIdentity
   handle('desktop:info', () => {
     deviceIdentity ??= loadDeviceIdentity(app.getPath('userData'))
-    return { version: app.getVersion(), platform: process.platform, deviceId: deviceIdentity.id, deviceName: deviceIdentity.name }
+    return { version: app.getVersion(), buildId: aivoryBuildId, platform: process.platform, deviceId: deviceIdentity.id, deviceName: deviceIdentity.name }
   })
   handle('desktop:browser-login', () => {
     if (!browserAuth) throw new Error('No server is configured')

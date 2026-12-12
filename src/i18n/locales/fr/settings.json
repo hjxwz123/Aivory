@@ -81,6 +81,7 @@
   },
   "about": {
     "desktopVersion": "Application pour ordinateur",
+    "buildId": "Identifiant de compilation",
     "checkUpdates": "Rechercher des mises à jour",
     "title": "À propos",
     "tagline": "Un espace IA auto-hébergé et open source pour les particuliers et les équipes",

@@ -1,4 +1,5 @@
 import { readFile, writeFile, mkdir, copyFile, chmod, cp, readdir, rm } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -77,6 +78,7 @@ export async function prepareApp(outputDir = appDir, { webDir = path.join(deskto
     name: 'aivory-desktop',
     productName: 'Aivory',
     version: rootPackage.version,
+    aivoryBuildId: randomBytes(8).toString('hex'),
     description: 'Aivory desktop client',
     homepage: 'https://github.com/hjxwz123/Aivory',
     author: 'Aivory contributors',

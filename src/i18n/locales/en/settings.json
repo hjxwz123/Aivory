@@ -81,6 +81,7 @@
   },
   "about": {
     "desktopVersion": "Desktop app",
+    "buildId": "Build ID",
     "checkUpdates": "Check for updates",
     "title": "About",
     "tagline": "A self-hosted, open-source AI space for individuals and teams",

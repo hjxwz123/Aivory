@@ -9,7 +9,7 @@ declare global {
       /** Opens the desktop's server settings (builds without a fixed server). */
       openServerSettings?: () => Promise<void>
       /** deviceId/deviceName identify this install on the web's device list. */
-      getInfo: () => Promise<{ version: string; platform: string; deviceId?: string; deviceName?: string }>
+      getInfo: () => Promise<{ version: string; buildId?: string; platform: string; deviceId?: string; deviceName?: string }>
       loginInBrowser: () => Promise<{ status: DesktopLoginStatus }>
       cancelBrowserLogin: () => Promise<{ status: 'cancelled' }>
       checkUpdates: () => Promise<{ status: 'available' | 'current' | 'failed'; version?: string }>
