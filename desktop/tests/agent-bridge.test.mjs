@@ -389,6 +389,7 @@ test('task files open with the default app or show in the folder; programs are o
   const root = mkdtempSync(path.join(tmpdir(), 'aivory-open-'))
   const located = (params) => {
     if (params.path === 'gone.pdf') throw Object.assign(new Error('The file or folder no longer exists'), { code: 'not_found' })
+    if (params.markdownLink) return { path: path.join(root, 'build.sh'), kind: 'file' }
     return { path: path.join(root, params.path), kind: params.path === 'src' ? 'directory' : 'file' }
   }
   const ctx = setup({ responses: { 'files.locate': located } })
@@ -409,6 +410,10 @@ test('task files open with the default app or show in the folder; programs are o
     const asked = ctx.children[0].received.filter((message) => message.method === 'files.locate').map((message) => message.params)
     assert.equal(asked.length, 8)
     assert.ok(asked.every((params) => params.sessionId === 's'))
+    await ctx.bridge.request('files.reveal', { sessionId: 's', path: './build.sh#L12', markdownLink: true })
+    assert.deepEqual(revealed, [path.join(root, 'build.sh'), path.join(root, 'build.sh')])
+    assert.deepEqual(ctx.children[0].received.at(-1).params,
+      { sessionId: 's', path: './build.sh#L12', markdownLink: true })
     await assert.rejects(ctx.bridge.request('files.open', { sessionId: 's', path: 'gone.pdf' }), { code: 'not_found' })
     await assert.rejects(ctx.bridge.request('files.open', { sessionId: 's', path: '' }), { code: 'invalid_input' })
     ctx.bridge.openPath = async () => 'No application'

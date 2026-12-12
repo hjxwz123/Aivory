@@ -28,6 +28,7 @@ import { WorkTranscript } from '@/components/work/work-transcript'
 import { WorkIconButton, WorkMenuButton, WorkNotice } from '@/components/work/work-ui'
 import type { WorkspaceTab } from '@/components/work/workspace/workspace-panel'
 import { workspaceCall, type FileSearch, type GitStatus } from '@/components/work/workspace/workspace-api'
+import { isWorkspaceFileLink } from '@/components/work/workspace/workspace-links'
 import { SceneAppearanceContext } from '@/contexts/scene-appearance'
 import { useOpenSettings } from '@/hooks/use-open-settings'
 import { toast } from '@/hooks/use-toast'
@@ -556,13 +557,19 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
     { tab: 'terminal', icon: Terminal },
     ...(workPreviewBridge() ? [{ tab: 'preview' as const, icon: Globe }] : []),
   ]
-  // Links to this computer or the local network (a dev server the agent
-  // started) open in the web preview; with a modifier key, in the browser.
-  const openLocalLink = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    if (view.readOnly || !workPreviewBridge()) return
+  const followReplyLink = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.button !== 0) return
     const link = (event.target as Element | null)?.closest?.('a[href]')
-    if (!(link instanceof HTMLAnchorElement) || !isLocalPreviewAddress(link.href)) return
+    if (!(link instanceof HTMLAnchorElement)) return
+    const href = link.getAttribute('href') ?? ''
+    if (link.closest('.prose-aivory') && isWorkspaceFileLink(href)) {
+      event.preventDefault()
+      if (view.readOnly) toast.error(t('errors.cwd_missing'))
+      else run(async () => { await workspaceCall(sessionId, 'files.reveal', { path: href, markdownLink: true }) })
+      return
+    }
+    // Local dev servers still open in the web preview on unmodified clicks.
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || view.readOnly || !workPreviewBridge() || !isLocalPreviewAddress(link.href)) return
     event.preventDefault()
     requestWorkPreview(link.href)
     showTab('preview', false)
@@ -622,7 +629,7 @@ function WorkSessionPage({ sessionId }: { sessionId: string }) {
 
         <div
           ref={scrollRef}
-          onClick={openLocalLink}
+          onClick={followReplyLink}
           onScroll={(event) => {
             const node = event.currentTarget
             const near = node.scrollHeight - node.scrollTop - node.clientHeight < 120

@@ -663,7 +663,10 @@ class AgentBridge {
    */
   async openWorkspaceFile(params, reveal) {
     if (typeof params.path !== 'string' || !params.path) throw new BridgeError('invalid_input', 'Choose a file')
-    const located = await this.hostCall('files.locate', { sessionId: params.sessionId, path: params.path })
+    const located = await this.hostCall('files.locate', {
+      sessionId: params.sessionId, path: params.path,
+      ...(reveal && params.markdownLink === true ? { markdownLink: true } : {}),
+    })
     const target = typeof located?.path === 'string' && path.isAbsolute(located.path) ? located.path : null
     if (!target) throw new BridgeError('not_found', 'The file no longer exists')
     if (reveal) {

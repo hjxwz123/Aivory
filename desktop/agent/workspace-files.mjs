@@ -1,7 +1,7 @@
 // Files for a work-mode session's workspace: directory listing, text/image
 // preview, in-place saves and search.
 //
-// Paths are workspace-relative with "/" separators. Both the authored path and
+// File operations use workspace-relative paths. Both the authored path and
 // its symlink-resolved target must stay inside the workspace, and files are
 // opened non-blocking without following a final symlink.
 
@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, open, opendir, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { git, gitRepository } from './workspace-git.mjs'
 
 const MAX_ENTRIES = 1000
@@ -194,13 +195,39 @@ export async function readImageInput(cwd, file, limit) {
   })
 }
 
-/**
- * The absolute location of a workspace file or folder, for the main process to
- * open or reveal. Never forwarded to the renderer as a request of its own.
- */
-export async function locateFile(cwd, file) {
+async function workspaceLinkPath(cwd, href) {
+  if (typeof href !== 'string' || href.length > 4096 || href.includes('\0')) {
+    throw new FileError('invalid_path', 'Invalid file link')
+  }
+  const target = href.trim().split(/[?#]/, 1)[0].replace(/:\d+(?::\d+)?$/, '')
+  let decoded
+  try {
+    if (/^file:\//i.test(target)) {
+      const url = new URL(target)
+      if (url.hostname) throw new Error('A local file URL is required')
+      decoded = fileURLToPath(url)
+    } else {
+      decoded = decodeURIComponent(target)
+    }
+  } catch {
+    throw new FileError('invalid_path', 'Invalid file link')
+  }
+  if (!decoded || /^[\\/]{2}/.test(decoded) || decoded.includes('\0')) throw new FileError('invalid_path', 'Invalid file link')
+  if (!path.isAbsolute(decoded)) {
+    if (/^[a-z][\w+.-]*:/i.test(decoded)) throw new FileError('invalid_path', 'Invalid file link')
+    return workspacePath(cwd, path.sep === '\\' ? decoded.replaceAll('\\', '/') : decoded)
+  }
+  const targetPath = path.resolve(decoded)
+  const workspace = path.resolve(cwd)
+  const base = inside(workspace, targetPath) ? workspace : await realpath(cwd)
+  if (!inside(base, targetPath)) throw new FileError('outside', 'The file is outside the workspace', 403)
+  return workspacePath(cwd, path.relative(base, targetPath).split(path.sep).join('/'))
+}
+
+/** The file's location for the native open or reveal action. */
+export async function locateFile(cwd, file, { markdownLink = false } = {}) {
   return fileOperation(async () => {
-    const target = await workspacePath(cwd, file)
+    const target = markdownLink ? await workspaceLinkPath(cwd, file) : await workspacePath(cwd, file)
     const info = await stat(target)
     if (!info.isFile() && !info.isDirectory()) throw new FileError('not_file', 'This is not a regular file or folder')
     return { path: target, kind: info.isDirectory() ? 'directory' : 'file' }

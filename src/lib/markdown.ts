@@ -40,7 +40,7 @@ function stripRawHtml(md: string): string {
   const escapeTags = (source: string) => source.replace(/<[^>]+>/g, tag => tag.replace(/[<>]/g, c => c === '<' ? '&lt;' : '&gt;'))
   // Let Markdown escape its own code spans, including those inside emphasis.
   // Escaping them here as well would show entity names in copyable source.
-  const stripTokens = (source: string, tokens: Token[], depth = 0): string => {
+  const stripTokens = (source: string, tokens: Token[], depth = 0, inLink = false): string => {
     if (depth > 32) return escapeTags(source)
     let result = '', offset = 0
     for (const token of tokens) {
@@ -48,10 +48,14 @@ function stripRawHtml(md: string): string {
       if (start < 0) continue
       result += escapeTags(source.slice(offset, start))
       result += token.type === 'codespan' ? token.raw : 'tokens' in token && Array.isArray(token.tokens)
-        ? stripTokens(token.raw, token.tokens, depth + 1) : escapeTags(token.raw)
+        ? stripTokens(token.raw, token.tokens, depth + 1, token.type === 'link') : escapeTags(token.raw)
       offset = start + token.raw.length
     }
-    return result + escapeTags(source.slice(offset))
+    const tail = source.slice(offset)
+    // Angle brackets can delimit a parsed link's destination, including paths
+    // with spaces. Escape raw HTML in the label and title as before.
+    const destination = inLink ? /^\[?\]\(\s*<[^<>\r\n]*>/.exec(tail)?.[0] : undefined
+    return destination ? result + destination + escapeTags(tail.slice(destination.length)) : result + escapeTags(tail)
   }
   return stripTokens(md, marked.Lexer.lexInline(md))
 }

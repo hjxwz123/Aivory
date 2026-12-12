@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { link, mkdtemp, mkdir, realpath, rm, symlink, truncate, writeFile as put } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { listFiles, locateFile, MAX_DOCUMENT_BYTES, readDocument, readFile, searchFiles, writeFile } from '../agent/workspace-files.mjs'
 
 test('workspace files can be listed, searched and saved, and stale edits are refused', async (t) => {
@@ -77,4 +78,18 @@ test('PDF and Office files are read whole for the previewers, within the workspa
   assert.deepEqual(await locateFile(root, 'docs'), { path: join(real, 'docs'), kind: 'directory' })
   await assert.rejects(locateFile(root, 'escape.pdf'), { code: 'outside' })
   await assert.rejects(locateFile(root, '/etc/passwd'), { code: 'invalid_path' })
+
+  const markdownLink = { markdownLink: true }
+  const filename = 'Report 更新 #1.md'
+  const saved = join(real, 'docs', filename)
+  await put(saved, 'Report')
+  const relative = 'docs/' + encodeURIComponent(filename)
+  for (const href of [relative + '#L12', relative + ':12:3', pathToFileURL(saved).href + '#L12', join(root, relative)]) {
+    assert.deepEqual(await locateFile(root, href, markdownLink), { path: saved, kind: 'file' })
+  }
+  assert.deepEqual(await locateFile(root, './docs/', markdownLink), { path: join(real, 'docs'), kind: 'directory' })
+  await assert.rejects(locateFile(root, pathToFileURL(join(base, 'secret.pdf')).href, markdownLink), { code: 'outside' })
+  await assert.rejects(locateFile(root, 'escape.pdf', markdownLink), { code: 'outside' })
+  await assert.rejects(locateFile(root, 'file://server/share/file.md', markdownLink), { code: 'invalid_path' })
+  await assert.rejects(locateFile(root, 'missing.md#L5', markdownLink), { code: 'not_found' })
 })

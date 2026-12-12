@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
     }
   },
   respondPermission: vi.fn(async () => {}),
+  workspaceCall: vi.fn(async () => {}),
   models: [{ provider: 'test', id: 'model', name: 'Test', reasoning: false, contextWindow: 1000 }],
 }))
 
@@ -39,7 +40,20 @@ vi.mock('@/store/workspaces', () => ({
     { getState: () => ({ activeId: mocks.activeId, lockedWorkspaceId: null }) },
   ),
 }))
-vi.mock('@/components/work/work-transcript', () => ({ WorkTranscript: () => null }))
+vi.mock('@/components/work/work-transcript', async () => {
+  const { inlineMarkdownToHtml } = await import('@/lib/markdown')
+  const markdown = [
+    '[relative](docs/Report%20draft.md#L20)',
+    '[absolute](/app/task-private/src/app.ts:12:3)',
+    '[file URL](file:///app/task-private/README.md)',
+    '[angle link](<file:///app/task-private/Release notes.md>)',
+    '[file and line](README.md:20)',
+    '[web](https://example.test/docs)',
+    '[anchor](#overview)',
+  ].join(' ')
+  return { WorkTranscript: () => <div className="prose-aivory" dangerouslySetInnerHTML={{ __html: inlineMarkdownToHtml(markdown) }} /> }
+})
+vi.mock('@/components/work/workspace/workspace-api', () => ({ workspaceCall: mocks.workspaceCall }))
 vi.mock('@/components/chat/markdown', () => ({ Markdown: ({ content }: { content: string }) => content }))
 vi.mock('@/lib/desktop-agent', async (load) => ({
   ...await load<typeof import('@/lib/desktop-agent')>(),
@@ -150,6 +164,33 @@ describe('work mode permissions and folder selection', () => {
     expect(container.querySelector('[data-personal-redirect]')).not.toBeNull()
     expect(container.querySelector('[data-work-session]')).toBeNull()
     expect(mocks.init).not.toHaveBeenCalled()
+  })
+
+  it('reveals local reply links through the task bridge without navigating', async () => {
+    await render('/work/task')
+    const click = async (label: string) => {
+      const link = [...container.querySelectorAll('a')].find((anchor) => anchor.textContent === label)!
+      expect(link).toBeDefined()
+      let intercepted = false
+      container.addEventListener('click', (event) => {
+        intercepted = event.defaultPrevented
+        event.preventDefault()
+      }, { once: true })
+      await act(async () => { link.click() })
+      return intercepted
+    }
+    for (const label of ['relative', 'absolute', 'file URL', 'angle link', 'file and line']) {
+      expect(await click(label), label).toBe(true)
+    }
+    expect(await click('web')).toBe(false)
+    expect(await click('anchor')).toBe(false)
+    expect(mocks.workspaceCall.mock.calls).toEqual([
+      ['task', 'files.reveal', { path: 'docs/Report%20draft.md#L20', markdownLink: true }],
+      ['task', 'files.reveal', { path: '/app/task-private/src/app.ts:12:3', markdownLink: true }],
+      ['task', 'files.reveal', { path: 'file:///app/task-private/README.md', markdownLink: true }],
+      ['task', 'files.reveal', { path: 'file:///app/task-private/Release%20notes.md', markdownLink: true }],
+      ['task', 'files.reveal', { path: 'README.md:20', markdownLink: true }],
+    ])
   })
 
 })
