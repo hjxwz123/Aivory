@@ -193,7 +193,13 @@ test('account models go to the server relay with the work key and report credits
   const reply = (sessionId, text) => host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === sessionId && !data.running &&
     data.messages.at(-1)?.blocks.some((block) => block.text === text))
   await host.call('session.prompt', { sessionId: pro.sessionId, text: 'Hello Gemini', images: [image] })
-  const proReply = (await reply(pro.sessionId, 'Gemini says hi')).data.messages.at(-1)
+  const appended = await host.waitFor(({ event, data }) =>
+    event === 'session.append' && data.sessionId === pro.sessionId && data.message.role === 'user')
+  const messageId = appended.data.message.id
+  assert.deepEqual(await host.call('session.image', { sessionId: pro.sessionId, messageId, index: 0 }), image)
+  const proView = (await reply(pro.sessionId, 'Gemini says hi')).data
+  assert.equal(proView.messages.find(({ role }) => role === 'user').id, messageId)
+  const proReply = proView.messages.at(-1)
   assert.equal(proReply.model, 'aivory/studio-pro')
   assert.ok(proReply.blocks.some((block) => block.kind === 'thinking' && block.text === 'Gemini thought'))
   assert.deepEqual([proReply.usage.input, proReply.usage.output, proReply.usage.cacheRead], [900, 500, 100])

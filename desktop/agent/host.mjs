@@ -210,7 +210,6 @@ export class AgentHost {
     this.account = false
     this.accountFetch = null
     this.accountGeminiModels = new Map()
-    this.liveCounter = 0
     this.lastActivity = now()
     this.idleTimer = null
   }
@@ -2270,13 +2269,6 @@ export class AgentHost {
     }, wait)
   }
 
-  entryIdFor(rt, message) {
-    const leaf = safe(() => rt.session.sessionManager.getLeafEntry(), null)
-    if (leaf?.type === 'message' && leaf.message?.role === message?.role && leaf.message?.timestamp === message?.timestamp) return leaf.id
-    this.liveCounter += 1
-    return `live-${this.liveCounter}`
-  }
-
   onEvent(rt, event) {
     const sessionId = rt.session.sessionId
     this.touch()
@@ -2292,22 +2284,24 @@ export class AgentHost {
           this.scheduleStream(rt)
         }
         break
-      case 'message_end': {
-        const view = projectMessage(event.message, this.entryIdFor(rt, event.message), event.message?.timestamp)
-        if (view?.role === 'user') {
+      case 'message_end':
+        // Pi appends the message synchronously after notifying its listeners.
+        // Publish the stored ID so the UI can load attachments during the turn.
+        queueMicrotask(() => {
           const manager = rt.session.sessionManager
-          const stored = manager.getEntry(view.id)
-          // Pi emits message_end before it appends the message to disk.
-          const entry = stored ?? { type: 'message', id: view.id, parentId: manager.getLeafId(), message: event.message }
-          const entries = manager.getEntries()
-          const { steering } = userMessageGroups(stored ? entries : [...entries, entry], [entry])
-          if (steering.has(entry.id)) view.steering = true
-        }
-        if (event.message?.role === 'assistant') rt.stream.message = null
-        if (view) this.emit('session.append', { sessionId, message: view })
-        if (event.message?.role === 'assistant') this.scheduleStream(rt, true)
+          const entry = manager.getLeafEntry()
+          const view = entry?.type === 'message' && entry.message === event.message ? projectEntry(entry) : null
+          if (view?.role === 'user') {
+            const { steering } = userMessageGroups(manager.getEntries(), [entry])
+            if (steering.has(entry.id)) view.steering = true
+          }
+          if (view) this.emit('session.append', { sessionId, message: view })
+          if (event.message?.role === 'assistant') {
+            rt.stream.message = null
+            this.scheduleStream(rt, true)
+          }
+        })
         break
-      }
       case 'tool_execution_start':
         // A call made by a codemode script: listed on the script's card.
         if (event.parentToolCallId) {
