@@ -45,6 +45,17 @@ const RUNNABLE = new Set([
 ])
 const WORK_KEY_HEADERS = ['authorization', 'x-device-id', 'x-client-id', 'x-req-ts', 'x-req-nonce', 'x-req-content-sha256', 'x-req-token']
 
+function workKeyIssuedAt(apiKey, expiresAt) {
+  // Older servers already include their issue time in the relay credential.
+  // This is a clock sample only; the relay still verifies the JWT.
+  const parts = apiKey.split('.')
+  if (parts.length !== 3) return null
+  try {
+    const { iat, exp } = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+    return Number.isSafeInteger(iat) && iat > 0 && iat < exp && exp === expiresAt ? iat * 1000 : null
+  } catch { return null }
+}
+
 class BridgeError extends Error {
   constructor(code, message) {
     super(message)
@@ -255,7 +266,7 @@ class AgentBridge {
   /** The synced account, if it still belongs to the server the app is connected to. */
   currentAccount() {
     if (!this.account) return null
-    return this.account.server === this.serverBaseUrl() && this.account.expiresAt * 1000 > Date.now() ? this.account : null
+    return this.account.server === this.serverBaseUrl() && this.account.validUntil > Date.now() ? this.account : null
   }
 
   accountBinding() {
@@ -295,25 +306,34 @@ class AgentBridge {
       }]
     })
     if (!models.length) return this.clearAccount()
+    const sentAt = performance.now()
     const response = await this.fetchWorkKey(new URL('/api/work/key', server), {
       method: 'POST', headers, body: JSON.stringify({ public_key: publicKey }),
       credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15_000),
     })
     if (!response.ok) throw new BridgeError('account_auth', 'Aivory could not authorize work mode')
     const data = await response.json()
-    if (!Number.isSafeInteger(data.expires_at) || data.expires_at * 1000 <= Date.now()) {
+    const receivedAt = performance.now()
+    const localTime = Date.now()
+    const apiKey = cleanKey(data.key)
+    const clockSample = Number.isSafeInteger(data.server_time) && data.server_time > 0
+      ? data.server_time : workKeyIssuedAt(apiKey, data.expires_at)
+    const serverTime = clockSample == null ? null : clockSample + (receivedAt - sentAt) / 2
+    const expiresInMs = data.expires_at * 1000 - (serverTime ?? localTime)
+    if (!Number.isSafeInteger(data.expires_at) || expiresInMs <= 0) {
       throw new BridgeError('account_auth', 'Aivory returned an expired work credential')
     }
     if (revision !== this.accountRevision || this.workBinding !== binding || this.serverBaseUrl() !== server) {
       throw new BridgeError('account_auth', 'The Aivory account changed')
     }
     const account = {
-      server, apiKey: cleanKey(data.key), expiresAt: data.expires_at,
+      server, apiKey, validUntil: localTime + expiresInMs,
+      ...(serverTime == null ? {} : { clockOffsetMs: serverTime - localTime }),
       signingKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), models,
     }
     this.account = account
     if (this.child) await this.hostCall('providers.registerAccount', account)
-    return { ok: true, models: models.length, expiresAt: account.expiresAt }
+    return { ok: true, models: models.length, expiresAt: data.expires_at, ...(serverTime == null ? {} : { expiresInMs }) }
   }
 
   async clearAccount() {

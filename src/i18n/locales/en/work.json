@@ -124,6 +124,7 @@
     "tokens_other": "{{formatted}} tokens",
     "aborted": "Stopped",
     "connectionError": "Couldn’t reach the server. Check your network or proxy settings and try again.",
+    "legacyWorkProofError": "Aivory could not verify this work request. Update the Aivory server to see the specific reason. If you use a proxy, check that it preserves the request path, query, and Work headers.",
     "errorDetails": "Details",
     "retry": "Request failed, retrying ({{attempt}}/{{max}})",
     "compacting": "Compacting context…",

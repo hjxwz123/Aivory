@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 	"aivory/server/internal/llm"
 	"aivory/server/internal/requestheaders"
 	"aivory/server/internal/store"
+	"github.com/google/uuid"
 )
 
 // The work relay proxies each model's native wire format and settles credits
@@ -34,6 +36,7 @@ const (
 	workRelayMeterCap     = 16 << 20
 	workKeyTTL            = 15 * time.Minute
 	workProofWindow       = 60 * time.Second
+	workClockCorrection   = "X-Aivory-Work-Time-Correction"
 	workReservationTTL    = 2 * time.Hour
 	workDefaultFirstByte  = 180 * time.Second
 	workDefaultOutputCap  = 16_384
@@ -147,36 +150,94 @@ func workProofMessage(timestamp, nonce, method, target, token, bodyDigest string
 	}, "\x00")
 }
 
-func verifyWorkRelayProof(d Deps, r *http.Request, claims *auth.Claims, token, bodyDigest string, now time.Time) error {
+type workProofFailure string
+
+const (
+	workProofMalformed   workProofFailure = "invalid_proof_fields"
+	workProofTimestamp   workProofFailure = "outside_time_window"
+	workProofSignature   workProofFailure = "signature_mismatch"
+	workProofTarget      workProofFailure = "request_target_rewritten"
+	workProofReplay      workProofFailure = "duplicate_nonce"
+	workProofUnavailable workProofFailure = "replay_check_unavailable"
+	workProofBody        workProofFailure = "body_digest_mismatch"
+)
+
+func verifyWorkRelayProof(d Deps, r *http.Request, claims *auth.Claims, token, bodyDigest string, now time.Time) workProofFailure {
 	timestamp := r.Header.Get("X-Aivory-Work-Time")
 	nonce := r.Header.Get("X-Aivory-Work-Nonce")
 	proof := r.Header.Get("X-Aivory-Work-Proof")
 	seconds, err := strconv.ParseInt(timestamp, 10, 64)
 	window := int64(workProofWindow / time.Second)
-	if err != nil || seconds < now.Unix()-window || seconds > now.Unix()+window ||
-		!validRequestProofIdentifier(nonce, 24, 24) ||
+	if err != nil || !validRequestProofIdentifier(nonce, 24, 24) ||
 		len(proof) != base64.RawURLEncoding.EncodedLen(ed25519.SignatureSize) || len(bodyDigest) != sha256.Size*2 {
-		return errAuthRequired
+		return workProofMalformed
 	}
 	sig, err := base64.RawURLEncoding.Strict().DecodeString(proof)
 	if err != nil {
-		return errAuthRequired
+		return workProofMalformed
 	}
 	key, err := auth.ParseWorkPublicKey(claims.WorkPublicKey)
-	if err != nil || !ed25519.Verify(key, []byte(workProofMessage(timestamp, nonce, r.Method, r.URL.RequestURI(), token, bodyDigest)), sig) {
-		return errAuthRequired
+	if err != nil {
+		return workProofSignature
+	}
+	signedFor := func(target string) bool {
+		return ed25519.Verify(key, []byte(workProofMessage(timestamp, nonce, r.Method, target, token, bodyDigest)), sig)
+	}
+	target := r.URL.RequestURI()
+	if !signedFor(target) {
+		// The original target is only diagnostic. Never forward a request
+		// whose verified signature doesn't bind it to the actual target.
+		original := r.Header.Get("X-Aivory-Work-Target")
+		if len(original) <= 2048 && strings.HasPrefix(original, "/") && original != target && signedFor(original) {
+			return workProofTarget
+		}
+		return workProofSignature
 	}
 	if d.Cache == nil {
-		return errRequestSignatureUnavailable
+		return workProofUnavailable
 	}
-	inserted, err := d.Cache.SetNXResult("worknonce:"+claims.ID+":"+nonce, "1", 2*workProofWindow+time.Second)
+	if seconds < now.Unix()-window || seconds > now.Unix()+window {
+		return workProofTimestamp
+	}
+	// A clock correction re-signs the same nonce. Keep accepted nonces for
+	// the credential's lifetime so corrected timestamps cannot reopen them.
+	ttl := max(claims.ExpiresAt.Time.Sub(now), 2*workProofWindow) + time.Second
+	inserted, err := d.Cache.SetNXResult("worknonce:"+claims.ID+":"+nonce, "1", ttl)
 	if err != nil {
-		return errRequestSignatureUnavailable
+		return workProofUnavailable
 	}
 	if !inserted {
-		return errAuthRequired
+		return workProofReplay
 	}
-	return nil
+	return ""
+}
+
+func rejectWorkRelayProof(d Deps, w http.ResponseWriter, endpoint, userID string, reason workProofFailure) {
+	status := http.StatusUnauthorized
+	message := "The Aivory work request signature could not be verified. Check that the reverse proxy preserves the request path, query, and Work headers."
+	switch reason {
+	case workProofMalformed:
+		message = "The Aivory work request is missing valid signature fields. Check that the reverse proxy forwards the Work headers."
+	case workProofTimestamp:
+		message = "The Aivory work request was outside the verification time window. Check the device and server clocks, then retry."
+	case workProofTarget:
+		message = "The signed Aivory work request path or query changed in transit. Check the reverse proxy rewrite rules."
+	case workProofReplay:
+		message = "A duplicate Aivory work request was rejected."
+	case workProofUnavailable:
+		status = http.StatusServiceUnavailable
+		message = "Aivory work request verification is temporarily unavailable."
+	case workProofBody:
+		message = "The work request body does not match its signature."
+	}
+	requestID := uuid.NewString()
+	if d.Logger != nil {
+		d.Logger.Printf("work relay proof rejected: request_id=%s endpoint=%q user_id=%q status=%d reason=%q", requestID, endpoint, userID, status, reason)
+	} else {
+		slog.Warn("work relay proof rejected", "request_id", requestID, "endpoint", endpoint, "user_id", userID, "status", status, "reason", reason)
+	}
+	w.Header().Set("X-Request-ID", requestID)
+	writeWorkRelayError(w, endpoint, status, "authentication_error", message+" (request_id: "+requestID+")")
 }
 
 // workCreditsPerUSD is the global USD→credit rate; 0 means credits are off.
@@ -453,22 +514,25 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 	return func(d Deps, w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
 		token := workRelayKey(r)
-		if d.Auth == nil || r.Header.Get("X-Aivory-Work-Proof") == "" {
+		if d.Auth == nil || token == "" {
 			writeWorkRelayError(w, endpoint, http.StatusUnauthorized, "authentication_error", "Use the Aivory desktop work mode to access account models.")
 			return
 		}
 		claims, err := d.Auth.ParseWorkKey(token)
 		if err != nil {
-			writeWorkRelayError(w, endpoint, http.StatusUnauthorized, "authentication_error", "Sign in to Aivory again to use account models.")
+			message := "Sign in to Aivory again to use account models."
+			if r.Header.Get("X-Aivory-Work-Proof") == "" {
+				message = "Use the Aivory desktop work mode to access account models."
+			}
+			writeWorkRelayError(w, endpoint, http.StatusUnauthorized, "authentication_error", message)
 			return
 		}
 		bodyDigest := r.Header.Get("X-Aivory-Work-Body-Sha256")
-		if err := verifyWorkRelayProof(d, r, claims, token, bodyDigest, started); err != nil {
-			status := http.StatusUnauthorized
-			if errors.Is(err, errRequestSignatureUnavailable) {
-				status = http.StatusServiceUnavailable
+		if failure := verifyWorkRelayProof(d, r, claims, token, bodyDigest, started); failure != "" {
+			if failure == workProofTimestamp {
+				w.Header().Set(workClockCorrection, r.Header.Get("X-Aivory-Work-Nonce")+":"+strconv.FormatInt(time.Now().UnixMilli(), 10))
 			}
-			writeWorkRelayError(w, endpoint, status, "authentication_error", "The Aivory work request could not be verified.")
+			rejectWorkRelayProof(d, w, endpoint, claims.UID, failure)
 			return
 		}
 		user, err := workRelayUser(d, r, claims)
@@ -482,7 +546,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			return
 		}
 		if workBodyDigest(body) != bodyDigest {
-			writeWorkRelayError(w, endpoint, http.StatusUnauthorized, "authentication_error", "The work request body does not match its signature.")
+			rejectWorkRelayProof(d, w, endpoint, user.ID, workProofBody)
 			return
 		}
 		var fields map[string]json.RawMessage

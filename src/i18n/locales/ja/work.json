@@ -123,6 +123,7 @@
     "tokens": "{{formatted}} トークン",
     "aborted": "停止しました",
     "connectionError": "サーバーに接続できませんでした。ネットワークまたはプロキシの設定を確認して、もう一度お試しください。",
+    "legacyWorkProofError": "Aivory はこの作業リクエストを検証できませんでした。原因を確認するには Aivory サーバーを更新してください。プロキシを使っている場合は、パス、クエリ、Work ヘッダーが保持されているか確認してください。",
     "errorDetails": "詳細",
     "retry": "リクエストに失敗、再試行中（{{attempt}}/{{max}}）",
     "compacting": "コンテキストを圧縮中…",

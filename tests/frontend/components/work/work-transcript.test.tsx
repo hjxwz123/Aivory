@@ -264,6 +264,15 @@ describe('work transcript', () => {
     expect(alert?.querySelector('details > p')?.textContent).toBe(raw)
   })
 
+  it('explains a legacy relay rejection and preserves its original error', async () => {
+    const raw = 'aivory API error (401): {"code":"authentication_error","message":"The Aivory work request could not be verified.","type":"authentication_error"}'
+    const view: WorkSessionView = { ...base, retry: { userId: 'u', status: 'error', error: raw } }
+    await act(async () => root.render(createElement(WorkTranscript, { view, stream: view.stream })))
+    const alert = container.querySelector('[role="alert"]')
+    expect(alert?.querySelector('p')?.textContent).toBe('session.legacyWorkProofError')
+    expect(alert?.querySelector('details > p')?.textContent).toBe(raw)
+  })
+
   it('offers to resume a task with progress and keeps its tool output visible while resuming', async () => {
     const failed = { ...base.messages[3], stopReason: 'error', error: 'provider unavailable' }
     const view: WorkSessionView = {

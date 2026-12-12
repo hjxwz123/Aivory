@@ -54,14 +54,14 @@ function agentModel(model: ApiWorkCatalogModel) {
   }
 }
 
-function schedule(catalog: ApiWorkCatalog | null, expiresAt?: number) {
+function schedule(catalog: ApiWorkCatalog | null, expiresInMs?: number) {
   if (timer) clearTimeout(timer)
   timer = null
   if (!catalog) return
   const now = Date.now()
   const changes = catalog.models.map((model) => (model.next_change_at ?? 0) * 1000).filter((at) => at > now)
   // A second after the period boundary, so the server already applies the new price.
-  const renewAt = expiresAt ? expiresAt * 1000 - RENEW_MARGIN_MS : Infinity
+  const renewAt = expiresInMs == null ? Infinity : now + expiresInMs - RENEW_MARGIN_MS
   const at = Math.min(now + RESYNC_MS, renewAt, ...changes.map((change) => change + 1000))
   timer = setTimeout(() => void syncWorkAccount(), Math.max(at - now, 5_000))
 }
@@ -81,7 +81,7 @@ async function runSync() {
   const catalog = await listWorkCatalog()
   if (!stillCurrent()) return
   if (!Array.isArray(catalog?.models)) throw new Error('Unexpected work model catalog')
-  let expiresAt: number | undefined
+  let expiresInMs: number | undefined
   if (catalog.models.length) {
     const binding = await agent.call('account.binding', {})
     const publicKey = binding.ok && (binding.result as { publicKey?: string })?.publicKey
@@ -90,13 +90,14 @@ async function runSync() {
     if (!stillCurrent()) return
     const registered = await agent.call('account.sync', { headers, models: catalog.models.map(agentModel) })
     if (!registered.ok) throw new Error('The desktop work credential could not be authorized')
-    expiresAt = (registered.result as { expiresAt?: number })?.expiresAt
+    const credential = registered.result as { expiresAt?: number; expiresInMs?: number } | undefined
+    expiresInMs = credential?.expiresInMs ?? (credential?.expiresAt ? credential.expiresAt * 1000 - Date.now() : undefined)
   } else {
     await agent.call('account.clear', {})
   }
   if (!stillCurrent()) return
   setWorkAccountSnapshot({ catalog, byId: new Map(catalog.models.map((model) => [model.id, model])), loaded: true })
-  schedule(catalog, expiresAt)
+  schedule(catalog, expiresInMs)
   for (const listener of changeListeners) listener()
 }
 

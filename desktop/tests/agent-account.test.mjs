@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AgentBridge } from '../agent-bridge.cjs'
+import { createWorkRelayFetch } from '../agent/work-relay.mjs'
 
 const hostPath = fileURLToPath(new URL('../agent/host.mjs', import.meta.url))
 
@@ -58,6 +59,8 @@ function startHost(agentDir) {
 test('account models go to the server relay with the work key and report credits as cost', { timeout: 30_000 }, async (t) => {
   const agentDir = mkdtempSync(path.join(tmpdir(), 'aivory-account-'))
   const requests = []
+  const clockOffsetMs = -120_000
+  let serverClockOffsetMs = clockOffsetMs
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
   const signingKey = privateKey.export({ type: 'pkcs8', format: 'pem' })
   const digest = (data) => createHash('sha256').update(data).digest('hex')
@@ -70,12 +73,17 @@ test('account models go to the server relay with the work key and report credits
     const nonce = req.headers['x-aivory-work-nonce']
     const signature = req.headers['x-aivory-work-proof']
     const message = ['aivory/work-proof/v1', timestamp, nonce, req.method, req.url, digest(token ?? ''), digest(body)].join('\0')
+    const now = Date.now() + serverClockOffsetMs
     const signed = signature && req.headers['x-aivory-work-body-sha256'] === digest(body)
       && verify(null, Buffer.from(message), publicKey, Buffer.from(signature, 'base64url'))
-    requests.push({ url: req.url, auth: req.headers.authorization, key: req.headers['x-api-key'], googleKey: req.headers['x-goog-api-key'], session: req.headers['x-aivory-work-session'], title: req.headers['x-aivory-work-title'], body: parsed, nonce, signed })
+    requests.push({ url: req.url, target: req.headers['x-aivory-work-target'], auth: req.headers.authorization, key: req.headers['x-api-key'], googleKey: req.headers['x-goog-api-key'], session: req.headers['x-aivory-work-session'], title: req.headers['x-aivory-work-title'], body: parsed, nonce, signed })
     if (!signed) {
       res.writeHead(401, { 'content-type': 'application/json' })
       return res.end('{"error":{"message":"No valid work proof"}}')
+    }
+    if (Math.abs(Number(timestamp) - Math.floor(now / 1000)) > 60) {
+      res.writeHead(401, { 'content-type': 'application/json', 'x-aivory-work-time-correction': `${nonce}:${now}` })
+      return res.end('{"error":{"message":"Work proof outside time window"}}')
     }
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     if (req.url.startsWith('/api/work/v1beta/models/')) {
@@ -120,7 +128,7 @@ test('account models go to the server relay with the work key and report credits
   }), { code: 'provider_exists' })
 
   const registered = await host.call('providers.registerAccount', {
-    server: origin + '/', apiKey: 'work-key-1', signingKey,
+    server: origin + '/', apiKey: 'work-key-1', signingKey, clockOffsetMs,
     models: [
       { id: 'aivory-chat', name: 'Aivory Chat', api: 'openai-completions', contextWindow: 256000, maxTokens: 32000, cost: { input: 2, output: 8 } },
       { id: 'aivory-claude', name: 'Aivory Claude', api: 'anthropic-messages', reasoning: true, thinkingLevels: ['off', 'low', 'high'], vision: true, contextWindow: 200000, cost: { input: 30, output: 150 } },
@@ -162,13 +170,17 @@ test('account models go to the server relay with the work key and report credits
   assert.equal(requests.length, 1)
 
   // Anthropic models use /api/work so the SDK's /v1/messages lands on the relay.
+  serverClockOffsetMs += 120_000
   const claude = await host.call('sessions.create', { provider: 'aivory', modelId: 'aivory-claude', thinkingLevel: 'off' })
   await host.call('session.prompt', { sessionId: claude.sessionId, text: 'Hello Claude' })
   const claudeView = (await host.waitFor(({ event, data }) => event === 'session.view' && data.sessionId === claude.sessionId && !data.running && data.messages.some((m) => m.role === 'assistant'))).data
   const claudeReply = claudeView.messages.findLast((m) => m.role === 'assistant')
   assert.ok(claudeReply.blocks.some((block) => block.text === 'Claude says hi'), JSON.stringify(claudeReply))
   assert.ok(Math.abs(claudeReply.usage.cost - (1000 * 30 + 500 * 150) / 1e6) < 1e-9, String(claudeReply.usage.cost))
-  const claudeRequest = requests.find(({ url }) => url.startsWith('/api/work/v1/messages'))
+  const claudeAttempts = requests.filter(({ url }) => url.startsWith('/api/work/v1/messages'))
+  assert.equal(claudeAttempts.length, 2)
+  const [staleRequest, claudeRequest] = claudeAttempts
+  assert.deepEqual(staleRequest, claudeRequest)
   assert.equal(claudeRequest.key, 'work-key-1')
   assert.equal(claudeRequest.signed, true)
   assert.equal(claudeRequest.session, claude.sessionId)
@@ -188,6 +200,7 @@ test('account models go to the server relay with the work key and report credits
   assert.ok(Math.abs(proReply.usage.cost - 0.00585) < 1e-9)
   const proRequest = requests.find(({ url }) => url.startsWith('/api/work/v1beta/models/studio-pro:'))
   assert.equal(proRequest.url, '/api/work/v1beta/models/studio-pro:streamGenerateContent?alt=sse')
+  assert.equal(proRequest.target, proRequest.url)
   assert.equal(proRequest.auth, 'Bearer work-key-1')
   assert.equal(proRequest.googleKey, undefined)
   assert.equal(proRequest.signed, true)
@@ -219,7 +232,7 @@ test('account models go to the server relay with the work key and report credits
   }
 
   // A new key replaces the old one; clearing the account removes its models.
-  await host.call('providers.registerAccount', { server: origin, apiKey: 'work-key-2', signingKey, models: [{ id: 'aivory-chat', api: 'openai-completions' }] })
+  await host.call('providers.registerAccount', { server: origin, apiKey: 'work-key-2', signingKey, clockOffsetMs: serverClockOffsetMs, models: [{ id: 'aivory-chat', api: 'openai-completions' }] })
   assert.deepEqual((await host.call('models.list')).filter(({ provider }) => provider === 'aivory').map(({ id }) => id), ['aivory-chat'])
   await host.call('providers.unregisterAccount', {})
   assert.equal((await host.call('models.list')).some(({ provider }) => provider === 'aivory'), false)
@@ -264,6 +277,26 @@ test('the bridge keeps the synced account for the connected server and replays i
   assert.equal(account.models[0].contextWindow, 400000)
   assert.equal(account.models[1].geminiModel, 'gemini-3.1-pro-preview')
 
+  // A fast local clock can make the new credential appear already expired.
+  // The server's time calibrates signing and leaves the full renewal interval.
+  const serverTime = Date.now() - 1_200_000
+  bridge.fetchWorkKey = async () => Response.json({
+    key: 'work-key', server_time: serverTime, expires_at: Math.floor(serverTime / 1000) + 900,
+  })
+  const calibrated = await bridge.request('account.sync', {
+    headers, models: [{ id: 'aivory-chat', api: 'openai-responses' }],
+  })
+  assert.ok(calibrated.expiresInMs > 898_000 && calibrated.expiresInMs <= 900_000)
+  assert.ok(Math.abs(bridge.currentAccount().clockOffsetMs + 1_200_000) < 1000)
+
+  const iat = Math.floor(serverTime / 1000)
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const legacyKey = `${encode({ typ: 'wk+jwt' })}.${encode({ iat, exp: iat + 900 })}.test-signature`
+  bridge.fetchWorkKey = async () => Response.json({ key: legacyKey, expires_at: iat + 900 })
+  const legacy = await bridge.request('account.sync', { headers, models: [{ id: 'aivory-chat', api: 'openai-responses' }] })
+  assert.ok(legacy.expiresInMs > 898_000 && legacy.expiresInMs <= 900_000)
+  assert.ok(Math.abs(bridge.currentAccount().clockOffsetMs + 1_200_000) < 1500)
+
   // After switching servers the old account is not replayed.
   server = 'https://other.example.test'
   calls.length = 0
@@ -275,4 +308,31 @@ test('the bridge keeps the synced account for the connected server and replays i
   await assert.rejects(bridge.request('account.sync', { key: 'k', models: [] }), { code: 'unavailable' })
   assert.deepEqual(await bridge.request('account.clear', {}), { ok: true })
   assert.equal(bridge.account, null)
+})
+
+test('a work relay request retries at most once and only for a correction tied to its nonce', async (t) => {
+  let attempts = 0
+  let mode = 'legacy'
+  const server = http.createServer((req, res) => {
+    attempts++
+    if (mode !== 'legacy') {
+      const nonce = mode === 'cache' ? 'another-request' : req.headers['x-aivory-work-nonce']
+      res.setHeader('x-aivory-work-time-correction', `${nonce}:${Date.now()}`)
+    }
+    res.writeHead(401)
+    res.end('relay rejection')
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => { server.closeAllConnections(); server.close() })
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const { privateKey } = generateKeyPairSync('ed25519')
+  const relayFetch = createWorkRelayFetch(origin, 'test-work-key', privateKey.export({ type: 'pkcs8', format: 'pem' }))
+  for (const [scenario, expected] of [['legacy', 1], ['cache', 1], ['time', 2]]) {
+    mode = scenario
+    attempts = 0
+    const response = await relayFetch(origin + '/api/work/v1/responses', { method: 'POST', body: '{}' })
+    assert.equal(response.status, 401)
+    assert.equal(await response.text(), 'relay rejection')
+    assert.equal(attempts, expected, scenario)
+  }
 })

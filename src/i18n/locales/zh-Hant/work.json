@@ -123,6 +123,7 @@
     "tokens": "{{formatted}} tokens",
     "aborted": "已停止",
     "connectionError": "無法連線到伺服器，請檢查網路或代理設定後重試。",
+    "legacyWorkProofError": "Aivory 無法驗證這次工作請求。請更新 Aivory 後端以查看具體原因。若使用反向代理，請確認它保留原始請求路徑、查詢參數和 Work 簽名標頭。",
     "errorDetails": "詳細資訊",
     "retry": "請求失敗，正在重試（{{attempt}}/{{max}}）",
     "compacting": "正在壓縮上下文…",

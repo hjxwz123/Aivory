@@ -123,6 +123,7 @@
     "tokens": "{{formatted}} tokens",
     "aborted": "已停止",
     "connectionError": "连接服务器失败，请检查网络或代理设置后重试。",
+    "legacyWorkProofError": "Aivory 无法验证这次工作请求。请更新 Aivory 后端以查看具体原因。如果使用反向代理，请确认它保留原始请求路径、查询参数和 Work 签名请求头。",
     "errorDetails": "详细信息",
     "retry": "请求失败，正在重试（{{attempt}}/{{max}}）",
     "compacting": "正在压缩上下文…",

@@ -124,6 +124,7 @@
     "tokens_other": "{{formatted}} jetons",
     "aborted": "Arrêté",
     "connectionError": "Impossible de joindre le serveur. Vérifiez votre réseau ou vos paramètres de proxy, puis réessayez.",
+    "legacyWorkProofError": "Aivory n’a pas pu vérifier cette requête de travail. Mettez à jour le serveur Aivory pour connaître la cause précise. Si vous utilisez un proxy, vérifiez qu’il conserve le chemin, la chaîne de requête et les en-têtes Work.",
     "errorDetails": "Détails",
     "retry": "Échec de la requête, nouvel essai ({{attempt}}/{{max}})",
     "compacting": "Compression du contexte…",

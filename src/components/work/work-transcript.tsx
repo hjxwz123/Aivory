@@ -153,6 +153,9 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
   const answerText = textOf(answer)
   const stopped = !running && (retry?.status === 'aborted' || last?.stopReason === 'aborted')
   const error = running ? null : retry?.error || last?.error
+  const connectionError = isConnectionError(error)
+  const legacyWorkProofError = error?.includes('The Aivory work request could not be verified.')
+  const errorSummary = connectionError ? 'session.connectionError' : legacyWorkProofError ? 'session.legacyWorkProofError' : null
   const toolOf = (block: WorkBlock) => block.toolCallId ? tools[block.toolCallId] ?? retry?.tools?.find(({ toolCallId }) => toolCallId === block.toolCallId) : undefined
   const elapsed = useMemo(() => {
     const start = Date.parse(turn.user?.timestamp ?? '')
@@ -199,9 +202,9 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
       {error ? (
         <div role="alert" className="flex items-start gap-2 rounded-[12px] bg-[var(--color-danger-soft)] px-3 py-2 text-[13px] text-[var(--color-danger)]">
           <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />
-          {isConnectionError(error) ? (
-            <div className="min-w-0 flex-1" data-work-connection-error>
-              <p>{t('session.connectionError')}</p>
+          {errorSummary ? (
+            <div className="min-w-0 flex-1" data-work-connection-error={connectionError || undefined}>
+              <p>{t(errorSummary)}</p>
               <details className="mt-1 text-[12px] opacity-80">
                 <summary className="cursor-pointer select-none">{t('session.errorDetails')}</summary>
                 <p className="mt-1 break-words">{error}</p>

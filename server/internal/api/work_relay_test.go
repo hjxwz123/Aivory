@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -233,7 +235,9 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 	}
 	upstream := startWorkUpstream(t)
 	c := cache.NewMemory()
-	d := Deps{DB: db, Cache: c, Auth: authsvc.New("work-relay-test-secret-32-bytes!!", time.Hour, 24*time.Hour, c), WorkHTTPClient: upstream.Client()}
+	var serverLog bytes.Buffer
+	d := Deps{DB: db, Cache: c, Auth: authsvc.New("work-relay-test-secret-32-bytes!!", time.Hour, 24*time.Hour, c),
+		WorkHTTPClient: upstream.Client(), Logger: log.New(&serverLog, "", 0)}
 	ctx := context.Background()
 
 	bad, err := store.CreateWorkChannel(ctx, db, store.WorkChannel{Name: "Bad", BaseURL: upstream.URL + "/bad", APIKey: "sk-bad", Enabled: true})
@@ -312,8 +316,9 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 		attachRequestProof(req, access, signingKey, time.Now().Unix(), "work-issuance-12345678", http.MethodPost, "/work/key", requestProofTestDevice, requestProofDigest(body))
 		result := send(req)
 		var issued struct {
-			Key       string `json:"key"`
-			ExpiresAt int64  `json:"expires_at"`
+			Key        string `json:"key"`
+			ExpiresAt  int64  `json:"expires_at"`
+			ServerTime int64  `json:"server_time"`
 		}
 		if result.Code != http.StatusOK || json.Unmarshal(result.Body.Bytes(), &issued) != nil || issued.Key == "" ||
 			issued.ExpiresAt <= time.Now().Unix() || issued.ExpiresAt > time.Now().Add(workKeyTTL).Unix() {
@@ -322,6 +327,9 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 		if _, err := d.Auth.ParseAccess(issued.Key); err == nil {
 			t.Fatal("work credential accepted as access token")
 		}
+		if remaining := issued.ExpiresAt*1000 - issued.ServerTime; remaining < (workKeyTTL-2*time.Second).Milliseconds() || remaining > workKeyTTL.Milliseconds() {
+			t.Fatalf("work credential lifetime from server time = %d ms", remaining)
+		}
 		return issued.Key, access
 	}
 	memberKey, memberAccess := workKey("u1")
@@ -329,14 +337,18 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 	adminKey, _ := workKey("a1")
 
 	signRelay := func(req *http.Request, body string, key ed25519.PrivateKey, at time.Time) {
-		random := make([]byte, 18)
-		if _, err := rand.Read(random); err != nil {
-			t.Fatal(err)
+		nonce := req.Header.Get("X-Aivory-Work-Nonce")
+		if nonce == "" {
+			random := make([]byte, 18)
+			if _, err := rand.Read(random); err != nil {
+				t.Fatal(err)
+			}
+			nonce = base64.RawURLEncoding.EncodeToString(random)
 		}
-		nonce := base64.RawURLEncoding.EncodeToString(random)
 		ts := strconv.FormatInt(at.Unix(), 10)
 		req.Header.Set("X-Aivory-Work-Time", ts)
 		req.Header.Set("X-Aivory-Work-Nonce", nonce)
+		req.Header.Set("X-Aivory-Work-Target", req.URL.RequestURI())
 		digest := workBodyDigest([]byte(body))
 		req.Header.Set("X-Aivory-Work-Body-Sha256", digest)
 		message := workProofMessage(ts, nonce, req.Method, req.URL.RequestURI(), workRelayKey(req), digest)
@@ -464,14 +476,28 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"copied key", "wrong private key", "old proof", "different body", "different target", "different credential"} {
+	for _, tc := range []struct {
+		name   string
+		reason workProofFailure
+	}{
+		{"copied key", workProofMalformed},
+		{"wrong private key", workProofSignature},
+		{"old proof with wrong private key", workProofSignature},
+		{"old proof", workProofTimestamp},
+		{"different body", workProofBody},
+		{"different target", workProofTarget},
+		{"different credential", workProofSignature},
+	} {
 		req := request(relayPath, relayBody, memberKey)
-		switch name {
+		userID := "u1"
+		switch tc.name {
 		case "copied key":
 			req.Header.Set("User-Agent", "Aivory-Work")
 			req.Header.Set("X-Device-Id", requestProofTestDevice)
 		case "wrong private key":
 			signRelay(req, relayBody, unrelated, time.Now())
+		case "old proof with wrong private key":
+			signRelay(req, relayBody, unrelated, time.Now().Add(-2*workProofWindow))
 		case "old proof":
 			signRelay(req, relayBody, priv, time.Now().Add(-2*workProofWindow))
 		case "different body":
@@ -483,21 +509,51 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 		case "different credential":
 			signRelay(req, relayBody, priv, time.Now())
 			req.Header.Set("x-api-key", adminKey)
+			userID = "a1"
 		}
-		if rec := send(req); rec.Code != http.StatusUnauthorized || len(upstream.calls("/good/messages")) != before {
-			t.Fatalf("%s reached relay: %d %s", name, rec.Code, rec.Body.String())
+		rec := send(req)
+		if rec.Code != http.StatusUnauthorized || len(upstream.calls("/good/messages")) != before {
+			t.Fatalf("%s reached relay: %d %s", tc.name, rec.Code, rec.Body.String())
+		}
+		if correction := rec.Header().Get(workClockCorrection); (correction != "") != (tc.reason == workProofTimestamp) {
+			t.Fatalf("%s returned an unexpected time correction: %q", tc.name, correction)
+		}
+		requestID := rec.Header().Get("X-Request-ID")
+		if requestID == "" || !strings.Contains(rec.Body.String(), requestID) ||
+			!strings.Contains(serverLog.String(), "request_id="+requestID+" endpoint=\"messages\" user_id="+strconv.Quote(userID)+" status=401 reason="+strconv.Quote(string(tc.reason))) {
+			t.Fatalf("%s is missing its relay proof diagnostics: %s", tc.name, rec.Body.String())
 		}
 	}
 
 	admin := request(relayPath, relayBody, adminKey)
+	signRelay(admin, relayBody, priv, time.Now().Add(-2*workProofWindow))
+	nonce := admin.Header.Get("X-Aivory-Work-Nonce")
+	rejected := send(admin)
+	correction := strings.TrimPrefix(rejected.Header().Get(workClockCorrection), nonce+":")
+	serverTime, err := strconv.ParseInt(correction, 10, 64)
+	if rejected.Code != http.StatusUnauthorized || err != nil || time.Since(time.UnixMilli(serverTime)) > time.Second ||
+		len(upstream.calls("/good/messages")) != before {
+		t.Fatalf("clock rejection: %d %s", rejected.Code, rejected.Body.String())
+	}
+	admin = request(relayPath, relayBody, adminKey)
+	admin.Header.Set("X-Aivory-Work-Nonce", nonce)
 	signRelay(admin, relayBody, priv, time.Now())
 	replay := request(relayPath, relayBody, adminKey)
-	replay.Header = admin.Header.Clone()
+	replay.Header.Set("X-Aivory-Work-Nonce", nonce)
+	signRelay(replay, relayBody, priv, time.Now().Add(time.Second))
 	if rec := send(admin); rec.Code != http.StatusOK || usageRows()[0].Credits != 0 {
 		t.Fatalf("admin exemption: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := send(replay); rec.Code != http.StatusUnauthorized || len(upstream.calls("/good/messages")) != before+1 {
+	if rec := send(replay); rec.Code != http.StatusUnauthorized || len(upstream.calls("/good/messages")) != before+1 ||
+		rec.Header().Get(workClockCorrection) != "" || !strings.Contains(rec.Body.String(), "duplicate Aivory work request") {
 		t.Fatalf("replayed request: %d %s", rec.Code, rec.Body.String())
+	}
+	claims, err := d.Auth.ParseWorkKey(adminKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttl, ok := c.TTL("worknonce:" + claims.ID + ":" + nonce); !ok || ttl < time.Until(claims.ExpiresAt.Time) {
+		t.Fatalf("corrected request nonce was not retained for the work key lifetime: %s", ttl)
 	}
 	if err := store.SetSetting(db, store.AdminCreditChargingKey, true); err != nil {
 		t.Fatal(err)

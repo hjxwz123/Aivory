@@ -498,7 +498,7 @@ func issueWorkKeyHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"key": key, "expires_at": expires.Unix()})
+	writeJSON(w, http.StatusOK, map[string]any{"key": key, "expires_at": expires.Unix(), "server_time": time.Now().UnixMilli()})
 }
 
 // ---- Usage ----------------------------------------------------------------------

@@ -3,17 +3,19 @@ import { createHash, createPrivateKey, randomBytes, sign } from 'node:crypto'
 const PATHS = new Set(['/api/work/v1/chat/completions', '/api/work/v1/responses', '/api/work/v1/messages'])
 const GEMINI_PATH = /^\/api\/work\/v1beta\/models\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}):(streamGenerateContent|generateContent)$/
 const MAX_BODY_BYTES = 64 * 1024 * 1024
+const MAX_CLOCK_CORRECTION_RTT_MS = 30_000
 // The conversation a request belongs to, so the relay can keep it on the
 // channel whose prompt cache is warm (channel affinity). Not secret: it only
 // steers the signed-in user's own requests.
 const SESSION = /^[A-Za-z0-9._:-]{1,128}$/
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 
-export function createWorkRelayFetch(server, token, signingKey) {
+export function createWorkRelayFetch(server, token, signingKey, clockOffsetMs) {
   const origin = new URL(server).origin
   const key = createPrivateKey(signingKey)
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('Invalid work relay signing key')
   const tokenDigest = sha256(token)
+  let clockOffset = Number.isFinite(clockOffsetMs) ? clockOffsetMs : 0
   return async (input, options, { session, title } = {}) => {
     const request = new Request(input, options)
     const url = new URL(request.url)
@@ -24,10 +26,9 @@ export function createWorkRelayFetch(server, token, signingKey) {
     }
     const body = Buffer.from(await request.arrayBuffer())
     if (body.length > MAX_BODY_BYTES) throw new Error('Aivory work request is too large')
-    const timestamp = String(Math.floor(Date.now() / 1000))
     const nonce = randomBytes(18).toString('base64url')
     const bodyDigest = sha256(body)
-    const proof = ['aivory/work-proof/v1', timestamp, nonce, request.method, url.pathname + url.search, tokenDigest, bodyDigest].join('\0')
+    const target = url.pathname + url.search
     const headers = new Headers(request.headers)
     headers.delete('authorization')
     headers.delete('x-api-key')
@@ -41,11 +42,33 @@ export function createWorkRelayFetch(server, token, signingKey) {
     }
     if (url.pathname.endsWith('/messages')) headers.set('x-api-key', token)
     else headers.set('authorization', `Bearer ${token}`)
-    headers.set('x-aivory-work-time', timestamp)
     headers.set('x-aivory-work-nonce', nonce)
     headers.set('x-aivory-work-body-sha256', bodyDigest)
-    headers.set('x-aivory-work-proof', sign(null, Buffer.from(proof), key).toString('base64url'))
-    return fetch(url, { method: request.method, headers, body, signal: request.signal, redirect: 'error' })
+    headers.delete('x-aivory-work-target')
+    if (target.length <= 2048) headers.set('x-aivory-work-target', target)
+    const send = () => {
+      const timestamp = String(Math.floor((Date.now() + clockOffset) / 1000))
+      const proof = ['aivory/work-proof/v1', timestamp, nonce, request.method, target, tokenDigest, bodyDigest].join('\0')
+      headers.set('x-aivory-work-time', timestamp)
+      headers.set('x-aivory-work-proof', sign(null, Buffer.from(proof), key).toString('base64url'))
+      return fetch(url, { method: request.method, headers, body, signal: request.signal, redirect: 'error', credentials: 'omit' })
+    }
+    const sentAt = Date.now()
+    const started = performance.now()
+    const response = await send()
+    const receivedAt = Date.now()
+    // A matching correction comes from relay validation, before model calls.
+    // Restrict it to fresh responses even during a rolling server upgrade.
+    const correction = response.headers.get('x-aivory-work-time-correction')
+    if (response.status !== 401 || !correction?.startsWith(nonce + ':') || request.signal.aborted ||
+        receivedAt < sentAt || Math.max(receivedAt - sentAt, performance.now() - started) > MAX_CLOCK_CORRECTION_RTT_MS) return response
+    const serverTime = Number(correction.slice(nonce.length + 1))
+    if (!Number.isSafeInteger(serverTime) || serverTime <= 0) return response
+    clockOffset = serverTime - receivedAt
+    await response.body?.cancel().catch(() => {})
+    // Keep the nonce: if another delivery already reached the model, the
+    // relay's replay guard also rejects this corrected copy.
+    return send()
   }
 }
 

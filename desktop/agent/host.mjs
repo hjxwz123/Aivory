@@ -681,7 +681,7 @@ export class AgentHost {
       throw new HostError('invalid_input', 'Server must be an http(s) address')
     }
     const apiKey = text(params.apiKey, 'apiKey', { max: 4096 })
-    const relayFetch = createWorkRelayFetch(server, apiKey, text(params.signingKey, 'signingKey', { max: 512 }))
+    const relayFetch = createWorkRelayFetch(server, apiKey, text(params.signingKey, 'signingKey', { max: 512 }), params.clockOffsetMs)
     const price = (value) => (Number.isFinite(value) && value >= 0 ? value : 0)
     const geminiModels = new Map()
     const models = (Array.isArray(params.models) ? params.models : []).slice(0, MAX_ACCOUNT_MODELS).flatMap((model) => {
