@@ -106,6 +106,7 @@ class AgentBridge {
     this.credentials = null
     this.credentialWrites = Promise.resolve()
     this.workspaces = null
+    this.workspaceWrites = Promise.resolve()
     this.serverBaseUrl = serverBaseUrl
     this.fetchWorkKey = fetchWorkKey
     this.workBinding = null
@@ -564,19 +565,34 @@ class AgentBridge {
     if (this.workspaces) return this.workspaces
     let stored = {}
     try { stored = JSON.parse(await this.fs.readFile(this.workspacesPath(), 'utf8')) } catch { /* first run */ }
-    this.workspaces = Array.isArray(stored.paths) ? stored.paths.filter((item) => typeof item === 'string' && path.isAbsolute(item)).slice(0, MAX_WORKSPACES) : []
+    this.workspaces ??= Array.isArray(stored.paths) ? stored.paths.filter((item) => typeof item === 'string' && path.isAbsolute(item)).slice(0, MAX_WORKSPACES) : []
     return this.workspaces
   }
 
-  async saveWorkspaces() {
-    await this.fs.mkdir(this.agentDir, { recursive: true })
-    await this.fs.writeFile(this.workspacesPath(), JSON.stringify({ paths: this.workspaces }, null, 2))
+  updateWorkspaces(change) {
+    const write = this.workspaceWrites.then(async () => {
+      const paths = change(await this.loadWorkspaces())
+      await this.fs.mkdir(this.agentDir, { recursive: true })
+      const file = this.workspacesPath()
+      const temporary = `${file}.tmp`
+      try {
+        await this.fs.writeFile(temporary, JSON.stringify({ paths }, null, 2), { mode: 0o600 })
+        await this.fs.rename(temporary, file)
+      } catch (error) {
+        await this.fs.rm(temporary, { force: true }).catch(() => {})
+        throw error
+      }
+      this.workspaces = paths
+    })
+    this.workspaceWrites = write.catch(() => {})
+    return write
   }
 
-  async remember(dir) {
-    const list = await this.loadWorkspaces()
-    this.workspaces = [dir, ...list.filter((item) => item !== dir)].slice(0, MAX_WORKSPACES)
-    await this.saveWorkspaces()
+  async remember(dir, { previouslyChosen = false } = {}) {
+    await this.updateWorkspaces((list) => {
+      if (previouslyChosen && !list.includes(dir)) throw new BridgeError('workspace_not_allowed', 'Choose this folder again to use it')
+      return [dir, ...list.filter((item) => item !== dir)].slice(0, MAX_WORKSPACES)
+    })
   }
 
   async listWorkspaces() {
@@ -590,17 +606,23 @@ class AgentBridge {
 
   async pickWorkspace() {
     const picked = await this.pickDirectory()
-    if (!picked) return null
+    return picked ? this.openWorkspace(path.resolve(picked)) : null
+  }
+
+  /** A folder supplied by the native picker or operating system. */
+  async openWorkspace(picked) {
+    if (typeof picked !== 'string' || !path.isAbsolute(picked)) return null
     const dir = path.resolve(picked)
+    try {
+      if (!(await this.fs.stat(dir)).isDirectory()) return null
+    } catch { return null }
     await this.remember(dir)
     return { path: dir, name: path.basename(dir) || dir, exists: true }
   }
 
   async forgetWorkspace(dir) {
     if (typeof dir !== 'string') throw new BridgeError('invalid_input', 'path is required')
-    const list = await this.loadWorkspaces()
-    this.workspaces = list.filter((item) => item !== dir)
-    await this.saveWorkspaces()
+    await this.updateWorkspaces((list) => list.filter((item) => item !== dir))
     return { ok: true }
   }
 
@@ -812,10 +834,8 @@ class AgentBridge {
   async allowedWorkspace(dir) {
     if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw new BridgeError('invalid_input', 'Choose a workspace folder')
     const resolved = path.resolve(dir)
-    const list = await this.loadWorkspaces()
-    // Only folders the user chose in the native dialog can host a new session.
-    if (!list.includes(resolved)) throw new BridgeError('workspace_not_allowed', 'Choose this folder again to use it')
-    await this.remember(resolved)
+    // Only folders chosen through the native dialog or OS can host a new session.
+    await this.remember(resolved, { previouslyChosen: true })
     return resolved
   }
 }

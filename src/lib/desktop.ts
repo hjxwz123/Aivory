@@ -13,6 +13,8 @@ declare global {
       loginInBrowser: () => Promise<{ status: DesktopLoginStatus }>
       cancelBrowserLogin: () => Promise<{ status: 'cancelled' }>
       checkUpdates: () => Promise<{ status: 'available' | 'current' | 'failed'; version?: string }>
+      takeWorkFolder?: () => Promise<string | null>
+      onWorkFolderOpened?: (listener: () => void) => () => void
       openPayment?: (action: { type: 'redirect' | 'form_post'; url: string; fields?: Record<string, string> }) => Promise<void>
       connectAudioSocket?: (listener: (event: { type: 'open' | 'message' | 'error' | 'close'; data?: string }) => void, options?: { segmented?: boolean }) => {
         send: (data: string | ArrayBuffer) => void

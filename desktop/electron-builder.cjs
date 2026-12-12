@@ -46,6 +46,12 @@ module.exports = {
     category: 'public.app-category.productivity',
     extendInfo: {
       NSMicrophoneUsageDescription: 'Aivory uses the microphone for voice messages and transcription.',
+      CFBundleDocumentTypes: [{
+        CFBundleTypeName: 'Folder',
+        CFBundleTypeRole: 'Viewer',
+        LSHandlerRank: 'Alternate',
+        LSItemContentTypes: ['public.folder'],
+      }],
     },
   },
   win: { target: ['nsis'] },

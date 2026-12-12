@@ -33,6 +33,12 @@ if (runtime) contextBridge.exposeInMainWorld('aivoryDesktop', Object.freeze({
   loginInBrowser: () => ipcRenderer.invoke('desktop:browser-login'),
   cancelBrowserLogin: () => ipcRenderer.invoke('desktop:cancel-browser-login'),
   checkUpdates: () => ipcRenderer.invoke('desktop:check-updates'),
+  takeWorkFolder: () => ipcRenderer.invoke('desktop:take-work-folder'),
+  onWorkFolderOpened: (listener) => {
+    const handler = () => listener()
+    ipcRenderer.on('desktop:work-folder-opened', handler)
+    return () => ipcRenderer.removeListener('desktop:work-folder-opened', handler)
+  },
   replyNotificationsSupported: () => ipcRenderer.invoke('desktop:reply-notifications-supported'),
   showReplyNotification: (payload) => ipcRenderer.invoke('desktop:reply-notification', payload),
   clearReplyNotifications: () => ipcRenderer.invoke('desktop:clear-reply-notifications'),

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 're
 import { useOpenSettings } from '@/hooks/use-open-settings'
 import { useAppViewport } from '@/hooks/use-app-viewport'
 import { DesktopHomeGate } from '@/components/work/home-gate'
+import { OpenWorkFolder } from '@/components/work/open-work-folder'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toaster'
 import { NetworkStatusBanner } from '@/components/network-status-banner'
@@ -241,6 +242,7 @@ function LocalAppContent() {
       <ScrollToTop />
       <CloseNavOnNavigate />
       <CloseSettingsOnNavigate />
+      {__AIVORY_DESKTOP_AGENT__ && <OpenWorkFolder local />}
       <GlobalShortcuts />
       <RouteErrorBoundary resetKey={location.pathname}>
         <Suspense fallback={<PanelFallback scope="screen" />}>
@@ -307,6 +309,7 @@ function AppContent() {
       <CloseNavOnNavigate />
       <CloseSettingsOnNavigate />
       <AuthGate>
+        {__AIVORY_DESKTOP_AGENT__ && <OpenWorkFolder />}
         <GlobalShortcuts />
         <DomainDataDialog />
         <NotificationCenter />

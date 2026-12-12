@@ -17,6 +17,8 @@ const electron = requireDesktop('electron')
 const temp = await mkdtemp(path.join(tmpdir(), 'aivory-desktop-server-'))
 const appDirectory = path.join(temp, 'app')
 const profile = path.join(temp, 'profile')
+const firstFolder = path.join(temp, 'First work folder')
+const nextFolder = path.join(temp, 'Next work folder')
 let browser
 let child
 let logs = ''
@@ -89,6 +91,8 @@ try {
   const otherUrl = `http://127.0.0.1:${await listen(otherFixture)}/`
   process.env.AIVORY_DESKTOP_BASE_URL = ''
   const webDir = path.join(temp, 'web')
+  await mkdir(firstFolder)
+  await mkdir(nextFolder)
   await mkdir(webDir)
   await writeFile(path.join(webDir, 'index.html'), `<html lang="en"><body><h1 id="fixture">Bundled frontend</h1><textarea id="draft"></textarea><script>
     fetch('/api/init').then(() => { document.body.dataset.ready='true' });
@@ -99,7 +103,7 @@ try {
   await writeFile(path.join(appDirectory, 'test-bootstrap.cjs'), `
     const { app, Menu, ipcMain, nativeTheme } = require('electron')
     const { getMessages } = require('./locales.cjs')
-    ipcMain.handle('server-smoke:native', (_event, action) => {
+    ipcMain.handle('server-smoke:native', (_event, action, argument) => {
       const findSettings = (menu) => {
         for (const item of menu?.items ?? []) {
           if (item.label === getMessages(app.getLocale()).serverSettings) return item
@@ -115,9 +119,11 @@ try {
       }
       if (action === 'dark') nativeTheme.themeSource = 'dark'
       if (action === 'light') nativeTheme.themeSource = 'light'
+      if (action === 'open-folder') app.emit('open-file', { preventDefault() {} }, argument)
       return global.__serverTray
     })
     require('./main.cjs')
+    app.emit('open-file', { preventDefault() {} }, ${JSON.stringify(firstFolder)})
   `)
   const main = await readFile(path.join(appDirectory, 'main.cjs'), 'utf8')
   await writeFile(path.join(appDirectory, 'main.cjs'), main
@@ -125,7 +131,7 @@ try {
     .replace('tray.setContextMenu(menu)', 'tray.setContextMenu(menu); global.__serverTrayMenu = menu'))
   for (const name of ['preload.cjs', 'server-preload.cjs']) {
     const filename = path.join(appDirectory, name)
-    await writeFile(filename, await readFile(filename, 'utf8') + `\ncontextBridge.exposeInMainWorld('serverSmoke', { native: (action) => ipcRenderer.invoke('server-smoke:native', action), forbiddenSave: (url) => ipcRenderer.invoke('desktop:server-save', url) })`)
+    await writeFile(filename, await readFile(filename, 'utf8') + `\ncontextBridge.exposeInMainWorld('serverSmoke', { native: (...args) => ipcRenderer.invoke('server-smoke:native', ...args), forbiddenSave: (url) => ipcRenderer.invoke('desktop:server-save', url) })`)
   }
   const pkg = JSON.parse(await readFile(path.join(appDirectory, 'package.json')))
   pkg.main = 'test-bootstrap.cjs'
@@ -169,6 +175,24 @@ try {
   assert.equal(agents.some((request) => request.url === '/'), false)
   assert.match(agents.find((request) => request.url === '/api/init')?.agent, /AivoryDesktop\//)
   console.log('PASS: empty build URL shows responsive setup; tray icon and renderer/request app identity are present; remote configuration IPC is rejected')
+  assert.equal(await page.evaluate(() => window.aivoryDesktop.takeWorkFolder()), firstFolder)
+  assert.equal(await page.evaluate(() => window.aivoryDesktop.takeWorkFolder()), null)
+  const opened = (folder) => page.evaluate(async (target) => {
+    const delivered = new Promise((resolve) => {
+      const stop = window.aivoryDesktop.onWorkFolderOpened(() => {
+        stop()
+        resolve(window.aivoryDesktop.takeWorkFolder())
+      })
+    })
+    await window.serverSmoke.native('open-folder', target)
+    return delivered
+  }, folder)
+  assert.equal(await opened(path.join(webDir, 'index.html')), null)
+  assert.equal(await opened(nextFolder), nextFolder)
+  const folders = await page.evaluate(() => window.aivoryDesktop.agent.call('workspaces.list'))
+  assert.equal(folders.ok, true)
+  assert.deepEqual(folders.result.map(({ path }) => path), [nextFolder, firstFolder])
+  console.log('PASS: native folder open survives first-launch setup, signals the running app, and approves only directories')
   await page.evaluate(() => { document.getElementById('draft').value = 'Keep this draft' })
   const settings = await openSettings(page)
   assert.equal(await page.$eval('#draft', (input) => input.value), 'Keep this draft')

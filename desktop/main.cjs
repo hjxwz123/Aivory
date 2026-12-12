@@ -2,7 +2,7 @@ const { app, BrowserWindow, Menu, dialog, shell, session, nativeTheme, screen, T
 const { existsSync, mkdirSync } = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
-const { pathToFileURL } = require('node:url')
+const { fileURLToPath, pathToFileURL } = require('node:url')
 const { normalizeBaseUrl, isTrustedUrl, isWebUrl, popupAction, permissionAllowed } = require('./policy.cjs')
 const { getMessages } = require('./locales.cjs')
 const { ConnectionStatus } = require('./connection.cjs')
@@ -49,11 +49,35 @@ const windowLifecycles = new WeakMap()
 const configuredSessions = new WeakSet()
 const paymentContents = new WeakSet()
 const apiRequests = new ApiRequests()
+const openedFolders = new Set()
 
 function restoreWindow() {
   if (!desktopSession) { openServerSettings(); return }
   if (!mainWindow) createWindow()
   windowLifecycles.get(mainWindow)?.restore()
+}
+
+function openFolder(folder) {
+  if (typeof folder !== 'string' || !path.isAbsolute(folder)) return
+  const dir = path.resolve(folder)
+  openedFolders.delete(dir)
+  openedFolders.add(dir)
+  // Finder can send open-file before Electron is ready or before setup ends.
+  if (!messages || isQuitting) return
+  restoreWindow()
+  mainWindow?.webContents.send('desktop:work-folder-opened')
+}
+
+function commandLineFolders(argv) {
+  const args = argv.slice(app.isPackaged ? 1 : 2)
+  return args.flatMap((argument, index) => {
+    if (args[index - 1] === '--user-data-dir') return []
+    let folder = argument
+    if (argument.startsWith('file://')) {
+      try { folder = fileURLToPath(argument) } catch { return [] }
+    }
+    return path.isAbsolute(folder) ? [folder] : []
+  })
 }
 
 function nativeMessages() { return getMessages(connection?.appearance.locale || app.getLocale()) }
@@ -175,7 +199,7 @@ function registerDesktopBridge() {
     && event.senderFrame === event.sender.mainFrame && localFrontend(event.senderFrame?.url)
   registerAudioSocketBridge(ipcMain, trusted, () => ({ baseUrl, session: desktopSession }))
   // Work mode: the Pi agent host starts on first use, in a utility process.
-  registerAgentBridge(ipcMain, trusted, () => {
+  const getAgentBridge = () => {
     agentBridge ??= new AgentBridge({
       fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options),
       hostPath: path.join(app.getAppPath(), 'agent', 'host.mjs'),
@@ -202,7 +226,8 @@ function registerDesktopBridge() {
       },
     })
     return agentBridge
-  })
+  }
+  registerAgentBridge(ipcMain, trusted, getAgentBridge)
   ipcMain.on('desktop:api-start', (event, id) => { if (localTransport(event)) apiRequests.start(id, event.sender) })
   ipcMain.on('desktop:api-abort', (event, id) => { if (localTransport(event)) apiRequests.abort(id, event.sender) })
   ipcMain.on('desktop:runtime', (event) => {
@@ -225,6 +250,16 @@ function registerDesktopBridge() {
   })
   handle('desktop:cancel-browser-login', async () => { await browserAuth?.cancel(); return { status: 'cancelled' } })
   handle('desktop:check-updates', () => updateChecker ? updateChecker.check(true) : { status: 'failed' })
+  handle('desktop:take-work-folder', async () => {
+    const folders = [...openedFolders]
+    openedFolders.clear()
+    let cwd = null
+    for (const folder of folders) {
+      const workspace = await getAgentBridge().openWorkspace(folder)
+      if (workspace) cwd = workspace.path
+    }
+    return cwd
+  })
   handle('desktop:server-settings', () => { openServerSettings() })
   handle('desktop:reply-notifications-supported', () => Notification.isSupported())
   handle('desktop:reply-notification', (payload) => replyNotifications?.show(payload) ?? false)
@@ -467,14 +502,23 @@ function installMenus() {
   installIconMenu()
 }
 
-if (!app.requestSingleInstanceLock()) {
+const launchFolders = process.platform === 'darwin' ? [] : commandLineFolders(process.argv)
+if (!app.requestSingleInstanceLock({ launchFolders })) {
   app.quit()
 } else if (process.argv.includes('--quit')) {
   app.quit()
 } else {
-  app.on('second-instance', (_event, argv) => {
+  app.on('open-file', (event, folder) => {
+    event.preventDefault()
+    openFolder(folder)
+  })
+  launchFolders.forEach(openFolder)
+  app.on('second-instance', (_event, argv, _cwd, data) => {
     if (argv.includes('--quit')) app.quit()
-    else restoreWindow()
+    else {
+      if (Array.isArray(data?.launchFolders)) data.launchFolders.forEach(openFolder)
+      if (messages) restoreWindow()
+    }
   })
   app.whenReady().then(async () => {
     if (!app.commandLine.hasSwitch('user-data-dir')) {
