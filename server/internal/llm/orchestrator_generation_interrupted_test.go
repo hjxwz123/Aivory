@@ -213,3 +213,116 @@ func TestOrchestratorPersistsGenerationInterruptionAndErrorCode(t *testing.T) {
 		t.Fatalf("follow-up history tail = %q", got)
 	}
 }
+
+func TestOrchestratorCanceledTurnPreservesPartialResultOnProviderError(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(filepath.Join(t.TempDir(), "generation-interrupted-stop.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := store.Migrate(db); err != nil {
+		t.Fatalf("migrate database: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO users(id,email,password_hash,role) VALUES('u1','interrupted-stop@example.test','hash','admin')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+	channel, err := store.CreateChannel(ctx, db, "Interrupted stop", "openai", "chat", "https://example.invalid", "test-key")
+	if err != nil {
+		t.Fatalf("create channel: %v", err)
+	}
+	model, err := store.CreateModel(ctx, db, store.Model{
+		ChannelID: channel.ID, Kind: "chat", RequestID: "interrupted-model", Label: "Interrupted model",
+		Enabled: true, Stream: true, ToolMode: "none", Currency: "USD",
+	})
+	if err != nil {
+		t.Fatalf("create model: %v", err)
+	}
+	conversation, err := store.CreateConversation(ctx, db, store.Conversation{
+		ID: "c1", UserID: "u1", Title: "Interrupted stop", ModelID: model.ID,
+	})
+	if err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+
+	logger := log.New(io.Discard, "", 0)
+	registry := NewRegistry(logger)
+	provider := &generationInterruptedProvider{}
+	registry.Register(provider)
+	orchestrator := NewOrchestrator(db, registry, generationInterruptedTools{}, nil, nil, nil, nil, nil, logger)
+	turnCtx, cancelTurn := context.WithCancel(ctx)
+	defer cancelTurn()
+	var events []SseEvent
+	messageID := ""
+	canceledOnText := false
+	result, runErr := orchestrator.Run(turnCtx, RunRequest{
+		UserID: "u1", ConversationID: conversation.ID, ModelID: model.ID,
+		UserText: "hello", ToolMode: ToolModeDisabled,
+	}, func(event SseEvent) {
+		events = append(events, event)
+		if event.Type == "message_start" {
+			messageID = event.MessageID
+		}
+		if event.Type == "text_delta" && !canceledOnText {
+			canceledOnText = true
+			cancelTurn()
+		}
+	})
+	if !canceledOnText || !errors.Is(turnCtx.Err(), context.Canceled) {
+		t.Fatal("turn was not synchronously canceled on the first text delta")
+	}
+	if messageID == "" {
+		t.Fatal("message_start did not expose an assistant id")
+	}
+
+	// Check durable content before Run's error so the old implementation fails
+	// on the lost partial answer, not merely on its error classification.
+	persisted, err := store.GetMessage(ctx, db, messageID)
+	if err != nil {
+		t.Fatalf("load stopped assistant: %v", err)
+	}
+	var blocks []UnifiedBlock
+	if err := json.Unmarshal(persisted.Blocks, &blocks); err != nil {
+		t.Fatalf("decode stopped blocks: %v", err)
+	}
+	assertPartialBlock(t, blocks, "text", "", "partial answer")
+	assertPartialBlock(t, blocks, "tool_call", "lookup", "")
+	if len(persisted.Raw) == 0 {
+		t.Fatal("provider-native partial result was not preserved after stop")
+	}
+	wantUsage := Usage{InputTokens: 11, OutputTokens: 4, CacheReadTokens: 2}
+	storedUsage := Usage{
+		InputTokens: persisted.InputTokens, OutputTokens: persisted.OutputTokens,
+		CacheReadTokens: persisted.CacheReadTokens, CacheWriteTokens: persisted.CacheWriteTokens,
+	}
+	if storedUsage != wantUsage {
+		t.Fatalf("persisted stopped usage = %+v, want %+v", storedUsage, wantUsage)
+	}
+	if persisted.Status != "stopped" || persisted.StopReason != "stopped" || persisted.Error != "" {
+		t.Fatalf("persisted stopped state = %q/%q error %q", persisted.Status, persisted.StopReason, persisted.Error)
+	}
+	if runErr != nil {
+		t.Fatalf("canceled turn returned provider error: %v", runErr)
+	}
+	if result == nil || result.UserMessage == nil || result.AssistantMessage == nil || result.AssistantMessage.ID != messageID {
+		t.Fatalf("stopped run result = %+v", result)
+	}
+
+	doneCount := 0
+	var doneEvent *SseEvent
+	for i := range events {
+		if events[i].Type == "error" {
+			t.Fatalf("canceled turn emitted provider error: %+v", events[i])
+		}
+		if events[i].Type == "done" {
+			doneCount++
+			doneEvent = &events[i]
+		}
+	}
+	if doneCount != 1 || doneEvent == nil || doneEvent.MessageID != messageID || doneEvent.StopReason != "stopped" {
+		t.Fatalf("stopped done event = %+v, count=%d; events=%+v", doneEvent, doneCount, events)
+	}
+	if doneEvent.Usage == nil || *doneEvent.Usage != wantUsage {
+		t.Fatalf("stopped done usage = %+v, want %+v", doneEvent.Usage, wantUsage)
+	}
+}
