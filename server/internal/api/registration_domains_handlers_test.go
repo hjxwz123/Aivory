@@ -237,3 +237,55 @@ func TestDomainSubscriptionPolicyAndCurrentPrivateGroup(t *testing.T) {
 		t.Fatalf("unbound purchase: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestLockedDomainUserManagesDevicesButNotTheirTasks(t *testing.T) {
+	d := newAuthSecurityDeps(t, "domain-devices.db")
+	ctx := t.Context()
+	admin, err := store.CreateUserWithRole(ctx, d.DB, "owner@outside.example", "Owner", "hash", "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := store.CreateWorkspace(ctx, d.DB, admin.ID, "Company")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveRegistrationDomain(ctx, d.DB, store.RegistrationDomain{Domain: "company.example", WorkspaceID: workspace.ID, LockPersonal: true, Enabled: true}, true); err != nil {
+		t.Fatal(err)
+	}
+	user, err := store.CreateUser(ctx, d.DB, "user@company.example", "Member", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const deviceID = "dv_0123456789abcdef"
+	if _, err := store.RegisterUserDevice(ctx, d.DB, user.ID, deviceID, "Studio Mac", "darwin", "2.6.1"); err != nil {
+		t.Fatal(err)
+	}
+	token := issueBoundTestAccessToken(t, d.DB, d.Auth, user)
+	mx := newMux()
+	mx.handle(http.MethodGet, "/api/devices", requireAuth(d, listDevicesHandler))
+	mx.handle(http.MethodPost, "/api/devices/register", requireAuth(d, registerDeviceHandler))
+	mx.handle(http.MethodDelete, "/api/devices/:id", requireAuth(d, deleteDeviceHandler))
+	mx.handle(http.MethodGet, "/api/devices/:id/sessions", requireAuth(d, listDeviceSessionsHandler))
+	mx.handle(http.MethodPost, "/api/devices/:id/messages", requireAuth(d, sendDeviceMessageHandler))
+	request := func(method, path string) *httptest.ResponseRecorder {
+		return auditEvidenceRequest(mx, method, path, token, `{}`)
+	}
+	if rec := request(http.MethodGet, "/api/devices"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), deviceID) {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, blocked := range [][2]string{
+		{http.MethodPost, "/api/devices/register"},
+		{http.MethodGet, "/api/devices/" + deviceID + "/sessions"},
+		{http.MethodPost, "/api/devices/" + deviceID + "/messages"},
+	} {
+		if rec := request(blocked[0], blocked[1]); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), errDomainSpaceLocked.Error()) {
+			t.Fatalf("%s %s: %d %s", blocked[0], blocked[1], rec.Code, rec.Body.String())
+		}
+	}
+	if rec := request(http.MethodDelete, "/api/devices/"+deviceID); rec.Code != http.StatusOK {
+		t.Fatalf("remove: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := request(http.MethodGet, "/api/devices"); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), deviceID) {
+		t.Fatalf("list after removal: %d %s", rec.Code, rec.Body.String())
+	}
+}

@@ -60,8 +60,15 @@ func domainRequestAllowed(d Deps, r *http.Request, workspaceID string) bool {
 		return r.Method == http.MethodGet
 	case "/api/me/usage/daily", "/api/me/usage/records", "/api/me/checkin/history":
 		return r.Method == http.MethodGet
+	case "/api/devices":
+		// Settings lists the account's computers, like its sign-in sessions.
+		// Mirroring and remote tasks belong to the personal space and stay closed.
+		return r.Method == http.MethodGet
 	case "/api/me/checkin":
 		return r.Method == http.MethodPost
+	}
+	if id, ok := strings.CutPrefix(path, "/api/devices/"); ok {
+		return r.Method == http.MethodDelete && id != "" && !strings.Contains(id, "/")
 	}
 	if path == "/api/me/domain-data" || strings.HasPrefix(path, "/api/me/domain-data/") {
 		return true

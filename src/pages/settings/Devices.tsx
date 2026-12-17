@@ -78,15 +78,15 @@ export default function Devices() {
       {ThisDeviceSettings && personal && window.aivoryDesktop?.agent ? (
         <Suspense fallback={null}><ThisDeviceSettings /></Suspense>
       ) : null}
-      <SettingsSection title={t('settings:devices.listTitle')} description={t('settings:devices.listBody')}>
+      <SettingsSection title={t('settings:devices.listTitle')} description={t(personal ? 'settings:devices.listBody' : 'settings:devices.listBodyLocked')}>
         {!loaded ? (
           <div className="py-5 text-sm text-[var(--color-fg-subtle)]">{t('common:common.loading')}</div>
         ) : failed ? (
           <div className="py-5 text-sm text-[var(--color-fg-subtle)]">{t('settings:devices.loadFailed')}</div>
         ) : sorted.length === 0 ? (
           <div className="flex flex-col items-start gap-3 py-5">
-            <p className="text-sm text-[var(--color-fg-subtle)]">{t('settings:devices.empty')}</p>
-            {downloadUrl ? (
+            <p className="text-sm text-[var(--color-fg-subtle)]">{t(personal ? 'settings:devices.empty' : 'settings:devices.emptyLocked')}</p>
+            {personal && downloadUrl ? (
               <Button asChild variant="secondary" size="sm">
                 <a href={downloadUrl} target="_blank" rel="noreferrer noopener"><Download size={14} aria-hidden />{t('settings:devices.download')}</a>
               </Button>
