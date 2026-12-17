@@ -1529,6 +1529,8 @@
       "privateChat": "Conversation privée",
       "aiPpt": "AI PPT",
       "aiPptHint": "Autoriser ce groupe à créer et utiliser des présentations IA. L’espace et les membres peuvent restreindre l’accès.",
+      "checkin": "Récompense quotidienne",
+      "checkinHint": "Autoriser les membres à réclamer la récompense quotidienne. Si désactivé, elle n'apparaît plus sur leur page d'utilisation. L'activation pour tout le site se règle dans Crédits et quotas.",
       "userMCP": "Services MCP créés par les utilisateurs",
       "userMCPHint": "Autoriser les services MCP créés par les utilisateurs ou les espaces. Les réglages de l’espace, les droits des membres et l’accès aux ressources restent applicables.",
       "privateChatHint": "Utiliser des conversations éphémères conservées uniquement dans le navigateur et non enregistrées dans l'historique."

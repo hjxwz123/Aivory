@@ -14,6 +14,11 @@ func meDailyUsageHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	ctx, userID := r.Context(), authUser(r).ID
 	now, zone := time.Now(), store.SystemLocation(d.DB)
 	start, end := store.CalendarDay(now, zone)
+	permissions, err := requestPermissions(d, r)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	config, err := store.GetDailyCheckinConfig(d.DB)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -28,6 +33,11 @@ func meDailyUsageHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	if err := d.DB.QueryRowContext(ctx, `SELECT COALESCE(MIN(day), '') FROM daily_checkins WHERE user_id=?`, userID).Scan(&firstClaim); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
+	}
+	// A group without check-in gets no calendar at all, past claims included.
+	// Credits already claimed stay in the balance.
+	if !permissions.AllowCheckin {
+		config.Enabled, claim, firstClaim = false, nil, ""
 	}
 	balance, err := store.GetCreditBalance(ctx, d.DB, userID)
 	if err != nil {
@@ -83,6 +93,16 @@ func claimDailyCheckinHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	now, zone := time.Now(), store.SystemLocation(d.DB)
 	if expected := strings.TrimSpace(r.URL.Query().Get("date")); expected != "" && expected != now.In(zone).Format("2006-01-02") {
 		writeError(w, http.StatusConflict, errors.New("daily_checkin_day_changed"))
+		return
+	}
+	permissions, err := requestPermissions(d, r)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if !permissions.AllowCheckin {
+		// Same answer as a site-wide switch-off, so an open page refreshes.
+		writeError(w, http.StatusConflict, store.ErrDailyCheckinDisabled)
 		return
 	}
 	claim, awarded, err := store.ClaimDailyCheckin(ctx, d.DB, userID, now, zone)

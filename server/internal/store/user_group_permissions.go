@@ -47,6 +47,7 @@ type UserGroupPermissions struct {
 	AllowDrawing              bool                 `json:"allow_drawing"`
 	AllowPrivateChat          bool                 `json:"allow_private_chat"`
 	AllowAiPPT                bool                 `json:"allow_ai_ppt"`
+	AllowCheckin              bool                 `json:"allow_checkin"`
 }
 
 // UserGroupPermissionState couples the policy with the membership row that
@@ -79,6 +80,7 @@ func DefaultUserGroupPermissions() UserGroupPermissions {
 		AllowDrawing:              true,
 		AllowPrivateChat:          true,
 		AllowAiPPT:                true,
+		AllowCheckin:              true,
 	}
 }
 
@@ -151,6 +153,7 @@ func NormalizeUserGroupPermissions(raw json.RawMessage) (UserGroupPermissions, e
 		"allow_drawing":                &permissions.AllowDrawing,
 		"allow_private_chat":           &permissions.AllowPrivateChat,
 		"allow_ai_ppt":                 &permissions.AllowAiPPT,
+		"allow_checkin":                &permissions.AllowCheckin,
 	} {
 		if err := decode(key, target); err != nil {
 			return UserGroupPermissions{}, ErrInvalidUserGroupPermissions
@@ -271,7 +274,8 @@ func UserGroupPermissionsEqual(a, b UserGroupPermissions) bool {
 		a.AllowMemory == b.AllowMemory &&
 		a.AllowDrawing == b.AllowDrawing &&
 		a.AllowPrivateChat == b.AllowPrivateChat &&
-		a.AllowAiPPT == b.AllowAiPPT
+		a.AllowAiPPT == b.AllowAiPPT &&
+		a.AllowCheckin == b.AllowCheckin
 }
 
 func resourceAccessPoliciesEqual(a, b ResourceAccessPolicy) bool {

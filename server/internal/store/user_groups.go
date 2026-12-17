@@ -199,7 +199,7 @@ func isZeroUserGroupPermissions(p UserGroupPermissions) bool {
 		!p.AllowPrompts && !p.AllowSkills && !p.AllowWorkspaceDeletion &&
 		!p.AllowSharing && !p.AllowArtifacts && !p.AllowKnowledgeBases && !p.AllowKnowledgeBaseSharing && !p.AllowFileUpload &&
 		!p.AllowConversationExport && !p.AllowConversationDeletion && !p.AllowMessageEditing && !p.AllowVoiceTranscription &&
-		!p.AllowMemory && !p.AllowDrawing && !p.AllowPrivateChat
+		!p.AllowMemory && !p.AllowDrawing && !p.AllowPrivateChat && !p.AllowCheckin
 }
 
 // ReorderUserGroups assigns sort_order = position for each id in one

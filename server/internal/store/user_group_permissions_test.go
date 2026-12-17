@@ -97,6 +97,20 @@ func TestUserGroupPermissionsEqualDetectsPrivateChatChanges(t *testing.T) {
 	}
 }
 
+func TestUserGroupCheckinPermissionDefaultsOnAndDetectsChanges(t *testing.T) {
+	legacy, err := NormalizeUserGroupPermissions(json.RawMessage(`{"allow_sharing":true}`))
+	if err != nil || !legacy.AllowCheckin {
+		t.Fatalf("a policy saved before the switch lost check-in: %+v %v", legacy, err)
+	}
+	restricted, err := NormalizeUserGroupPermissions(json.RawMessage(`{"allow_checkin":false}`))
+	if err != nil || restricted.AllowCheckin {
+		t.Fatalf("explicit allow_checkin=false was not preserved: %+v %v", restricted, err)
+	}
+	if UserGroupPermissionsEqual(DefaultUserGroupPermissions(), restricted) {
+		t.Fatal("check-in capability change was treated as equal")
+	}
+}
+
 func TestFilterResourceIDsMakesRestrictedPoliciesExplicit(t *testing.T) {
 	selected := ResourceAccessPolicy{Mode: ResourceAccessSelected, IDs: []string{"builtin:web_fetch", "mcp:docs"}}
 	ids, configured := FilterResourceIDs(selected, nil, false)

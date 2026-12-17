@@ -1529,6 +1529,8 @@
       "privateChat": "Private chat",
       "aiPpt": "AI PPT",
       "aiPptHint": "Allow this group to create and use AI presentations. Space and member settings may further restrict access.",
+      "checkin": "Daily check-in",
+      "checkinHint": "Allow members to claim the daily check-in reward. When off, check-in is hidden on their usage page. The site-wide switch is under Credits & quotas.",
       "userMCP": "User-created MCP services",
       "userMCPHint": "Allow MCP services created by users or spaces. Space switches, member permissions and resource access still apply.",
       "privateChatHint": "Use ephemeral chats that remain only in the browser and are not saved to conversation history."

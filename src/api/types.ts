@@ -637,6 +637,8 @@ export interface ApiUserGroupPermissions {
   allow_drawing: boolean
   allow_private_chat: boolean
   allow_ai_ppt: boolean
+  /** Claim the daily check-in reward; the site-wide switch must be on too. */
+  allow_checkin: boolean
 }
 
 export interface ApiKnowledgeBaseShare {
