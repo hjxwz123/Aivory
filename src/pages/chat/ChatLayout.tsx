@@ -31,6 +31,7 @@ import { cn } from '@/lib/utils'
 import { rememberMode } from '@/lib/desktop-agent'
 import { isLocalDesktop } from '@/lib/desktop'
 import { usePrivateChatPermission } from '@/hooks/use-private-chat-permission'
+import { useWorkConnectivityCheck } from '@/hooks/use-work-connectivity-check'
 
 export default function ChatLayout() {
   const isDesktop = useMediaQuery(mediaQuery.desktop)
@@ -63,6 +64,10 @@ export default function ChatLayout() {
   const privateChat = pathname === '/private-chat'
   // Local use: no server, so no announcements, credits or queued chat turns.
   const local = isLocalDesktop()
+  // Work mode keeps no server connection open, so check it for the desktop
+  // shell's offline page. Local use has no server; the browser's own offline
+  // signal (NetworkStatusBanner) covers it.
+  useWorkConnectivityCheck(workLayout && !local)
   // Home ('/') and the chat thread ('/chat', '/chat/:id') are one section so
   // creating a conversation (/ → /chat/:id) doesn't flash a transition.
   const routeKeys = chatRouteKeys(pathname)
