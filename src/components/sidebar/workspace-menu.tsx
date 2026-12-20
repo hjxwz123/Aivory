@@ -53,6 +53,7 @@ import {
   memberCanCreate,
   memberCanUse,
   workspaceCapabilities,
+  workspaceMemberPermissionCeiling,
 } from '@/lib/workspace-permissions'
 import {
   DropdownMenu,
@@ -282,6 +283,8 @@ export function WorkspaceMembersDialog({ open, onOpenChange }: { open: boolean; 
   const removeWs = useWorkspaces((s) => s.remove)
   const leaveWs = useWorkspaces((s) => s.leave)
   const domainLocked = useWorkspaces((s) => !!s.lockedWorkspaceId)
+  // Space-wide switches from the Capabilities tab cap every member switch.
+  const workspacePolicy = useWorkspaces((s) => (s.activeId ? s.policies[s.activeId] : undefined))
   const [members, setMembers] = useState<ApiWorkspaceMember[]>([])
   // Distinguish "still fetching" from "loaded, empty": without it the dialog
   // opens claiming "0 members" and the list pops in a beat later.
@@ -1021,28 +1024,42 @@ export function WorkspaceMembersDialog({ open, onOpenChange }: { open: boolean; 
                       </p>
                     </div>
                     <div>
-                      {group.rows.map((row) => (
-                        <label key={row.key} className="flex min-h-14 cursor-pointer items-center gap-4 py-3">
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-[13px] font-medium text-[var(--color-fg)]">
-                              {t(`workspace.permissions.${row.key}.label`, { defaultValue: row.label })}
+                      {group.rows.map((row) => {
+                        // A switch the member's user group or this space has
+                        // turned off cannot take effect: show it off and locked,
+                        // and keep the stored value for when that is lifted.
+                        const ceiling = workspaceMemberPermissionCeiling(row.key, editingMember, workspacePolicy)
+                        const ceilingId = `workspace-member-permission-ceiling-${row.key}`
+                        return (
+                          <label key={row.key} className={`flex min-h-14 items-center gap-4 py-3 ${ceiling ? 'cursor-default' : 'cursor-pointer'}`}>
+                            <span className="min-w-0 flex-1">
+                              <span className={`block text-[13px] font-medium ${ceiling ? 'text-[var(--color-fg-muted)]' : 'text-[var(--color-fg)]'}`}>
+                                {t(`workspace.permissions.${row.key}.label`, { defaultValue: row.label })}
+                              </span>
+                              <span className="mt-0.5 block text-[11.5px] leading-4 text-[var(--color-fg-subtle)]">
+                                {t(`workspace.permissions.${row.key}.description`, { defaultValue: row.description })}
+                              </span>
+                              {ceiling ? (
+                                <span id={ceilingId} className="mt-1.5 flex items-start gap-1.5 text-[11.5px] leading-4 text-[var(--color-warning)]">
+                                  <LockKeyhole size={12} aria-hidden className="mt-0.5 shrink-0" />
+                                  {t(`workspace.permissionCeiling.${ceiling}`)}
+                                </span>
+                              ) : null}
                             </span>
-                            <span className="mt-0.5 block text-[11.5px] leading-4 text-[var(--color-fg-subtle)]">
-                              {t(`workspace.permissions.${row.key}.description`, { defaultValue: row.description })}
-                            </span>
-                          </span>
-                          <Switch
-                            checked={Boolean(permissionDraft[row.key])}
-                            disabled={savingPermissions}
-                            onCheckedChange={(checked) => {
-                              permissionDraftDirtyRef.current = true
-                              setPermissionDraftDirty(true)
-                              setPermissionDraft((current) => current ? { ...current, [row.key]: checked } : current)
-                            }}
-                            aria-label={t(`workspace.permissions.${row.key}.label`, { defaultValue: row.label })}
-                          />
-                        </label>
-                      ))}
+                            <Switch
+                              checked={ceiling ? false : Boolean(permissionDraft[row.key])}
+                              disabled={savingPermissions || ceiling !== null}
+                              onCheckedChange={(checked) => {
+                                permissionDraftDirtyRef.current = true
+                                setPermissionDraftDirty(true)
+                                setPermissionDraft((current) => current ? { ...current, [row.key]: checked } : current)
+                              }}
+                              aria-label={t(`workspace.permissions.${row.key}.label`, { defaultValue: row.label })}
+                              aria-describedby={ceiling ? ceilingId : undefined}
+                            />
+                          </label>
+                        )
+                      })}
                     </div>
                   </section>
                 ))}

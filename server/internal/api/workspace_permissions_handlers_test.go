@@ -460,3 +460,93 @@ func boolPointerValue(value *bool) any {
 	}
 	return *value
 }
+
+func TestHTTPWorkspaceRosterShowsSwitchesTheMembersGroupTurnsOff(t *testing.T) {
+	owner, member, deps, workspaceID, _ := openWorkspacePermissionHTTPTest(t)
+	mustExec(t, deps.DB, `INSERT INTO user_groups(id,name,features,permissions) VALUES('limited-group','Limited','[]',
+		'{"allow_ai_ppt":false,"allow_message_editing":false,"allow_file_upload":false}')`)
+	mustExec(t, deps.DB, `UPDATE users SET group_id='limited-group' WHERE id=?`, member.ID)
+	// The owner's group would limit them too, but space admins are listed
+	// against their own group like anyone else; a site administrator is not.
+	mustExec(t, deps.DB, `UPDATE users SET group_id='limited-group', role='admin' WHERE id=?`, owner.ID)
+	owner.Role = "admin"
+	want := []string{"can_use_ai_ppt", "can_add_kb_files", "can_edit_messages"}
+	limitsOf := func(members []store.WorkspaceMember, id string) []string {
+		t.Helper()
+		for _, m := range members {
+			if m.UserID == id {
+				return m.GroupLimits
+			}
+		}
+		t.Fatalf("member %s missing from roster", id)
+		return nil
+	}
+
+	roster := httptest.NewRecorder()
+	workspaceMembersHandler(deps, roster, workspacePermissionRequest(
+		t, http.MethodGet, "/api/workspaces/x/members", owner, map[string]string{"id": workspaceID}, nil,
+	))
+	if roster.Code != http.StatusOK {
+		t.Fatalf("roster status=%d body=%s", roster.Code, roster.Body.String())
+	}
+	var listed struct {
+		Members []store.WorkspaceMember `json:"members"`
+	}
+	if err := json.Unmarshal(roster.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if got := limitsOf(listed.Members, member.ID); !equalStrings(got, want) {
+		t.Fatalf("member limits=%v want %v", got, want)
+	}
+	if got := limitsOf(listed.Members, owner.ID); len(got) != 0 {
+		t.Fatalf("site administrator limits=%v", got)
+	}
+
+	// Saving the switches back on stores them, and the row the dialog swaps
+	// in still says the group refuses them.
+	on := store.WorkspaceMemberPermissions{CanUseAiPPT: true, CanEditMessages: true, CanAddKBFiles: true, CanCreateKB: true}
+	updated := httptest.NewRecorder()
+	updateWorkspaceMemberPermissionsHandler(deps, updated, workspacePermissionRequest(
+		t, http.MethodPatch, "/api/workspaces/x/members/y/permissions", owner,
+		map[string]string{"id": workspaceID, "uid": member.ID}, on,
+	))
+	if updated.Code != http.StatusOK {
+		t.Fatalf("update status=%d body=%s", updated.Code, updated.Body.String())
+	}
+	var row store.WorkspaceMember
+	if err := json.Unmarshal(updated.Body.Bytes(), &row); err != nil {
+		t.Fatal(err)
+	}
+	if !row.CanUseAiPPT || !row.CanEditMessages || !equalStrings(row.GroupLimits, want) {
+		t.Fatalf("updated row=%+v", row)
+	}
+}
+
+func TestWorkspaceMemberGroupLimitsFollowEachGroupSwitch(t *testing.T) {
+	if got := store.WorkspaceMemberGroupLimits(store.DefaultUserGroupPermissions()); len(got) != 0 {
+		t.Fatalf("default group limits=%v", got)
+	}
+	closed := store.DefaultUserGroupPermissions()
+	closed.AllowPrompts, closed.AllowSkills, closed.AllowKnowledgeBases = false, false, false
+	closed.AllowConversationDeletion = false
+	closed.Tools.Mode = store.ResourceAccessNone
+	want := []string{
+		"can_use_prompts", "can_create_prompts", "can_use_skills", "can_create_skills", "can_use_mcp",
+		"can_create_kb", "can_add_kb_files", "can_delete_kb_content", "can_delete_conversations",
+	}
+	if got := store.WorkspaceMemberGroupLimits(closed); !equalStrings(got, want) {
+		t.Fatalf("limits=%v want %v", got, want)
+	}
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

@@ -921,6 +921,10 @@
   },
   "workspace": {
     "groupPermissionCeiling": "Ces droits restent soumis au groupe de chaque membre sur le site. Un refus bloque l’opération, même pour le créateur. Les administrateurs d’espace ignorent les restrictions individuelles, mais respectent celles du groupe et de l’espace.",
+    "permissionCeiling": {
+      "group": "Désactivé par le groupe d’utilisateurs de ce membre. Seul un administrateur du site peut l’activer.",
+      "space": "Désactivé dans les réglages Capacités de cet espace. Activez-le d’abord là-bas."
+    },
     "deleteGroupDenied": "Votre groupe n’autorise pas la suppression d’espaces.",
     "menu": "Espaces",
     "personal": "Espace personnel",

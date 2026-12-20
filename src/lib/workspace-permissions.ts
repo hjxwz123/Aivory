@@ -232,3 +232,47 @@ export function workspaceMemberCanCreate(
   if (!workspace) return true
   return memberCanCreate(workspace, kind)
 }
+
+/**
+ * Why a member switch cannot take effect, or null when the member switch
+ * decides. `group` is the member's site user group (only a site administrator
+ * can change it); `space` is this space's own Capabilities tab. The permission
+ * dialog shows such a switch as off and locked, while the member's stored value
+ * is kept so it applies again once the higher switch is turned back on.
+ */
+export type WorkspaceMemberPermissionCeiling = 'group' | 'space'
+
+export function workspaceMemberPermissionCeiling(
+  key: keyof ApiWorkspaceMemberPermissions,
+  member: { group_limits?: readonly string[] } | null | undefined,
+  policy: ApiWorkspacePolicy | null | undefined,
+): WorkspaceMemberPermissionCeiling | null {
+  if (member?.group_limits?.includes(key)) return 'group'
+  if (!policy) return null
+  const allowed = (() => {
+    switch (key) {
+      case 'can_use_prompts':
+      case 'can_create_prompts':
+        return policy.AllowPrompts
+      case 'can_use_skills':
+      case 'can_create_skills':
+        return policy.AllowSkills
+      case 'can_use_mcp':
+        return policy.AllowToolCalling && policy.AllowMCP
+      case 'can_create_mcp':
+        return policy.AllowMCP
+      case 'can_use_ai_ppt':
+        return policy.AllowAiPPT !== false
+      case 'can_edit_messages':
+        return policy.AllowMessageEditing !== false
+      case 'can_create_kb':
+      case 'can_delete_kb_content':
+        return policy.AllowKnowledgeBases
+      case 'can_add_kb_files':
+        return policy.AllowKnowledgeBases && policy.AllowFileUpload
+      default:
+        return true
+    }
+  })()
+  return allowed ? null : 'space'
+}

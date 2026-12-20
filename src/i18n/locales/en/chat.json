@@ -929,6 +929,10 @@
   },
   "workspace": {
     "groupPermissionCeiling": "These space permissions remain subject to each member’s site user group. A denial at either layer blocks the operation, including for resource creators. Space admins bypass member switches but still obey group and space-wide restrictions.",
+    "permissionCeiling": {
+      "group": "Turned off by this member’s user group. Only a site administrator can turn it on.",
+      "space": "Turned off in this space’s Capabilities settings. Turn it on there first."
+    },
     "deleteGroupDenied": "Your user group does not allow deleting spaces.",
     "menu": "Spaces",
     "personal": "Personal space",

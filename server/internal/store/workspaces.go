@@ -106,6 +106,10 @@ type WorkspaceMember struct {
 	Name                    string `json:"name"`
 	Email                   string `json:"email"`
 	AvatarURL               string `json:"avatar_url"`
+	// GroupLimits lists the switches above that the member's site user group
+	// turns off (see WorkspaceMemberGroupLimits). Only the member roster and
+	// the permission update response fill it.
+	GroupLimits []string `json:"group_limits,omitempty"`
 }
 
 type WorkspaceMemberPermissions struct {

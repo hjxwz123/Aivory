@@ -8,9 +8,10 @@ import {
   workspaceModelPolicyKey,
   workspacePolicyResolvedForScope,
   workspaceAllowsMessageEditing,
+  workspaceMemberPermissionCeiling,
 } from '@/lib/workspace-permissions'
 import { DEFAULT_USER_PERMISSIONS, userCan } from '@/lib/user-permissions'
-import type { ApiWorkspace } from '@/api/types'
+import type { ApiWorkspace, ApiWorkspacePolicy } from '@/api/types'
 
 describe('workspace member permission semantics', () => {
   it.each([
@@ -217,5 +218,35 @@ describe('workspace member permission semantics', () => {
       AllowDrawing: false,
     })).not.toBe(first)
     expect(workspaceModelPolicyKey(null, undefined)).toBe('personal')
+  })
+})
+
+describe('member permission ceilings', () => {
+  const openPolicy = {
+    AllowToolCalling: true, AllowMCP: true, AllowSkills: true, AllowPrompts: true, AllowAiPPT: true,
+    AllowMessageEditing: true, AllowKnowledgeBases: true, AllowFileUpload: true,
+  } as ApiWorkspacePolicy
+
+  it('names the member group when the group turns a switch off', () => {
+    const member = { group_limits: ['can_use_ai_ppt', 'can_edit_messages'] }
+    expect(workspaceMemberPermissionCeiling('can_use_ai_ppt', member, openPolicy)).toBe('group')
+    expect(workspaceMemberPermissionCeiling('can_edit_messages', member, { ...openPolicy, AllowMessageEditing: false })).toBe('group')
+    expect(workspaceMemberPermissionCeiling('can_use_skills', member, openPolicy)).toBeNull()
+  })
+
+  it('names the space when its capability settings turn a switch off', () => {
+    const member = { group_limits: [] }
+    expect(workspaceMemberPermissionCeiling('can_use_mcp', member, { ...openPolicy, AllowToolCalling: false })).toBe('space')
+    expect(workspaceMemberPermissionCeiling('can_create_mcp', member, { ...openPolicy, AllowToolCalling: false })).toBeNull()
+    expect(workspaceMemberPermissionCeiling('can_add_kb_files', member, { ...openPolicy, AllowFileUpload: false })).toBe('space')
+    expect(workspaceMemberPermissionCeiling('can_create_kb', member, { ...openPolicy, AllowFileUpload: false })).toBeNull()
+    expect(workspaceMemberPermissionCeiling('can_create_prompts', member, { ...openPolicy, AllowPrompts: false })).toBe('space')
+  })
+
+  it('leaves switches without a higher counterpart to the member setting', () => {
+    const closed = { AllowToolCalling: false, AllowMCP: false, AllowSkills: false, AllowPrompts: false } as ApiWorkspacePolicy
+    expect(workspaceMemberPermissionCeiling('can_create_projects', {}, closed)).toBeNull()
+    expect(workspaceMemberPermissionCeiling('can_private_conversations', {}, closed)).toBeNull()
+    expect(workspaceMemberPermissionCeiling('can_use_ai_ppt', undefined, undefined)).toBeNull()
   })
 })

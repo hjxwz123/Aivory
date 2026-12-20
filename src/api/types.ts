@@ -388,6 +388,8 @@ export interface ApiWorkspaceMember {
   can_delete_conversations: boolean
   can_use_ai_ppt: boolean
   can_edit_messages?: boolean
+  /** Member switches the member's site user group turns off (roster only). */
+  group_limits?: Array<keyof ApiWorkspaceMemberPermissions>
 }
 
 export interface ApiWorkspaceMemberPermissions {

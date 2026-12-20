@@ -104,7 +104,22 @@ func workspaceMembersHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, err)
 		return
 	}
+	// Only space admins reach this roster. They edit member switches against
+	// it, so show which ones the member's site group already turns off.
+	store.AttachWorkspaceMemberGroupLimits(r.Context(), d.DB, members)
 	writeJSON(w, 200, map[string]any{"members": members})
+}
+
+// writeWorkspaceRosterRow answers a member role or permission change. The
+// admin's roster replaces its row with this, so it carries the same group
+// limits as the roster itself.
+func writeWorkspaceRosterRow(d Deps, w http.ResponseWriter, r *http.Request, member *store.WorkspaceMember) {
+	if member != nil {
+		row := []store.WorkspaceMember{*member}
+		store.AttachWorkspaceMemberGroupLimits(r.Context(), d.DB, row)
+		member = &row[0]
+	}
+	writeJSON(w, http.StatusOK, member)
 }
 
 // publishWorkspaceAccessEvent notifies every current member because workspace
@@ -175,7 +190,7 @@ func updateWorkspaceMemberPermissionsHandler(d Deps, w http.ResponseWriter, r *h
 	// Cancel the member's existing work; a fresh turn captures the new ceiling.
 	revokeWorkspaceMemberGenerations(d, workspaceID, memberID)
 	publishWorkspaceAccessEvent(d, r, workspaceID, "workspace.permissions_updated", u.ID, memberID)
-	writeJSON(w, http.StatusOK, member)
+	writeWorkspaceRosterRow(d, w, r, member)
 }
 
 // updateWorkspaceMemberRoleHandler applies the §workspace RBAC role ladder:
@@ -225,7 +240,7 @@ func updateWorkspaceMemberRoleHandler(d Deps, w http.ResponseWriter, r *http.Req
 	// new turn without inheriting a permanent tombstone.
 	revokeWorkspaceMemberGenerations(d, workspaceID, memberID)
 	publishWorkspaceAccessEvent(d, r, workspaceID, "workspace.permissions_updated", u.ID, memberID)
-	writeJSON(w, http.StatusOK, member)
+	writeWorkspaceRosterRow(d, w, r, member)
 }
 
 // kickWorkspaceMemberHandler removes a member — admins may remove ordinary
