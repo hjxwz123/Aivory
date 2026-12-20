@@ -437,7 +437,14 @@
     "openDocument": "Preview document",
     "fromDocuments": "from your documents",
     "summary_one": "{{count}} source",
-    "summary_other": "{{count}} sources"
+    "summary_other": "{{count}} sources",
+    "siteCount_one": "{{count}} site",
+    "siteCount_other": "{{count}} sites",
+    "close": "Close sources",
+    "filter": "Filter sources by type",
+    "filterAll": "All",
+    "filterWeb": "Web",
+    "filterDocuments": "Documents"
   },
   "verify": {
     "verifying": "Verifying…",

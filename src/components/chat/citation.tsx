@@ -1,19 +1,16 @@
-import { useState } from 'react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, FileText } from '@/components/icons'
+import { ChevronRight, FileText } from '@/components/icons'
 import type { Citation } from '@/types/chat'
-import { cn, safeHref } from '@/lib/utils'
-import {
-  boundedCitationSnippet,
-  citationsInDisplayOrder,
-  documentCitationContentUrl,
-  isDocumentCitation,
-  isKnowledgeBaseCitation,
-} from '@/lib/citations'
+import { cn } from '@/lib/utils'
+import { citationsInDisplayOrder, isDocumentCitation } from '@/lib/citations'
 import { siteName } from '@/lib/site-icon'
+import { useSourcesDrawer } from '@/store/sources-drawer'
 import { SiteIcon } from './site-icon'
 
 interface CitationListProps {
+  /** The reply these sources belong to. */
+  messageId: string
   citations: Citation[]
   onOpenDocument?: (citation: Citation) => void
 }
@@ -29,53 +26,40 @@ function summarySites(citations: Citation[]): Citation[] {
   }).slice(0, 4)
 }
 
-const sourceCardClass = cn(
-  'flex h-full min-w-0 flex-col gap-1 rounded-[14px] bg-[var(--color-bg-muted)] px-3 py-2.5 text-left',
-  'interactive hover:bg-[var(--color-bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
-)
-
-function SourceCard({ citation, onOpenDocument }: { citation: Citation; onOpenDocument?: (citation: Citation) => void }) {
+/**
+ * The "N sources" capsule under a reply. The list itself opens in the
+ * right-edge sources drawer (SourcesPanel), so a long result set scrolls there
+ * instead of stretching the conversation.
+ */
+export function CitationList({ messageId, citations, onOpenDocument }: CitationListProps) {
   const { t } = useTranslation('chat')
-  const isDoc = isDocumentCitation(citation)
-  const snippet = isKnowledgeBaseCitation(citation) ? boundedCitationSnippet(citation.snippet) : citation.snippet
-  const body = (
-    <>
-      <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--color-fg-muted)]">
-        {isDoc
-          ? <FileText size={13} aria-hidden className="shrink-0 text-[var(--color-fg-subtle)]" />
-          : <SiteIcon url={citation.url} domain={citation.domain} size={14} />}
-        <span className="min-w-0 flex-1 truncate">{isDoc ? t('sources.fromDocuments') : siteName(citation.url, citation.domain)}</span>
-        <span className="shrink-0 tabular-nums text-[var(--color-fg-subtle)]">{citation.index}</span>
-      </span>
-      <span className="line-clamp-2 text-[13px] font-medium leading-snug text-[var(--color-fg)] [overflow-wrap:anywhere]">{citation.title}</span>
-      {snippet ? <span className="line-clamp-2 text-xs leading-relaxed text-[var(--color-fg-muted)] [overflow-wrap:anywhere]">{snippet}</span> : null}
-    </>
-  )
-  if (isDoc) {
-    const canOpen = Boolean(onOpenDocument && documentCitationContentUrl(citation))
-    return canOpen
-      ? <button type="button" onClick={() => onOpenDocument?.(citation)} className={cn(sourceCardClass, 'w-full')}>{body}</button>
-      : <div className={cn(sourceCardClass, 'hover:bg-[var(--color-bg-muted)]')}>{body}</div>
-  }
-  return <a href={safeHref(citation.url)} target="_blank" rel="noopener noreferrer" className={sourceCardClass}>{body}</a>
-}
+  const open = useSourcesDrawer((s) => s.open && s.messageId === messageId)
+  const sync = useSourcesDrawer((s) => s.sync)
 
-export function CitationList({ citations, onOpenDocument }: CitationListProps) {
-  const { t } = useTranslation('chat')
-  const [open, setOpen] = useState(false)
+  // A reply still streaming can add sources while its drawer is open.
+  useEffect(() => {
+    if (open) sync(messageId, citations)
+  }, [citations, messageId, open, sync])
+
   if (citations.length === 0) return null
-  const orderedCitations = citationsInDisplayOrder(citations)
-  const sites = summarySites(orderedCitations)
+  const sites = summarySites(citationsInDisplayOrder(citations))
   return (
-    <div className="@container mt-5" data-sources>
+    <div className="mt-5" data-sources>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          const drawer = useSourcesDrawer.getState()
+          if (open) drawer.close()
+          else drawer.openSources({ messageId, citations, onOpenDocument })
+        }}
         aria-expanded={open}
+        aria-controls={open ? 'chat-side-panel' : undefined}
         className={cn(
-          'group inline-flex h-8 items-center gap-2 rounded-full bg-[var(--color-bg-muted)] pl-1.5 pr-3 text-xs font-medium',
-          'text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-fg)]',
+          'group inline-flex h-8 items-center gap-2 rounded-full pl-1.5 pr-3 text-xs font-medium',
           'interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
+          open
+            ? 'bg-[var(--color-bg-subtle)] text-[var(--color-fg)]'
+            : 'bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-fg)]',
         )}
       >
         <span className="flex items-center" aria-hidden>
@@ -88,31 +72,12 @@ export function CitationList({ citations, onOpenDocument }: CitationListProps) {
           ))}
         </span>
         {t('sources.summary', { count: citations.length })}
-        <ChevronDown
+        <ChevronRight
           size={13}
           aria-hidden
-          className={cn('transition-transform duration-200', open ? 'rotate-180' : 'rotate-0')}
+          className={cn('transition-transform duration-200', open ? 'translate-x-0.5' : 'group-hover:translate-x-0.5')}
         />
       </button>
-      {/* grid 0fr→1fr animates height without measuring; the global
-          prefers-reduced-motion rule neutralises the transition automatically. */}
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows] duration-300 ease-[var(--ease-out)]',
-          open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
-        )}
-        inert={!open}
-      >
-        <div className="overflow-hidden">
-          <ol className="grid grid-cols-1 gap-2 pt-3 @lg:grid-cols-2" aria-label={t('sources.label')}>
-            {orderedCitations.map((c) => (
-              <li key={c.id} className="min-w-0">
-                <SourceCard citation={c} onOpenDocument={onOpenDocument} />
-              </li>
-            ))}
-          </ol>
-        </div>
-      </div>
     </div>
   )
 }

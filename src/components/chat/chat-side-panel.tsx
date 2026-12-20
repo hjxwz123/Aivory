@@ -15,6 +15,9 @@ interface ChatSidePanelProps {
   title: string
   onClose: () => void
   children: ReactNode
+  /** `sheet` slides over the page at every width, for pages without the chat
+   * layout's docked right column. */
+  presentation?: 'auto' | 'sheet'
 }
 
 /**
@@ -26,8 +29,8 @@ interface ChatSidePanelProps {
  * is shared by every right-edge panel — the HTML preview, the document viewer
  * and the file editors all resize the same way.
  */
-export function ChatSidePanel({ open, title, onClose, children }: ChatSidePanelProps) {
-  const isDesktop = useMediaQuery(mediaQuery.desktop)
+export function ChatSidePanel({ open, title, onClose, children, presentation = 'auto' }: ChatSidePanelProps) {
+  const isDesktop = useMediaQuery(mediaQuery.desktop) && presentation === 'auto'
   const { t } = useTranslation('common')
   const [present, setPresent] = useState(open)
   const panelRef = useRef<HTMLElement>(null)

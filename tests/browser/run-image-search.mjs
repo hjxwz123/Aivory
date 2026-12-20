@@ -92,10 +92,23 @@ try {
   await page.keyboard.press('Escape')
   await page.waitForSelector('.image-viewer', { hidden: true })
   failOriginal = false
-  // Sources expand into cards.
-  await page.click('[data-sources] [aria-expanded]')
-  await page.waitForFunction(() => document.querySelector('[data-sources] [aria-expanded]')?.getAttribute('aria-expanded') === 'true')
-  assert.ok(await page.$$eval('[data-sources] ol > li a', links => links.length >= 1))
+  // Sources open in the side drawer, docked beside the reply on a wide window
+  // and sliding over it on a phone.
+  for (const width of [1280, 375]) {
+    await page.setViewport({ width, height: 900 })
+    await page.click('[data-sources] [aria-expanded]')
+    await page.waitForFunction(() => document.querySelector('[data-sources] [aria-expanded]')?.getAttribute('aria-expanded') === 'true')
+    await page.waitForSelector('[data-sources-panel] ol > li a')
+    assert.equal(await page.$('[data-sources] ol'), null, 'sources are still listed under the reply')
+    assert.equal(await page.$$eval('[data-sources-panel] ol > li', items => items.length), 8)
+    // Wait out the open animation before measuring and capturing.
+    await new Promise(resolve => setTimeout(resolve, 400))
+    assert.equal(await page.$eval('[data-sources-panel] ol', list => list.getBoundingClientRect().width <= window.innerWidth), true)
+    await page.screenshot({ path: `${output}/sources-drawer-${width}.png` })
+    await page.keyboard.press('Escape')
+    if (width > 1024) await page.click('[data-sources] [aria-expanded]')
+    await page.waitForSelector('[data-sources-panel]', { hidden: true })
+  }
   // The bundled desktop frontend uses the same external media URLs.
   await page.evaluateOnNewDocument(() => { window.aivoryDesktop = { serverBaseUrl: 'https://api.example.test', getInfo: async () => ({ version: 'test', platform: 'darwin' }) } })
   await page.goto(`${origin}/tests/browser/image-search-harness.html`)

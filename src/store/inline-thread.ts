@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { useArtifactPanel } from './artifact-panel'
 import { useConversationFiles } from './conversation-files'
 import { useSandboxFiles } from './sandbox-files'
+import { useSourcesDrawer } from './sources-drawer'
 import { useAuth } from './auth'
 
 /**
@@ -29,6 +30,7 @@ export const useInlineThreadDrawer = create<InlineThreadDrawerStore>((set) => ({
     useArtifactPanel.getState().close()
     useConversationFiles.getState().close()
     useSandboxFiles.getState().close()
+    useSourcesDrawer.getState().close()
     set({ open: true, childId, quote })
   },
   close() {

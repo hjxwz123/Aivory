@@ -5,6 +5,7 @@ import { sandboxParentPath } from '@/lib/sandbox-browser'
 import { useConversationFiles } from './conversation-files'
 import { useArtifactPanel } from './artifact-panel'
 import { useInlineThreadDrawer } from './inline-thread'
+import { useSourcesDrawer } from './sources-drawer'
 import { useAuth } from './auth'
 
 interface SandboxFilesStore {
@@ -39,6 +40,7 @@ export const useSandboxFiles = create<SandboxFilesStore>((set, get) => ({
     useConversationFiles.getState().close()
     useArtifactPanel.getState().close()
     useInlineThreadDrawer.getState().close()
+    useSourcesDrawer.getState().close()
     set({
       open: true,
       conversationId,

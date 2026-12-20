@@ -5,6 +5,7 @@ import type { ApiConversationFile } from '@/api/types'
 import { useArtifactPanel } from './artifact-panel'
 import { useInlineThreadDrawer } from './inline-thread'
 import { useSandboxFiles } from './sandbox-files'
+import { useSourcesDrawer } from './sources-drawer'
 import { useAuth } from './auth'
 
 /**
@@ -41,6 +42,7 @@ export const useConversationFiles = create<ConversationFilesStore>((set, get) =>
     useArtifactPanel.getState().close()
     useInlineThreadDrawer.getState().close()
     useSandboxFiles.getState().close()
+    useSourcesDrawer.getState().close()
     set({ open: true, conversationId })
     void get().load(conversationId)
   },

@@ -7,6 +7,7 @@ import { ArtifactPanel } from '@/components/chat/artifact-panel'
 import { InlineThreadPanel } from '@/components/chat/inline-thread-panel'
 import { ConversationFilesPanel } from '@/components/chat/conversation-files-panel'
 import { SandboxFilesPanel } from '@/components/chat/sandbox-files-panel'
+import { SourcesPanel } from '@/components/chat/sources-panel'
 import { QueuedTurnDispatcher } from '@/components/chat/queued-turn-dispatcher'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useSettings } from '@/store/settings'
@@ -194,6 +195,7 @@ export default function ChatLayout() {
           <InlineThreadPanel />
           <SandboxFilesPanel />
           <ConversationFilesPanel />
+          <SourcesPanel />
         </>}
       </main>
       </div>

@@ -432,7 +432,14 @@
     "openDocument": "Prévisualiser le document",
     "fromDocuments": "depuis vos documents",
     "summary_one": "{{count}} source",
-    "summary_other": "{{count}} sources"
+    "summary_other": "{{count}} sources",
+    "siteCount_one": "{{count}} site",
+    "siteCount_other": "{{count}} sites",
+    "close": "Fermer les sources",
+    "filter": "Filtrer les sources par type",
+    "filterAll": "Toutes",
+    "filterWeb": "Web",
+    "filterDocuments": "Documents"
   },
   "verify": {
     "verifying": "Vérification…",

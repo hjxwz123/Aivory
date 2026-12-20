@@ -431,7 +431,13 @@
     "open": "開啟來源",
     "openDocument": "預覽文件",
     "fromDocuments": "來自你的文件",
-    "summary": "{{count}} 個來源"
+    "summary": "{{count}} 個來源",
+    "siteCount": "{{count}} 個網站",
+    "close": "關閉來源",
+    "filter": "依類型篩選來源",
+    "filterAll": "全部",
+    "filterWeb": "網頁",
+    "filterDocuments": "文件"
   },
   "verify": {
     "verifying": "審校中…",

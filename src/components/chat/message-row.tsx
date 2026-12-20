@@ -1064,6 +1064,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
                 ) : null}
                 {message.citations && message.citations.length > 0 ? (
                   <CitationList
+                    messageId={message.id}
                     citations={message.citations}
                     onOpenDocument={readOnly ? undefined : openDocumentCitation}
                   />

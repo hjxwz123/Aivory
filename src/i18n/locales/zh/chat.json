@@ -431,7 +431,13 @@
     "open": "打开来源",
     "openDocument": "预览文档",
     "fromDocuments": "来自你的文档",
-    "summary": "{{count}} 个来源"
+    "summary": "{{count}} 个来源",
+    "siteCount": "{{count}} 个网站",
+    "close": "关闭来源",
+    "filter": "按类型筛选来源",
+    "filterAll": "全部",
+    "filterWeb": "网页",
+    "filterDocuments": "文档"
   },
   "verify": {
     "verifying": "审校中…",

@@ -431,7 +431,13 @@
     "open": "ソースを開く",
     "openDocument": "ドキュメントをプレビュー",
     "fromDocuments": "あなたのドキュメントから",
-    "summary": "{{count}} 件のソース"
+    "summary": "{{count}} 件のソース",
+    "siteCount": "{{count}} サイト",
+    "close": "ソースを閉じる",
+    "filter": "種類でソースを絞り込む",
+    "filterAll": "すべて",
+    "filterWeb": "ウェブ",
+    "filterDocuments": "ドキュメント"
   },
   "verify": {
     "verifying": "検証中…",

@@ -22,6 +22,7 @@ import type { Message } from '@/types/chat'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/hooks/use-toast'
 import { MessageRow } from '@/components/chat/message-row'
+import { SourcesPanel } from '@/components/chat/sources-panel'
 import { useModels } from '@/store/models'
 import { toLocalMessage } from '@/store/conversations'
 import { cn } from '@/lib/utils'
@@ -133,6 +134,7 @@ export default function AdminUserConversation() {
       </AdminPageHeader>
 
       {context ? <ConversationContextPanel context={context} /> : null}
+      <SourcesPanel sheet />
       <SandboxPanel convId={cid} />
 
       <section className="mt-6">

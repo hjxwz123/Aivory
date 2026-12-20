@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { useInlineThreadDrawer } from './inline-thread'
 import { useConversationFiles } from './conversation-files'
 import { useSandboxFiles } from './sandbox-files'
+import { useSourcesDrawer } from './sources-drawer'
 import type { Attachment } from '@/types/chat'
 import { useAuth } from './auth'
 import { sameAssets, type WebArtifactAsset } from '@/lib/web-artifact-files'
@@ -66,6 +67,7 @@ export const useArtifactPanel = create<ArtifactPanelStore>((set, get) => ({
     useInlineThreadDrawer.getState().close()
     useConversationFiles.getState().close()
     useSandboxFiles.getState().close()
+    useSourcesDrawer.getState().close()
     set({ open: true, source })
   },
   syncHtml(sourceKey, html, shareable = false, assets = []) {
