@@ -66,9 +66,23 @@ func domainRequestAllowed(d Deps, r *http.Request, workspaceID string) bool {
 		return r.Method == http.MethodGet
 	case "/api/me/checkin":
 		return r.Method == http.MethodPost
+	case "/api/notifications", "/api/me/image-proxy":
+		// Site notices are addressed to every account, and the image proxy only
+		// fetches public pictures the chat already shows: neither reads a space.
+		return r.Method == http.MethodGet
+	case "/api/auth/desktop/authorize":
+		// The desktop session it approves carries the same lock as this one.
+		return r.Method == http.MethodGet || r.Method == http.MethodPost
 	}
 	if id, ok := strings.CutPrefix(path, "/api/devices/"); ok {
 		return r.Method == http.MethodDelete && id != "" && !strings.Contains(id, "/")
+	}
+	if rest, ok := strings.CutPrefix(path, "/api/notifications/"); ok {
+		id, action, _ := strings.Cut(rest, "/")
+		if id == "" || strings.Contains(action, "/") {
+			return false
+		}
+		return (action == "" && r.Method == http.MethodGet) || (action == "read" && r.Method == http.MethodPost)
 	}
 	if path == "/api/me/domain-data" || strings.HasPrefix(path, "/api/me/domain-data/") {
 		return true

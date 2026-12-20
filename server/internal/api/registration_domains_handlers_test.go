@@ -289,3 +289,59 @@ func TestLockedDomainUserManagesDevicesButNotTheirTasks(t *testing.T) {
 		t.Fatalf("list after removal: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestLockedDomainUserReadsNoticesProxiesImagesAndApprovesDesktop(t *testing.T) {
+	d, adminToken, _ := newAuditEvidenceFixture(t)
+	ctx := t.Context()
+	workspace, err := store.CreateWorkspace(ctx, d.DB, "audit-admin", "Company")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveRegistrationDomain(ctx, d.DB, store.RegistrationDomain{Domain: "company.example", WorkspaceID: workspace.ID, LockPersonal: true, Enabled: true}, true); err != nil {
+		t.Fatal(err)
+	}
+	user, err := store.CreateUser(ctx, d.DB, "user@company.example", "Member", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if access, err := store.GetDomainAccess(ctx, d.DB, user.ID); err != nil || access == nil || !access.Locked {
+		t.Fatalf("user is not locked to the space: %+v %v", access, err)
+	}
+	token := issueBoundTestAccessToken(t, d.DB, d.Auth, user)
+	router := NewRouter(d)
+	request := func(method, path, token, body string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("%s %s: got %d want %d: %s", method, path, w.Code, status, w.Body.String())
+		}
+		return w
+	}
+	var notice store.SiteNotification
+	if err := json.Unmarshal(request(http.MethodPost, "/api/admin/notifications", adminToken, `{"title":"Maintenance","body":"<p>Tonight</p>","enabled":true}`, http.StatusCreated).Body.Bytes(), &notice); err != nil {
+		t.Fatal(err)
+	}
+	var page store.SiteNotificationPage
+	if err := json.Unmarshal(request(http.MethodGet, "/api/notifications", token, "", http.StatusOK).Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || len(page.Notifications) != 1 || page.Notifications[0].ID != notice.ID || !page.Notifications[0].ShouldPopup {
+		t.Fatalf("locked member does not receive the notice: %+v", page)
+	}
+	request(http.MethodGet, "/api/notifications/"+notice.ID, token, "", http.StatusOK)
+	request(http.MethodPost, "/api/notifications/"+notice.ID+"/read", token, `{"version":"`+notice.Version+`","dismiss":true}`, http.StatusOK)
+	if err := json.Unmarshal(request(http.MethodGet, "/api/notifications", token, "", http.StatusOK).Body.Bytes(), &page); err != nil || page.Notifications[0].ShouldPopup || page.Notifications[0].Unread {
+		t.Fatalf("reading was not saved: %+v %v", page, err)
+	}
+	// Both reach their handlers, which answer for the request itself.
+	request(http.MethodGet, "/api/me/image-proxy?url=not-a-url", token, "", http.StatusBadRequest)
+	request(http.MethodGet, "/api/auth/desktop/authorize?request_id=missing", token, "", http.StatusNotFound)
+	request(http.MethodPost, "/api/auth/desktop/authorize", token, `{"request_id":"missing","approve":true}`, http.StatusNotFound)
+	// Everything outside the space stays closed.
+	request(http.MethodGet, "/api/conversations", token, "", http.StatusForbidden)
+	request(http.MethodGet, "/api/admin/notifications", token, "", http.StatusForbidden)
+}
