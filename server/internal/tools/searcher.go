@@ -25,7 +25,7 @@ type Searcher interface {
 // key, DeepSeek an API key, SearXNG a base URL, and Yuanbao a Tencent Cloud SecretId/SecretKey pair.
 // DuckDuckGo needs no configuration; AnySearch supports anonymous requests
 // through its fixed official endpoint. You.com uses the resolved API key when
-// present and its keyless endpoint otherwise. Keenable does the same.
+// present and its keyless endpoint otherwise. Keenable and Firecrawl do the same.
 func newSearcher(provider, apiKey, baseURL, secretID, secretKey string, selectedEngines ...[]string) Searcher {
 	switch strings.ToLower(provider) {
 	case "serper":
@@ -62,6 +62,9 @@ func newSearcher(provider, apiKey, baseURL, secretID, secretKey string, selected
 	case "keenable":
 		// Opt-in only (never chosen by auto). Keyless when no key is set.
 		return newKeenableSearcher(apiKey)
+	case "firecrawl":
+		// Opt-in only (never chosen by auto). Keyless when no key is set.
+		return newFirecrawlSearcher(apiKey)
 	case "searxng":
 		if baseURL == "" {
 			return nil

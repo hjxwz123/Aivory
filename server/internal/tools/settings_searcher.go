@@ -67,6 +67,10 @@ func (s *settingsSearcher) backend() Searcher {
 		// Same rule for Keenable's own environment key.
 		fallbackKey = strings.TrimSpace(os.Getenv("KEENABLE_API_KEY"))
 	}
+	if strings.EqualFold(provider, "firecrawl") && strings.TrimSpace(fallbackKey) == "" {
+		// Same rule for Firecrawl's own environment key.
+		fallbackKey = strings.TrimSpace(os.Getenv("FIRECRAWL_API_KEY"))
+	}
 	apiKey := s.settingString("search_api_key", fallbackKey)
 	secretID := s.settingString("search_secret_id", s.fallbackSecretID)
 	secretKey := s.settingString("search_secret_key", s.fallbackSecretKey)
