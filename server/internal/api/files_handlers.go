@@ -336,6 +336,28 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// An upload belongs to the branch the conversation shows (its active leaf).
+	// Editing a past question opens a new branch beside it instead, so a picture
+	// added while editing names the question being edited: the draft is then
+	// visible from that question's branch, where the edit sends from, and the
+	// send that carries it anchors it to the new question.
+	branchMessageID := ""
+	if raw := strings.TrimSpace(r.URL.Query().Get("branch_message_id")); raw != "" {
+		if scopeConv == nil {
+			writeError(w, http.StatusBadRequest, errInvalidInput)
+			return
+		}
+		message, err := store.GetMessage(r.Context(), d.DB, raw)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && message.ConversationID != conv) {
+			writeError(w, http.StatusNotFound, errors.New("message not found"))
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		branchMessageID = message.ID
+	}
 	// §C3 hard cap: reject the whole request body past the limit (+overhead) so a
 	// huge upload can't exhaust memory/disk before the per-file copy check.
 	r.Body = http.MaxBytesReader(w, r.Body, d.Config.MaxUploadBytes+1<<20)
@@ -473,6 +495,9 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		BranchMessageID: func() string {
 			if scopeConv == nil {
 				return ""
+			}
+			if branchMessageID != "" {
+				return branchMessageID
 			}
 			return scopeConv.ActiveLeafID
 		}(),

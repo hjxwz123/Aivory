@@ -74,7 +74,7 @@ import { useComposerPrefs } from '@/store/composer-prefs'
 import { useQueuedTurns } from '@/store/queued-turns'
 import { useSandboxFiles } from '@/store/sandbox-files'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { api, apiUpload, ApiError } from '@/api/client'
+import { apiUpload, ApiError } from '@/api/client'
 import { blockReload } from '@/lib/sync-guards'
 import { toastStorageQuotaFull } from '@/lib/quota-toast'
 import type {
@@ -154,11 +154,8 @@ import {
   isModelCatalogReadyForScope,
   isSelectedModelUnavailable,
 } from '@/lib/model-selection'
-import {
-  IMAGE_UPLOAD_PASSTHROUGH_BYTES,
-  IMAGE_UPLOAD_TARGET_BYTES,
-  prepareImageForUpload,
-} from '@/lib/image-upload'
+import { prepareImageForUpload } from '@/lib/image-upload'
+import { getUploadLimits, imageUploadSizing } from '@/lib/upload-policy'
 
 interface ComposerProps {
   modelId: string
@@ -301,25 +298,6 @@ function browserSpeechErrorKey(error: BrowserSpeechError): string {
     default:
       return 'composer.voiceFailed'
   }
-}
-
-// §4.6-A upload size caps. The /api/files handler is authoritative; the image
-// limit is used as a compression target instead of a client-side rejection.
-// Non-image files still use the admin-configured hard pre-check. The policy is
-// cached across composer instances so attaching never pays repeated round trips.
-const DEFAULT_UPLOAD_LIMITS = { max_image_bytes: 5 * 1024 * 1024, max_file_bytes: 50 * 1024 * 1024 }
-let uploadLimitsCache: Promise<{ max_image_bytes: number; max_file_bytes: number }> | null = null
-
-function getUploadLimits() {
-  if (!uploadLimitsCache) {
-    uploadLimitsCache = api<{ max_image_bytes?: number; max_file_bytes?: number }>('/me/upload-policy')
-      .then((p) => ({
-        max_image_bytes: p.max_image_bytes ?? DEFAULT_UPLOAD_LIMITS.max_image_bytes,
-        max_file_bytes: p.max_file_bytes ?? DEFAULT_UPLOAD_LIMITS.max_file_bytes,
-      }))
-      .catch(() => DEFAULT_UPLOAD_LIMITS)
-  }
-  return uploadLimitsCache
 }
 
 interface PendingAttachment extends Attachment {
@@ -2346,15 +2324,7 @@ export function Composer({
       setAttachments((current) => current.filter((attachment) => !candidateIDs.has(attachment.id)))
       return 0
     }
-    const imageHeadroom = Math.min(64 * 1024, Math.max(1, Math.floor(limits.max_image_bytes * 0.02)))
-    const imageTargetBytes = Math.max(
-      1,
-      Math.min(IMAGE_UPLOAD_TARGET_BYTES, limits.max_image_bytes - imageHeadroom),
-    )
-    const imagePassthroughBytes = Math.max(
-      1,
-      Math.min(IMAGE_UPLOAD_PASSTHROUGH_BYTES, limits.max_image_bytes),
-    )
+    const { passthroughBytes: imagePassthroughBytes, targetBytes: imageTargetBytes } = imageUploadSizing(limits)
     const preparedCandidates: typeof candidates = []
     for (const candidate of candidates) {
       const preparedFile = isImageFileLike(candidate.file)

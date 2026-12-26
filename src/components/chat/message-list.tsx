@@ -14,6 +14,7 @@ import { useSettings } from '@/store/settings'
 import { useWorkspaces } from '@/store/workspaces'
 import { toast } from '@/hooks/use-toast'
 import { protectedFirstRoundMessageIds } from '@/lib/message-state'
+import { createMessageEditImageUploader } from '@/lib/message-edit-images'
 import { userCan } from '@/lib/user-permissions'
 import { workspaceAllowsMessageEditing } from '@/lib/workspace-permissions'
 import { GenerativeReplyProvider } from './generative-reply'
@@ -92,6 +93,14 @@ export function MessageList({ conversation, scrollToMessageId, jumpKey, onGenera
   const workspacePolicy = useWorkspaces((state) => conversation.workspaceId ? state.policies[conversation.workspaceId] : undefined)
   const canMaskEdit = !isReadOnlyConversation && userCan(user, 'allow_drawing') && userCan(user, 'allow_file_upload') &&
     (!conversation.workspaceId || (workspacePolicy?.AllowFileUpload !== false && workspacePolicy?.AllowDrawing !== false)) && imageModels.some((model) => model.mask_edit)
+  // Pictures can be added to an edited question wherever the composer could
+  // upload them: the user group and the space both allow file uploads.
+  const canAddEditImages = !isReadOnlyConversation && userCan(user, 'allow_file_upload') &&
+    (!conversation.workspaceId || workspacePolicy?.AllowFileUpload !== false)
+  const editImageUploader = useMemo(
+    () => (canAddEditImages ? createMessageEditImageUploader(convId) : undefined),
+    [canAddEditImages, convId],
+  )
   const handleImageEdit = useCallback((image: ArtifactRef, messageId: string) => {
     const current = useConversations.getState().conversations.find((item) => item.id === convId)
     if (!current || current.messages.some((message) => message.streaming)) {
@@ -404,6 +413,7 @@ export function MessageList({ conversation, scrollToMessageId, jumpKey, onGenera
             readOnly={Boolean(imageSelection)}
             onRegenerate={isReadOnlyConversation ? undefined : handleRegenerate}
             onEdit={isReadOnlyConversation ? undefined : handleEdit}
+            editImages={editImageUploader}
             onImageEdit={canMaskEdit ? handleImageEdit : undefined}
             onSaveEdit={isReadOnlyConversation || !canEditMessages ? undefined : handleSaveEdit}
             onFeedback={isWorkspaceGuest ? undefined : handleFeedback}

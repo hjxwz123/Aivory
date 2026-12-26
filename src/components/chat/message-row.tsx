@@ -28,8 +28,10 @@ import {
   Zap,
   Sigma,
   Square,
+  ImagePlus,
 } from '@/components/icons'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { ApiError } from '@/api/client'
 import { visibleRagInjection } from '@/lib/rag-injection'
 import {
   FEEDBACK_REASON_VALUES,
@@ -82,7 +84,10 @@ import { SearchImages } from './search-images'
 import { VerifyBadge } from './verify-badge'
 import { ImageLightbox } from './image-lightbox'
 import { toast } from '@/hooks/use-toast'
-import { cn, safeHref } from '@/lib/utils'
+import { cn, safeHref, uid } from '@/lib/utils'
+import { toastStorageQuotaFull } from '@/lib/quota-toast'
+import { isImageFileLike } from '@/lib/vision-capability'
+import type { MessageEditImageUploader } from '@/lib/message-edit-images'
 import { isEmptyStoppedMessage, messageHasActions } from '@/lib/message-state'
 import { documentCitationContentUrl } from '@/lib/citations'
 import { artifactBackendKind } from '@/lib/artifact-preview-kind'
@@ -209,6 +214,9 @@ interface MessageRowProps {
    * in edit mode); when omitted the row keeps the original list.
    */
   onEdit?: (id: string, content: string, attachments?: Attachment[]) => void
+  /** Lets the user add pictures to a question being edited; omitted where the
+   *  user may not upload files. "Save & resend" carries them. */
+  editImages?: MessageEditImageUploader
   /** "Save" — overwrite the visible Markdown text in place. */
   onSaveEdit?: (id: string, content: string) => void | Promise<void>
   onFeedback?: (id: string, input: MessageFeedbackInput) => Promise<void>
@@ -255,7 +263,11 @@ function formatCredits(credits: number): string {
   return credits.toLocaleString(undefined, { maximumFractionDigits: 2 })
 }
 
-function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, onSaveEdit, onFeedback, onBranchSwitch, onFork, onDelete, onReport, readOnly = false, userMessageMarkdown = false }: MessageRowProps) {
+/** An attachment in the edit surface; `uploading` while a newly added picture
+ *  is still on its way to the server. */
+type EditDraftAttachment = Attachment & { uploading?: boolean }
+
+function MessageRowImpl({ message, userName, onRegenerate, onEdit, editImages, onImageEdit, onSaveEdit, onFeedback, onBranchSwitch, onFork, onDelete, onReport, readOnly = false, userMessageMarkdown = false }: MessageRowProps) {
   const ragInjection = visibleRagInjection(message)
   const isUser = message.role === 'user'
   const canTargetMessage = !message.localOnly
@@ -296,7 +308,22 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
   // message on entering edit mode; removing an item here does NOT touch the
   // original until the user clicks "Save & resend" (which opens a new branch
   // with this exact attachment list).
-  const [draftAtts, setDraftAtts] = useState<Attachment[]>(message.attachments ?? [])
+  const [draftAtts, setDraftAtts] = useState<EditDraftAttachment[]>(message.attachments ?? [])
+  const navigate = useNavigate()
+  const editImageInputRef = useRef<HTMLInputElement>(null)
+  // Pictures uploaded during the current edit, by server id. They are unsent
+  // drafts of the conversation until "Save & resend" carries them, and are
+  // discarded again otherwise (see createMessageEditImageUploader).
+  const freshEditImageIds = useRef(new Set<string>())
+  // Local chip ids the user removed while their upload was still running.
+  const droppedEditUploads = useRef(new Set<string>())
+  // Bumped whenever an edit ends, so an upload that finishes afterwards is
+  // discarded instead of joining a closed editor.
+  const editSession = useRef(0)
+  // Attachment ids the last "Save & resend" sent; those stay on the server.
+  const sentEditAttachmentIds = useRef<Set<string> | null>(null)
+  const editImagesRef = useRef(editImages)
+  useEffect(() => { editImagesRef.current = editImages }, [editImages])
   // Attachment ids whose thumbnail 404'd — the file was deleted from the Files
   // page or the admin console; show a labelled placeholder, not a broken img.
   const [brokenAtts, setBrokenAtts] = useState<Set<string>>(new Set())
@@ -410,6 +437,23 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing])
 
+  // Ending an edit, by sending, cancelling or leaving the page, discards the
+  // pictures it uploaded that were not sent.
+  useEffect(() => {
+    if (!editing) return
+    sentEditAttachmentIds.current = null
+    const fresh = freshEditImageIds.current
+    const dropped = droppedEditUploads.current
+    return () => {
+      editSession.current += 1
+      const sent = sentEditAttachmentIds.current
+      const stale = [...fresh].filter((id) => !sent?.has(id))
+      fresh.clear()
+      dropped.clear()
+      if (stale.length > 0) editImagesRef.current?.discard(stale)
+    }
+  }, [editing])
+
   // An attachment can be deleted from the conversation drawer or Files page
   // while this editor is open. Preserve the user's text draft, but propagate
   // only the authoritative unavailable state into the attachment chips.
@@ -495,9 +539,50 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
 
   function commitEdit() {
     const next = draft.trim()
-    if (!next) return
-    onEdit?.(message.id, next, draftAtts.filter((attachment) => !attachment.deleted))
+    if (!next || draftAtts.some((attachment) => attachment.uploading)) return
+    const attachments = draftAtts.filter((attachment) => !attachment.deleted)
+    sentEditAttachmentIds.current = new Set(attachments.map((attachment) => attachment.id))
+    onEdit?.(message.id, next, attachments)
     setEditing(false)
+  }
+
+  // Pictures picked or pasted into the edit. Each shows at once with a local
+  // preview, then uploads one at a time, so several photos never hold their
+  // decoded bitmaps at the same moment while they are being prepared.
+  async function addEditImages(files: File[]) {
+    const uploader = editImagesRef.current
+    if (!uploader || files.length === 0) return
+    const images = files.filter((file) => isImageFileLike(file))
+    if (images.length < files.length) toast.error(t('actions.editImagesOnly'))
+    if (images.length === 0) return
+    const session = editSession.current
+    const pending = images.map((file) => ({ file, localId: uid('edit-image'), previewUrl: URL.createObjectURL(file) }))
+    setDraftAtts((current) => [
+      ...current,
+      ...pending.map(({ file, localId, previewUrl }) => ({
+        id: localId, name: file.name, kind: 'image' as const, size: file.size, previewUrl, uploading: true,
+      })),
+    ])
+    for (const { file, localId, previewUrl } of pending) {
+      const abandoned = () => editSession.current !== session || droppedEditUploads.current.delete(localId)
+      try {
+        if (abandoned()) continue
+        const uploaded = await uploader.upload(file, message.id)
+        if (abandoned()) {
+          uploader.discard([uploaded.id])
+          continue
+        }
+        freshEditImageIds.current.add(uploaded.id)
+        setDraftAtts((current) => current.map((attachment) => (attachment.id === localId ? uploaded : attachment)))
+      } catch (error) {
+        if (abandoned()) continue
+        setDraftAtts((current) => current.filter((attachment) => attachment.id !== localId))
+        if (error instanceof ApiError && error.status === 507) toastStorageQuotaFull(navigate)
+        else toast.error(t('composer.uploadFailed', { defaultValue: 'Upload failed' }), error instanceof Error ? error.message : undefined)
+      } finally {
+        URL.revokeObjectURL(previewUrl)
+      }
+    }
   }
 
   // "Save" — overwrite the message text in place. Assistant replies keep the
@@ -516,7 +601,14 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
     }
   }
 
+  const editImagesUploading = draftAtts.some((attachment) => attachment.uploading)
+  const editAttachmentsChanged = editing && isUser &&
+    draftAtts.map((attachment) => attachment.id).join('\n') !==
+      (message.attachments ?? []).map((attachment) => attachment.id).join('\n')
+
   function removeDraftAtt(id: string) {
+    if (draftAtts.some((attachment) => attachment.id === id && attachment.uploading)) droppedEditUploads.current.add(id)
+    else if (freshEditImageIds.current.delete(id)) editImagesRef.current?.discard([id])
     setDraftAtts((s) => s.filter((a) => a.id !== id))
   }
 
@@ -740,7 +832,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
               submitOnEnter={false}
               onEscape={() => setEditing(false)}
               onFormulaClick={openExistingEditFormula}
-              onPasteFiles={() => undefined}
+              onPasteFiles={(files) => { if (editImages) void addEditImages(files) }}
               onLongPaste={(text) => setDraft((current) => (current ? `${current}\n${text}` : text))}
               canAttachLongText={false}
               maxLength={Number.MAX_SAFE_INTEGER}
@@ -760,16 +852,45 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, onImageEdit, 
                   <Sigma size={15} aria-hidden />
                 </button>
               </Tooltip>
+              {editImages ? (
+                <>
+                  <Tooltip content={t('actions.insertImage')}>
+                    <button
+                      type="button"
+                      onClick={() => editImageInputRef.current?.click()}
+                      aria-label={t('actions.insertImage')}
+                      className="inline-flex size-8 max-sm:size-11 items-center justify-center rounded-[8px] text-[var(--color-fg-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg)] interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+                    >
+                      <ImagePlus size={15} aria-hidden />
+                    </button>
+                  </Tooltip>
+                  <input
+                    ref={editImageInputRef}
+                    type="file"
+                    accept="image/*,.heic,.heif"
+                    multiple
+                    hidden
+                    data-edit-image-input
+                    onChange={(event) => {
+                      const files = Array.from(event.target.files ?? [])
+                      event.target.value = ''
+                      void addEditImages(files)
+                    }}
+                  />
+                </>
+              ) : null}
               <div className="ml-auto flex max-w-full flex-wrap justify-end gap-2 max-sm:w-full [&>button]:max-sm:min-h-11">
                 <Button size="sm" variant="ghost" disabled={savingEdit} onClick={() => setEditing(false)}>
                   {t('actions.cancelEdit', { defaultValue: 'Cancel' })}
                 </Button>
-                {canSaveEdit ? (
+                {/* "Save" rewrites only the text; once the pictures change,
+                    only "Save & resend" can keep them. */}
+                {canSaveEdit && !editAttachmentsChanged ? (
                   <Button size="sm" variant="secondary" loading={savingEdit} onClick={() => void saveInPlace()}>
                     {t('actions.saveInPlace', { defaultValue: 'Save' })}
                   </Button>
                 ) : null}
-                <Button size="sm" variant="primary" disabled={savingEdit} onClick={commitEdit}>
+                <Button size="sm" variant="primary" disabled={savingEdit || editImagesUploading} onClick={commitEdit}>
                   {t('actions.saveEdit', { defaultValue: 'Save & resend' })}
                 </Button>
               </div>
@@ -1877,16 +1998,25 @@ function DeletedAttachmentChip({ attachment }: { attachment: Attachment }) {
  * from the resend payload. Tap target is large enough on mobile to avoid
  * misclicks on the underlying preview.
  */
-function EditableImageChip({ att, onRemove }: { att: Attachment; onRemove: () => void }) {
+function EditableImageChip({ att, onRemove }: { att: EditDraftAttachment; onRemove: () => void }) {
   const { t } = useTranslation('chat')
   return (
-    <span className="group/att relative inline-block">
+    <span className="group/att relative inline-block" data-edit-image={att.uploading ? 'uploading' : 'ready'}>
       <img
         src={att.previewUrl}
         alt={att.name}
         className="size-16 rounded-[10px] object-cover"
         draggable={false}
       />
+      {att.uploading ? (
+        <span
+          role="status"
+          aria-label={t('actions.imageUploading')}
+          className="absolute inset-0 grid place-items-center rounded-[10px] bg-[color-mix(in_oklch,var(--color-bg)_55%,transparent)]"
+        >
+          <Loader2 size={16} className="animate-spin text-[var(--color-fg-muted)] motion-reduce:animate-none" aria-hidden />
+        </span>
+      ) : null}
       <button
         type="button"
         aria-label={t('actions.removeAttachment', { defaultValue: 'Remove attachment' })}
