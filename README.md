@@ -114,7 +114,7 @@ The desktop app adds **Work mode**: an agent that reads and writes the files in 
 <summary><b>Conversations and research</b></summary>
 
 - Multi-model chat with branches, edit and resend, stop and retry, projects, and sharing as a link or image.
-- Web search (including AnySearch, Keenable, and SearXNG with image search) with an image gallery and site citations.
+- Web search (including AnySearch, Keenable, Firecrawl, and SearXNG with image search) with an image gallery and site citations.
 - Deep research: several rounds of searching, reading, and reflecting. Conclusions are cross-checked and labeled confirmed, disputed, or unverified before the report is written.
 - Generative UI: metric cards, tabs, tables, line, bar, pie, scatter, heatmap, and gauge charts, editable function plots, calculators, checklists, quizzes, and forms. The generated HTML runs in an isolated sandbox with no network or storage access.
 - A code sandbox that produces images, reports, spreadsheets, and presentations. You can preview and edit Office documents in the browser, and an optional AI PPT workspace is available.
