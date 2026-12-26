@@ -94,6 +94,7 @@
       "work": "作業モード"
     },
     "tokens": "入力 {{input}} · 出力 {{output}}",
+    "taskTitle": "タスク名",
     "tokensHeader": "トークン",
     "estimated": "見積もり",
     "empty": "作業モードの使用量はまだありません。",

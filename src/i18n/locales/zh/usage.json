@@ -94,6 +94,7 @@
       "work": "工作模式"
     },
     "tokens": "输入 {{input}} · 输出 {{output}}",
+    "taskTitle": "任务标题",
     "tokensHeader": "Tokens",
     "estimated": "估算",
     "empty": "还没有工作模式用量。",

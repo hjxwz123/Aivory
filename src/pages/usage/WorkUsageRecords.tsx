@@ -78,19 +78,23 @@ export function WorkUsageRecords({ timeZone, reload }: { timeZone?: string; relo
           ))}
         </dl>
       )}
-      <table className="mt-4 hidden w-full table-fixed border-collapse text-[13px] sm:table">
+      <table className="mt-4 hidden w-full table-fixed border-collapse text-[13px] md:table">
         <thead>
           <tr className="border-b border-[var(--color-border-subtle)] text-left text-xs text-[var(--color-fg-subtle)]">
-            <th scope="col" className="w-[9.5rem] pb-2 pr-3 font-medium">{t('usage:records.time')}</th>
-            <th scope="col" className="pb-2 pr-3 font-medium">{t('usage:records.model')}</th>
-            <th scope="col" className="w-[13rem] pb-2 pr-3 font-medium">{t('usage:work.tokensHeader')}</th>
-            <th scope="col" className="w-[6.5rem] pb-2 text-right font-medium">{t('usage:records.credits')}</th>
+            <th scope="col" className="w-[19%] pb-2 pr-3 font-medium xl:w-[9.5rem]">{t('usage:records.time')}</th>
+            <th scope="col" className="pb-2 pr-3 font-medium">{t('usage:work.taskTitle')}</th>
+            <th scope="col" className="w-[19%] pb-2 pr-3 font-medium">{t('usage:records.model')}</th>
+            <th scope="col" className="w-[22%] pb-2 pr-3 font-medium xl:w-[13rem]">{t('usage:work.tokensHeader')}</th>
+            <th scope="col" className="w-[13%] pb-2 text-right font-medium xl:w-[6.5rem]">{t('usage:records.credits')}</th>
           </tr>
         </thead>
         <tbody>
           {records.map((record) => (
             <tr key={record.id} className="border-b border-[var(--color-border-subtle)] last:border-b-0">
               <td className="py-2.5 pr-3 tabular-nums text-[var(--color-fg-muted)]">{formatTime.format(record.created_at * 1000)}</td>
+              <td className="py-2.5 pr-3 [overflow-wrap:anywhere]">
+                {record.work_session_title || <span className="text-[var(--color-fg-subtle)]">{t('usage:records.none')}</span>}
+              </td>
               <td className="truncate py-2.5 pr-3" title={record.model}>
                 {record.model_label || record.model}
                 {record.period ? <span className="ml-1.5 text-[11.5px] text-[var(--color-accent)]">{record.period}</span> : null}
@@ -104,13 +108,14 @@ export function WorkUsageRecords({ timeZone, reload }: { timeZone?: string; relo
           ))}
         </tbody>
       </table>
-      <ul className="mt-3 divide-y divide-[var(--color-border-subtle)] sm:hidden">
+      <ul className="mt-3 divide-y divide-[var(--color-border-subtle)] md:hidden">
         {records.map((record) => (
           <li key={record.id} className="py-2.5">
             <div className="flex items-baseline justify-between gap-3 text-[13px]">
-              <span className="min-w-0 truncate font-medium">{record.model_label || record.model}</span>
+              <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{record.work_session_title || record.model_label || record.model}</span>
               <span className="shrink-0 font-medium tabular-nums">{t('usage:creditValue', { value: formatWorkCredits(record.credits) })}</span>
             </div>
+            {record.work_session_title && <p className="mt-1 truncate text-xs text-[var(--color-fg-muted)]">{record.model_label || record.model}</p>}
             <p className="mt-1 truncate text-xs tabular-nums text-[var(--color-fg-muted)]">{tokens(record)}{status(record) ? <> · {status(record)}</> : null}</p>
             <p className="mt-0.5 text-[11px] tabular-nums text-[var(--color-fg-subtle)]">{formatTime.format(record.created_at * 1000)}</p>
           </li>

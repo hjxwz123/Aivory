@@ -95,6 +95,7 @@
       "work": "Work mode"
     },
     "tokens": "In {{input}} · Out {{output}}",
+    "taskTitle": "Task title",
     "tokensHeader": "Tokens",
     "estimated": "estimated",
     "empty": "No work mode usage yet.",

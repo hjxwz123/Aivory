@@ -95,6 +95,7 @@
       "work": "Mode travail"
     },
     "tokens": "Entrée {{input}} · Sortie {{output}}",
+    "taskTitle": "Titre de la tâche",
     "tokensHeader": "Tokens",
     "estimated": "estimé",
     "empty": "Aucun usage du mode travail.",
