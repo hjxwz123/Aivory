@@ -73,7 +73,7 @@ import {
   aiPPTTypeKey,
   parseAiPPTHeadings,
 } from '@/lib/aippt-outline'
-import { cn } from '@/lib/utils'
+import { cn, formatCreditBalance } from '@/lib/utils'
 import { useAiPPT } from '@/store/aippt'
 import { useWorkspaces } from '@/store/workspaces'
 import { subscribeAccessInvalidation } from '@/lib/access-events'
@@ -310,7 +310,7 @@ export default function AiPPT() {
       if (result.credits > 0) {
         toast.success(
           t('ppt:charged.title', { price: result.credits }),
-          t('ppt:charged.description', { available: result.credits_available }),
+          t('ppt:charged.description', { available: formatCreditBalance(result.credits_available) }),
         )
       }
     } catch (err) {
@@ -354,7 +354,7 @@ export default function AiPPT() {
           <span className="text-[var(--color-divider)]" aria-hidden>
             ·
           </span>
-          {t('ppt:balance', { available })}
+          {t('ppt:balance', { available: formatCreditBalance(available) })}
         </>
       ) : null}
     </span>

@@ -42,7 +42,7 @@ import {
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { toast } from '@/hooks/use-toast'
 import { useAuth } from '@/store/auth'
-import { formatDateTime, cn } from '@/lib/utils'
+import { formatCreditBalance, formatDateTime, cn } from '@/lib/utils'
 import { envNum } from '@/lib/env-config'
 import { useForegroundPolling } from '@/hooks/use-foreground-polling'
 import { PanelFallback } from '@/components/ui/panel-fallback'
@@ -408,7 +408,7 @@ export default function AdminUsers() {
           reason: editCreditsNotify ? editCreditsReason.trim() : '',
         })
         toast.success(t(editCreditsOperation === 'add' ? 'admin:users.creditsAdded' : 'admin:users.creditsRemoved', {
-          amount: formatCredits(adjustment.amount),
+          amount: adjustment.amount.toLocaleString(undefined, { maximumFractionDigits: 6 }),
         }))
       }
       setEditRow(null)
@@ -696,7 +696,7 @@ export default function AdminUsers() {
                 </p>
                 <p className="text-xs text-[var(--color-fg-subtle)]">
                   {t('admin:users.fields.creditCurrent', {
-                    amount: formatCredits(editRow?.credits_permanent ?? 0),
+                    amount: formatCreditBalance(editRow?.credits_permanent ?? 0),
                   })}
                 </p>
               </div>
@@ -856,19 +856,19 @@ export default function AdminUsers() {
                 />
                 <InfoLine
                   label={t('admin:users.fields.permanentCredits')}
-                  value={formatCredits(infoDetails.credits_permanent ?? 0)}
+                  value={formatCreditBalance(infoDetails.credits_permanent ?? 0)}
                 />
                 <InfoLine
                   label={t('admin:users.info.allowance')}
                   value={
                     infoDetails.credits_timed
-                      ? `${formatCredits(infoDetails.credits_timed.remaining)} / ${formatCredits(infoDetails.credits_timed.allowance)}`
+                      ? `${formatCreditBalance(infoDetails.credits_timed.remaining)} / ${formatCreditBalance(infoDetails.credits_timed.allowance)}`
                       : '—'
                   }
                 />
                 <InfoLine
                   label={t('admin:users.info.availableCredits')}
-                  value={formatCredits(infoDetails.credits_available ?? 0)}
+                  value={formatCreditBalance(infoDetails.credits_available ?? 0)}
                 />
                 <InfoLine
                   label={t('admin:users.info.creditReset')}
@@ -1000,10 +1000,6 @@ function UserInfoSkeleton({ label }: { label: string }) {
       ))}
     </div>
   )
-}
-
-function formatCredits(value: number): string {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(value)
 }
 
 // Membership expiry conversions between the API's unix seconds and the

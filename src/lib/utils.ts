@@ -94,6 +94,10 @@ export function appLocale(): string | undefined {
   return typeof document !== 'undefined' && document.documentElement.lang ? document.documentElement.lang : undefined
 }
 
+export function formatCreditBalance(value: number, locale = appLocale()): string {
+  return value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 export function formatDateTime(date: Date | string | number): string {
   const d = typeof date === 'number' || typeof date === 'string' ? new Date(date) : date
   return d.toLocaleString(appLocale(), {

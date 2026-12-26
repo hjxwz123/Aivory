@@ -10,7 +10,7 @@ import { PanelFallback } from '@/components/ui/panel-fallback'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/hooks/use-toast'
-import { formatBytes } from '@/lib/utils'
+import { formatBytes, formatCreditBalance } from '@/lib/utils'
 import { useAuth } from '@/store/auth'
 import { CheckinCalendar } from './CheckinCalendar'
 import { UsageRecords } from './UsageRecords'
@@ -283,7 +283,6 @@ function UsageContent() {
   }
 
   const locale = i18n.resolvedLanguage
-  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 })
   const formatTime = (seconds: number) => new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium', timeStyle: 'short', timeZone: data?.time_zone,
   }).format(seconds * 1000)
@@ -325,20 +324,20 @@ function UsageContent() {
             <>
               <div className={showCheckin ? 'grid items-stretch gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]' : undefined}>
                 <div className={metricsGrid}>
-                  <MetricCard id="timed-credit-heading" className={timedSpan} icon={<Clock size={16} />} title={t('usage:timedBalance')} value={number.format(timed?.remaining ?? 0)}>
+                  <MetricCard id="timed-credit-heading" className={timedSpan} icon={<Clock size={16} />} title={t('usage:timedBalance')} value={formatCreditBalance(timed?.remaining ?? 0, locale)}>
                     {resetsAt > 0 && (
                       <>
                         <div className="usage-meter mb-2" aria-hidden><span style={{ width: `${progress}%` }} /></div>
                         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                          <span className="font-medium">{t('usage:groupCreditDetail', { value: number.format(membershipRemaining), allowance: number.format(timed?.allowance ?? 0) })}</span>
+                          <span className="font-medium">{t('usage:groupCreditDetail', { value: formatCreditBalance(membershipRemaining, locale), allowance: formatCreditBalance(timed?.allowance ?? 0, locale) })}</span>
                           <span>{t('usage:refreshes', { time: formatTime(resetsAt) })}</span>
                         </div>
                       </>
                     )}
-                    {expiresAt > 0 && <p className="mt-1">{t('usage:timedRewardExpiry', { value: number.format(checkinRemaining), time: formatTime(expiresAt) })}</p>}
+                    {expiresAt > 0 && <p className="mt-1">{t('usage:timedRewardExpiry', { value: formatCreditBalance(checkinRemaining, locale), time: formatTime(expiresAt) })}</p>}
                     {!resetsAt && !expiresAt && <p>{t('usage:timedEmpty')}</p>}
                   </MetricCard>
-                  <MetricCard id="permanent-credit-heading" className={permanentSpan} icon={<Wallet size={16} />} title={t('usage:permanentBalance')} value={number.format(data.credits.permanent)}>
+                  <MetricCard id="permanent-credit-heading" className={permanentSpan} icon={<Wallet size={16} />} title={t('usage:permanentBalance')} value={formatCreditBalance(data.credits.permanent, locale)}>
                     <p>{t('usage:permanentHint')}</p>
                   </MetricCard>
                   {withStorage && <StorageCard storage={storage} />}

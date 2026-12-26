@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { formatBytes, formatRelativeDate } from '@/lib/utils'
+import { formatBytes, formatCreditBalance, formatRelativeDate } from '@/lib/utils'
 
 describe('formatRelativeDate', () => {
   beforeEach(() => {
@@ -50,5 +50,24 @@ describe('formatBytes', () => {
   it('treats invalid input as zero', () => {
     expect(formatBytes(Number.NaN)).toBe('0 B')
     expect(formatBytes(-10)).toBe('0 B')
+  })
+})
+
+describe('formatCreditBalance', () => {
+  it('rounds to two decimal places and pads whole balances', () => {
+    expect(formatCreditBalance(0, 'zh')).toBe('0.00')
+    expect(formatCreditBalance(12, 'zh')).toBe('12.00')
+    expect(formatCreditBalance(1234.567891, 'zh')).toBe('1,234.57')
+    expect(formatCreditBalance(0.000001, 'zh')).toBe('0.00')
+  })
+
+  it('uses the decimal separator of the app language', () => {
+    const previous = document.documentElement.lang
+    try {
+      document.documentElement.lang = 'fr'
+      expect(formatCreditBalance(12.5)).toBe('12,50')
+    } finally {
+      document.documentElement.lang = previous
+    }
   })
 })

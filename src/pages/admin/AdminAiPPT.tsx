@@ -23,6 +23,7 @@ function formatUSD(value: number): string {
 import { useAiPPT } from '@/store/aippt'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { SettingsActions, SettingsBlock, SettingsRow, SettingsSection } from '@/components/settings/settings-section'
+import { formatCreditBalance } from '@/lib/utils'
 
 type Settings = Record<string, unknown>
 
@@ -179,7 +180,7 @@ export default function AdminAiPPT() {
               {vendor ? (
                 <span className="text-sm text-[var(--color-fg)]">
                   {t('admin:creditSettings.docmee.vendorCounts', {
-                    available: vendor.available_count, used: vendor.used_count,
+                    available: formatCreditBalance(vendor.available_count), used: vendor.used_count,
                   })}
                 </span>
               ) : vendorError ? <span className="text-sm text-[var(--color-danger)]">{vendorError}</span> : null}
