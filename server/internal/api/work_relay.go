@@ -162,7 +162,7 @@ const (
 	workProofBody        workProofFailure = "body_digest_mismatch"
 )
 
-func verifyWorkRelayProof(d Deps, r *http.Request, claims *auth.Claims, token, bodyDigest string, now time.Time) workProofFailure {
+func verifyWorkRelayProof(d Deps, r *http.Request, claims *auth.Claims, token, bodyDigest, requestID string, now time.Time) (failure workProofFailure, originalRequestID string) {
 	timestamp := r.Header.Get("X-Aivory-Work-Time")
 	nonce := r.Header.Get("X-Aivory-Work-Nonce")
 	proof := r.Header.Get("X-Aivory-Work-Proof")
@@ -170,15 +170,15 @@ func verifyWorkRelayProof(d Deps, r *http.Request, claims *auth.Claims, token, b
 	window := int64(workProofWindow / time.Second)
 	if err != nil || !validRequestProofIdentifier(nonce, 24, 24) ||
 		len(proof) != base64.RawURLEncoding.EncodedLen(ed25519.SignatureSize) || len(bodyDigest) != sha256.Size*2 {
-		return workProofMalformed
+		return workProofMalformed, ""
 	}
 	sig, err := base64.RawURLEncoding.Strict().DecodeString(proof)
 	if err != nil {
-		return workProofMalformed
+		return workProofMalformed, ""
 	}
 	key, err := auth.ParseWorkPublicKey(claims.WorkPublicKey)
 	if err != nil {
-		return workProofSignature
+		return workProofSignature, ""
 	}
 	signedFor := func(target string) bool {
 		return ed25519.Verify(key, []byte(workProofMessage(timestamp, nonce, r.Method, target, token, bodyDigest)), sig)
@@ -189,30 +189,37 @@ func verifyWorkRelayProof(d Deps, r *http.Request, claims *auth.Claims, token, b
 		// whose verified signature doesn't bind it to the actual target.
 		original := r.Header.Get("X-Aivory-Work-Target")
 		if len(original) <= 2048 && strings.HasPrefix(original, "/") && original != target && signedFor(original) {
-			return workProofTarget
+			return workProofTarget, ""
 		}
-		return workProofSignature
+		return workProofSignature, ""
 	}
 	if d.Cache == nil {
-		return workProofUnavailable
+		return workProofUnavailable, ""
 	}
+	nonceKey := "worknonce:" + claims.ID + ":" + nonce
 	if seconds < now.Unix()-window || seconds > now.Unix()+window {
-		return workProofTimestamp
+		// A proxy may send a second copy after the proof window has closed.
+		// An already accepted nonce should not trigger clock correction.
+		if original, ok := d.Cache.Get(nonceKey); ok {
+			return workProofReplay, original
+		}
+		return workProofTimestamp, ""
 	}
 	// A clock correction re-signs the same nonce. Keep accepted nonces for
 	// the credential's lifetime so corrected timestamps cannot reopen them.
 	ttl := max(claims.ExpiresAt.Time.Sub(now), 2*workProofWindow) + time.Second
-	inserted, err := d.Cache.SetNXResult("worknonce:"+claims.ID+":"+nonce, "1", ttl)
+	inserted, err := d.Cache.SetNXResult(nonceKey, requestID, ttl)
 	if err != nil {
-		return workProofUnavailable
+		return workProofUnavailable, ""
 	}
 	if !inserted {
-		return workProofReplay
+		original, _ := d.Cache.Get(nonceKey)
+		return workProofReplay, original
 	}
-	return ""
+	return "", ""
 }
 
-func rejectWorkRelayProof(d Deps, w http.ResponseWriter, endpoint, userID string, reason workProofFailure) {
+func rejectWorkRelayProof(d Deps, w http.ResponseWriter, endpoint, userID string, reason workProofFailure, originalRequestID string) {
 	status := http.StatusUnauthorized
 	message := "The Aivory work request signature could not be verified. Check that the reverse proxy preserves the request path, query, and Work headers."
 	switch reason {
@@ -230,11 +237,15 @@ func rejectWorkRelayProof(d Deps, w http.ResponseWriter, endpoint, userID string
 	case workProofBody:
 		message = "The work request body does not match its signature."
 	}
+	// Previous releases stored a boolean marker for accepted nonces.
+	if !strings.HasPrefix(originalRequestID, "wu_") {
+		originalRequestID = ""
+	}
 	requestID := uuid.NewString()
 	if d.Logger != nil {
-		d.Logger.Printf("work relay proof rejected: request_id=%s endpoint=%q user_id=%q status=%d reason=%q", requestID, endpoint, userID, status, reason)
+		d.Logger.Printf("work relay proof rejected: request_id=%s endpoint=%q user_id=%q status=%d reason=%q original_request_id=%q", requestID, endpoint, userID, status, reason, originalRequestID)
 	} else {
-		slog.Warn("work relay proof rejected", "request_id", requestID, "endpoint", endpoint, "user_id", userID, "status", status, "reason", reason)
+		slog.Warn("work relay proof rejected", "request_id", requestID, "endpoint", endpoint, "user_id", userID, "status", status, "reason", reason, "original_request_id", originalRequestID)
 	}
 	w.Header().Set("X-Request-ID", requestID)
 	writeWorkRelayError(w, endpoint, status, "authentication_error", message+" (request_id: "+requestID+")")
@@ -528,11 +539,12 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			return
 		}
 		bodyDigest := r.Header.Get("X-Aivory-Work-Body-Sha256")
-		if failure := verifyWorkRelayProof(d, r, claims, token, bodyDigest, started); failure != "" {
+		requestID := store.NewWorkUsageID()
+		if failure, originalID := verifyWorkRelayProof(d, r, claims, token, bodyDigest, requestID, started); failure != "" {
 			if failure == workProofTimestamp {
 				w.Header().Set(workClockCorrection, r.Header.Get("X-Aivory-Work-Nonce")+":"+strconv.FormatInt(time.Now().UnixMilli(), 10))
 			}
-			rejectWorkRelayProof(d, w, endpoint, claims.UID, failure)
+			rejectWorkRelayProof(d, w, endpoint, claims.UID, failure, originalID)
 			return
 		}
 		user, err := workRelayUser(d, r, claims)
@@ -546,7 +558,7 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 			return
 		}
 		if workBodyDigest(body) != bodyDigest {
-			rejectWorkRelayProof(d, w, endpoint, user.ID, workProofBody)
+			rejectWorkRelayProof(d, w, endpoint, user.ID, workProofBody, "")
 			return
 		}
 		var fields map[string]json.RawMessage
@@ -586,7 +598,6 @@ func workRelayHandler(endpoint string) func(Deps, http.ResponseWriter, *http.Req
 		}
 		ratio := workCreditsPerUSD(d)
 		charge := !workPriceZero(price) && store.CreditBillingApplies(d.DB, user.Role)
-		requestID := store.NewWorkUsageID()
 		sessionID := r.Header.Get("X-Aivory-Work-Session")
 		if !store.ValidWorkSessionKey(sessionID) {
 			sessionID = ""

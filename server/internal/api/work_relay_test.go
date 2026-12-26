@@ -544,9 +544,21 @@ func TestWorkRelayForwardsMetersBillsAndFailsOver(t *testing.T) {
 	if rec := send(admin); rec.Code != http.StatusOK || usageRows()[0].Credits != 0 {
 		t.Fatalf("admin exemption: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := send(replay); rec.Code != http.StatusUnauthorized || len(upstream.calls("/good/messages")) != before+1 ||
-		rec.Header().Get(workClockCorrection) != "" || !strings.Contains(rec.Body.String(), "duplicate Aivory work request") {
-		t.Fatalf("replayed request: %d %s", rec.Code, rec.Body.String())
+	originalID := usageRows()[0].ID
+	staleReplay := request(relayPath, relayBody, adminKey)
+	staleReplay.Header.Set("X-Aivory-Work-Nonce", nonce)
+	signRelay(staleReplay, relayBody, priv, time.Now().Add(-2*workProofWindow))
+	for _, copy := range []*http.Request{replay, staleReplay} {
+		rec := send(copy)
+		if rec.Code != http.StatusUnauthorized || len(upstream.calls("/good/messages")) != before+1 ||
+			rec.Header().Get(workClockCorrection) != "" || !strings.Contains(rec.Body.String(), "duplicate Aivory work request") {
+			t.Fatalf("replayed request: %d %s", rec.Code, rec.Body.String())
+		}
+		rejectedID := rec.Header().Get("X-Request-ID")
+		if rejectedID == "" || !strings.Contains(serverLog.String(),
+			"request_id="+rejectedID+" endpoint=\"messages\" user_id=\"a1\" status=401 reason=\"duplicate_nonce\" original_request_id="+strconv.Quote(originalID)) {
+			t.Fatalf("missing original request ID in replay diagnostics for %q", rejectedID)
+		}
 	}
 	claims, err := d.Auth.ParseWorkKey(adminKey)
 	if err != nil {

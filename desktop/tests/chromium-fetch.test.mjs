@@ -68,6 +68,18 @@ test('a request Chromium refuses before sending goes through Node; network failu
   assert.deepEqual(node, ['https://example.com/a'], 'a request that may have been sent is never sent twice')
 })
 
+test('a signed Work request never falls back after Chromium was called', async () => {
+  const { calls, node } = recorder()
+  const unavailable = new TypeError('fetch failed after dispatch')
+  let attempts = 0
+  const fetch = chromiumFetch(async () => { attempts++; throw unavailable }, node)
+  await assert.rejects(fetch('https://example.com/api/work/v1/responses', {
+    method: 'POST', body: '{}', headers: { 'X-Aivory-Work-Proof': 'test-proof' },
+  }), (error) => error === unavailable)
+  assert.equal(attempts, 1)
+  assert.equal(calls.node.length, 0)
+})
+
 test('only an Electron utility process switches the global fetch', () => {
   const before = globalThis.fetch
   assert.equal(useChromiumNetwork({ env: {}, versions: { node: '24' }, parentPort: {} }), false)

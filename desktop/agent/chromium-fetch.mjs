@@ -36,8 +36,8 @@ const isNetworkError = (error) => /\bnet::ERR_/.test(String(error?.message ?? er
 /**
  * A fetch that sends http(s) requests through `netFetch` and everything else
  * through `nodeFetch`. A request Chromium refuses before sending it (an option
- * it does not take) goes out through `nodeFetch` instead; network failures and
- * cancellations are reported as they are, never sent twice.
+ * it does not take) goes out through `nodeFetch` instead. Signed Work requests,
+ * network failures and cancellations are never resent by this fallback.
  */
 export function chromiumFetch(netFetch, nodeFetch, { onFallback } = {}) {
   return function fetch(input, init) {
@@ -56,6 +56,8 @@ export function chromiumFetch(netFetch, nodeFetch, { onFallback } = {}) {
     }
     return Promise.resolve().then(() => netFetch(url, options)).catch((error) => {
       if (isAbort(error, options.signal) || isNetworkError(error)) throw error
+      // An exception alone doesn't establish that the relay never saw the POST.
+      if (options.headers?.has('x-aivory-work-proof')) throw error
       onFallback?.(error)
       return nodeFetch(input, init)
     })
