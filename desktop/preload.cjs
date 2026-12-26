@@ -79,6 +79,9 @@ ipcRenderer.on('desktop:connection-restored', () => {
   window.dispatchEvent(new Event('online'))
   window.dispatchEvent(new Event('aivory:desktop-reconnected'))
 })
+ipcRenderer.on('desktop:resumed', () => {
+  window.dispatchEvent(new Event('aivory:desktop-resumed'))
+})
 ipcRenderer.on('desktop:authorized', () => {
   window.dispatchEvent(new Event('aivory:desktop-authorized'))
 })

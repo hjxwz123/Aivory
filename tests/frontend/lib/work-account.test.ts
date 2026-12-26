@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
+  online: true,
   user: { id: 'u1' } as { id: string } | null,
   listeners: [] as ((state: { user: { id: string } | null }) => void)[],
 }))
 vi.mock('@/api/client', () => ({
   api: mocks.api,
+  isNetworkOnline: () => mocks.online,
   authenticatedRequestHeaders: async (_path: string, _method: string, body: string) => ({ 'x-req-token': body }),
   captureAccountRequestGuard: () => {
     const current = mocks.user
@@ -55,6 +57,7 @@ afterEach(() => {
   resetWorkAccountForTests()
   mocks.api.mockReset()
   mocks.listeners.length = 0
+  mocks.online = true
   mocks.user = { id: 'u1' }
   vi.useRealTimers()
 })
@@ -109,6 +112,52 @@ describe('work account models', () => {
     await activateWorkAccount()
     expect(calls.map((call) => call.method)).toEqual(['account.clear'])
     expect(mocks.api).toHaveBeenCalledTimes(1)
+  })
+
+  it('renews the credential when an in-flight model request is rejected', async () => {
+    const calls = installAgent()
+    mocks.api.mockResolvedValue({ models: [catalogModel()], time_zone: 'UTC', credits_enabled: true })
+    await activateWorkAccount()
+    const [listener] = vi.mocked(window.aivoryDesktop!.agent!.subscribe).mock.calls[0]
+    listener({ event: 'account.renew', data: { id: 'renew-1' } })
+    await vi.waitFor(() => expect(calls.slice(2)).toEqual([
+      { method: 'account.binding', params: {} },
+      { method: 'account.sync', params: expect.any(Object) },
+      { method: 'account.renewFinished', params: { id: 'renew-1' } },
+    ]))
+
+    mocks.api.mockRejectedValueOnce(new Error('sign-in unavailable'))
+    listener({ event: 'account.renew', data: { id: 'renew-2' } })
+    await vi.waitFor(() => expect(calls.slice(5)).toEqual([
+      { method: 'account.renewFinished', params: { id: 'renew-2' } },
+    ]))
+  })
+
+  it('refreshes after wake or reconnection, waiting for the connection when offline', async () => {
+    const calls = installAgent()
+    mocks.api.mockResolvedValue({ models: [catalogModel()], time_zone: 'UTC', credits_enabled: true })
+    await activateWorkAccount()
+
+    mocks.online = false
+    window.dispatchEvent(new Event('aivory:desktop-resumed'))
+    expect(calls).toHaveLength(2)
+
+    mocks.online = true
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(calls.slice(2).map(({ method }) => method)).toEqual(['account.refresh', 'account.binding', 'account.sync']))
+
+    vi.mocked(window.aivoryDesktop!.agent!.call).mockImplementationOnce(async (method, params) => {
+      expect(method).toBe('account.refresh')
+      expect(params).toEqual({})
+      return { ok: true, result: { requested: true } }
+    })
+    window.dispatchEvent(new Event('aivory:desktop-resumed'))
+    await Promise.resolve()
+    expect(mocks.api).toHaveBeenCalledTimes(2)
+    const [listener] = vi.mocked(window.aivoryDesktop!.agent!.subscribe).mock.calls[0]
+    listener({ event: 'account.renew', data: { id: 'wake' } })
+    await vi.waitFor(() => expect(calls.at(-1)).toEqual({ method: 'account.renewFinished', params: { id: 'wake' } }))
+    expect(mocks.api).toHaveBeenCalledTimes(3)
   })
 
   it('reports a failed first load instead of loading forever, and clears it once a retry succeeds', async () => {

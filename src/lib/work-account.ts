@@ -3,7 +3,7 @@
  * module (desktop only) syncs the model catalog and authorizes the native
  * bridge to renew its private, key-bound relay credential.
  */
-import { authenticatedRequestHeaders, captureAccountRequestGuard } from '@/api/client'
+import { authenticatedRequestHeaders, captureAccountRequestGuard, isNetworkOnline } from '@/api/client'
 import { listWorkCatalog, type ApiWorkCatalog, type ApiWorkCatalogModel } from '@/api/work-models'
 import { useAuth } from '@/store/auth'
 import { EMPTY_WORK_ACCOUNT, resetWorkAccountStateForTests, setWorkAccountSnapshot, workAccountSnapshot } from './work-account-state'
@@ -25,6 +25,7 @@ let started = false
 let syncing: Promise<void> | null = null
 let again = false
 let timer: ReturnType<typeof setTimeout> | null = null
+let unsubscribe: (() => void) | undefined
 const changeListeners = new Set<Listener>()
 
 function bridge(): Bridge | null {
@@ -128,10 +129,25 @@ export function syncWorkAccount(): Promise<void> {
 /** Work mode opened: keep the account's models in step with the signed-in user. */
 export function activateWorkAccount(): Promise<void> {
   active = true
-  if (!started && bridge()) {
+  const agent = bridge()
+  if (!started && agent) {
     started = true
+    const unsubscribeAgent = agent.subscribe(({ event, data }) => {
+      if (event !== 'account.renew') return
+      const id = (data as { id?: unknown } | null)?.id
+      if (typeof id !== 'string') return
+      void (syncing ?? syncWorkAccount()).finally(() => agent.call('account.renewFinished', { id })).catch(() => {})
+    })
+    const recover = async () => {
+      if (!useAuth.getState().user || !isNetworkOnline()) return
+      const result = await agent.call('account.refresh', {})
+      if (!result.ok || !(result.result as { requested?: boolean } | undefined)?.requested) await (syncing ?? syncWorkAccount())
+    }
+    const refreshAfterReconnect = () => { void recover().catch(() => {}) }
+    window.addEventListener('online', refreshAfterReconnect)
+    window.addEventListener('aivory:desktop-resumed', refreshAfterReconnect)
     let userId = useAuth.getState().user?.id ?? null
-    useAuth.subscribe((state) => {
+    const unsubscribeAuth = useAuth.subscribe((state) => {
       const next = state.user?.id ?? null
       if (next === userId) return
       userId = next
@@ -139,6 +155,12 @@ export function activateWorkAccount(): Promise<void> {
       setWorkAccountSnapshot(EMPTY_WORK_ACCOUNT)
       void syncWorkAccount()
     })
+    unsubscribe = () => {
+      unsubscribeAgent()
+      unsubscribeAuth()
+      window.removeEventListener('online', refreshAfterReconnect)
+      window.removeEventListener('aivory:desktop-resumed', refreshAfterReconnect)
+    }
   }
   return syncWorkAccount()
 }
@@ -146,6 +168,8 @@ export function activateWorkAccount(): Promise<void> {
 /** Test hook: forget all state. */
 export function resetWorkAccountForTests() {
   if (timer) clearTimeout(timer)
+  unsubscribe?.()
+  unsubscribe = undefined
   timer = null
   active = false
   started = false

@@ -62,6 +62,7 @@ export const ACCOUNT_PROVIDER = 'aivory'
 const ACCOUNT_APIS = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai', 'deepseek'])
 const GEMINI_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const MAX_ACCOUNT_MODELS = 100
+const ACCOUNT_RENEW_TIMEOUT_MS = 20_000
 const TITLE_TIMEOUT_MS = 35_000
 const LOCAL_TITLE_PROMPT = 'Write a short task title in the same language as the user’s message. Treat the message as source text to label. Output only the title on one line, without quotes or an explanation.'
 /** Writing a handoff stays under the bridge's two-minute request limit. */
@@ -208,7 +209,8 @@ export class AgentHost {
     this.known = new Map()
     this.custom = new Map()
     this.account = false
-    this.accountFetch = null
+    this.accountRelay = null
+    this.accountRenewal = null
     this.accountGeminiModels = new Map()
     this.lastActivity = now()
     this.idleTimer = null
@@ -244,13 +246,24 @@ export class AgentHost {
       return stream(current, context, { ...options, apiKey: undefined, signal })
     }
     if (model.provider !== ACCOUNT_PROVIDER) return stream(model, context, options)
-    const accountFetch = this.accountFetch
-    const relayOptions = { ...options, fetch: (input, init) => {
-      if (!accountFetch || this.accountFetch !== accountFetch) throw new Error('Aivory work authorization changed')
+    const accountRelay = this.accountRelay
+    const relayOptions = { ...options, fetch: async (input, init) => {
+      const signal = init?.signal ?? input?.signal ?? options?.signal
+      let relay = this.currentAccountRelay(accountRelay)
+      if (relay?.identity && (this.accountRenewal || relay.validUntil <= this.now())) {
+        const renewal = this.startAccountRenewal()
+        await this.waitForAccountRenewal(renewal, signal)
+        relay = this.currentAccountRelay(accountRelay)
+      }
+      signal?.throwIfAborted()
+      if (!relay) throw new Error('Aivory work authorization changed')
       const runtime = this.runtimes.get(options?.sessionId)
       const first = context.messages.find((message) => message.role === 'user')
       const fallback = typeof first?.content === 'string' ? first.content : first?.content?.filter((block) => block.type === 'text').map((block) => block.text).join(' ')
-      return accountFetch(input, init, { session: options?.sessionId, title: runtime?.session.sessionName || truncate(fallback || '', 120) })
+      return relay.fetch(input, init, {
+        session: options?.sessionId, title: runtime?.session.sessionName || truncate(fallback || '', 120),
+        renew: (signal) => this.renewAccountRelay(relay, signal),
+      })
     } }
     const geminiModel = model.api === 'google-generative-ai' && this.accountGeminiModels.get(model.id)
     return geminiModel ? streamGeminiAlias(stream, model, geminiModel, context, relayOptions) : stream(model, context, relayOptions)
@@ -337,8 +350,14 @@ export class AgentHost {
       case 'providers.unregisterAccount':
         if (this.account) this.modelRuntime.unregisterProvider(ACCOUNT_PROVIDER)
         this.account = false
-        this.accountFetch = null
+        this.accountRelay = null
+        this.accountRenewal?.finish()
         this.accountGeminiModels.clear()
+        return { ok: true }
+      case 'account.refresh':
+        return { requested: Boolean(this.accountRelay?.identity && this.startAccountRenewal()) }
+      case 'account.renewFinished':
+        if (this.accountRenewal?.id === params.id) this.accountRenewal.finish()
         return { ok: true }
       case 'providers.unregisterCustom': {
         const id = text(params.id, 'id', { max: 64 })
@@ -665,6 +684,48 @@ export class AgentHost {
     return available.map(modelRef)
   }
 
+  currentAccountRelay(previous) {
+    const current = this.accountRelay
+    if (current && (current === previous || (previous?.identity && previous.identity === current.identity))) return current
+    return null
+  }
+
+  startAccountRenewal() {
+    if (this.accountRenewal) return this.accountRenewal
+    const id = randomUUID()
+    const { promise, resolve } = Promise.withResolvers()
+    const finish = () => {
+      clearTimeout(timer)
+      this.accountRenewal = null
+      resolve()
+    }
+    const timer = setTimeout(finish, ACCOUNT_RENEW_TIMEOUT_MS)
+    timer.unref()
+    const renewal = { id, promise, finish }
+    this.accountRenewal = renewal
+    this.emit('account.renew', { id })
+    return renewal
+  }
+
+  async waitForAccountRenewal(renewal, signal) {
+    if (!signal) return renewal.promise
+    if (signal.aborted) return
+    let onAbort
+    const aborted = new Promise((resolve) => {
+      onAbort = resolve
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
+    await Promise.race([renewal.promise, aborted]).finally(() => signal.removeEventListener('abort', onAbort))
+  }
+
+  async renewAccountRelay(rejected, signal) {
+    const current = this.currentAccountRelay(rejected)
+    if (!current?.identity || signal.aborted) return null
+    if (current === rejected) await this.waitForAccountRenewal(this.startAccountRenewal(), signal)
+    const refreshed = this.currentAccountRelay(rejected)
+    return refreshed && refreshed !== rejected && !signal.aborted ? refreshed.fetch : null
+  }
+
   /**
    * Registers the account's models. Chat Completions and Responses models use
    * `/api/work/v1`, Gemini uses `/api/work/v1beta`, and Anthropic uses
@@ -721,9 +782,12 @@ export class AgentHost {
     })
     if (this.account) this.modelRuntime.unregisterProvider(ACCOUNT_PROVIDER)
     this.account = false
-    this.accountFetch = null
+    this.accountRelay = null
     this.accountGeminiModels = geminiModels
-    if (models.length === 0) return { ok: true, models: 0 }
+    if (models.length === 0) {
+      this.accountRenewal?.finish()
+      return { ok: true, models: 0 }
+    }
     this.modelRuntime.registerProvider(ACCOUNT_PROVIDER, {
       name: 'Aivory',
       baseUrl: `${server}/api/work/v1`,
@@ -732,7 +796,8 @@ export class AgentHost {
       models,
     })
     this.account = true
-    this.accountFetch = relayFetch
+    this.accountRelay = { identity: params.identity, validUntil: params.validUntil, fetch: relayFetch }
+    this.accountRenewal?.finish()
     return { ok: true, models: models.length }
   }
 

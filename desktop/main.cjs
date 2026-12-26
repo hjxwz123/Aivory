@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, shell, session, nativeTheme, screen, Tray, nativeImage, ipcMain, net, Notification, utilityProcess, safeStorage, WebContentsView, clipboard } = require('electron')
+const { app, BrowserWindow, Menu, dialog, shell, session, nativeTheme, screen, Tray, nativeImage, ipcMain, net, Notification, utilityProcess, safeStorage, WebContentsView, clipboard, powerMonitor } = require('electron')
 const { existsSync, mkdirSync } = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
@@ -531,6 +531,9 @@ if (!app.requestSingleInstanceLock({ launchFolders })) {
     app.setAppUserModelId('com.aivory.desktop')
     if (process.platform === 'darwin') app.dock.setIcon(path.join(app.getAppPath(), 'assets', 'icon.png'))
     registerDesktopBridge()
+    powerMonitor.on('resume', () => {
+      if (baseUrl && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:resumed')
+    })
     if (!embeddedServerUrl) registerServerBridge()
     app.on('web-contents-created', (_event, contents) => protectContents(contents))
     app.on('browser-window-created', (_event, window) => {

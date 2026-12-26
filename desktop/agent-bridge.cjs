@@ -45,15 +45,11 @@ const RUNNABLE = new Set([
 ])
 const WORK_KEY_HEADERS = ['authorization', 'x-device-id', 'x-client-id', 'x-req-ts', 'x-req-nonce', 'x-req-content-sha256', 'x-req-token']
 
-function workKeyIssuedAt(apiKey, expiresAt) {
-  // Older servers already include their issue time in the relay credential.
-  // This is a clock sample only; the relay still verifies the JWT.
+function workKeyClaims(apiKey) {
+  // Read metadata for local renewal. The relay verifies the JWT itself.
   const parts = apiKey.split('.')
   if (parts.length !== 3) return null
-  try {
-    const { iat, exp } = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
-    return Number.isSafeInteger(iat) && iat > 0 && iat < exp && exp === expiresAt ? iat * 1000 : null
-  } catch { return null }
+  try { return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) } catch { return null }
 }
 
 class BridgeError extends Error {
@@ -146,6 +142,10 @@ class AgentBridge {
       case 'account.binding': return { publicKey: this.accountBinding().publicKey }
       case 'account.sync': return this.syncAccount(params)
       case 'account.clear': return this.clearAccount()
+      case 'account.refresh':
+        return this.child ? this.send_(this.child, method, {}) : { requested: false }
+      case 'account.renewFinished':
+        return this.child ? this.send_(this.child, method, params) : { ok: true }
       case 'sessions.create': {
         const cwd = params.cwd == null ? undefined : await this.allowedWorkspace(params.cwd)
         return this.hostCall('sessions.create', { ...params, cwd })
@@ -264,10 +264,11 @@ class AgentBridge {
 
   // ---- Aivory account models ------------------------------------------------------
 
-  /** The synced account, if it still belongs to the server the app is connected to. */
+  /** Keep the models available after an idle host restarts. It renews an expired key before use. */
   currentAccount() {
-    if (!this.account) return null
-    return this.account.server === this.serverBaseUrl() && this.account.validUntil > Date.now() ? this.account : null
+    const account = this.account
+    if (!account || account.server !== this.serverBaseUrl()) return null
+    return account.identity || account.validUntil > Date.now() ? account : null
   }
 
   accountBinding() {
@@ -317,8 +318,9 @@ class AgentBridge {
     const receivedAt = performance.now()
     const localTime = Date.now()
     const apiKey = cleanKey(data.key)
-    const clockSample = Number.isSafeInteger(data.server_time) && data.server_time > 0
-      ? data.server_time : workKeyIssuedAt(apiKey, data.expires_at)
+    const { uid, sid, iat, exp } = workKeyClaims(apiKey) ?? {}
+    const issuedAt = Number.isSafeInteger(iat) && iat > 0 && iat < exp && exp === data.expires_at ? iat * 1000 : null
+    const clockSample = Number.isSafeInteger(data.server_time) && data.server_time > 0 ? data.server_time : issuedAt
     const serverTime = clockSample == null ? null : clockSample + (receivedAt - sentAt) / 2
     const expiresInMs = data.expires_at * 1000 - (serverTime ?? localTime)
     if (!Number.isSafeInteger(data.expires_at) || expiresInMs <= 0) {
@@ -330,6 +332,7 @@ class AgentBridge {
     const account = {
       server, apiKey, validUntil: localTime + expiresInMs,
       ...(serverTime == null ? {} : { clockOffsetMs: serverTime - localTime }),
+      ...(typeof uid === 'string' && uid && typeof sid === 'string' && sid ? { identity: JSON.stringify([server, publicKey, uid, sid]) } : {}),
       signingKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), models,
     }
     this.account = account

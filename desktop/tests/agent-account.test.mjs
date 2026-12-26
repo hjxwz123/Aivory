@@ -61,6 +61,7 @@ test('account models go to the server relay with the work key and report credits
   const requests = []
   const clockOffsetMs = -120_000
   let serverClockOffsetMs = clockOffsetMs
+  let rejectedKey
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
   const signingKey = privateKey.export({ type: 'pkcs8', format: 'pem' })
   const digest = (data) => createHash('sha256').update(data).digest('hex')
@@ -80,6 +81,10 @@ test('account models go to the server relay with the work key and report credits
     if (!signed) {
       res.writeHead(401, { 'content-type': 'application/json' })
       return res.end('{"error":{"message":"No valid work proof"}}')
+    }
+    if (token === rejectedKey) {
+      res.writeHead(401, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      return res.end(JSON.stringify({ error: { message: 'Sign in to Aivory again to use account models.', code: 'authentication_error' } }))
     }
     if (Math.abs(Number(timestamp) - Math.floor(now / 1000)) > 60) {
       res.writeHead(401, { 'content-type': 'application/json', 'x-aivory-work-time-correction': `${nonce}:${now}` })
@@ -128,7 +133,7 @@ test('account models go to the server relay with the work key and report credits
   }), { code: 'provider_exists' })
 
   const registered = await host.call('providers.registerAccount', {
-    server: origin + '/', apiKey: 'work-key-1', signingKey, clockOffsetMs,
+    server: origin + '/', apiKey: 'work-key-1', signingKey, clockOffsetMs, identity: 'same-login',
     models: [
       { id: 'aivory-chat', name: 'Aivory Chat', api: 'openai-completions', contextWindow: 256000, maxTokens: 32000, cost: { input: 2, output: 8 } },
       { id: 'aivory-claude', name: 'Aivory Claude', api: 'anthropic-messages', reasoning: true, thinkingLevels: ['off', 'low', 'high'], vision: true, contextWindow: 200000, cost: { input: 30, output: 150 } },
@@ -237,8 +242,56 @@ test('account models go to the server relay with the work key and report credits
     assert.equal(requests.at(-1).signed, true)
   }
 
-  // A new key replaces the old one; clearing the account removes its models.
-  await host.call('providers.registerAccount', { server: origin, apiKey: 'work-key-2', signingKey, clockOffsetMs: serverClockOffsetMs, models: [{ id: 'aivory-chat', api: 'openai-completions' }] })
+  const account = { server: origin, signingKey, clockOffsetMs: serverClockOffsetMs, models: [{ id: 'aivory-chat', api: 'openai-completions' }] }
+  const firstRun = await host.waitFor(({ event, data }) => event === 'session.finished' && data.sessionId === chat.sessionId)
+  rejectedKey = 'work-key-1'
+  const beforeRenew = requests.length
+  await host.call('session.prompt', { sessionId: chat.sessionId, text: 'Continue after renewal' })
+  const renewal = await host.waitFor(({ event }) => event === 'account.renew')
+  await host.call('providers.registerAccount', { ...account, apiKey: 'work-key-2', identity: 'same-login' })
+  const resumed = await host.waitFor(({ event, data }) => event === 'session.finished' &&
+    data.sessionId === chat.sessionId && data.runId !== firstRun.data.runId)
+  assert.equal(resumed.data.status, 'done')
+  const attempts = requests.slice(beforeRenew)
+  assert.deepEqual(attempts.map(({ auth, signed }) => [auth, signed]), [['Bearer work-key-1', true], ['Bearer work-key-2', true]])
+  assert.equal(attempts[0].session, chat.sessionId)
+  assert.equal(attempts[1].session, chat.sessionId)
+  assert.deepEqual(attempts[0].body, attempts[1].body)
+  assert.notEqual(attempts[0].nonce, attempts[1].nonce)
+
+  // A wake or online event refreshes proactively, and an expired key triggers
+  // the same renewal when no network event reached the app.
+  rejectedKey = 'work-key-2'
+  const beforeReconnect = requests.length
+  assert.deepEqual(await host.call('account.refresh', {}), { requested: true })
+  assert.deepEqual(await host.call('account.refresh', {}), { requested: true })
+  const reconnect = await host.waitFor(({ event, data }) => event === 'account.renew' && data.id !== renewal.data.id)
+  const afterReconnect = host.call('sessions.handoff', { sessionId: chat.sessionId, goal: 'Continue after network changed' })
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  assert.equal(requests.length, beforeReconnect)
+  await host.call('providers.registerAccount', { ...account, apiKey: 'work-key-3', identity: 'same-login' })
+  assert.equal((await afterReconnect).draft, 'Account hello')
+  assert.deepEqual(requests.slice(beforeReconnect).map(({ auth }) => auth), ['Bearer work-key-3'])
+
+  const beforeExpiry = requests.length
+  await host.call('providers.registerAccount', { ...account, apiKey: 'expired-key', identity: 'same-login', validUntil: Date.now() - 1 })
+  const afterExpiry = host.call('sessions.handoff', { sessionId: chat.sessionId, goal: 'Continue after standby' })
+  const expired = await host.waitFor(({ event, data }) => event === 'account.renew' && ![renewal.data.id, reconnect.data.id].includes(data.id))
+  assert.equal(requests.length, beforeExpiry)
+  await host.call('providers.registerAccount', { ...account, apiKey: 'work-key-4', identity: 'same-login' })
+  assert.equal((await afterExpiry).draft, 'Account hello')
+  assert.deepEqual(requests.slice(beforeExpiry).map(({ auth }) => auth), ['Bearer work-key-4'])
+
+  rejectedKey = 'work-key-4'
+  const beforeSwitch = requests.length
+  const handoff = host.call('sessions.handoff', { sessionId: chat.sessionId, goal: 'Continue this task' })
+  const failed = assert.rejects(handoff, { code: 'handoff_failed', message: /Sign in to Aivory again/ })
+  const previousRenewals = [renewal.data.id, reconnect.data.id, expired.data.id]
+  await host.waitFor(({ event, data }) => event === 'account.renew' && !previousRenewals.includes(data.id))
+  await host.call('providers.registerAccount', { ...account, apiKey: 'other-key', identity: 'another-login' })
+  await failed
+  assert.equal(requests.length, beforeSwitch + 1, 'the old request is never sent with a different login session')
+
   assert.deepEqual((await host.call('models.list')).filter(({ provider }) => provider === 'aivory').map(({ id }) => id), ['aivory-chat'])
   await host.call('providers.unregisterAccount', {})
   assert.equal((await host.call('models.list')).some(({ provider }) => provider === 'aivory'), false)
@@ -261,6 +314,7 @@ test('the bridge keeps the synced account for the connected server and replays i
   bridge.send_ = async (_child, method, params) => { calls.push([method, params]) }
 
   // Without a running host, nothing starts; the account is kept for replay.
+  assert.deepEqual(await bridge.request('account.refresh'), { requested: false })
   const { publicKey } = await bridge.request('account.binding')
   const headers = Object.fromEntries(['authorization', 'x-device-id', 'x-client-id', 'x-req-ts', 'x-req-nonce', 'x-req-content-sha256', 'x-req-token']
     .map((name) => [name, `fixture-${name}`]))
@@ -297,11 +351,19 @@ test('the bridge keeps the synced account for the connected server and replays i
 
   const iat = Math.floor(serverTime / 1000)
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
-  const legacyKey = `${encode({ typ: 'wk+jwt' })}.${encode({ iat, exp: iat + 900 })}.test-signature`
+  const legacyKey = `${encode({ typ: 'wk+jwt' })}.${encode({ uid: 'user', sid: 'login', iat, exp: iat + 900 })}.test-signature`
   bridge.fetchWorkKey = async () => Response.json({ key: legacyKey, expires_at: iat + 900 })
   const legacy = await bridge.request('account.sync', { headers, models: [{ id: 'aivory-chat', api: 'openai-responses' }] })
   assert.ok(legacy.expiresInMs > 898_000 && legacy.expiresInMs <= 900_000)
   assert.ok(Math.abs(bridge.currentAccount().clockOffsetMs + 1_200_000) < 1500)
+  assert.equal(bridge.currentAccount().identity, JSON.stringify([server, publicKey, 'user', 'login']))
+
+  // An idle host can recover an expired credential without dropping its models.
+  bridge.account.validUntil = Date.now() - 1
+  calls.length = 0
+  await bridge.replayCredentials({})
+  assert.equal(calls[0][0], 'providers.registerAccount')
+  assert.ok(calls[0][1].validUntil < Date.now())
 
   // After switching servers the old account is not replayed.
   server = 'https://other.example.test'
@@ -341,4 +403,35 @@ test('a work relay request retries at most once and only for a correction tied t
     assert.equal(await response.text(), 'relay rejection')
     assert.equal(attempts, expected, scenario)
   }
+})
+
+test('credential renewal retries only the relay sign-in rejection, once', async (t) => {
+  const signIn = 'Sign in to Aivory again to use account models.'
+  let message = signIn
+  const authorizations = []
+  const server = http.createServer((req, res) => {
+    authorizations.push(req.headers.authorization)
+    res.writeHead(401, { 'content-type': 'application/json', 'cache-control': 'private, no-store' })
+    res.end(JSON.stringify({ error: { message } }))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => { server.closeAllConnections(); server.close() })
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const { privateKey } = generateKeyPairSync('ed25519')
+  const signingKey = privateKey.export({ type: 'pkcs8', format: 'pem' })
+  const oldFetch = createWorkRelayFetch(origin, 'old-key', signingKey)
+  const newFetch = createWorkRelayFetch(origin, 'new-key', signingKey)
+  let renewals = 0
+  const renew = () => { renewals++; return newFetch }
+  const request = () => oldFetch(`${origin}/api/work/v1/responses`, { method: 'POST', body: '{}' }, { renew })
+  const rejected = await request()
+  assert.equal((await rejected.json()).error.message, signIn)
+  assert.deepEqual(authorizations.splice(0), ['Bearer old-key', 'Bearer new-key'])
+  assert.equal(renewals, 1)
+
+  message = 'A duplicate Aivory work request was rejected.'
+  const duplicate = await request()
+  assert.equal((await duplicate.json()).error.message, message)
+  assert.deepEqual(authorizations, ['Bearer old-key'])
+  assert.equal(renewals, 1)
 })

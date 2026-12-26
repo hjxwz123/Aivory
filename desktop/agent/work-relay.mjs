@@ -4,6 +4,7 @@ const PATHS = new Set(['/api/work/v1/chat/completions', '/api/work/v1/responses'
 const GEMINI_PATH = /^\/api\/work\/v1beta\/models\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}):(streamGenerateContent|generateContent)$/
 const MAX_BODY_BYTES = 64 * 1024 * 1024
 const MAX_CLOCK_CORRECTION_RTT_MS = 30_000
+const SIGN_IN_MESSAGE = 'Sign in to Aivory again to use account models.'
 // The conversation a request belongs to, so the relay can keep it on the
 // channel whose prompt cache is warm (channel affinity). Not secret: it only
 // steers the signed-in user's own requests.
@@ -16,7 +17,7 @@ export function createWorkRelayFetch(server, token, signingKey, clockOffsetMs) {
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('Invalid work relay signing key')
   const tokenDigest = sha256(token)
   let clockOffset = Number.isFinite(clockOffsetMs) ? clockOffsetMs : 0
-  return async (input, options, { session, title } = {}) => {
+  return async (input, options, { session, title, renew } = {}) => {
     const request = new Request(input, options)
     const url = new URL(request.url)
     const gemini = GEMINI_PATH.exec(url.pathname)
@@ -55,20 +56,36 @@ export function createWorkRelayFetch(server, token, signingKey, clockOffsetMs) {
     }
     const sentAt = Date.now()
     const started = performance.now()
-    const response = await send()
+    let response = await send()
     const receivedAt = Date.now()
     // A matching correction comes from relay validation, before model calls.
     // Restrict it to fresh responses even during a rolling server upgrade.
     const correction = response.headers.get('x-aivory-work-time-correction')
-    if (response.status !== 401 || !correction?.startsWith(nonce + ':') || request.signal.aborted ||
-        receivedAt < sentAt || Math.max(receivedAt - sentAt, performance.now() - started) > MAX_CLOCK_CORRECTION_RTT_MS) return response
-    const serverTime = Number(correction.slice(nonce.length + 1))
-    if (!Number.isSafeInteger(serverTime) || serverTime <= 0) return response
-    clockOffset = serverTime - receivedAt
-    await response.body?.cancel().catch(() => {})
-    // Keep the nonce: if another delivery already reached the model, the
-    // relay's replay guard also rejects this corrected copy.
-    return send()
+    if (response.status === 401 && correction?.startsWith(nonce + ':') && !request.signal.aborted &&
+        receivedAt >= sentAt && Math.max(receivedAt - sentAt, performance.now() - started) <= MAX_CLOCK_CORRECTION_RTT_MS) {
+      const serverTime = Number(correction.slice(nonce.length + 1))
+      if (Number.isSafeInteger(serverTime) && serverTime > 0) {
+        clockOffset = serverTime - receivedAt
+        await response.body?.cancel().catch(() => {})
+        // Retain the nonce so the replay guard recognizes another delivery.
+        response = await send()
+      }
+    }
+    // The relay generates this response during authentication, before it
+    // sends a model request. Upstream authentication errors get a 502.
+    if (renew && response.status === 401 && !request.signal.aborted &&
+        /(?:^|,)\s*no-store\s*(?:,|$)/i.test(response.headers.get('cache-control') ?? '') &&
+        response.headers.get('content-type')?.includes('application/json')) {
+      const payload = await response.clone().json().catch(() => null)
+      if (payload?.error?.message === SIGN_IN_MESSAGE) {
+        const refreshedFetch = await renew(request.signal)
+        if (refreshedFetch && !request.signal.aborted) {
+          void response.body?.cancel().catch(() => {})
+          return refreshedFetch(url, { method: request.method, headers, body, signal: request.signal }, { session, title })
+        }
+      }
+    }
+    return response
   }
 }
 
