@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 
 	"aivory/server/internal/config"
@@ -364,8 +365,20 @@ func onboardingSearchReady(d Deps) (bool, error) {
 		return baseURL != "", nil
 	case "yuanbao":
 		return secretID != "" && secretKey != "", nil
-	case "duckduckgo", "ddg", "anysearch", "youcom", "you", "keenable", "firecrawl":
+	case "duckduckgo", "ddg", "anysearch", "youcom", "you", "keenable":
 		return true, nil
+	case "firecrawl":
+		// Firecrawl answers keyless requests only from addresses it does not
+		// take for a VPN or proxy, and refuses most server and cloud addresses,
+		// so a deployment needs a key. Resolve it as the live searcher does:
+		// a saved key (even an empty one) wins over SEARCH_API_KEY, then
+		// FIRECRAWL_API_KEY.
+		fallback := strings.TrimSpace(d.Config.SearchAPIKey)
+		if fallback == "" {
+			fallback = strings.TrimSpace(os.Getenv("FIRECRAWL_API_KEY"))
+		}
+		key, err := onboardingSettingStringWithFallback(d.DB, "search_api_key", fallback)
+		return key != "", err
 	case "", "auto":
 		return apiKey != "" || baseURL != "", nil
 	default:

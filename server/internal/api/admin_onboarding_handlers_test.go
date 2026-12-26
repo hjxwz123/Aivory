@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"aivory/server/internal/config"
 	"aivory/server/internal/store"
 )
 
@@ -96,7 +97,7 @@ func TestOnboardingSearchReadyTreatsDuckDuckGoAsKeyless(t *testing.T) {
 
 	// DuckDuckGo is the keyless channel: no key and no base URL still counts as
 	// configured. auto deliberately stays opt-in, so it must not.
-	for _, provider := range []string{"duckduckgo", "ddg", "anysearch", "youcom", "you", "keenable", "firecrawl"} {
+	for _, provider := range []string{"duckduckgo", "ddg", "anysearch", "youcom", "you", "keenable"} {
 		if err := store.SetSetting(db, "search_provider", provider); err != nil {
 			t.Fatal(err)
 		}
@@ -114,5 +115,46 @@ func TestOnboardingSearchReadyTreatsDuckDuckGoAsKeyless(t *testing.T) {
 	}
 	if ready, err := onboardingSearchReady(Deps{DB: db}); err != nil || ready {
 		t.Fatalf("auto with no key or base URL must stay unready, ready=%v err=%v", ready, err)
+	}
+}
+
+func TestOnboardingSearchReadyNeedsAFirecrawlKey(t *testing.T) {
+	db := openMigrated(t, filepath.Join(t.TempDir(), "onboarding-firecrawl.db"))
+	defer db.Close()
+	t.Setenv("FIRECRAWL_API_KEY", "")
+	if err := store.SetSetting(db, "search_provider", "firecrawl"); err != nil {
+		t.Fatal(err)
+	}
+	ready := func(cfg config.Config) bool {
+		t.Helper()
+		ok, err := onboardingSearchReady(Deps{DB: db, Config: cfg})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	// Firecrawl refuses keyless requests from most server addresses.
+	if ready(config.Config{}) {
+		t.Fatal("firecrawl without a key must read as unready")
+	}
+	if !ready(config.Config{SearchAPIKey: "search-env-key"}) {
+		t.Fatal("SEARCH_API_KEY must count as a Firecrawl key")
+	}
+	t.Setenv("FIRECRAWL_API_KEY", "fc-env-key")
+	if !ready(config.Config{}) {
+		t.Fatal("FIRECRAWL_API_KEY must count as a Firecrawl key")
+	}
+	// A saved empty key overrides both environment keys, as in the live searcher.
+	if err := store.SetSetting(db, "search_api_key", ""); err != nil {
+		t.Fatal(err)
+	}
+	if ready(config.Config{SearchAPIKey: "search-env-key"}) {
+		t.Fatal("a saved empty key must override the environment keys")
+	}
+	if err := store.SetSetting(db, "search_api_key", "fc-saved"); err != nil {
+		t.Fatal(err)
+	}
+	if !ready(config.Config{}) {
+		t.Fatal("a saved key must count")
 	}
 }

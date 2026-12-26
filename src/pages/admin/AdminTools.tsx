@@ -510,7 +510,7 @@ export default function AdminTools() {
 
                 {['serper', 'brave', 'tavily', 'anysearch', 'youcom', 'keenable', 'firecrawl', 'deepseek'].includes(searchProvider) && (
                   <Field
-                    label={t(['anysearch', 'youcom', 'keenable', 'firecrawl'].includes(searchProvider)
+                    label={t(['anysearch', 'youcom', 'keenable'].includes(searchProvider)
                       ? 'admin:settings.fields.searchApiKeyOptional'
                       : 'admin:settings.fields.searchApiKey')}
                     htmlFor="search-key"

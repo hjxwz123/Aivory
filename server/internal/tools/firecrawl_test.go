@@ -80,6 +80,21 @@ func TestFirecrawlErrors(t *testing.T) {
 	}
 }
 
+func TestFirecrawlExplainsARefusedKeylessRequest(t *testing.T) {
+	mockYouComHTTP(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `{"success":false,"error":"Unfortunately, your IP address looks like a VPN or proxy"}`)
+	})
+	_, _, err := newSearcher("firecrawl", "", "", "", "").Search(t.Context(), "q", 5)
+	if err == nil || !strings.Contains(err.Error(), "without an API key") || strings.Contains(err.Error(), "was rejected") {
+		t.Fatalf("keyless 403 err = %v, want a hint to set a key", err)
+	}
+	_, _, err = newSearcher("firecrawl", "fc-key", "", "", "").Search(t.Context(), "q", 5)
+	if err == nil || !strings.Contains(err.Error(), "was rejected") {
+		t.Fatalf("keyed 403 err = %v, want the rejected-key message", err)
+	}
+}
+
 func TestFirecrawlIsOptInOnly(t *testing.T) {
 	if s := newSearcher("", "", "", "", ""); s != nil {
 		if _, ok := s.(*firecrawlSearcher); ok {

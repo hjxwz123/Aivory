@@ -16,8 +16,10 @@ import (
 
 // Firecrawl Search (POST https://api.firecrawl.dev/v2/search). The settings
 // resolver supplies the effective API key after applying saved settings over
-// environment defaults. The endpoint also answers without a key, within a rate
-// limit; a key is sent as "Authorization: Bearer <key>" when set.
+// environment defaults. A key is sent as "Authorization: Bearer <key>". Without
+// one the request goes out keyless, which Firecrawl answers within a rate limit
+// but refuses from addresses it takes for a VPN or proxy, including most server
+// and cloud addresses; deployments should set a key.
 const (
 	firecrawlSearchEndpoint = "https://api.firecrawl.dev/v2/search"
 	firecrawlResponseLimit  = 4 << 20
@@ -75,6 +77,11 @@ func (f *firecrawlSearcher) search(ctx context.Context, query string, topK int, 
 	defer resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
+		if f.apiKey == "" {
+			// Firecrawl refuses keyless requests from addresses it takes for a
+			// VPN or proxy, which includes most server and cloud addresses.
+			return webSearchResults{}, fmt.Errorf("firecrawl: HTTP %d: Firecrawl refused a request without an API key; set search_api_key or FIRECRAWL_API_KEY", resp.StatusCode)
+		}
 		return webSearchResults{}, fmt.Errorf("firecrawl: HTTP %d: the API key was rejected; check search_api_key or FIRECRAWL_API_KEY", resp.StatusCode)
 	case http.StatusPaymentRequired:
 		return webSearchResults{}, fmt.Errorf("firecrawl: HTTP 402: the account is out of credits")
