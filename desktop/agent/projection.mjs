@@ -114,7 +114,12 @@ function isoTime(value) {
 /** What the transcript shows for a published Artifact, generated images or a memory change. */
 function builtinDetails(message) {
   const details = message.details
-  if (!details || typeof details !== 'object' || message.isError) return {}
+  if (!details || typeof details !== 'object') return {}
+  if (message.toolName === 'subagent') {
+    const subagent = subagentView(details.subagent)
+    return subagent ? { subagent } : {}
+  }
+  if (message.isError) return {}
   if (message.toolName === 'publish_artifact' && details.artifact && typeof details.artifact.url === 'string') {
     const artifact = details.artifact
     return {
@@ -130,10 +135,6 @@ function builtinDetails(message) {
       .slice(0, 8)
       .map((image) => ({ path: truncate(image.path, 1_000), mimeType: typeof image.mimeType === 'string' ? image.mimeType : '', size: Number(image.size) || 0 }))
     return images.length ? { images } : {}
-  }
-  if (message.toolName === 'subagent') {
-    const subagent = subagentView(details.subagent)
-    return subagent ? { subagent } : {}
   }
   if (message.toolName === 'todo' || message.toolName === 'submit_plan') {
     const todo = todoView(details.todo)
@@ -190,6 +191,7 @@ export function projectMessage(message, id, timestamp) {
       ...(message.toolName === 'edit' && typeof message.details?.patch === 'string'
         ? { patch: truncate(message.details.patch, 64 * 1024) } : {}),
       ...nestedCallsView(message.nestedCalls),
+      ...nestedSubagentUsageView(message.details?.nestedSubagentUsage),
       ...builtinDetails(message),
     }
   }
@@ -338,10 +340,34 @@ export function planView(value) {
   }
 }
 
+const usageNumber = (value) => Math.max(0, Number(value) || 0)
+
+function subagentUsageView(task) {
+  const input = usageNumber(task?.usage?.input)
+  const output = usageNumber(task?.usage?.output)
+  const cacheRead = usageNumber(task?.usage?.cacheRead)
+  const cacheWrite = usageNumber(task?.usage?.cacheWrite)
+  return {
+    model: truncate(String(task?.model ?? ''), 200),
+    usage: {
+      input, output, cacheRead, cacheWrite,
+      totalTokens: usageNumber(task?.usage?.totalTokens) || (input + output + cacheRead + cacheWrite),
+      cost: usageNumber(task?.usage?.cost),
+      turns: usageNumber(task?.usage?.turns),
+    },
+  }
+}
+
+function nestedSubagentUsageView(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const entries = Object.entries(value).filter(([, tasks]) => Array.isArray(tasks))
+    .map(([id, tasks]) => [id, tasks.slice(0, 8).map(subagentUsageView)])
+  return entries.length ? { nestedSubagentUsage: Object.fromEntries(entries) } : {}
+}
+
 /** A subagent run (live or finished) → what the transcript card shows. */
 export function subagentView(value) {
   if (!value || typeof value !== 'object' || !Array.isArray(value.tasks)) return undefined
-  const number = (input) => Math.max(0, Number(input) || 0)
   return {
     mode: ['single', 'parallel', 'chain'].includes(value.mode) ? value.mode : 'single',
     tasks: value.tasks.slice(0, 8).map((task) => ({
@@ -354,11 +380,10 @@ export function subagentView(value) {
         summary: truncate(String(step?.summary ?? ''), LIMITS.summary),
         status: ['running', 'done', 'error'].includes(step?.status) ? step.status : 'done',
       })),
-      stepCount: number(task?.stepCount),
+      stepCount: usageNumber(task?.stepCount),
       output: truncate(String(task?.output ?? ''), LIMITS.toolOutput),
       error: truncate(String(task?.error ?? ''), 1_000),
-      model: truncate(String(task?.model ?? ''), 200),
-      usage: { input: number(task?.usage?.input), output: number(task?.usage?.output), cost: number(task?.usage?.cost), turns: number(task?.usage?.turns) },
+      ...subagentUsageView(task),
     })),
   }
 }

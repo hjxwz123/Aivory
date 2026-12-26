@@ -202,7 +202,8 @@ function scriptedProvider(script) {
       const send = (chunk) => res.write(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', ...chunk })}\n\n`)
       if (reply.text) send({ choices: [{ index: 0, delta: { role: 'assistant', content: reply.text } }] })
       if (reply.tool) send({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: `call_${requests.length}`, type: 'function', function: { name: reply.tool.name, arguments: JSON.stringify(reply.tool.args) } }] } }] })
-      send({ choices: [{ index: 0, delta: {}, finish_reason: reply.tool ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 } })
+      send({ choices: [{ index: 0, delta: {}, finish_reason: reply.tool ? 'tool_calls' : 'stop' }],
+        usage: reply.usage ?? { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 } })
       res.end('data: [DONE]\n\n')
     })
   })
@@ -400,9 +401,14 @@ test('a subagent works in its own context, inside the task\'s permissions, and r
   const { server, requests } = scriptedProvider((request) => {
     const results = toolResults(request)
     if (systemText(request).includes('Your role: scout')) {
-      return results.length ? { text: `Scout says: ${results.at(-1).content}` } : { tool: { name: 'read', args: { path: 'note.txt' } } }
+      const usage = { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12, prompt_tokens_details: { cached_tokens: 3, cache_write_tokens: 2 } }
+      return results.length ? { usage, text: `Scout says: ${results.at(-1).content}` } : { usage, tool: { name: 'read', args: { path: 'note.txt' } } }
     }
-    return results.length ? { text: 'All done.' } : { tool: { name: 'subagent', args: { agent: 'scout', task: 'Read note.txt and report.' } } }
+    if (results.length) return { text: 'All done.' }
+    const args = { agent: 'scout', task: 'Read note.txt and report.' }
+    const scripted = request.messages.some(({ role, content }) => role === 'user' && JSON.stringify(content)?.includes('via a script'))
+    return scripted ? { tool: { name: 'codemode', args: { code: `return await tools.subagent(${JSON.stringify(args)})` } } }
+      : { tool: { name: 'subagent', args } }
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => server.close())
@@ -440,6 +446,17 @@ test('a subagent works in its own context, inside the task\'s permissions, and r
   assert.equal(task.status, 'done')
   assert.equal(task.output, 'Scout says: secret plans')
   assert.deepEqual(task.steps.map(({ tool, summary, status }) => [tool, summary, status]), [['read', 'note.txt', 'done']])
-  assert.equal(task.usage.turns, 2)
+  assert.deepEqual(task.usage, { input: 10, output: 4, cacheRead: 6, cacheWrite: 4, totalTokens: 24, cost: 0, turns: 2 })
   assert.ok(host.events.some(({ event, data }) => event === 'session.stream' && data.tools.some((tool) => tool.subagent?.tasks[0].agent === 'scout')), 'progress streams live')
+
+  const scripted = await host.call('sessions.create', { cwd: project, permission: 'read-only' })
+  await host.call('session.prompt', { sessionId: scripted.sessionId, text: 'Ask a scout via a script' })
+  await host.waitFor(({ event, data }) => event === 'session.finished' && data.sessionId === scripted.sessionId, 30_000)
+  await host.call('sessions.close', { sessionId: scripted.sessionId })
+  const scriptedView = await host.call('sessions.open', { sessionId: scripted.sessionId })
+  const script = scriptedView.messages.find((message) => message.role === 'tool' && message.toolName === 'codemode')
+  assert.ok(script, JSON.stringify(scriptedView.messages.map(({ role, toolName, error }) => ({ role, toolName, error }))))
+  assert.equal(script.isError, false)
+  assert.deepEqual(script.nestedSubagentUsage, { [script.calls[0].id]: [{ model: task.model, usage: task.usage }] })
+  assert.ok(host.events.some(({ event, data }) => event === 'session.stream' && data.tools.some((tool) => tool.nestedSubagentUsage)))
 })

@@ -1,5 +1,5 @@
-import type { WorkBlock, WorkCommand, WorkMessage, WorkModel, WorkTodo } from '@/lib/desktop-agent'
-import { ACCOUNT_PROVIDER } from '@/lib/work-account-state'
+import type { WorkBlock, WorkCommand, WorkMessage, WorkModel, WorkStreamTool, WorkSubagentUsage, WorkTodo, WorkUsage } from '@/lib/desktop-agent'
+import { isAccountModel } from '@/lib/work-account-state'
 
 // Pure helpers shared by the work-mode components (kept apart so the
 // component modules export components only).
@@ -126,18 +126,44 @@ export interface TurnUsage {
   account: boolean
 }
 
-export function turnUsage(assistants: WorkMessage[], live: WorkMessage | null): TurnUsage {
+export function turnUsage(
+  assistants: WorkMessage[], live: WorkMessage | null, results: Record<string, WorkMessage> = {},
+  toolOf?: (block: WorkBlock) => WorkStreamTool | undefined,
+): TurnUsage {
   const usage: TurnUsage = { tokens: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, calls: 0, credits: 0, account: false }
-  for (const message of live ? [...assistants, live] : assistants) {
-    if (message.usage) usage.calls += 1
-    usage.tokens += message.usage?.totalTokens ?? 0
-    usage.input += message.usage?.input ?? 0
-    usage.cacheRead += message.usage?.cacheRead ?? 0
-    usage.cacheWrite += message.usage?.cacheWrite ?? 0
-    usage.output += message.usage?.output ?? 0
-    if (message.model?.startsWith(`${ACCOUNT_PROVIDER}/`)) {
+  const add = (model: string | undefined, recorded: Partial<WorkUsage> = {}, calls: number) => {
+    const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0, totalTokens = input + output + cacheRead + cacheWrite, cost = 0 } = recorded
+    usage.calls += calls
+    usage.tokens += totalTokens
+    usage.input += input
+    usage.cacheRead += cacheRead
+    usage.cacheWrite += cacheWrite
+    usage.output += output
+    if (isAccountModel(model)) {
       usage.account = true
-      usage.credits += message.usage?.cost ?? 0
+      usage.credits += cost
+    }
+  }
+  const subagents = new Map<string, WorkSubagentUsage[]>()
+  for (const [id, result] of Object.entries(results)) {
+    if (result.subagent) subagents.set(id, result.subagent.tasks)
+    for (const [childId, tasks] of Object.entries(result.nestedSubagentUsage ?? {})) subagents.set(childId, tasks)
+  }
+  for (const message of live ? [...assistants, live] : assistants) {
+    add(message.model, message.usage, message.usage ? 1 : 0)
+    for (const block of message.blocks) {
+      if (block.kind !== 'toolCall' || !block.toolCallId) continue
+      const tool = toolOf?.(block)
+      // A live snapshot can coexist with the stored result for the same call.
+      if (tool?.subagent && !subagents.has(block.toolCallId)) subagents.set(block.toolCallId, tool.subagent.tasks)
+      if (!results[block.toolCallId]?.nestedSubagentUsage) {
+        for (const [id, tasks] of Object.entries(tool?.nestedSubagentUsage ?? {})) subagents.set(id, tasks)
+      }
+    }
+  }
+  for (const tasks of subagents.values()) {
+    for (const { model, usage: recorded } of tasks) {
+      if (recorded.turns > 0) add(model, recorded, recorded.turns)
     }
   }
   return usage

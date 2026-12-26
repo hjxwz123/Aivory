@@ -84,7 +84,7 @@ export function normalizeRequest(params) {
 function newTask(item, agent) {
   return {
     agent: agent.name, source: agent.source, task: item.task, status: 'pending', steps: [], stepCount: 0,
-    output: '', error: '', model: '', usage: { input: 0, output: 0, cost: 0, turns: 0 },
+    output: '', error: '', model: '', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: 0, turns: 0 },
   }
 }
 
@@ -180,8 +180,15 @@ async function runChild({ sdk, modelRuntime, agentDir, cwd, parent, agent, task,
       changed()
     } else if (event.type === 'message_end' && event.message?.role === 'assistant') {
       const usage = event.message.usage ?? {}
-      task.usage.input += Number(usage.input) || 0
-      task.usage.output += Number(usage.output) || 0
+      const input = Number(usage.input) || 0
+      const output = Number(usage.output) || 0
+      const cacheRead = Number(usage.cacheRead) || 0
+      const cacheWrite = Number(usage.cacheWrite) || 0
+      task.usage.input += input
+      task.usage.output += output
+      task.usage.cacheRead += cacheRead
+      task.usage.cacheWrite += cacheWrite
+      task.usage.totalTokens += Number(usage.totalTokens) || (input + output + cacheRead + cacheWrite)
       task.usage.cost += Number(usage.cost?.total) || 0
       task.usage.turns += 1
       const text = textOf(event.message)

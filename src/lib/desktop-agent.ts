@@ -170,6 +170,8 @@ export interface WorkMessage {
   memory?: WorkMemoryChange
   /** subagent: the agents that ran and what each returned. */
   subagent?: WorkSubagentRun
+  /** Subagent usage from calls made inside another tool, keyed by nested call ID. */
+  nestedSubagentUsage?: Record<string, WorkSubagentUsage[]>
   /** codemode: the calls the script made (the last 40). */
   calls?: WorkScriptCall[]
   /** Some calls were left out or did not finish. */
@@ -305,7 +307,14 @@ export interface WorkScriptCall {
 
 export type WorkSubagentStatus = 'pending' | 'running' | 'done' | 'error' | 'aborted' | 'skipped'
 
-export interface WorkSubagentTask {
+export interface WorkSubagentUsage {
+  model: string
+  usage: Pick<WorkUsage, 'input' | 'output' | 'cost'>
+    & Partial<Pick<WorkUsage, 'cacheRead' | 'cacheWrite' | 'totalTokens'>>
+    & { turns: number }
+}
+
+export interface WorkSubagentTask extends WorkSubagentUsage {
   agent: string
   source: 'builtin' | 'user' | 'project'
   task: string
@@ -315,8 +324,6 @@ export interface WorkSubagentTask {
   stepCount: number
   output: string
   error: string
-  model: string
-  usage: { input: number; output: number; cost: number; turns: number }
 }
 
 export interface WorkSubagentRun {
@@ -380,6 +387,7 @@ export interface WorkStreamTool {
   durationMs?: number
   /** A subagent run in progress. */
   subagent?: WorkSubagentRun
+  nestedSubagentUsage?: WorkMessage['nestedSubagentUsage']
   /** A codemode script's calls so far. */
   calls?: WorkScriptCall[]
 }

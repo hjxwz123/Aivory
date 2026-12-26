@@ -3,14 +3,17 @@ import { act, createElement, isValidElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiWorkCatalogModel } from '@/api/work-models'
-import type { WorkSessionView } from '@/lib/desktop-agent'
+import type { WorkMessage, WorkSessionView, WorkStream, WorkSubagentRun } from '@/lib/desktop-agent'
 import { EMPTY_WORK_ACCOUNT, setWorkAccountSnapshot } from '@/lib/work-account-state'
 
 const { copy } = vi.hoisted(() => ({ copy: vi.fn(async () => true) }))
 
 vi.mock('@/store/workspaces', () => ({ useWorkspaces: { getState: () => ({ activeId: null, lockedWorkspaceId: null }) } }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
-  i18n: { language: 'en' }, t: (key: string, values?: { credits?: string }) => values?.credits === undefined ? key : `${key}:${values.credits}`,
+  i18n: { language: 'en' }, t: (key: string, values?: { credits?: string; count?: number }) => {
+    if (key === 'session.usage.calls') return `${key}:${values?.count}`
+    return values?.credits === undefined ? key : `${key}:${values.credits}`
+  },
 }) }))
 vi.mock('@/hooks/use-clipboard', () => ({ useCopy: () => ({ copied: false, copy }) }))
 const tooltips = vi.hoisted(() => [] as unknown[])
@@ -86,6 +89,49 @@ describe('work transcript', () => {
     expect([...details.querySelectorAll('dt')].map((node) => node.textContent))
       .toEqual(['session.usage.input', 'session.usage.cacheRead', 'session.usage.cacheWrite', 'session.usage.output', 'session.usage.total'])
     expect([...details.querySelectorAll('dd')].map((node) => node.textContent)).toEqual(['1', '0', '0', '2', '3'])
+  })
+
+  it('counts subagent usage once across live updates, stored results and older transcripts', async () => {
+    const assistant: WorkMessage = { ...base.messages[3], id: 'delegate', blocks: [
+      { kind: 'toolCall', text: '{}', toolName: 'subagent', toolCallId: 'scout' },
+      { kind: 'toolCall', text: '{}', toolName: 'codemode', toolCallId: 'script' },
+    ] }
+    const run: WorkSubagentRun = { mode: 'single', tasks: [{
+      agent: 'scout', source: 'builtin', task: 'Inspect', status: 'done', steps: [], stepCount: 0, output: '', error: '', model: 'aivory/paid',
+      usage: { input: 10, output: 5, cacheRead: 2, cacheWrite: 3, totalTokens: 20, cost: 0.25, turns: 2 },
+    }] }
+    const nestedSubagentUsage = { 'script/1': [
+      { model: 'custom/free', usage: { input: 7, output: 3, cost: 0.75, turns: 1 } },
+      { model: 'aivory/paid', usage: { input: 1, output: 3, cost: 0.25, turns: 1 } },
+    ] }
+    const stream: WorkStream = { message: null, tools: [
+      { toolCallId: 'scout', toolName: 'subagent', status: 'running', output: '', summary: '', subagent: { ...run, tasks: [{
+        ...run.tasks[0], status: 'running', usage: { input: 4, output: 1, cost: 0.125, turns: 1 },
+      }] } },
+      { toolCallId: 'script', toolName: 'codemode', status: 'done', output: '', summary: '', nestedSubagentUsage },
+    ] }
+    const running = { ...base, running: true, messages: [base.messages[0], assistant] }
+    await act(async () => root.render(createElement(WorkTranscript, { view: running, stream })))
+    expect(container.querySelector('[data-work-live-usage]')?.textContent).toContain('account.liveUsage:0.375')
+
+    const results: WorkMessage[] = [
+      { id: 'r1', role: 'tool', timestamp: '', toolName: 'subagent', toolCallId: 'scout', blocks: [], subagent: run },
+      { id: 'r2', role: 'tool', timestamp: '', toolName: 'codemode', toolCallId: 'script', blocks: [], isError: true, nestedSubagentUsage },
+    ]
+    await act(async () => root.render(createElement(WorkTranscript, { view: { ...running, messages: [...running.messages, ...results] }, stream })))
+    expect(container.querySelector('[data-work-live-usage]')?.textContent).toContain('account.liveUsage:0.5')
+
+    const answer = { ...base.messages[3], usage: undefined }
+    const finished = { ...base, messages: [...running.messages, ...results, answer] }
+    tooltips.length = 0
+    await act(async () => root.render(createElement(WorkTranscript, { view: finished, stream: finished.stream })))
+    expect(container.querySelector('[data-work-reply-credits]')?.textContent).toContain('account.credits:0.5')
+    const details = document.createElement('div')
+    const tooltipRoot = createRoot(details)
+    await act(async () => tooltipRoot.render(tooltips.filter((content) => isValidElement(content)).at(-1) as React.ReactElement))
+    expect([...details.querySelectorAll('[data-work-usage-details] dd')].map((node) => node.textContent)).toEqual(['19', '2', '3', '13', '37'])
+    expect(details.textContent).toContain('session.usage.calls:5')
+    await act(async () => tooltipRoot.unmount())
   })
 
   it('shows attached files as chips and the Artifacts and images a turn produced under the answer', async () => {

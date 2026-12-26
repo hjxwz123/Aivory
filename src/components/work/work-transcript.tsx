@@ -41,6 +41,7 @@ const TOOL_ICONS: Record<string, IconComponent> = {
 }
 const SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell'])
 const OUTPUT_TOOLS = new Set(['read', 'grep', 'find', 'glob', 'ls'])
+const NO_STREAM_TOOLS: Record<string, WorkStreamTool> = {}
 
 function parseArgs(text: string): Record<string, unknown> | null {
   try {
@@ -110,7 +111,7 @@ export function WorkTranscript({ view, stream, models, onSwitchBranch, onEdit, o
         const id = shortModel(model)
         const catalogModel = isAccountModel(model) ? account.get(id) : undefined
         const name = catalogModel?.label || modelNames.get(model) || id
-        return <TurnView key={turn.key} turn={turn} live={current ? stream.message : null} running={current} tools={tools}
+        return <TurnView key={turn.key} turn={turn} live={current ? stream.message : null} running={current} tools={current ? tools : NO_STREAM_TOOLS}
           modelName={name} modelIcon={catalogModel?.icon}
           retry={retry} branches={view.branches} disabled={view.running || view.readOnly}
           onSwitchBranch={onSwitchBranch} onEdit={onEdit} onFork={onFork} onRetry={onRetry} onOpenChanges={onOpenChanges}
@@ -148,7 +149,8 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
   const { t } = useTranslation('work')
   const { steps, answer } = splitTurn(turn, live)
   const last = turn.assistants.at(-1)
-  const usage = useMemo(() => turnUsage(turn.assistants, live), [turn.assistants, live])
+  const toolOf = useCallback((block: WorkBlock) => block.toolCallId ? tools[block.toolCallId] ?? retry?.tools?.find(({ toolCallId }) => toolCallId === block.toolCallId) : undefined, [tools, retry?.tools])
+  const usage = useMemo(() => turnUsage(turn.assistants, live, turn.results, toolOf), [turn.assistants, live, turn.results, toolOf])
   const tokens = usage.tokens
   const answerText = textOf(answer)
   const stopped = !running && (retry?.status === 'aborted' || last?.stopReason === 'aborted')
@@ -156,7 +158,6 @@ const TurnView = memo(function TurnView({ turn, live, running, modelName, modelI
   const connectionError = isConnectionError(error)
   const legacyWorkProofError = error?.includes('The Aivory work request could not be verified.')
   const errorSummary = connectionError ? 'session.connectionError' : legacyWorkProofError ? 'session.legacyWorkProofError' : null
-  const toolOf = (block: WorkBlock) => block.toolCallId ? tools[block.toolCallId] ?? retry?.tools?.find(({ toolCallId }) => toolCallId === block.toolCallId) : undefined
   const elapsed = useMemo(() => {
     const start = Date.parse(turn.user?.timestamp ?? '')
     const times = [...turn.assistants, ...Object.values(turn.results)].map((message) => Date.parse(message.timestamp)).filter(Number.isFinite)

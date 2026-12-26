@@ -1148,6 +1148,11 @@ export class AgentHost {
       // Calls made from codemode scripts pass through the same check.
       extensionFactories: [...codemodeFactories(this.sdk), ...this.mcpFactories(), (pi) => {
         pi.on('tool_call', (event) => permissions.check(event))
+        // Pi keeps the names and status of nested calls. Save their subagent usage with the outer result.
+        pi.on('tool_result', (event) => {
+          const nestedSubagentUsage = rt?.stream.tools[event.toolCallId]?.nestedSubagentUsage
+          if (nestedSubagentUsage) return { details: { ...event.details, nestedSubagentUsage } }
+        })
         // The task's preset instructions, as their own prompt section (cached like the rest).
         pi.on('before_agent_start', (event) => {
           const sections = event.systemPromptOptions?.sections
@@ -1498,6 +1503,16 @@ export class AgentHost {
       calls.push({ id: String(event.toolCallId), toolName: String(event.toolName ?? ''), status, summary: toolSummary(event.args) })
       if (calls.length > 40) calls.splice(0, calls.length - 40)
     }
+    this.scheduleStream(rt)
+  }
+
+  recordNestedSubagentUsage(rt, event, result) {
+    if (event.toolName !== SUBAGENT_TOOL) return
+    const parent = rt.stream.tools[String(event.parentToolCallId).split('/')[0]]
+    const run = subagentView(result?.details?.subagent)
+    if (!parent || !run) return
+    parent.nestedSubagentUsage = { ...parent.nestedSubagentUsage, [event.toolCallId]: run.tasks.map(({ model, usage }) => ({ model, usage })) }
+    if (rt.pendingRun) rt.pendingRun.tools[parent.toolCallId] = { ...parent }
     this.scheduleStream(rt)
   }
 
@@ -2377,7 +2392,10 @@ export class AgentHost {
         this.scheduleStream(rt, true)
         break
       case 'tool_execution_update': {
-        if (event.parentToolCallId) break
+        if (event.parentToolCallId) {
+          this.recordNestedSubagentUsage(rt, event, event.partialResult)
+          break
+        }
         const tool = rt.stream.tools[event.toolCallId]
         if (tool) {
           tool.output = partialOutput(event.partialResult)
@@ -2390,6 +2408,7 @@ export class AgentHost {
       }
       case 'tool_execution_end': {
         if (event.parentToolCallId) {
+          this.recordNestedSubagentUsage(rt, event, event.result)
           this.nestedCall(rt, event, event.isError ? 'error' : 'done')
           this.emit('workspace.changed', { sessionId })
           break
