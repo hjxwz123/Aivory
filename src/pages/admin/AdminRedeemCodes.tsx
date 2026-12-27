@@ -30,7 +30,7 @@ import {
   Trash2,
 } from '@/components/icons'
 import { adminApi, ApiError } from '@/api'
-import type { ApiRedeemCode, ApiUserGroup } from '@/api/types'
+import type { ApiRedeemCode, ApiRedeemRedemption, ApiUserGroup } from '@/api/types'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Button } from '@/components/ui/button'
@@ -52,7 +52,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from '@/hooks/use-toast'
 import { useCopy } from '@/hooks/use-clipboard'
-import { formatRelativeDate } from '@/lib/utils'
+import { formatDateTime, formatRelativeDate } from '@/lib/utils'
 import { envNum } from '@/lib/env-config'
 import { PanelFallback } from '@/components/ui/panel-fallback'
 import { getRedeemCodeStatus, type RedeemCodeStatus } from '@/lib/redeem-code-status'
@@ -105,6 +105,7 @@ export default function AdminRedeemCodes() {
   const deletingRef = useRef(false)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [generated, setGenerated] = useState<ApiRedeemCode[] | null>(null)
+  const [historyFor, setHistoryFor] = useState<ApiRedeemCode | null>(null)
   const [page, setPage] = useState(1)
   const PAGE_SIZE = envNum('VITE_AIVORY_PAGE_SIZE_2', 20)
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
@@ -242,7 +243,7 @@ export default function AdminRedeemCodes() {
       const s = String(v ?? '')
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
     }
-    const header = ['code', 'kind', 'group', 'credits', 'status', 'duration_days', 'used_count', 'max_uses', 'batch_name', 'note', 'expires_at', 'created_at']
+    const header = ['code', 'kind', 'group', 'credits', 'status', 'duration_days', 'used_count', 'max_uses', 'last_redeemed_by', 'last_redeemed_at', 'batch_name', 'note', 'expires_at', 'created_at']
     const now = Math.floor(Date.now() / 1000)
     const iso = (unix: number) => (unix > 0 ? new Date(unix * 1000).toISOString() : '')
     const lines = [header.join(',')]
@@ -257,6 +258,8 @@ export default function AdminRedeemCodes() {
           esc(r.kind === 'credits' ? '' : r.duration_days),
           esc(r.used_count),
           esc(r.max_uses),
+          esc(r.last_redeemed_at ? (r.last_redeemed_email || r.last_redeemed_user_id || '') : ''),
+          esc(iso(r.last_redeemed_at ?? 0)),
           esc(r.batch_name ?? ''),
           esc(r.note ?? ''),
           esc(iso(r.expires_at)),
@@ -330,11 +333,13 @@ export default function AdminRedeemCodes() {
               label={t('admin:redeemCodes.title')}
               columns={[
                 { id: 'code', header: t('admin:redeemCodes.table.code'), width: 220, render: (rc) => <code className="font-mono text-[12px]">{rc.code}</code> },
-                { id: 'batch', header: t('admin:redeemCodes.table.batch'), width: 140, render: (rc) => <span className="block truncate" title={rc.batch_name}>{rc.batch_name || '—'}</span> },
                 { id: 'type', header: t('admin:redeemCodes.table.group'), width: 160, render: (rc) => <span>{rc.kind === 'credits' ? t('admin:redeemCodes.creditsAmount', { count: rc.credits }) : groupByID.get(rc.group_id)?.name || '—'}</span> },
-                { id: 'duration', header: t('admin:redeemCodes.table.duration'), width: 100, render: (rc) => rc.kind === 'credits' ? '—' : rc.duration_days === 0 ? t('admin:redeemCodes.durationPermanent') : t('admin:redeemCodes.durationDays', { count: rc.duration_days }) },
                 { id: 'status', header: t('admin:redeemCodes.table.status'), width: 100, render: (rc) => <CodeStatus row={rc} /> },
                 { id: 'uses', header: t('admin:redeemCodes.table.uses'), width: 100, render: (rc) => <span className="tabular-nums">{rc.used_count}/{rc.max_uses}</span> },
+                { id: 'redeemedBy', header: t('admin:redeemCodes.table.redeemedBy'), width: 210, render: (rc) => <Redeemer row={rc} onOpen={() => setHistoryFor(rc)} /> },
+                { id: 'redeemedAt', header: t('admin:redeemCodes.table.redeemedAt'), width: 150, render: (rc) => <span className="whitespace-nowrap text-[12px] tabular-nums text-[var(--color-fg-muted)]">{rc.last_redeemed_at ? formatDateTime(rc.last_redeemed_at * 1000) : '—'}</span> },
+                { id: 'duration', header: t('admin:redeemCodes.table.duration'), width: 100, render: (rc) => rc.kind === 'credits' ? '—' : rc.duration_days === 0 ? t('admin:redeemCodes.durationPermanent') : t('admin:redeemCodes.durationDays', { count: rc.duration_days }) },
+                { id: 'batch', header: t('admin:redeemCodes.table.batch'), width: 140, render: (rc) => <span className="block truncate" title={rc.batch_name}>{rc.batch_name || '—'}</span> },
                 { id: 'expires', header: t('admin:redeemCodes.table.expiresAt'), width: 150, render: (rc) => <span className="text-[12px] text-[var(--color-fg-muted)]">{rc.expires_at > 0 ? formatRelativeDate(rc.expires_at * 1000) : t('admin:redeemCodes.noExpiry')}</span> },
                 { id: 'created', header: t('admin:redeemCodes.table.createdAt'), width: 150, render: (rc) => <span className="text-[12px] text-[var(--color-fg-muted)]">{formatRelativeDate(rc.created_at * 1000)}</span> },
                 { id: 'note', header: t('admin:redeemCodes.fields.note'), width: 200, render: (rc) => <span className="block truncate text-[var(--color-fg-muted)]" title={rc.note}>{rc.note || '—'}</span> },
@@ -345,6 +350,8 @@ export default function AdminRedeemCodes() {
           </>
         )}
       </section>
+
+      <RedemptionHistoryDialog code={historyFor} groupByID={groupByID} onClose={() => setHistoryFor(null)} />
 
       {/* New-batch dialog */}
       <Dialog open={newOpen} onOpenChange={(next) => !submittingRef.current && setNewOpen(next)}>
@@ -573,6 +580,105 @@ function CodeActions({ row, toggling, onToggleEnabled, onDelete }: {
           </Button>
         </Tooltip>
       </div>
+  )
+}
+
+/** The latest redeemer of a code; opens the full history. */
+function Redeemer({ row, onOpen }: { row: ApiRedeemCode; onOpen: () => void }) {
+  const { t } = useTranslation('admin')
+  if (!row.last_redeemed_at) return <span className="text-[var(--color-fg-subtle)]">—</span>
+  const primary = row.last_redeemed_name || row.last_redeemed_email || t('redeemCodes.redeemers.deletedUser')
+  const secondary = row.last_redeemed_name ? row.last_redeemed_email : ''
+  const others = Math.max(0, row.used_count - 1)
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`${t('redeemCodes.history.open')}: ${row.code}`}
+      title={t('redeemCodes.history.open')}
+      className="block w-full min-w-0 rounded-[6px] text-left interactive hover:text-[var(--color-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
+    >
+      <span className="block truncate text-[12px] font-medium">{primary}</span>
+      {(secondary || others > 0) && (
+        <span className="block truncate text-[12px] text-[var(--color-fg-subtle)]">
+          {secondary}{secondary && others > 0 ? ' · ' : ''}{others > 0 ? t('redeemCodes.redeemers.more', { count: others }) : ''}
+        </span>
+      )}
+    </button>
+  )
+}
+
+/** Every redemption of one code: who, when and what it granted. */
+function RedemptionHistoryDialog({ code, groupByID, onClose }: {
+  code: ApiRedeemCode | null
+  groupByID: Map<string, ApiUserGroup>
+  onClose: () => void
+}) {
+  const { t } = useTranslation(['admin', 'common'])
+  const [rows, setRows] = useState<ApiRedeemRedemption[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const codeID = code?.id
+
+  useEffect(() => {
+    if (!codeID) return
+    let active = true
+    setRows(null)
+    setFailed(false)
+    adminApi.redeemCodeRedemptions(codeID)
+      .then((result) => { if (active) setRows(result) })
+      .catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [codeID, attempt])
+
+  const granted = (row: ApiRedeemRedemption) => {
+    if (row.credits > 0) return t('admin:redeemCodes.creditsAmount', { count: row.credits })
+    const group = groupByID.get(row.group_id)?.name || row.group_id
+    return row.expires_at > 0
+      ? t('admin:redeemCodes.history.until', { group, time: formatDateTime(row.expires_at * 1000) })
+      : t('admin:redeemCodes.history.permanent', { group })
+  }
+  const missing = code && rows ? Math.max(0, code.used_count - rows.length) : 0
+
+  return (
+    <Dialog open={code !== null} onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent size="lg">
+        <DialogHeader>
+          <DialogTitle>{t('admin:redeemCodes.history.title')}</DialogTitle>
+          <DialogDescription>{t('admin:redeemCodes.history.lead', { code: code?.code ?? '' })}</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          {failed ? (
+            <ErrorState size="inline" retry={() => setAttempt((n) => n + 1)} />
+          ) : rows === null ? (
+            <PanelFallback />
+          ) : rows.length === 0 ? (
+            <p className="py-6 text-center text-[13px] text-[var(--color-fg-muted)]">{t('admin:redeemCodes.history.empty')}</p>
+          ) : (
+            <AdminTable
+              className="max-h-[55vh] overflow-y-auto"
+              items={rows}
+              rowKey={(row) => row.id}
+              label={t('admin:redeemCodes.history.title')}
+              columns={[
+                { id: 'user', header: t('admin:redeemCodes.table.redeemedBy'), width: 220, render: (row) => (
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px] font-medium">{row.user_name || row.user_email || t('admin:redeemCodes.redeemers.deletedUser')}</p>
+                    <p className="truncate text-[12px] text-[var(--color-fg-subtle)]">{row.user_name ? row.user_email : row.user_email ? '' : row.user_id}</p>
+                  </div>
+                ) },
+                { id: 'time', header: t('admin:redeemCodes.table.redeemedAt'), width: 150, render: (row) => <span className="whitespace-nowrap text-[12px] tabular-nums text-[var(--color-fg-muted)]">{formatDateTime(row.granted_at * 1000)}</span> },
+                { id: 'granted', header: t('admin:redeemCodes.history.granted'), width: 200, render: (row) => <span className="block truncate text-[12px]" title={granted(row)}>{granted(row)}</span> },
+              ]}
+            />
+          )}
+          {missing > 0 && <p className="mt-3 text-[12px] text-[var(--color-fg-subtle)]">{t('admin:redeemCodes.history.deletedAccounts', { count: missing })}</p>}
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="secondary" onClick={onClose}>{t('common:actions.close')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

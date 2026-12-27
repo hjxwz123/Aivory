@@ -53,7 +53,7 @@
       "domains": "ドメイン・スペースを検索",
       "workspaces": "スペース・管理者を検索",
       "groups": "ユーザーグループ名・IDを検索",
-      "redeemCodes": "交換コード・バッチ・メモを検索"
+      "redeemCodes": "交換コード・バッチ・メモ・使用者のメールを検索"
     }
   },
   "activity": {
@@ -1949,7 +1949,9 @@
       "status": "ステータス",
       "uses": "使用済み",
       "expiresAt": "コードの有効期限",
-      "createdAt": "作成日"
+      "createdAt": "作成日",
+      "redeemedBy": "使用者",
+      "redeemedAt": "使用日時"
     },
     "durationDays": "{{count}} 日",
     "durationPermanent": "永続",
@@ -2006,7 +2008,23 @@
       "group": "メンバーシップ",
       "credits": "クレジット"
     },
-    "creditsAmount": "{{count}} クレジット"
+    "creditsAmount": "{{count}} クレジット",
+    "redeemers": {
+      "more_one": "ほか {{count}} 人",
+      "more_other": "ほか {{count}} 人",
+      "deletedUser": "削除されたアカウント"
+    },
+    "history": {
+      "title": "使用履歴",
+      "lead": "交換コード {{code}} を使用したアカウントと日時です。",
+      "open": "使用履歴を表示",
+      "granted": "付与内容",
+      "until": "{{group}}（{{time}} まで）",
+      "permanent": "{{group}}（無期限）",
+      "empty": "この交換コードはまだ使用されていません。",
+      "deletedAccounts_one": "ほかに {{count}} 回の使用がありましたが、そのアカウントは削除され、記録も一緒に削除されました。",
+      "deletedAccounts_other": "ほかに {{count}} 回の使用がありましたが、そのアカウントは削除され、記録も一緒に削除されました。"
+    }
   },
   "sandbox": {
     "title": "サンドボックスのファイル",

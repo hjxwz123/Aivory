@@ -53,7 +53,7 @@
       "domains": "Rechercher un domaine ou espace",
       "workspaces": "Rechercher un espace ou admin",
       "groups": "Rechercher un groupe ou ID",
-      "redeemCodes": "Rechercher un code, lot ou note"
+      "redeemCodes": "Rechercher un code, lot, note ou e-mail d’utilisateur"
     }
   },
   "activity": {
@@ -1955,7 +1955,9 @@
       "status": "Statut",
       "uses": "Utilisations",
       "expiresAt": "Le code expire le",
-      "createdAt": "Créé le"
+      "createdAt": "Créé le",
+      "redeemedBy": "Utilisé par",
+      "redeemedAt": "Utilisé le"
     },
     "durationDays": "{{count}} jours",
     "durationPermanent": "Permanent",
@@ -2012,7 +2014,23 @@
       "group": "Abonnement",
       "credits": "Crédits"
     },
-    "creditsAmount": "{{count}} crédits"
+    "creditsAmount": "{{count}} crédits",
+    "redeemers": {
+      "more_one": "et {{count}} autre",
+      "more_other": "et {{count}} autres",
+      "deletedUser": "Compte supprimé"
+    },
+    "history": {
+      "title": "Utilisations",
+      "lead": "Qui a utilisé {{code}}, et quand.",
+      "open": "Voir les utilisations",
+      "granted": "Accordé",
+      "until": "{{group}} jusqu’au {{time}}",
+      "permanent": "{{group}}, permanent",
+      "empty": "Personne n’a encore utilisé ce code.",
+      "deletedAccounts_one": "{{count}} autre utilisation appartenait à un compte supprimé depuis, et son historique a été supprimé avec lui.",
+      "deletedAccounts_other": "{{count}} autres utilisations appartenaient à des comptes supprimés depuis, et leur historique a été supprimé avec eux."
+    }
   },
   "sandbox": {
     "title": "Fichiers du bac à sable",

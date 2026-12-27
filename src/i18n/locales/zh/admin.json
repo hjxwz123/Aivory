@@ -53,7 +53,7 @@
       "domains": "搜索域名或空间",
       "workspaces": "搜索空间或管理员",
       "groups": "搜索用户组名称或 ID",
-      "redeemCodes": "搜索兑换码、批次或备注"
+      "redeemCodes": "搜索兑换码、批次、备注或使用者邮箱"
     }
   },
   "activity": {
@@ -1949,7 +1949,9 @@
       "status": "状态",
       "uses": "已用 / 上限",
       "expiresAt": "兑换截止",
-      "createdAt": "创建时间"
+      "createdAt": "创建时间",
+      "redeemedBy": "使用者",
+      "redeemedAt": "使用时间"
     },
     "durationDays": "{{count}} 天",
     "durationPermanent": "永久",
@@ -2006,7 +2008,23 @@
       "group": "会员",
       "credits": "积分"
     },
-    "creditsAmount": "{{count}} 积分"
+    "creditsAmount": "{{count}} 积分",
+    "redeemers": {
+      "more_one": "另有 {{count}} 人",
+      "more_other": "另有 {{count}} 人",
+      "deletedUser": "已删除的账号"
+    },
+    "history": {
+      "title": "使用记录",
+      "lead": "兑换码 {{code}} 每次被使用的账号和时间。",
+      "open": "查看使用记录",
+      "granted": "获得",
+      "until": "{{group}}，至 {{time}}",
+      "permanent": "{{group}}，永久",
+      "empty": "还没有人使用这个兑换码。",
+      "deletedAccounts_one": "另有 {{count}} 次使用的账号已被删除，相关记录随账号一起删除。",
+      "deletedAccounts_other": "另有 {{count}} 次使用的账号已被删除，相关记录随账号一起删除。"
+    }
   },
   "sandbox": {
     "title": "沙盒文件",

@@ -53,7 +53,7 @@
       "domains": "搜尋網域或空間",
       "workspaces": "搜尋空間或管理員",
       "groups": "搜尋使用者群組名稱或 ID",
-      "redeemCodes": "搜尋兌換碼、批次或備註"
+      "redeemCodes": "搜尋兌換碼、批次、備註或使用者電子郵件"
     }
   },
   "activity": {
@@ -1949,7 +1949,9 @@
       "status": "狀態",
       "uses": "已用 / 上限",
       "expiresAt": "兌換截止",
-      "createdAt": "建立時間"
+      "createdAt": "建立時間",
+      "redeemedBy": "使用者",
+      "redeemedAt": "使用時間"
     },
     "durationDays": "{{count}} 天",
     "durationPermanent": "永久",
@@ -2006,7 +2008,23 @@
       "group": "會員",
       "credits": "積分"
     },
-    "creditsAmount": "{{count}} 積分"
+    "creditsAmount": "{{count}} 積分",
+    "redeemers": {
+      "more_one": "另有 {{count}} 人",
+      "more_other": "另有 {{count}} 人",
+      "deletedUser": "已刪除的帳號"
+    },
+    "history": {
+      "title": "使用紀錄",
+      "lead": "兌換碼 {{code}} 每次被使用的帳號和時間。",
+      "open": "查看使用紀錄",
+      "granted": "獲得",
+      "until": "{{group}}，至 {{time}}",
+      "permanent": "{{group}}，永久",
+      "empty": "還沒有人使用這個兌換碼。",
+      "deletedAccounts_one": "另有 {{count}} 次使用的帳號已被刪除，相關紀錄隨帳號一併刪除。",
+      "deletedAccounts_other": "另有 {{count}} 次使用的帳號已被刪除，相關紀錄隨帳號一併刪除。"
+    }
   },
   "sandbox": {
     "title": "沙盒檔案",

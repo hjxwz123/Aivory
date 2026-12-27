@@ -53,7 +53,7 @@
       "domains": "Search domains or spaces",
       "workspaces": "Search spaces or admins",
       "groups": "Search user groups or IDs",
-      "redeemCodes": "Search codes, batches or notes"
+      "redeemCodes": "Search codes, batches, notes or redeemer emails"
     }
   },
   "activity": {
@@ -1955,7 +1955,9 @@
       "status": "Status",
       "uses": "Uses",
       "expiresAt": "Code expires",
-      "createdAt": "Created"
+      "createdAt": "Created",
+      "redeemedBy": "Redeemed by",
+      "redeemedAt": "Redeemed"
     },
     "durationDays": "{{count}} days",
     "durationPermanent": "Permanent",
@@ -2012,7 +2014,23 @@
       "group": "Membership",
       "credits": "Credits"
     },
-    "creditsAmount": "{{count}} credits"
+    "creditsAmount": "{{count}} credits",
+    "redeemers": {
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more",
+      "deletedUser": "Deleted account"
+    },
+    "history": {
+      "title": "Redemptions",
+      "lead": "Who redeemed {{code}}, and when.",
+      "open": "View redemptions",
+      "granted": "Granted",
+      "until": "{{group}} until {{time}}",
+      "permanent": "{{group}}, permanent",
+      "empty": "Nobody has redeemed this code yet.",
+      "deletedAccounts_one": "{{count}} more redemption belonged to an account that has since been deleted, and its record went with it.",
+      "deletedAccounts_other": "{{count}} more redemptions belonged to accounts that have since been deleted, and their records went with them."
+    }
   },
   "sandbox": {
     "title": "Sandbox files",

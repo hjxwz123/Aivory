@@ -49,6 +49,12 @@ type RedeemCode struct {
 	BatchName    string  `json:"batch_name"`
 	CreatedBy    string  `json:"created_by"`
 	CreatedAt    int64   `json:"created_at"`
+	// The latest redemption, filled by ListRedeemCodes for the admin list.
+	// Email and name are empty once that account has been deleted.
+	LastRedeemedAt     int64  `json:"last_redeemed_at,omitempty"`
+	LastRedeemedUserID string `json:"last_redeemed_user_id,omitempty"`
+	LastRedeemedEmail  string `json:"last_redeemed_email,omitempty"`
+	LastRedeemedName   string `json:"last_redeemed_name,omitempty"`
 }
 
 // RedeemRedemption is one row in redeem_redemptions.
@@ -61,6 +67,9 @@ type RedeemRedemption struct {
 	Credits         float64 `json:"credits"`
 	GrantedAt       int64   `json:"granted_at"`
 	ExpiresAt       int64   `json:"expires_at"`
+	// Who redeemed it, filled by ListRedemptionsForCode for the admin view.
+	UserEmail string `json:"user_email,omitempty"`
+	UserName  string `json:"user_name,omitempty"`
 }
 
 // ErrRedeemCodeExists is returned by CreateRedeemCode when the generated code
@@ -246,8 +255,10 @@ func ListRedeemCodes(ctx context.Context, db *sql.DB, f RedeemCodeFilter) ([]Red
 		if codeSearch != "" {
 			codePattern = "%" + escape.Replace(codeSearch) + "%"
 		}
-		q += ` AND (LOWER(code) LIKE ? ESCAPE '!' OR REPLACE(LOWER(code), '-', '') LIKE ? ESCAPE '!' OR LOWER(id) LIKE ? ESCAPE '!' OR LOWER(batch_name) LIKE ? ESCAPE '!' OR LOWER(note) LIKE ? ESCAPE '!')`
-		args = append(args, pattern, codePattern, pattern, pattern, pattern)
+		// A redeemer's email or name finds the codes that account used.
+		q += ` AND (LOWER(code) LIKE ? ESCAPE '!' OR REPLACE(LOWER(code), '-', '') LIKE ? ESCAPE '!' OR LOWER(id) LIKE ? ESCAPE '!' OR LOWER(batch_name) LIKE ? ESCAPE '!' OR LOWER(note) LIKE ? ESCAPE '!'
+			OR EXISTS (SELECT 1 FROM redeem_redemptions rr JOIN users ru ON ru.id=rr.user_id WHERE rr.code_id=redeem_codes.id AND (LOWER(ru.email) LIKE ? ESCAPE '!' OR LOWER(ru.name) LIKE ? ESCAPE '!')))`
+		args = append(args, pattern, codePattern, pattern, pattern, pattern, pattern, pattern)
 	}
 	if f.BatchName != "" {
 		q += ` AND batch_name=?`
@@ -287,7 +298,55 @@ func ListRedeemCodes(ctx context.Context, db *sql.DB, f RedeemCodeFilter) ([]Red
 		}
 		out = append(out, rc)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if err := attachLastRedemptions(ctx, db, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// attachLastRedemptions fills each code's latest redeemer and time. It reads
+// only the newest redemption of each listed code, so a widely shared promo
+// code costs one row rather than its whole history.
+func attachLastRedemptions(ctx context.Context, db *sql.DB, codes []RedeemCode) error {
+	ids := make([]any, 0, len(codes))
+	index := make(map[string]int, len(codes))
+	for i, rc := range codes {
+		if rc.UsedCount > 0 {
+			ids = append(ids, rc.ID)
+			index[rc.ID] = i
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	rows, err := db.QueryContext(ctx, `SELECT r.code_id, r.granted_at, r.user_id, COALESCE(u.email,''), COALESCE(u.name,'')
+		FROM redeem_redemptions r LEFT JOIN users u ON u.id=r.user_id
+		WHERE r.code_id IN (`+placeholders+`)
+		  AND r.granted_at=(SELECT MAX(r2.granted_at) FROM redeem_redemptions r2 WHERE r2.code_id=r.code_id)
+		ORDER BY r.id DESC`, ids...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var codeID, userID, email, name string
+		var at int64
+		if err := rows.Scan(&codeID, &at, &userID, &email, &name); err != nil {
+			return err
+		}
+		i, ok := index[codeID]
+		if !ok || codes[i].LastRedeemedAt != 0 {
+			continue
+		}
+		codes[i].LastRedeemedAt, codes[i].LastRedeemedUserID = at, userID
+		codes[i].LastRedeemedEmail, codes[i].LastRedeemedName = email, name
+	}
+	return rows.Err()
 }
 
 // RedeemCodePatch carries selective edits — admin can flip enabled, change the
@@ -677,10 +736,12 @@ func ListRedemptionsForUser(ctx context.Context, db *sql.DB, userID string) ([]R
 	return out, rows.Err()
 }
 
-// ListRedemptionsForCode returns every redemption of one code (admin audit).
+// ListRedemptionsForCode returns every redemption of one code with the
+// redeemer's email and name (admin audit).
 func ListRedemptionsForCode(ctx context.Context, db *sql.DB, codeID string) ([]RedeemRedemption, error) {
 	rows, err := db.QueryContext(ctx,
-		`SELECT id, code_id, user_id, group_id, previous_group_id, credits, granted_at, expires_at FROM redeem_redemptions WHERE code_id=? ORDER BY granted_at DESC`,
+		`SELECT r.id, r.code_id, r.user_id, r.group_id, r.previous_group_id, r.credits, r.granted_at, r.expires_at, COALESCE(u.email,''), COALESCE(u.name,'')
+		 FROM redeem_redemptions r LEFT JOIN users u ON u.id=r.user_id WHERE r.code_id=? ORDER BY r.granted_at DESC, r.id DESC`,
 		codeID)
 	if err != nil {
 		return nil, err
@@ -689,7 +750,7 @@ func ListRedemptionsForCode(ctx context.Context, db *sql.DB, codeID string) ([]R
 	out := []RedeemRedemption{}
 	for rows.Next() {
 		var r RedeemRedemption
-		if err := rows.Scan(&r.ID, &r.CodeID, &r.UserID, &r.GroupID, &r.PreviousGroupID, &r.Credits, &r.GrantedAt, &r.ExpiresAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.CodeID, &r.UserID, &r.GroupID, &r.PreviousGroupID, &r.Credits, &r.GrantedAt, &r.ExpiresAt, &r.UserEmail, &r.UserName); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

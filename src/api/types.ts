@@ -738,6 +738,11 @@ export interface ApiRedeemCode {
   batch_name: string
   created_by: string
   created_at: number
+  /** Latest redemption (admin list only). Email and name are empty once that account is deleted. */
+  last_redeemed_at?: number
+  last_redeemed_user_id?: string
+  last_redeemed_email?: string
+  last_redeemed_name?: string
 }
 
 /** One row in the redeem audit trail. */
@@ -751,6 +756,9 @@ export interface ApiRedeemRedemption {
   credits: number
   granted_at: number
   expires_at: number
+  /** The redeemer (admin history only); empty once that account is deleted. */
+  user_email?: string
+  user_name?: string
 }
 
 /** Result of POST /api/me/redeem.
