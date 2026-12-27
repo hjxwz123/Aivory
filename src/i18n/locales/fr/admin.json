@@ -2912,6 +2912,11 @@
       "desktop_update": "Mise à jour de l’application de bureau",
       "vector": "Index vectoriel",
       "other": "Autre ressource"
+    },
+    "mode": {
+      "label": "Type de journal",
+      "chat": "Mode chat",
+      "work": "Mode travail"
     }
   },
   "toolLogs": {
@@ -3625,8 +3630,7 @@
     }
   },
   "workUsage": {
-    "title": "Usage du mode travail",
-    "lead": "Chaque requête envoyée par le mode travail via les modèles du compte, son canal et les crédits débités.",
+    "lead": "Chaque requête envoyée par le mode travail via les modèles du compte, son canal et les crédits débités. Filtrez et nettoyez le journal ci-dessous.",
     "user": "Utilisateur",
     "model": "Modèle",
     "channel": "Canal",
@@ -3654,7 +3658,7 @@
     },
     "range": "Période",
     "ranges": {
-      "all": "Toujours",
+      "all": "Toute la période",
       "24h": "Dernières 24 h",
       "7d": "7 derniers jours",
       "30d": "30 derniers jours"

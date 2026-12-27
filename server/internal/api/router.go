@@ -596,6 +596,8 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("PATCH", "/api/admin/work/models/:id", requireAdmin(d, updateWorkModelAdmin))
 	mux.handle("DELETE", "/api/admin/work/models/:id", requireAdmin(d, deleteWorkModelAdmin))
 	mux.handle("GET", "/api/admin/work/usage", requireAdmin(d, workUsageAdmin))
+	mux.handle("DELETE", "/api/admin/work/usage", requireAdmin(d, workUsageDeleteFilteredAdmin))
+	mux.handle("DELETE", "/api/admin/work/usage/:id", requireAdmin(d, workUsageDeleteOneAdmin))
 	// Must precede the /:id PATCH — both are 4-segment PATCH routes and the mux
 	// picks the first match, so /reorder would otherwise hit updateModelAdmin.
 	mux.handle("PATCH", "/api/admin/models/reorder", requireAdmin(d, reorderModelsAdmin))

@@ -149,6 +149,10 @@ func securityAuditAction(r *http.Request) string {
 
 func adminAuditClassification(r *http.Request) (eventType, action, targetType, targetID string) {
 	parts := splitPath(auditRoute(r))
+	if len(parts) >= 4 && parts[2] == "work" && parts[3] == "usage" {
+		// Work call logs sit with the other call logs.
+		parts = append([]string{parts[0], parts[1], "work-usage"}, parts[4:]...)
+	}
 	resource := "admin"
 	if len(parts) >= 3 {
 		resource = parts[2]
@@ -172,7 +176,7 @@ func adminAuditClassification(r *http.Request) (eventType, action, targetType, t
 		eventType = "integrations"
 	case "skills", "prompts", "image-styles", "files", "html-previews", "web-artifacts", "aippt", "notifications":
 		eventType = "content"
-	case "usage", "audit-logs", "tool-logs":
+	case "usage", "work-usage", "audit-logs", "tool-logs":
 		eventType = "logs"
 	case "backup", "config", "system-update", "desktop-update", "vectors":
 		eventType = "system"

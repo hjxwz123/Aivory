@@ -77,7 +77,7 @@ const AdminUserConversation = lazy(() => import('@/pages/admin/AdminUserConversa
 const AdminUserLibrary = lazy(() => import('@/pages/admin/AdminUserLibrary'))
 const AdminUserMemories = lazy(() => import('@/pages/admin/AdminUserMemories'))
 const AdminUserLoginHistory = lazy(() => import('@/pages/admin/AdminUserLoginHistory'))
-const AdminUsage = lazy(() => import('@/pages/admin/AdminUsage'))
+const AdminCallLogs = lazy(() => import('@/pages/admin/AdminCallLogs'))
 const AdminAuditLogs = lazy(() => import('@/pages/admin/AdminAuditLogs'))
 const AdminToolLogs = lazy(() => import('@/pages/admin/AdminToolLogs'))
 const AdminAnalytics = lazy(() => import('@/pages/admin/AdminAnalytics'))
@@ -106,7 +106,6 @@ const SkillsPrompts = lazy(() => import('@/pages/library/SkillsPrompts'))
 const AdminTools = lazy(() => import('@/pages/admin/AdminTools'))
 const AdminMCP = lazy(() => import('@/pages/admin/AdminMCP'))
 const AdminWorkModels = lazy(() => import('@/pages/admin/AdminWorkModels'))
-const AdminWorkUsage = lazy(() => import('@/pages/admin/AdminWorkUsage'))
 const AdminAudio = lazy(() => import('@/pages/admin/AdminAudio'))
 const AdminOAuth = lazy(() => import('@/pages/admin/AdminOAuth'))
 const AdminRedeemCodes = lazy(() => import('@/pages/admin/AdminRedeemCodes'))
@@ -403,10 +402,11 @@ function AppContent() {
               <Route path="users/:id/login-history" element={<AdminUserLoginHistory />} />
               <Route path="users/:id/conversations/:cid" element={<AdminUserConversation />} />
               <Route path="usage" element={<Navigate to="/admin/logs/usage" replace />} />
-              <Route path="logs/usage" element={<AdminUsage />} />
+              <Route path="logs/usage" element={<AdminCallLogs />} />
               <Route path="logs/audit" element={<AdminAuditLogs />} />
               <Route path="logs/tools" element={<AdminToolLogs />} />
-              <Route path="logs/work" element={<AdminWorkUsage />} />
+              {/* Work calls moved into Call logs behind the mode switch. */}
+              <Route path="logs/work" element={<Navigate to="/admin/logs/usage?mode=work" replace />} />
               <Route path="analytics" element={<AdminAnalytics />} />
               <Route path="documents" element={<AdminDocuments />} />
               <Route path="resources" element={<AdminResources />} />

@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RotateCw, ScrollText, Search, X } from '@/components/icons'
+import { LoaderCircle, RotateCw, ScrollText, Search, Trash2, X } from '@/components/icons'
 import { ApiError } from '@/api/client'
-import { listAdminWorkModels, listAdminWorkUsage, type ApiWorkModel, type ApiWorkUsage, type ApiWorkUsagePage } from '@/api/work-models'
+import {
+  deleteAdminWorkUsage, deleteAdminWorkUsageFiltered, listAdminWorkModels, listAdminWorkUsage,
+  type ApiWorkModel, type ApiWorkUsage, type ApiWorkUsagePage, type WorkUsageQuery,
+} from '@/api/work-models'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Input } from '@/components/ui/input'
@@ -22,8 +26,18 @@ const RANGES = ['all', '24h', '7d', '30d'] as const
 const RANGE_SECONDS: Record<typeof RANGES[number], number> = { all: 0, '24h': 86_400, '7d': 7 * 86_400, '30d': 30 * 86_400 }
 const EMPTY = { q: '', model: 'all', status: 'all', range: '7d' as typeof RANGES[number] }
 
-/** Admin → 日志 → 工作模式用量: every relayed work-mode request and what it cost. */
-export default function AdminWorkUsage() {
+function usageQuery(filters: typeof EMPTY): Omit<WorkUsageQuery, 'page' | 'page_size'> {
+  const { q, model, status, range } = filters
+  return {
+    q: q.trim() || undefined,
+    model: model === 'all' ? undefined : model,
+    status: status === 'all' ? undefined : status,
+    from: RANGE_SECONDS[range] ? Math.floor(Date.now() / 1000) - RANGE_SECONDS[range] : undefined,
+  }
+}
+
+/** Admin → 审计与日志 → 调用日志 → 工作模式: every relayed work-mode request and what it cost. */
+export default function AdminWorkUsage({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   const { t, i18n } = useTranslation('admin')
   const [filters, setFilters] = useState(EMPTY)
   const [request, setRequest] = useState({ filters: EMPTY, page: 1, revision: 0 })
@@ -32,6 +46,11 @@ export default function AdminWorkUsage() {
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [selected, setSelected] = useState<ApiWorkUsage | null>(null)
+  const [confirmOne, setConfirmOne] = useState<ApiWorkUsage | null>(null)
+  const [confirmBulk, setConfirmBulk] = useState(false)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const deleting = bulkBusy || busyId !== null
   const number = useMemo(() => new Intl.NumberFormat(i18n.language || undefined), [i18n.language])
   const timeFmt = useMemo(() => new Intl.DateTimeFormat(i18n.language || undefined, { dateStyle: 'short', timeStyle: 'medium' }), [i18n.language])
   const refresh = () => setRequest((current) => ({ ...current, revision: current.revision + 1 }))
@@ -51,12 +70,8 @@ export default function AdminWorkUsage() {
     let current = true
     setLoading(true)
     setFailed(false)
-    const { q, model, status, range } = request.filters
-    const from = RANGE_SECONDS[range] ? Math.floor(Date.now() / 1000) - RANGE_SECONDS[range] : undefined
-    listAdminWorkUsage({
-      page: request.page, page_size: PAGE_SIZE, q: q.trim() || undefined,
-      model: model === 'all' ? undefined : model, status: status === 'all' ? undefined : status, from,
-    }).then((result) => { if (current) setData(result) })
+    listAdminWorkUsage({ page: request.page, page_size: PAGE_SIZE, ...usageQuery(request.filters) })
+      .then((result) => { if (current) setData(result) })
       .catch((error: unknown) => {
         if (!current) return
         setFailed(true)
@@ -65,6 +80,39 @@ export default function AdminWorkUsage() {
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
   }, [request, t])
+
+  async function deleteOne(row: ApiWorkUsage) {
+    if (deleting) return
+    setBusyId(row.id)
+    try {
+      await deleteAdminWorkUsage(row.id)
+      setConfirmOne(null)
+      setSelected((current) => current?.id === row.id ? null : current)
+      toast.success(t('usage.deleted', { count: 1 }))
+      refresh()
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : t('common.failed'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function deleteFiltered() {
+    if (deleting) return
+    setBulkBusy(true)
+    try {
+      // The filters on screen, not a pending edit still waiting for its debounce.
+      const result = await deleteAdminWorkUsageFiltered(usageQuery(request.filters))
+      setConfirmBulk(false)
+      setSelected(null)
+      toast.success(t('usage.deleted', { count: result.deleted }))
+      setRequest((current) => ({ ...current, page: 1, revision: current.revision + 1 }))
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : t('common.failed'))
+    } finally {
+      setBulkBusy(false)
+    }
+  }
 
   const totals = data?.totals
   const statusCell = (row: ApiWorkUsage) => {
@@ -93,16 +141,40 @@ export default function AdminWorkUsage() {
     { id: 'latency', header: t('workUsage.latency'), width: 110, render: (row) => (
       <span className="whitespace-nowrap text-[12px] tabular-nums text-[var(--color-fg-muted)]">{row.first_byte_ms ? `${(row.first_byte_ms / 1000).toFixed(1)}s / ` : ''}{(row.duration_ms / 1000).toFixed(1)}s</span>
     ) },
+    { id: 'actions', header: <span className="sr-only">{t('common.actions')}</span>, width: 52, align: 'right', render: (row) => (
+      <button
+        type="button"
+        onClick={(event) => { event.stopPropagation(); setConfirmOne(row) }}
+        onKeyDown={(event) => event.stopPropagation()}
+        disabled={deleting}
+        aria-busy={busyId === row.id || undefined}
+        aria-label={t('usage.deleteRow')}
+        className="inline-flex size-7 items-center justify-center rounded-[6px] text-[var(--color-fg-subtle)] interactive hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] disabled:opacity-40"
+      >
+        {busyId === row.id ? <LoaderCircle size={13} className="animate-spin" aria-hidden /> : <Trash2 size={13} aria-hidden />}
+      </button>
+    ) },
   ]
 
   return (
     <div data-admin-work-usage>
-      <AdminPageHeader title={t('workUsage.title')} description={t('workUsage.lead')} actions={(
-        <div className="flex items-center gap-2">
+      <AdminPageHeader title={t('logs.callLogs')} description={t('workUsage.lead')} actions={(
+        <div className="flex items-center gap-2 max-sm:w-full">
           <span className="mr-1 text-[12px] tabular-nums text-[var(--color-fg-muted)]">{t('logs.total', { count: data?.total ?? 0 })}</span>
           <Tooltip content={t('logs.refresh')}><Button variant="ghost" size="icon" disabled={loading} aria-label={t('logs.refresh')} onClick={refresh}><RotateCw size={16} aria-hidden /></Button></Tooltip>
+          <Button
+            size="sm"
+            variant="secondary"
+            leadingIcon={<Trash2 size={14} aria-hidden />}
+            disabled={!data?.total || loading || deleting}
+            onClick={() => setConfirmBulk(true)}
+            className="text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)] max-sm:min-h-[var(--tap-min)] max-sm:flex-1"
+          >
+            {t('usage.deleteFiltered')}
+          </Button>
         </div>
       )} />
+      {modeSwitch}
 
       {totals && (
         <dl className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -150,7 +222,7 @@ export default function AdminWorkUsage() {
           <EmptyState size="panel" icon={<ScrollText aria-hidden />} title={t('workUsage.empty')} description={t('workUsage.emptyBody')} />
         ) : (
           <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-            <AdminTable items={data.records} columns={columns} rowKey={(row) => row.id} label={t('workUsage.title')}
+            <AdminTable items={data.records} columns={columns} rowKey={(row) => row.id} label={t('logs.callLogs')}
               renderRow={(row, _index, cells) => (
                 <tr key={row.id} role="button" tabIndex={0} aria-label={t('logs.openDetail', { id: row.id })} onClick={() => setSelected(row)}
                   onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setSelected(row) } }}
@@ -199,8 +271,49 @@ export default function AdminWorkUsage() {
               )}
             </>}
           </SheetBody>
+          <div className="flex justify-end px-5 py-4">
+            <Button
+              size="sm"
+              variant="destructive"
+              leadingIcon={busyId === selected?.id ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : <Trash2 size={14} aria-hidden />}
+              disabled={!selected || deleting}
+              onClick={() => selected && setConfirmOne(selected)}
+            >
+              {t('usage.deleteRow')}
+            </Button>
+          </div>
         </SheetContent>
       </Sheet>
+
+      <Dialog open={confirmBulk} onOpenChange={(open) => { if (!bulkBusy) setConfirmBulk(open) }}>
+        <DialogContent size="sm" closeDisabled={bulkBusy}>
+          <DialogHeader>
+            <DialogTitle>{t('usage.deleteConfirm.title')}</DialogTitle>
+            <DialogDescription>
+              {request.filters.range === 'all'
+                ? t('usage.deleteConfirm.body', { count: data?.total ?? 0 })
+                : t('usage.deleteConfirm.bodyRange', { count: data?.total ?? 0, range: t(`workUsage.ranges.${request.filters.range}`) })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirmBulk(false)} disabled={bulkBusy}>{t('common.cancel')}</Button>
+            <Button variant="destructive" loading={bulkBusy} onClick={() => void deleteFiltered()}>{t('usage.deleteConfirm.action')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmOne !== null} onOpenChange={(open) => { if (!open && busyId === null) setConfirmOne(null) }}>
+        <DialogContent size="sm" closeDisabled={busyId !== null}>
+          <DialogHeader>
+            <DialogTitle>{t('usage.deleteOneConfirm.title')}</DialogTitle>
+            <DialogDescription>{t('usage.deleteOneConfirm.body')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirmOne(null)} disabled={busyId !== null}>{t('common.cancel')}</Button>
+            <Button variant="destructive" loading={busyId !== null} onClick={() => { if (confirmOne) void deleteOne(confirmOne) }}>{t('usage.deleteConfirm.action')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

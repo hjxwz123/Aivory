@@ -850,7 +850,9 @@ type WorkUsageTotals struct {
 	Cost             float64 `json:"cost"`
 }
 
-func ListWorkUsage(ctx context.Context, db *sql.DB, filter WorkUsageFilter) ([]WorkUsage, WorkUsageTotals, error) {
+// clause is the FROM and WHERE shared by the listing and filtered deletion,
+// so "delete filtered" removes exactly the rows the administrator sees.
+func (filter WorkUsageFilter) clause() (string, []any) {
 	where := []string{"1=1"}
 	args := []any{}
 	if filter.UserID != "" {
@@ -875,7 +877,11 @@ func ListWorkUsage(ctx context.Context, db *sql.DB, filter WorkUsageFilter) ([]W
 	if filter.To > 0 {
 		where, args = append(where, "l.created_at<?"), append(args, filter.To)
 	}
-	clause := ` FROM work_usage_logs l LEFT JOIN users u ON u.id=l.user_id LEFT JOIN work_channels c ON c.id=l.channel_id WHERE ` + strings.Join(where, " AND ")
+	return ` FROM work_usage_logs l LEFT JOIN users u ON u.id=l.user_id LEFT JOIN work_channels c ON c.id=l.channel_id WHERE ` + strings.Join(where, " AND "), args
+}
+
+func ListWorkUsage(ctx context.Context, db *sql.DB, filter WorkUsageFilter) ([]WorkUsage, WorkUsageTotals, error) {
+	clause, args := filter.clause()
 	var totals WorkUsageTotals
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN l.status='error' THEN 1 ELSE 0 END),0),
 		COALESCE(SUM(l.input_tokens),0), COALESCE(SUM(l.output_tokens),0), COALESCE(SUM(l.cache_read_tokens),0), COALESCE(SUM(l.cache_write_tokens),0),
@@ -909,4 +915,56 @@ func ListWorkUsage(ctx context.Context, db *sql.DB, filter WorkUsageFilter) ([]W
 		out = append(out, usage)
 	}
 	return out, totals, rows.Err()
+}
+
+// DeleteWorkUsage removes one Work call log row.
+func DeleteWorkUsage(ctx context.Context, db *sql.DB, id string) error {
+	res, err := db.ExecContext(ctx, `DELETE FROM work_usage_logs WHERE id=?`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteWorkUsageByFilter removes every Work call log row the filter lists and
+// returns how many went. Limit and Offset are ignored. Like the chat log, it
+// resolves ids first (the search needs the users join) and deletes in batches.
+func DeleteWorkUsageByFilter(ctx context.Context, db *sql.DB, filter WorkUsageFilter) (int64, error) {
+	clause, args := filter.clause()
+	rows, err := db.QueryContext(ctx, `SELECT l.id`+clause, args...)
+	if err != nil {
+		return 0, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	var deleted int64
+	for start := 0; start < len(ids); start += usageDeleteBatch {
+		chunk := ids[start:min(start+usageDeleteBatch, len(ids))]
+		batch := make([]any, len(chunk))
+		for i, id := range chunk {
+			batch[i] = id
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+		res, err := db.ExecContext(ctx, "DELETE FROM work_usage_logs WHERE id IN ("+placeholders+")", batch...)
+		if err != nil {
+			return deleted, err
+		}
+		n, _ := res.RowsAffected()
+		deleted += n
+	}
+	return deleted, nil
 }

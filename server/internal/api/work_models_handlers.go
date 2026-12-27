@@ -534,6 +534,32 @@ func workUsageAdmin(d Deps, w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"records": rows, "totals": totals, "total": totals.Requests})
 }
 
+// workUsageDeleteOneAdmin deletes one Work call log row.
+func workUsageDeleteOneAdmin(d Deps, w http.ResponseWriter, r *http.Request) {
+	if err := store.DeleteWorkUsage(r.Context(), d.DB, pathParam(r, "id")); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, errNotFound)
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// workUsageDeleteFilteredAdmin deletes every Work call log row matching the
+// filter the administrator is viewing (the listing's own query parameters).
+func workUsageDeleteFilteredAdmin(d Deps, w http.ResponseWriter, r *http.Request) {
+	filter := workUsageFilter(r)
+	filter.UserID = strings.TrimSpace(r.URL.Query().Get("user_id"))
+	n, err := store.DeleteWorkUsageByFilter(r.Context(), d.DB, filter)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": n})
+}
+
 // myWorkUsageHandler is the member's own work-mode usage. Upstream error
 // details and channels stay administrator-only.
 func myWorkUsageHandler(d Deps, w http.ResponseWriter, r *http.Request) {

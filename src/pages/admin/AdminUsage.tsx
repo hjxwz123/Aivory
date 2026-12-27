@@ -6,7 +6,7 @@
  * Purpose values (chat/image/embedding/task.*) are translated via i18n keys; a
  * row whose conversation was deleted shows "deleted" instead of a dangling id.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ChartNoAxesCombined, LoaderCircle, Trash2, X } from '@/components/icons'
@@ -66,7 +66,7 @@ const TASK_PURPOSES = [
   'task.vision_caption',
 ] as const
 
-export default function AdminUsage() {
+export default function AdminUsage({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   const { t, i18n } = useTranslation('admin')
   const [days, setDays] = useState('30')
   const [userQ, setUserQ] = useState('')
@@ -243,6 +243,7 @@ export default function AdminUsage() {
           </Button>
         )}
       />
+      {modeSwitch}
 
       {/* Filters: time range · user · model */}
       <section className="mt-6 grid min-w-0 grid-cols-2 gap-3 rounded-[12px] bg-[var(--color-surface)] p-3 sm:grid-cols-3 lg:grid-cols-5">

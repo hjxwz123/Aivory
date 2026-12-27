@@ -211,6 +211,10 @@ export const updateAdminWorkModel = (id: string, body: ApiWorkModelInput) => api
 export const deleteAdminWorkModel = (id: string) => api<{ ok: true }>(path('/admin/work/models', id), { method: 'DELETE' })
 
 export const listAdminWorkUsage = (params: WorkUsageQuery) => api<ApiWorkUsagePage>(`/admin/work/usage${query(params)}`)
+export const deleteAdminWorkUsage = (id: string) => api<{ ok: true }>(path('/admin/work/usage', id), { method: 'DELETE' })
+/** Deletes every row the same filter lists; paging is ignored. */
+export const deleteAdminWorkUsageFiltered = (params: Omit<WorkUsageQuery, 'page' | 'page_size'>) =>
+  api<{ deleted: number }>(`/admin/work/usage${query(params)}`, { method: 'DELETE' })
 export const listMyWorkUsage = (params: WorkUsageQuery) => api<ApiWorkUsagePage>(`/me/work-usage${query(params)}`)
 
 export const listWorkCatalog = () => api<ApiWorkCatalog>('/work/models')

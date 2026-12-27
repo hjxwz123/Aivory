@@ -2912,6 +2912,11 @@
       "desktop_update": "Desktop update",
       "vector": "Vector index",
       "other": "Other resource"
+    },
+    "mode": {
+      "label": "Log type",
+      "chat": "Chat mode",
+      "work": "Work mode"
     }
   },
   "toolLogs": {
@@ -3625,8 +3630,7 @@
     }
   },
   "workUsage": {
-    "title": "Work mode usage",
-    "lead": "Every request desktop work mode sent through account models, its channel and the credits charged.",
+    "lead": "Every request desktop work mode sent through account models, its channel and the credits charged. Filter and prune the log below.",
     "user": "User",
     "model": "Model",
     "channel": "Channel",

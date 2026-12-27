@@ -318,10 +318,9 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
     defaultLabel: 'Audit & logs',
     section: 'system',
     items: [
-      { to: '/admin/logs/usage', labelKey: 'admin:logs.callLogs', defaultLabel: 'Call logs', keywords: ['request', 'usage log', 'error', '请求', '调用', '错误'] },
+      { to: '/admin/logs/usage', labelKey: 'admin:logs.callLogs', defaultLabel: 'Call logs', keywords: ['request', 'usage log', 'error', 'work mode', 'desktop', 'agent', 'relay', '请求', '调用', '错误', '工作模式', '桌面', '转发', '用量'] },
       { to: '/admin/logs/audit', labelKey: 'admin:logs.auditLogs', defaultLabel: 'Audit logs', keywords: ['operation', 'admin action', '操作记录'] },
       { to: '/admin/logs/tools', labelKey: 'admin:toolLogs.title', defaultLabel: 'Tool (MCP) calls', keywords: ['mcp', 'tool call', '工具调用'] },
-      { to: '/admin/logs/work', labelKey: 'admin:workUsage.title', defaultLabel: 'Work mode usage', keywords: ['work mode', 'desktop', 'agent', 'relay', '工作模式', '桌面', '转发', '用量'] },
     ],
   },
 ]
