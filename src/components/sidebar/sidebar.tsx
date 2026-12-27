@@ -391,9 +391,10 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
 
   // § AI PPT: one cached config read decides whether the entry exists. The store
   // de-duplicates concurrent loads, so mounting several sidebars is harmless.
+  // Waiting for the space list tells a locked account apart before asking.
   useEffect(() => {
-    if (!isLocalDesktop()) void loadAiPPTConfig()
-  }, [activeWsId, loadAiPPTConfig])
+    if (workspacesLoaded && !isLocalDesktop()) void loadAiPPTConfig()
+  }, [activeWsId, domainLocked, workspacesLoaded, loadAiPPTConfig])
 
   useEffect(() => subscribeAccessInvalidation(() => { void loadAiPPTConfig(true) }), [loadAiPPTConfig])
 
@@ -559,8 +560,9 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
                 <WorkspaceIcon icon={activeWorkspace.icon_url} size={20} />
                 <span className="truncate font-sans text-[15px] font-semibold text-[var(--color-fg)]">{activeWorkspace.name}</span>
               </Link>
-              {/* Keep the switch back to personal space visible beside the workspace name. */}
-              <Tooltip content={t('workspace.backToPersonal', { defaultValue: 'Switch to personal space' })}>
+              {/* Keep the switch back to personal space visible beside the workspace
+                  name, except for an account locked to this space. */}
+              {!domainLocked && <Tooltip content={t('workspace.backToPersonal', { defaultValue: 'Switch to personal space' })}>
                 <button
                   type="button"
                   onClick={() => void useWorkspaces.getState().switchTo(null)}
@@ -569,7 +571,7 @@ export function Sidebar({ variant = 'desktop', onClose }: SidebarProps) {
                 >
                   <ArrowLeftRight size={13} aria-hidden />
                 </button>
-              </Tooltip>
+              </Tooltip>}
             </div>
           ) : (
           <Link

@@ -40,6 +40,13 @@ describe('chatRouteAccessRedirect', () => {
     })).toBe('/')
   })
 
+  it('sends domain-locked users away from AI PPT, which the server refuses them', () => {
+    for (const path of ['/ppt', '/ppt/deck_1']) {
+      expect(chatRouteAccessRedirect(path, { domainLocked: true, canUsePrivateChat: true })).toBe('/')
+    }
+    expect(chatRouteAccessRedirect('/ppt', { domainLocked: false, canUsePrivateChat: true })).toBeNull()
+  })
+
   it('continues blocking personal files for domain-locked users', () => {
     expect(chatRouteAccessRedirect('/files', {
       domainLocked: true,

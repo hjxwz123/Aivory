@@ -1243,8 +1243,7 @@
         "announcement.updated": "公告更新",
         "workspace.profile_updated": "更新空間資料"
       }
-    },
-    "domainLocked": "個人空間已由管理員鎖定"
+    }
   },
   "attachmentDeleted": "檔案已刪除",
   "private": {

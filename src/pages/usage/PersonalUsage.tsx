@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/hooks/use-toast'
 import { formatBytes, formatCreditBalance } from '@/lib/utils'
 import { useAuth } from '@/store/auth'
+import { useWorkspaces } from '@/store/workspaces'
 import { CheckinCalendar } from './CheckinCalendar'
 import { UsageRecords } from './UsageRecords'
 import './personal-usage.css'
@@ -232,18 +233,29 @@ function UsageContent() {
 
   useEffect(() => () => claimRequest.current?.abort(), [])
 
+  // The space list says whether the personal space is locked: a locked
+  // account has no personal storage, and the server refuses its meter.
+  const workspacesLoaded = useWorkspaces((s) => s.loaded)
+  const domainLocked = useWorkspaces((s) => Boolean(s.lockedWorkspaceId))
   useEffect(() => {
+    if (!workspacesLoaded) {
+      void useWorkspaces.getState().load()
+      return
+    }
+    if (domainLocked) {
+      setStorage(null)
+      return
+    }
     let active = true
     authApi.myStorage().then((meter) => {
       if (active) setStorage(meter)
     }).catch(() => {
-      // Accounts without a personal storage meter (e.g. domain-locked) skip the card.
       if (active) setStorage(null)
     })
     return () => {
       active = false
     }
-  }, [])
+  }, [workspacesLoaded, domainLocked])
 
   const nextDay = data?.next_day_at
   const nextRefresh = Math.min(...[nextDay, data?.credits.timed?.resets_at, data?.credits.timed?.checkin_expires_at]

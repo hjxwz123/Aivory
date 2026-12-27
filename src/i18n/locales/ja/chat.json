@@ -1243,8 +1243,7 @@
         "announcement.updated": "お知らせを更新",
         "workspace.profile_updated": "スペース情報を更新"
       }
-    },
-    "domainLocked": "管理者により個人スペースがロックされています"
+    }
   },
   "attachmentDeleted": "ファイルは削除されました",
   "private": {

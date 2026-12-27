@@ -13,6 +13,8 @@ export interface ChatRouteAccess {
 /** Resolve chat-shell restrictions without coupling private chat to the domain lock. */
 export function chatRouteAccessRedirect(pathname: string, access: ChatRouteAccess): '/' | null {
   if (access.domainLocked && pathname === '/files') return '/'
+  // The server refuses every AI PPT request from a locked account.
+  if (access.domainLocked && (pathname === '/ppt' || pathname.startsWith('/ppt/'))) return '/'
   if (!access.canUsePrivateChat && pathname === '/private-chat') return '/'
   return null
 }

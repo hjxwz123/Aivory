@@ -66,9 +66,11 @@ func domainRequestAllowed(d Deps, r *http.Request, workspaceID string) bool {
 		return r.Method == http.MethodGet
 	case "/api/me/checkin":
 		return r.Method == http.MethodPost
-	case "/api/notifications", "/api/me/image-proxy":
-		// Site notices are addressed to every account, and the image proxy only
-		// fetches public pictures the chat already shows: neither reads a space.
+	case "/api/notifications", "/api/me/image-proxy", "/api/sandbox/availability":
+		// Site notices are addressed to every account, the image proxy only
+		// fetches public pictures the chat already shows, and the sandbox check
+		// reports a deployment and group setting: none of them reads a space.
+		// Folder uploads themselves go through the conversation's own route.
 		return r.Method == http.MethodGet
 	case "/api/auth/desktop/authorize":
 		// The desktop session it approves carries the same lock as this one.
@@ -96,6 +98,11 @@ func domainRequestAllowed(d Deps, r *http.Request, workspaceID string) bool {
 		parts := strings.Split(strings.TrimPrefix(path, "/api/workspaces/"), "/")
 		return parts[0] == workspaceID && len(parts) > 1 && parts[1] != "leave"
 	}
+	if path == "/api/conversations/draft-scope" {
+		// Its body names the space whose new-chat draft is restored; the route
+		// is not a conversation id, so it can't use the lookup below.
+		return r.Method == http.MethodPost && bodyWorkspaceID(r) == workspaceID
+	}
 	matches := func(query string, id string) bool {
 		var scope string
 		return id != "" && d.DB.QueryRowContext(r.Context(), query, id).Scan(&scope) == nil && scope == workspaceID
@@ -121,7 +128,7 @@ func domainRequestAllowed(d Deps, r *http.Request, workspaceID string) bool {
 	// Collection reads must explicitly select the assigned workspace. Body-scoped
 	// creates are inspected without consuming the payload needed by the handler.
 	scoped := path == "/api/conversations" || path == "/api/projects" || path == "/api/kbs" || path == "/api/search" || path == "/api/models" || path == "/api/image-models" || path == "/api/tools" || path == "/api/image/styles" || path == "/api/library/catalog"
-	for _, prefix := range []string{"/api/me/skills", "/api/me/prompts", "/api/me/mcps"} {
+	for _, prefix := range []string{"/api/me/skills", "/api/me/skill-commands", "/api/me/prompts", "/api/me/mcps"} {
 		if path == prefix || strings.HasPrefix(path, prefix+"/") {
 			scoped = true
 		}
@@ -140,16 +147,26 @@ func domainRequestAllowed(d Deps, r *http.Request, workspaceID string) bool {
 	if (strings.HasSuffix(path, "/test") || strings.HasSuffix(path, "/sync")) && q.Get("workspace_id") == workspaceID {
 		return true
 	}
+	return bodyWorkspaceID(r) == workspaceID
+}
+
+// bodyWorkspaceID reads workspace_id from a JSON body and puts the body back
+// for the handler. It returns "" when there is none, which never matches the
+// assigned space.
+func bodyWorkspaceID(r *http.Request) string {
 	if r.Body == nil {
-		return false
+		return ""
 	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, jsonRequestBodySizeCap+1))
 	r.Body = io.NopCloser(bytes.NewReader(data))
 	if err != nil {
-		return false
+		return ""
 	}
 	var payload struct {
 		WorkspaceID string `json:"workspace_id"`
 	}
-	return json.Unmarshal(data, &payload) == nil && payload.WorkspaceID == workspaceID
+	if json.Unmarshal(data, &payload) != nil {
+		return ""
+	}
+	return payload.WorkspaceID
 }

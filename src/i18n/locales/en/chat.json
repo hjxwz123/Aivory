@@ -1253,8 +1253,7 @@
         "announcement.updated": "Announcement updated",
         "workspace.profile_updated": "Space information updated"
       }
-    },
-    "domainLocked": "Personal space locked by your administrator"
+    }
   },
   "attachmentDeleted": "File deleted",
   "private": {

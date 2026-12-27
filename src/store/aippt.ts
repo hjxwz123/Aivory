@@ -11,6 +11,7 @@ import { create } from 'zustand'
 
 import { aipptApi } from '@/api'
 import type { ApiAiPPTConfig } from '@/api/types'
+import { useWorkspaces } from '@/store/workspaces'
 
 type AiPPTStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -37,6 +38,14 @@ export const useAiPPT = create<AiPPTStore>((set, get) => ({
   error: null,
   available: 0,
   load: (force = false) => {
+    // The server refuses every AI PPT request from an account whose personal
+    // space is locked, so the entry stays hidden without asking.
+    if (useWorkspaces.getState().lockedWorkspaceId) {
+      revision += 1
+      inFlight = null
+      set({ config: null, scope: '', status: 'ready', error: null })
+      return Promise.resolve(null)
+    }
     const scope = aipptApi.scopedPath('/me/ppt/config')
     if (!force && get().scope === scope && get().status === 'ready' && get().config) {
       return Promise.resolve(get().config)

@@ -101,7 +101,8 @@ export function SpaceSwitcherButton() {
   const switchTo = useWorkspaces((s) => s.switchTo)
   const locked = useWorkspaces((s) => !!s.lockedWorkspaceId)
 
-  if (workspaces.length === 0) return null
+  // A locked account stays in its assigned space: there is nothing to switch to.
+  if (workspaces.length === 0 || locked) return null
 
   return (
     <DropdownMenu>
@@ -117,15 +118,14 @@ export function SpaceSwitcherButton() {
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent align="end" side="top" className="min-w-[220px]">
-        <DropdownMenuLabel>{locked ? t('workspace.domainLocked') : t('workspace.switchSpace', { defaultValue: 'Switch space' })}</DropdownMenuLabel>
-        <DropdownMenuItem disabled={locked} onClick={() => void switchTo(null)}>
+        <DropdownMenuLabel>{t('workspace.switchSpace', { defaultValue: 'Switch space' })}</DropdownMenuLabel>
+        <DropdownMenuItem onClick={() => void switchTo(null)}>
           {activeId === null ? <Check size={13} aria-hidden /> : <Home size={13} aria-hidden className="text-[var(--color-fg-subtle)]" />}
           {t('workspace.personal', { defaultValue: 'Personal space' })}
-          {locked && <LockKeyhole size={13} aria-label={t('workspace.domainLocked')} />}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {workspaces.map((w) => (
-          <DropdownMenuItem key={w.id} disabled={locked && w.id !== activeId} onClick={() => void switchTo(w.id)}>
+          <DropdownMenuItem key={w.id} onClick={() => void switchTo(w.id)}>
             {activeId === w.id ? <Check size={13} aria-hidden /> : <Briefcase size={13} aria-hidden className="text-[var(--color-fg-subtle)]" />}
             <span className="truncate">{w.name}</span>
           </DropdownMenuItem>
@@ -163,13 +163,16 @@ export function WorkspaceMenuItems({
             {t('workspace.menu', { defaultValue: 'Spaces' })}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
-            <DropdownMenuItem disabled={locked} onClick={() => void switchTo(null)}>
-              {activeId === null ? <Check size={13} aria-hidden /> : <span className="w-[13px]" aria-hidden />}
-              {t('workspace.personal', { defaultValue: 'Personal space' })}
-              {locked && <LockKeyhole size={13} aria-label={t('workspace.domainLocked')} />}
-            </DropdownMenuItem>
-            {workspaces.map((w) => (
-              <DropdownMenuItem key={w.id} disabled={locked && w.id !== activeId} onClick={() => void switchTo(w.id)}>
+            {/* A locked account only sees its assigned space: personal space and
+                other spaces can't be opened, so they are left out. */}
+            {!locked && (
+              <DropdownMenuItem onClick={() => void switchTo(null)}>
+                {activeId === null ? <Check size={13} aria-hidden /> : <span className="w-[13px]" aria-hidden />}
+                {t('workspace.personal', { defaultValue: 'Personal space' })}
+              </DropdownMenuItem>
+            )}
+            {workspaces.filter((w) => !locked || w.id === activeId).map((w) => (
+              <DropdownMenuItem key={w.id} onClick={() => void switchTo(w.id)}>
                 {activeId === w.id ? <Check size={13} aria-hidden /> : <span className="w-[13px]" aria-hidden />}
                 <span className="truncate">{w.name}</span>
               </DropdownMenuItem>

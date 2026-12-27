@@ -99,6 +99,14 @@ func TestDomainLockHTTPBoundaryAndLiveUnlock(t *testing.T) {
 		{"GET", "/api/models", "", 403},
 		{"GET", "/api/models?workspace_id=" + ws.ID, "", 204},
 		{"GET", "/api/future-personal-endpoint?workspace_id=" + ws.ID, "", 403},
+		// The composer, sidebar and slash menu ask these for the assigned space.
+		{"GET", "/api/me/skill-commands", "", 403},
+		{"GET", "/api/me/skill-commands?workspace_id=" + ws.ID, "", 204},
+		{"POST", "/api/conversations/draft-scope", `{"draft_scope":"chat"}`, 403},
+		{"POST", "/api/conversations/draft-scope", fmt.Sprintf(`{"draft_scope":"chat","workspace_id":%q}`, ws.ID), 204},
+		{"POST", "/api/conversations/draft-scope?workspace_id=" + ws.ID, `{"draft_scope":"chat","workspace_id":"foreign"}`, 403},
+		{"GET", "/api/sandbox/availability", "", 204},
+		{"GET", "/api/me/ppt/config?workspace_id=" + ws.ID, "", 403},
 	}
 	for _, tc := range cases {
 		t.Run(tc.method+tc.path, func(t *testing.T) {
