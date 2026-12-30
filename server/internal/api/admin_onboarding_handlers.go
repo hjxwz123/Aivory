@@ -379,6 +379,14 @@ func onboardingSearchReady(d Deps) (bool, error) {
 		}
 		key, err := onboardingSettingStringWithFallback(d.DB, "search_api_key", fallback)
 		return key != "", err
+	case "tinyfish":
+		// TinySearch has no keyless tier. Same resolution as the live searcher.
+		fallback := strings.TrimSpace(d.Config.SearchAPIKey)
+		if fallback == "" {
+			fallback = strings.TrimSpace(os.Getenv("TINYFISH_API_KEY"))
+		}
+		key, err := onboardingSettingStringWithFallback(d.DB, "search_api_key", fallback)
+		return key != "", err
 	case "", "auto":
 		return apiKey != "" || baseURL != "", nil
 	default:

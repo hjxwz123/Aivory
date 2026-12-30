@@ -65,6 +65,9 @@ func newSearcher(provider, apiKey, baseURL, secretID, secretKey string, selected
 	case "firecrawl":
 		// Opt-in only (never chosen by auto). Keyless when no key is set.
 		return newFirecrawlSearcher(apiKey)
+	case "tinyfish":
+		// Opt-in only (never chosen by auto). Needs a key; none is sent keyless.
+		return newTinyfishSearcher(apiKey)
 	case "searxng":
 		if baseURL == "" {
 			return nil
