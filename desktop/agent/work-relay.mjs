@@ -56,19 +56,20 @@ export function createWorkRelayFetch(server, token, signingKey, clockOffsetMs) {
     }
     const sentAt = Date.now()
     const started = performance.now()
-    let response = await send()
+    const response = await send()
     const receivedAt = Date.now()
-    // A matching correction comes from relay validation, before model calls.
-    // Restrict it to fresh responses even during a rolling server upgrade.
+    // A matching correction confirms the relay rejected the request before calling the model.
     const correction = response.headers.get('x-aivory-work-time-correction')
-    if (response.status === 401 && correction?.startsWith(nonce + ':') && !request.signal.aborted &&
-        receivedAt >= sentAt && Math.max(receivedAt - sentAt, performance.now() - started) <= MAX_CLOCK_CORRECTION_RTT_MS) {
+    if (response.status === 401 && correction?.startsWith(nonce + ':') && !request.signal.aborted) {
       const serverTime = Number(correction.slice(nonce.length + 1))
       if (Number.isSafeInteger(serverTime) && serverTime > 0) {
-        clockOffset = serverTime - receivedAt
-        await response.body?.cancel().catch(() => {})
-        // Retain the nonce so the replay guard recognizes another delivery.
-        response = await send()
+        // A slow response can still confirm rejection, but its clock sample may be stale.
+        if (receivedAt >= sentAt && Math.max(receivedAt - sentAt, performance.now() - started) <= MAX_CLOCK_CORRECTION_RTT_MS) {
+          clockOffset = serverTime - receivedAt
+        }
+        void response.body?.cancel().catch(() => {})
+        // Keep the credential and nonce so the replay guard covers both deliveries.
+        return send()
       }
     }
     // The relay generates this response during authentication, before it

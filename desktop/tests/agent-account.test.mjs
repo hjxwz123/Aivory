@@ -405,6 +405,46 @@ test('a work relay request retries at most once and only for a correction tied t
   }
 })
 
+test('a delayed time rejection retries with a fresh timestamp and the same nonce', async (t) => {
+  let wallTime = 1_800_000_000_000
+  let elapsed = 0
+  const delay = 147_000
+  const clockOffset = -120_000
+  const attempts = []
+  t.mock.method(Date, 'now', () => wallTime)
+  t.mock.method(performance, 'now', () => elapsed)
+  t.mock.method(globalThis, 'fetch', async (_url, { headers }) => {
+    const nonce = headers.get('x-aivory-work-nonce')
+    attempts.push({
+      nonce,
+      time: Number(headers.get('x-aivory-work-time')),
+      proof: headers.get('x-aivory-work-proof'),
+      authorization: headers.get('authorization'),
+    })
+    if (attempts.length > 1) return new Response(null, { status: 204 })
+    const serverTime = wallTime + clockOffset + 61_000
+    wallTime += delay
+    elapsed += delay
+    return new Response('relay rejection', {
+      status: 401,
+      headers: { 'x-aivory-work-time-correction': `${nonce}:${serverTime}` },
+    })
+  })
+
+  const origin = 'https://work.example'
+  const { privateKey } = generateKeyPairSync('ed25519')
+  const signingKey = privateKey.export({ type: 'pkcs8', format: 'pem' })
+  const relayFetch = createWorkRelayFetch(origin, 'test-work-key', signingKey, clockOffset)
+  const response = await relayFetch(origin + '/api/work/v1/responses', { method: 'POST', body: '{}' })
+  assert.equal(response.status, 204)
+  assert.equal(attempts.length, 2)
+  const [first, retry] = attempts
+  assert.equal(retry.nonce, first.nonce)
+  assert.equal(retry.authorization, first.authorization)
+  assert.equal(retry.time, first.time + delay / 1000)
+  assert.notEqual(retry.proof, first.proof)
+})
+
 test('credential renewal retries only the relay sign-in rejection, once', async (t) => {
   const signIn = 'Sign in to Aivory again to use account models.'
   let message = signIn
