@@ -983,6 +983,37 @@ CREATE TABLE IF NOT EXISTS documents (
 CREATE INDEX IF NOT EXISTS idx_docs_kb ON documents(kb_id);
 CREATE INDEX IF NOT EXISTS idx_docs_conv ON documents(conversation_id);
 
+-- One transcript per recording. The document shares the source storage_path
+-- for scope, branch visibility and deletion. Only the derived UTF-8 text lives here.
+CREATE TABLE IF NOT EXISTS recording_jobs (
+  file_id TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL UNIQUE REFERENCES documents(id) ON DELETE CASCADE,
+  duration_ms BIGINT NOT NULL,
+  model TEXT NOT NULL,
+  region TEXT NOT NULL,
+  speakers INTEGER NOT NULL,
+  source_format TEXT NOT NULL,
+  ticket TEXT NOT NULL DEFAULT '',
+  task_id TEXT NOT NULL DEFAULT '',
+  next_poll BIGINT NOT NULL DEFAULT 0,
+  deadline BIGINT NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0,
+  transcript TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_recording_due ON recording_jobs(next_poll) WHERE ticket<>'';
+
+-- A cancellation can arrive before the upload request reaches this server.
+CREATE TABLE IF NOT EXISTS chat_upload_attempts (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  upload_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  file_id TEXT NOT NULL DEFAULT '',
+  draft INTEGER NOT NULL DEFAULT 1,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id,upload_id)
+);
+CREATE INDEX IF NOT EXISTS idx_chat_upload_expiry ON chat_upload_attempts(created_at);
+
 CREATE TABLE IF NOT EXISTS chunks (
   id              TEXT PRIMARY KEY,
   document_id     TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,

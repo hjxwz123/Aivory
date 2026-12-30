@@ -64,6 +64,10 @@ func userKnowledgeBases(rows []store.KnowledgeBase) []knowledgeBaseResponse {
 // configured) without string-matching English prose. Adding a new class?
 // mint it as a rag-level sentinel and extend this switch.
 func documentErrorCode(errText string) string {
+	switch errText {
+	case "recording_cancelled", "recording_failed", "recording_timeout", "recording_empty", "recording_quota", "recording_permission", "recording_unavailable":
+		return errText
+	}
 	if strings.Contains(errText, rag.ParserNotConfiguredCode) {
 		return rag.ParserNotConfiguredCode
 	}

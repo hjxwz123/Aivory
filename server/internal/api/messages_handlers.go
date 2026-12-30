@@ -1711,6 +1711,10 @@ func ensureAttachedDocumentsReadyForUserBranch(ctx context.Context, db *sql.DB, 
 		return err
 	}
 	for _, draft := range drafts {
+		if draft.Kind == "audio" && !queuedFiles[draft.ID] {
+			fileIDs = append(fileIDs, draft.ID)
+			queuedFiles[draft.ID] = true
+		}
 		if !attachedFiles[draft.ID] {
 			return errors.New("conversation has unsent attachments; reload and try again")
 		}

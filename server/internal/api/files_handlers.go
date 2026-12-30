@@ -304,6 +304,11 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	if v := r.URL.Query().Get("conversation_id"); v != "" {
 		conv = v
 	}
+	uploadID := r.URL.Query().Get("upload_id")
+	if uploadID != "" && (conv == "" || !validUploadID(uploadID)) {
+		writeError(w, 400, errInvalidInput)
+		return
+	}
 	// Validate the scope BEFORE writing anything. A dangling conversation id
 	// used to surface as an opaque 500 (FK violation in store.CreateFile) —
 	// and the route never checked ownership, so any authenticated user could
@@ -361,10 +366,11 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	// §C3 hard cap: reject the whole request body past the limit (+overhead) so a
 	// huge upload can't exhaust memory/disk before the per-file copy check.
 	r.Body = http.MaxBytesReader(w, r.Body, d.Config.MaxUploadBytes+1<<20)
-	if err := r.ParseMultipartForm(d.Config.MaxUploadBytes); err != nil {
+	if err := r.ParseMultipartForm(min(d.Config.MaxUploadBytes, 8<<20)); err != nil {
 		writeError(w, 413, errFileTooLarge)
 		return
 	}
+	defer r.MultipartForm.RemoveAll()
 	if r.FormValue("folder_name") != "" || r.FormValue("rel_path") != "" {
 		writeError(w, http.StatusBadRequest, errors.New("folders must be uploaded to the conversation sandbox"))
 		return
@@ -375,7 +381,7 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
-	policy := loadUploadPolicy(d)
+	policy := uploadPolicyForScope(d, scopeConv != nil)
 	safe, _, verr := policy.validateUpload(header.Filename)
 	if verr != nil {
 		writeError(w, 400, verr)
@@ -419,6 +425,25 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	limit := uploadLimitBytes(d, kind)
+	var recording *store.RecordingSpec
+	var minutes int
+	if audio, ok := recordingTypes[recordingExtension(safe)]; ok {
+		spec, m, capBytes, enabled := recordingConfig(d)
+		if !enabled || scopeConv == nil {
+			writeError(w, 400, errors.New("recording_unavailable"))
+			return
+		}
+		if imageMIME != "" {
+			writeError(w, 400, errRecordingInvalid)
+			return
+		}
+		permissions, err := requestPermissions(d, r)
+		if err != nil || !permissions.AllowVoiceTranscription {
+			writeError(w, 403, errors.New("recording_permission"))
+			return
+		}
+		recording, minutes, limit, kind, mimeType = &spec, m, capBytes, "audio", audio
+	}
 	if header.Size > limit {
 		writeError(w, 413, uploadTooLargeError(kind, limit))
 		return
@@ -479,6 +504,13 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if recording != nil && !prepareRecording(d, w, r, path, minutes, recording) {
+		return
+	}
+	if r.Context().Err() != nil {
+		_ = os.Remove(path)
+		return
+	}
 	// The route checked this before reading the request body. Re-check after the
 	// potentially long copy so a group revocation cannot leave a file behind just
 	// because the upload started while the capability was still enabled.
@@ -487,7 +519,7 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, err)
 		return
 	}
-	f, err := store.CreateFile(r.Context(), d.DB, store.File{
+	f, err := store.CreateChatFile(r.Context(), d.DB, store.File{
 		UserID: u.ID, ConversationID: conv, Filename: safe,
 		MimeType: mimeType, SizeBytes: n,
 		Kind: kind, StoragePath: path,
@@ -501,10 +533,14 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 			}
 			return scopeConv.ActiveLeafID
 		}(),
-	})
+	}, uploadID, recording)
 	if err != nil {
 		// Only a confirmed failed write permits removal of these bytes.
 		cleanupFailedStorageWrite(r.Context(), d, path, err)
+		if errors.Is(err, store.ErrUploadCancelled) {
+			writeError(w, 409, err)
+			return
+		}
 		// TOCTOU with the scope check above: an explicit conversation deletion
 		// can race a body that is still streaming. Surface that as the same 404
 		// rather than an opaque FK 500.
@@ -525,11 +561,11 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	// Best-effort — never fails the upload. Reuses the conversation fetched by
 	// the scope check above.
 	//
-	if scopeConv != nil && isDocKind(f.Kind) {
+	if scopeConv != nil && recording == nil && isDocKind(f.Kind) {
 		if c := scopeConv; c.ProjectID != "" {
 			permissions, permissionErr := requestPermissions(d, r)
 			if p, err := store.GetProject(r.Context(), d.DB, c.ProjectID, u.ID); permissionErr == nil && permissions.AllowKnowledgeBases && err == nil && p.AutoAddUploads && p.KBID != "" && knowledgeBaseAccessPolicy(d, r, p.KBID, true) == nil {
-				if doc, derr := store.CreateDocumentForUser(r.Context(), d.DB, store.Document{
+				if doc, derr := store.CreateDocumentForUser(r.Context(), d.DB, store.Document{SourceFileID: f.ID,
 					KBID: p.KBID, Filename: f.Filename, MimeType: f.MimeType,
 					SizeBytes: f.SizeBytes, Status: "pending", StoragePath: f.StoragePath,
 				}, u.ID); derr == nil && doc != nil {
@@ -545,8 +581,8 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	// it. The chunks live ONLY for this conversation (cascade-deleted on conv
 	// delete via FK), so they don't pollute the project KB.
 	wantRAG := r.URL.Query().Get("rag")
-	if conv != "" && isDocKind(f.Kind) && (wantRAG == "1" || wantRAG == "true") {
-		if doc, derr := store.CreateDocumentForUser(r.Context(), d.DB, store.Document{
+	if conv != "" && recording == nil && isDocKind(f.Kind) && (wantRAG == "1" || wantRAG == "true") {
+		if doc, derr := store.CreateDocumentForUser(r.Context(), d.DB, store.Document{SourceFileID: f.ID,
 			ConversationID: conv, Filename: f.Filename, MimeType: f.MimeType,
 			SizeBytes: f.SizeBytes, Status: "pending", StoragePath: f.StoragePath,
 		}, u.ID); derr == nil && doc != nil {
@@ -568,7 +604,7 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 // "code" IS ingested so the model can read & explain uploaded source files.
 func isDocKind(kind string) bool {
 	switch kind {
-	case "pdf", "text", "doc", "code":
+	case "pdf", "text", "doc", "code", "audio":
 		return true
 	}
 	return false
@@ -725,6 +761,9 @@ func detectImageMIMEFromBytes(sample []byte) string {
 // Dangerous types (HTML, SVG, XML, JS) are forced to application/octet-stream
 // so the browser downloads them rather than rendering/executing them inline.
 func safeMIMEType(filename string) string {
+	if m, ok := recordingTypes[recordingExtension(filename)]; ok {
+		return m
+	}
 	ct := mime.TypeByExtension(filepath.Ext(filename))
 	if ct == "" {
 		return "application/octet-stream"
@@ -874,6 +913,19 @@ func documentContentHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if doc.KBID != "" && !requireKnowledgeBaseAccess(d, w, r, doc.KBID, false) {
+		return
+	}
+	if store.IsRecordingDocument(doc.ID) {
+		text, err := store.RecordingText(r.Context(), d.DB, doc.ID)
+		if err != nil {
+			writeError(w, 404, errNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Disposition", contentDispositionHeader("attachment", doc.Filename))
+		_, _ = io.WriteString(w, text)
 		return
 	}
 	// Knowledge-base access can be revoked independently of the document. Do

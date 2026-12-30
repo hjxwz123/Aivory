@@ -1594,6 +1594,15 @@ func CreateDocumentForUser(ctx context.Context, db *sql.DB, d Document, userID s
 	}
 	defer tx.Rollback() //nolint:errcheck
 	var mutationDB documentMutationDB = tx
+	if d.SourceFileID != "" {
+		result, err := tx.ExecContext(ctx, `UPDATE files SET id=id WHERE id=? AND storage_path=? AND user_id=?`, d.SourceFileID, d.StoragePath, userID)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := result.RowsAffected(); n != 1 {
+			return nil, ErrNotFound
+		}
+	}
 
 	var hasFileTwin int
 	if strings.TrimSpace(d.StoragePath) != "" {

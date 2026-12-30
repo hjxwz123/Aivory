@@ -23,12 +23,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"aivory/server/internal/systemprompts"
 	"aivory/server/internal/envcfg"
 	"aivory/server/internal/fileguard"
 	"aivory/server/internal/queue"
 	"aivory/server/internal/storage"
 	"aivory/server/internal/store"
+	"aivory/server/internal/systemprompts"
 	"aivory/server/internal/vector"
 
 	"github.com/hibiken/asynq"
@@ -714,7 +714,10 @@ func (s *Service) runPipeline(ctx context.Context, docID string, cache *parseCac
 			extracted bool
 			perr      error
 		)
-		if indexSpreadsheet {
+		if store.IsRecordingDocument(d.ID) {
+			raw, perr = store.RecordingText(ctx, s.db, d.ID)
+			extracted = perr == nil && raw != ""
+		} else if indexSpreadsheet {
 			raw, perr = SpreadsheetIndexText(d.StoragePath, d.Filename)
 			extracted = perr == nil
 		} else {

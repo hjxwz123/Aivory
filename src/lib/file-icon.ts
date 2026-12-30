@@ -1,4 +1,6 @@
+import { isRecordingFile } from '@/lib/recording'
 import {
+  AudioWaveform,
   File,
   FileText,
   FileType2,
@@ -20,6 +22,7 @@ import type { Attachment } from '@/types/chat'
  * to tell Word from PowerPoint.
  */
 export function fileIconFor(name?: string, kind?: string): IconComponent {
+  if (kind === 'audio' || isRecordingFile(name ?? '')) return AudioWaveform
   const ext = extOf(name)
 
   // Extension first — it's the most specific signal.

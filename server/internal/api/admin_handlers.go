@@ -1631,6 +1631,9 @@ var settingsKeys = []string{
 	// below). volcano_asr_access_token is masked as a secret (see
 	// sensitiveKeywords). Live-reloaded per call, same as whisper.
 	"audio_transcribe_provider",
+	"recording_enabled", "recording_model", "recording_region", "recording_speakers",
+	"recording_public_url", "recording_volc_api_key", "recording_qwen_api_key",
+	"recording_seed_minutes", "recording_big_minutes", "recording_qwen31_minutes", "recording_qwen30_minutes",
 	// DeepSeek speech recognition (非流式 one-shot ASR): base URL defaults to
 	// https://api.deepseek.com; the key is masked on read like every api_key.
 	"deepseek_asr_base_url", "deepseek_asr_api_key",
@@ -1877,6 +1880,14 @@ func applyAdminSettingsPatch(ctx context.Context, d Deps, body map[string]json.R
 	type settingWrite struct {
 		key   string
 		value json.RawMessage
+	}
+	for key := range body {
+		if strings.HasPrefix(key, "recording_") {
+			if err := validateRecordingSettings(d, body); err != nil {
+				return 0, err
+			}
+			break
+		}
 	}
 	writes := make([]settingWrite, 0, len(body))
 	rerankWrites := make(map[string]json.RawMessage, 4)

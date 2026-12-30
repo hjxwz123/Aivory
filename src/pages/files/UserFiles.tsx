@@ -18,6 +18,8 @@ import {
   Search,
   Trash2,
 } from '@/components/icons'
+import { openRecording, useRecordings } from '@/store/recordings'
+import { recordingStatus } from '@/lib/recording'
 import { authApi, apiUrl, ApiError } from '@/api'
 import type { ApiAdminFile } from '@/api/types'
 import { FileFiltersPopover } from '@/components/files/file-filters-popover'
@@ -78,7 +80,7 @@ async function downloadFile(file: ApiAdminFile): Promise<void> {
 }
 
 export default function UserFiles() {
-  const { t, i18n } = useTranslation(['files', 'common'])
+  const { t, i18n } = useTranslation(['files', 'common', 'chat'])
   const [search, setSearch] = useState('')
   const [searchDebounced, setSearchDebounced] = useState('')
   const [origin, setOrigin] = useState(ALL)
@@ -176,7 +178,22 @@ export default function UserFiles() {
     void load()
   }, [load, t])
 
+  const hasPendingRecordings = rows.some((row) => row.recording_status && !['ready', 'failed'].includes(row.recording_status))
+  useEffect(() => {
+    if (!hasPendingRecordings) return
+    const timer = setInterval(() => { if (!document.hidden) void load() }, 6000)
+    return () => clearInterval(timer)
+  }, [hasPendingRecordings, load])
+
+  useEffect(() => useRecordings.subscribe(({ change }, prev) => {
+    if (change && change !== prev.change) {
+      setRows((current) => current.map((row) => row.id === change.id ? { ...row, recording_status: change.status, recording_cancelled: change.error === 'recording_cancelled' } : row))
+      loadStorage()
+    }
+  }), [loadStorage])
+
   const openPreview = useCallback((file: ApiAdminFile) => {
+    if (file.recording_status) return openRecording(file.id, file.filename)
     const kind = documentPreviewKind(file.filename, file.mime_type)
     const limit = documentPreviewByteLimit(kind)
     const cap = limit === 0 ? MAX_UNSUPPORTED_PREVIEW_BYTES : limit
@@ -431,7 +448,7 @@ export default function UserFiles() {
             <DialogDescription className="break-words">
               {confirmDeleteFolder
                 ? t('files:confirmFolderBody', { count: confirmDeleteFolder.fileCount, name: confirmDeleteFolder.name })
-                : t('files:confirmBody', { name: confirmDelete?.filename ?? '' })}
+                : confirmDelete?.recording_status ? t('chat:recording.delete', { name: confirmDelete.filename }) : t('files:confirmBody', { name: confirmDelete?.filename ?? '' })}
               {deletingArtifact ? (
                 <span className="mt-2 block">{t(confirmDeleteFolder ? 'files:artifactFolderNote' : 'files:artifactFileNote')}</span>
               ) : null}
@@ -598,7 +615,7 @@ function depthStyle(depth: number): CSSProperties {
 }
 
 function FileRow({ file, depth, openUrl, downloading, dateFormat, onOpen, onDownload, onDelete }: RowContext & { file: ApiAdminFile }) {
-  const { t } = useTranslation(['files', 'common'])
+  const { t } = useTranslation(['files', 'common', 'chat'])
   const Icon = fileTypeIcon(file.filename, file.mime_type)
   const selected = openUrl === fileContentUrl(file)
   const size = formatBytes(file.size_bytes)
@@ -625,6 +642,7 @@ function FileRow({ file, depth, openUrl, downloading, dateFormat, onOpen, onDown
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-[var(--color-fg-subtle)]">
             <span className="shrink-0 tabular-nums sm:hidden">{size}</span>
             <span aria-hidden className="opacity-50 sm:hidden">·</span>
+            {file.recording_status && <span className="truncate">{recordingStatus(t, file.recording_status, file.recording_cancelled ? 'recording_cancelled' : undefined)} · </span>}
             <FileSource file={file} />
           </div>
         </div>
@@ -666,7 +684,7 @@ function FileRow({ file, depth, openUrl, downloading, dateFormat, onOpen, onDown
  * turns an uploaded folder back into the one thing the user picked.
  */
 function FolderRows({ node, ...context }: RowContext & { node: FolderTreeNode<ApiAdminFile> }) {
-  const { t } = useTranslation(['files', 'common'])
+  const { t } = useTranslation(['files', 'common', 'chat'])
   const { depth, expanded, onToggle, onDeleteFolder } = context
   const open = expanded.has(node.path)
   const summary = t('files:folderSummary', { count: node.fileCount, size: formatBytes(node.size) })

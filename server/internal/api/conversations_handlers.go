@@ -1450,6 +1450,10 @@ func promoteDocumentHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, errNotFound)
 		return
 	}
+	if store.IsRecordingDocument(doc.ID) {
+		writeError(w, 409, errors.New("recording transcript belongs to its source"))
+		return
+	}
 	// §C5: re-embed with the destination KB's locked embedder (not a raw chunk
 	// move) so the promoted document is actually retrievable in the KB.
 	if err := d.RAG.PromoteDocument(r.Context(), docID, p.KBID, u.ID); err != nil {
@@ -1505,6 +1509,11 @@ func retryConversationDocumentHandler(d Deps, w http.ResponseWriter, r *http.Req
 	if d.RAG == nil {
 		writeError(w, 503, errors.New("rag service is unavailable"))
 		return
+	}
+	if store.IsRecordingDocument(docID) {
+		if !retryRecording(d, w, r, doc) {
+			return
+		}
 	}
 	if err := store.RetryDocumentForUser(r.Context(), d.DB, docID, convID, u.ID); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -1584,7 +1593,9 @@ func listConversationFilesHandler(d Deps, w http.ResponseWriter, r *http.Request
 		if doc, ok := docByPath[f.StoragePath]; ok {
 			row.DocumentID = doc.ID
 			row.DocumentStatus = doc.Status
-			row.DocumentError = doc.Error
+			if !store.IsRecordingDocument(doc.ID) {
+				row.DocumentError = doc.Error
+			}
 			row.DocumentErrorCode = documentErrorCode(doc.Error)
 		}
 		out = append(out, row)

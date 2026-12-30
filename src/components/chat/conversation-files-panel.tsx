@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight, Folder as FolderIcon, Plus, Trash2 } from '@/components/icons'
 import { ChatSidePanel, ChatSidePanelHeader } from '@/components/chat/chat-side-panel'
 import { ProgressRing } from '@/components/ui/progress-ring'
+import { recordingError, recordingStatus } from '@/lib/recording'
+import { openRecording, useRecordings } from '@/store/recordings'
 import { useConversationFiles } from '@/store/conversation-files'
 import { useConversations } from '@/store/conversations'
 import { useWorkspaces } from '@/store/workspaces'
@@ -47,6 +49,20 @@ function FilesBody({ onClose }: { onClose: () => void }) {
   const conversationId = useConversationFiles((s) => s.conversationId)
   const loading = useConversationFiles((s) => s.loading)
   const uploading = useConversationFiles((s) => s.uploading)
+  const cancelUpload = useConversationFiles((s) => s.cancelUpload)
+  const pending = files.some((file) => file.kind === 'audio' && file.document_status && !['ready', 'failed'].includes(file.document_status))
+  useEffect(() => {
+    if (!conversationId) return
+    const reload = () => {
+      const state = useConversationFiles.getState()
+      if (state.open && !state.loading && !document.hidden) void state.load(conversationId)
+    }
+    const timer = pending ? setInterval(reload, 5000) : undefined
+    const unsubscribe = useRecordings.subscribe(({ change }, prev) => {
+      if (change && change !== prev.change) reload()
+    })
+    return () => { clearInterval(timer); unsubscribe() }
+  }, [conversationId, pending])
   const uploadJob = useConversationFiles((s) => s.uploadJob)
   const upload = useConversationFiles((s) => s.upload)
   const remove = useConversationFiles((s) => s.remove)
@@ -109,8 +125,9 @@ function FilesBody({ onClose }: { onClose: () => void }) {
       // for text-only models; the original bytes remain available to Python.
       await upload(Array.from(list))
       toast.success(t('files.added'))
-    } catch {
-      toast.error(t('files.addFailed'))
+    } catch (e) {
+      if (e instanceof Error && e.name === 'AbortError') return
+      toast.error(recordingError(t, e) ?? t('files.addFailed'))
     } finally {
       if (inputRef.current) inputRef.current.value = ''
     }
@@ -165,7 +182,10 @@ function FilesBody({ onClose }: { onClose: () => void }) {
           <span className="min-w-0 truncate">{uploading ? uploadLabel : t('files.add')}</span>
         </button>
         {uploading && uploadJob ? (
-          <p className="mt-1 truncate px-1 text-[11px] text-[var(--color-fg-subtle)]">{uploadJob.name}</p>
+          <div className="mt-1 flex gap-2 px-1 text-xs text-[var(--color-fg-subtle)]">
+            <span className="min-w-0 flex-1 truncate">{uploadJob.name}</span>
+            {cancelUpload && <button type="button" className="underline" onClick={cancelUpload}>{t('recording.cancelUpload')}</button>}
+          </div>
         ) : null}
       </div> : null}
 
@@ -240,10 +260,15 @@ function FileRow({ file, depth, readOnly, removing, onRemove }: FileRowProps) {
       className="group/file flex items-center gap-2.5 rounded-[10px] border border-transparent py-2 pr-2.5 hover:bg-[var(--color-surface)]"
     >
       <Icon size={16} className="shrink-0 text-[var(--color-fg-subtle)]" aria-hidden />
-      <a href={file.url} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 flex-col">
+      {file.kind === 'audio' && file.document_id ? (
+        <button type="button" className="flex min-w-0 flex-1 flex-col text-left" onClick={() => openRecording(file.id, file.filename)}>
+          <span className="truncate text-[13px] text-[var(--color-fg)]">{file.filename}</span>
+          <span className="truncate text-[11px] text-[var(--color-fg-subtle)]">{recordingStatus(t, file.document_status, file.document_error_code)}</span>
+        </button>
+      ) : <a href={file.url} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[13px] text-[var(--color-fg)]">{file.filename}</span>
         <span className="text-[11px] text-[var(--color-fg-subtle)]">{formatBytes(file.size_bytes)}</span>
-      </a>
+      </a>}
       {!readOnly ? (
         <button
           type="button"

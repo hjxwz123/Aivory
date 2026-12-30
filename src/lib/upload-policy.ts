@@ -2,6 +2,9 @@ import { api } from '@/api/client'
 import { IMAGE_UPLOAD_PASSTHROUGH_BYTES, IMAGE_UPLOAD_TARGET_BYTES } from '@/lib/image-upload'
 
 export interface UploadLimits {
+  recording_enabled?: boolean
+  max_recording_minutes?: number
+  max_recording_bytes?: number
   max_image_bytes: number
   max_file_bytes: number
 }
@@ -15,8 +18,11 @@ let uploadLimitsCache: Promise<UploadLimits> | null = null
 
 export function getUploadLimits(): Promise<UploadLimits> {
   if (!uploadLimitsCache) {
-    uploadLimitsCache = api<{ max_image_bytes?: number; max_file_bytes?: number }>('/me/upload-policy')
+    uploadLimitsCache = api<Partial<UploadLimits>>('/me/upload-policy')
       .then((p) => ({
+        recording_enabled: p.recording_enabled,
+        max_recording_bytes: p.max_recording_bytes,
+        max_recording_minutes: p.max_recording_minutes,
         max_image_bytes: p.max_image_bytes ?? DEFAULT_UPLOAD_LIMITS.max_image_bytes,
         max_file_bytes: p.max_file_bytes ?? DEFAULT_UPLOAD_LIMITS.max_file_bytes,
       }))

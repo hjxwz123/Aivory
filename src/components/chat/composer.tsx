@@ -155,6 +155,9 @@ import {
   isSelectedModelUnavailable,
 } from '@/lib/model-selection'
 import { prepareImageForUpload } from '@/lib/image-upload'
+import { isRecordingFile, recordingDuration, recordingError } from '@/lib/recording'
+import { randomUUID } from '@/lib/random-uuid'
+import { recordingChanged, useRecordings } from '@/store/recordings'
 import { getUploadLimits, imageUploadSizing } from '@/lib/upload-policy'
 
 interface ComposerProps {
@@ -318,7 +321,7 @@ interface PendingAttachment extends Attachment {
   /** Ingest progress of the conversation-scoped document. While 'parsing' or
    *  'embedding' the send button is blocked so the FIRST question always lands
    *  after the file is searchable (§ chat uploads). */
-  ingest?: 'parsing' | 'embedding' | 'ready' | 'failed'
+  ingest?: 'transcribing' | 'parsing' | 'embedding' | 'ready' | 'failed'
   /** Stable machine code when ingest === 'failed' (e.g. the document parser is
    *  not configured) — lets the chip render an actionable localized reason. */
   ingestErrorCode?: string
@@ -363,6 +366,7 @@ function restoredIngestStatus(status?: ApiDocument['status']): PendingAttachment
   switch (status) {
     case 'ready':
     case 'failed':
+    case 'transcribing':
     case 'embedding':
       return status
     case 'pending':
@@ -839,6 +843,12 @@ export function Composer({
   const valueRef = useRef(value)
   const draftScopeRef = useRef(draftScope)
   const [attachments, setAttachments] = useState<PendingAttachment[]>([])
+  useEffect(() => useRecordings.subscribe(({ change }, prev) => {
+    if (!change || change === prev.change) return
+    setAttachments((current) => current.map((a) => a.id === change.id
+      ? { ...a, ingest: restoredIngestStatus(change.status), ingestErrorCode: change.error, ingestRetrying: false }
+      : a))
+  }), [])
   useAttachmentIngest(attachments, setAttachments, canUploadFiles, `${user?.id ?? ''}:${conversationId ?? draftScope ?? ''}`)
   const attachmentsRef = useRef<PendingAttachment[]>([])
   const attachmentScopeRef = useRef(conversationId)
@@ -2074,7 +2084,12 @@ export function Composer({
       return null
     }
     const controller = new AbortController()
+    if (removedAttachmentIds.current.delete(local.id)) return null
     activeUploadControllers.current.set(local.id, controller)
+    const uploadId = randomUUID()
+    if (scopeId) controller.signal.addEventListener('abort', () => {
+      void conversationsApi.cancelUpload(scopeId, uploadId).catch(() => toast.error(t('recording.failedAction')))
+    }, { once: true })
     try {
       const form = new FormData()
       form.append('file', file)
@@ -2093,6 +2108,7 @@ export function Composer({
       if (scopeId) {
         query.set('conversation_id', scopeId)
         query.set('draft', '1')
+        query.set('upload_id', uploadId)
         if (ragFlag) query.set('rag', '1')
       }
       if (modelId) query.set('model_id', modelId)
@@ -2132,7 +2148,7 @@ export function Composer({
         documentId: res.document_id,
         // A conversation doc was created → it's being parsed/embedded; track it
         // so the send stays blocked until it's searchable.
-        ingest: res.document_id ? 'parsing' : undefined,
+        ingest: res.document_id ? (res.kind === 'audio' ? 'transcribing' : 'parsing') : undefined,
       }
       if (removedAttachmentIds.current.has(local.id)) {
         removedAttachmentIds.current.delete(local.id)
@@ -2171,6 +2187,8 @@ export function Composer({
       if (e instanceof ApiError && e.status === 507) {
         // § user files page: group storage quota exhausted — link to /files.
         toastStorageQuotaFull(navigate)
+      } else if (recordingError(t, e)) {
+        toast.error(recordingError(t, e)!)
       } else if (!isAbortError(e)) {
         toast.error(t('composer.uploadFailed', { defaultValue: 'Upload failed' }), e instanceof Error ? e.message : undefined)
       }
@@ -2249,21 +2267,34 @@ export function Composer({
     }
   }, [canUploadFiles, conversationId, t])
 
+  async function cancelRecognition(id: string) {
+    if (ingestRetries.current.has(id)) return
+    ingestRetries.current.add(id)
+    try {
+      await conversationsApi.cancelRecording(id)
+      recordingChanged(id, 'failed', 'recording_cancelled')
+    } catch {
+      toast.error(t('recording.failedAction'))
+    } finally {
+      ingestRetries.current.delete(id)
+    }
+  }
+
   async function retryAttachmentIngest(a: AttachmentChipAttachment) {
     if (!a.uploadScopeId || !a.documentId || ingestRetries.current.has(a.id)) return
     ingestRetries.current.add(a.id)
     setAttachments((s) => s.map((x) => (x.id === a.id
-      ? { ...x, ingest: 'parsing', ingestErrorCode: undefined, ingestRetrying: true } : x)))
+      ? { ...x, ingest: isRecordingFile(a.name) ? 'transcribing' : 'parsing', ingestErrorCode: undefined, ingestRetrying: true } : x)))
     try {
       await conversationsApi.retryDoc(a.uploadScopeId, a.documentId)
       if (!attachmentsRef.current.some((x) => x.id === a.id)) return
       setAttachments((s) => s.map((x) => (x.id === a.id ? { ...x, ingestRetrying: false } : x)))
     } catch (e) {
       if (!attachmentsRef.current.some((x) => x.id === a.id)) return
-      setAttachments((s) => s.map((x) => (x.id === a.id ? { ...x, ingest: 'failed', ingestRetrying: false } : x)))
+      setAttachments((s) => s.map((x) => (x.id === a.id ? { ...x, ingest: 'failed', ingestErrorCode: a.ingestErrorCode, ingestRetrying: false } : x)))
       toast.error(
         t('composer.ingestRetryFailed', { defaultValue: 'Retry failed' }),
-        e instanceof Error ? e.message : undefined,
+        recordingError(t, e) ?? (e instanceof Error ? e.message : undefined),
       )
     } finally {
       ingestRetries.current.delete(a.id)
@@ -2372,6 +2403,17 @@ export function Composer({
     }
 
     const rejectedIds = new Set(overFile.map(({ attachment }) => attachment.id))
+    for (const { file, attachment } of preparedCandidates) {
+      if (!isRecordingFile(file.name) || rejectedIds.has(attachment.id) || removedAttachmentIds.current.has(attachment.id)) continue
+      if (limits.recording_enabled === false) {
+        toast.error(t('recording.unavailable'), file.name)
+      } else if (limits.max_recording_bytes && file.size > limits.max_recording_bytes) {
+        toast.error(t('composer.fileTooLarge', { mb: Math.floor(limits.max_recording_bytes / 1048576) }), file.name)
+      } else if (limits.max_recording_minutes && await recordingDuration(file) > limits.max_recording_minutes * 60 + 1) {
+        toast.error(t('recording.tooLong', { minutes: limits.max_recording_minutes }), file.name)
+      } else continue
+      rejectedIds.add(attachment.id)
+    }
     if (rejectedIds.size > 0) {
       candidates.forEach(({ attachment }) => {
         if (rejectedIds.has(attachment.id) && attachment.previewUrl?.startsWith('blob:')) {
@@ -2611,6 +2653,7 @@ export function Composer({
     const target = attachments.find((a) => a.id === id)
     if (target?.uploading) {
       removedAttachmentIds.current.add(id)
+      activeUploadControllers.current.get(id)?.abort()
     }
     setAttachments((s) => {
       if (target?.previewUrl && target.previewUrl.startsWith('blob:')) URL.revokeObjectURL(target.previewUrl)
@@ -3759,6 +3802,7 @@ export function Composer({
                 manyAttachments={manyAttachments}
                 onRemove={removeAttachment}
                 onRetryIngest={retryAttachmentIngest}
+                onCancelRecognition={cancelRecognition}
               />
             ),
           )}

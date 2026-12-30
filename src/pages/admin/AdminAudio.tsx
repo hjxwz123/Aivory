@@ -26,7 +26,17 @@ import { PanelFallback } from '@/components/ui/panel-fallback'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { SettingsActions, SettingsBlock, SettingsSection } from '@/components/settings/settings-section'
 
+const recordingModels = [
+  { value: 'volc.seedasr.auc', label: 'Doubao 2.0', limit: 'recording_seed_minutes', max: 300 },
+  { value: 'volc.bigasr.auc', label: 'Doubao 1.0', limit: 'recording_big_minutes', max: 300 },
+  { value: 'qwen-audio-3.1-asr-flash-filetrans', label: 'Qwen Audio 3.1 ASR Flash', limit: 'recording_qwen31_minutes', max: 720 },
+  { value: 'qwen-audio-3.0-asr-flash-filetrans', label: 'Qwen Audio 3.0 ASR Flash', limit: 'recording_qwen30_minutes', max: 720 },
+] as const
+
 const STRING_KEYS = [
+  'recording_public_url',
+  'recording_volc_api_key',
+  'recording_qwen_api_key',
   'audio_transcribe_provider',
   'deepseek_asr_base_url',
   'deepseek_asr_api_key',
@@ -40,17 +50,18 @@ const STRING_KEYS = [
   'volcano_asr_model_name',
 ] as const
 
-const BOOL_KEYS = ['volcano_asr_enable_itn', 'volcano_asr_enable_punc', 'volcano_asr_enable_ddc'] as const
+const BOOL_KEYS = ['recording_enabled', 'recording_speakers', 'volcano_asr_enable_itn', 'volcano_asr_enable_punc', 'volcano_asr_enable_ddc'] as const
 const PRICE_KEY = 'audio_transcribe_price_per_second'
 
 const BOOL_DEFAULTS: Record<string, boolean> = {
+  recording_speakers: true,
   volcano_asr_enable_itn: true,
   volcano_asr_enable_punc: true,
   volcano_asr_enable_ddc: false,
 }
 
 export default function AdminAudio() {
-  const { t } = useTranslation(['admin', 'common'])
+  const { t } = useTranslation(['admin', 'common', 'chat'])
   const [draft, setDraft] = useState<Record<string, unknown>>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -79,12 +90,32 @@ export default function AdminAudio() {
   const creditsPerUSD = readNumber('credits_per_usd')
   const priceInput = typeof draft[PRICE_KEY] === 'number' ? String(draft[PRICE_KEY]) : read(PRICE_KEY)
 
+  const recording = recordingModels.find((m) => m.value === read('recording_model')) ?? recordingModels[0]
+  const isQwen = recording.value.startsWith('qwen')
+  const keyField = isQwen ? 'recording_qwen_api_key' : 'recording_volc_api_key'
+  const region = read('recording_region') || 'cn-beijing'
+
   async function save() {
     setSaving(true)
     try {
       const patch: Record<string, unknown> = {}
       for (const k of STRING_KEYS) patch[k] = k === 'audio_transcribe_provider' ? provider : read(k)
       for (const k of BOOL_KEYS) patch[k] = readBool(k)
+      patch.recording_model = recording.value
+      patch.recording_region = region
+      for (const k of ['recording_public_url', 'recording_volc_api_key', 'recording_qwen_api_key']) patch[k] = read(k).trim()
+      if (readBool('recording_enabled') && (!/^https:\/\/[^/?#]+\/?$/.test(read('recording_public_url').trim()) || !read(keyField).trim())) {
+        toast.error(t('chat:recording.invalid'))
+        return
+      }
+      for (const model of recordingModels) {
+        const duration = Number(draft[model.limit] ?? model.max)
+        if (!Number.isInteger(duration) || duration < 1 || duration > model.max) {
+          toast.error(t('chat:recording.invalid') + ' ' + model.label)
+          return
+        }
+        patch[model.limit] = duration
+      }
       patch[PRICE_KEY] = pricePerSecond
       await adminApi.updateSettings(patch)
       toast.success(t('admin:audio.saved'))
@@ -310,6 +341,51 @@ export default function AdminAudio() {
                   </Link>
                 </p>
               ) : null}
+            </SettingsBlock>
+          </SettingsSection>
+
+          <SettingsSection title={t('chat:recording.title')} className="mb-0" bodyClassName="divide-y-0">
+            <SettingsBlock>
+              <label className="flex items-center justify-between gap-4 text-sm">
+                {t('chat:recording.enabled')}
+                <Switch checked={readBool('recording_enabled')} onCheckedChange={(v) => set('recording_enabled', v)} />
+              </label>
+            </SettingsBlock>
+            <SettingsBlock className="admin-form-grid">
+              <Field label={t('chat:recording.model')} htmlFor="rec-model">
+                <Select value={recording.value} onValueChange={(v) => set('recording_model', v)}>
+                  <SelectTrigger id="rec-model"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {recordingModels.map((model) => <SelectItem key={model.value} value={model.value}>{model.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label={t('chat:recording.limit')} htmlFor="rec-duration"
+                hint={t('chat:recording.hint', { minutes: recording.max, mb: isQwen ? 2048 : 512 })}>
+                <Input id="rec-duration" type="number" min={1} max={recording.max} step={1}
+                  value={String(draft[recording.limit] ?? recording.max)} onChange={(e) => set(recording.limit, e.target.value)} />
+              </Field>
+              <Field label={t('admin:audio.fields.apiKey')} htmlFor="rec-key">
+                <Input id="rec-key" key={keyField} type="password" autoComplete="off"
+                  value={read(keyField)} onChange={(e) => set(keyField, e.target.value)} />
+              </Field>
+              {isQwen && <Field label={t('chat:recording.region')} htmlFor="rec-region">
+                <Select value={region} onValueChange={(v) => set('recording_region', v)}>
+                  <SelectTrigger id="rec-region"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="cn-beijing">{t('chat:recording.beijing')}</SelectItem>
+                    <SelectItem value="ap-southeast-1">{t('chat:recording.singapore')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>}
+              <Field label={t('chat:recording.origin')} htmlFor="rec-origin" hint={t('chat:recording.originHint')}>
+                <Input id="rec-origin" type="url" placeholder="https://chat.example.com"
+                  value={read('recording_public_url')} onChange={(e) => set('recording_public_url', e.target.value)} />
+              </Field>
+              {recording.limit !== 'recording_qwen30_minutes' &&
+                <Field label={t('chat:recording.speakers')} htmlFor="rec-speakers" hint={isQwen ? t('chat:recording.recommend') : undefined}>
+                  <Switch id="rec-speakers" checked={readBool('recording_speakers')} onCheckedChange={(v) => set('recording_speakers', v)} />
+                </Field>}
             </SettingsBlock>
           </SettingsSection>
 

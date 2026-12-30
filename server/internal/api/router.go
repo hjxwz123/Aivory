@@ -203,6 +203,9 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("GET", "/api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})
+	for _, method := range []string{"GET", "HEAD"} {
+		mux.handle(method, "/api/public/recordings/:id/:name", rateLimitedIP(d, "recording_source", rlSharedAssetsMax, rlSharedAssetsWindow, wrap(d, recordingSourceHandler)))
+	}
 	mux.handle("GET", "/api/public/signup-open", wrap(d, signupOpenHandler))
 	// Slider-puzzle captcha for registration. GET issues a challenge; POST /verify
 	// checks a solution and returns a single-use pass token (immediate feedback).
@@ -528,6 +531,9 @@ func NewRouter(d Deps) http.Handler {
 	mux.handle("POST", "/api/shared/:token/clone", requireAuth(d, cloneSharedConversationHandler))
 
 	mux.handle("POST", "/api/files", requireAuth(d, requireCapabilityHandler(errFileUploadGroupPermission, func(p store.UserGroupPermissions) bool { return p.AllowFileUpload }, uploadFileHandler)))
+	mux.handle("DELETE", "/api/conversations/:id/uploads/:uploadId", requireAuth(d, cancelChatUploadHandler))
+	mux.handle("GET", "/api/files/:id/recording", requireAuth(d, getRecordingHandler))
+	mux.handle("POST", "/api/files/:id/recording/cancel", requireAuth(d, cancelRecordingHandler))
 	mux.handle("GET", "/api/files/:id", requireAuth(d, downloadFileHandler))
 	mux.handle("GET", "/api/documents/:id/content", requireAuth(d, documentContentHandler))
 	// User files page (§ user files page): inventory, meter, delete, preview.

@@ -30,7 +30,9 @@ type AdminFile struct {
 	// Only files rows have one, and the shared inventory query does not select it;
 	// the user-facing inventory fills it in separately (see FileRelPathsByID) so a
 	// picked folder renders as one row instead of a pile of files.
-	RelPath string `json:"rel_path,omitempty"`
+	RecordingStatus    string `json:"recording_status,omitempty"`
+	RecordingCancelled bool   `json:"recording_cancelled,omitempty"`
+	RelPath            string `json:"rel_path,omitempty"`
 	// BillingUserID is the quota principal. For committed workspace content it
 	// is the canonical workspace owner, which can differ from UserID (the
 	// uploader or container creator shown in the admin attribution columns).
@@ -68,8 +70,11 @@ SELECT f.id AS id, 'file' AS source, CASE WHEN f.kind='web' THEN 'artifact' ELSE
        CASE
          WHEN f.conversation_id IS NULL OR COALESCE(fc.workspace_id,'')='' OR f.draft=1 THEN f.user_id
          ELSE COALESCE(fw.owner_id, f.user_id)
-       END AS billing_user_id
+       END AS billing_user_id,
+       COALESCE(rd.status,'') AS recording_status, COALESCE(rd.error,'')='recording_cancelled' AS recording_cancelled
   FROM files f
+  LEFT JOIN recording_jobs rj ON rj.file_id=f.id
+  LEFT JOIN documents rd ON rd.id=rj.document_id
   LEFT JOIN users u ON u.id = f.user_id
   LEFT JOIN conversations fc ON fc.id=f.conversation_id
   LEFT JOIN workspaces fw ON fw.id=fc.workspace_id
@@ -83,7 +88,7 @@ SELECT d.id, 'document',
          WHEN COALESCE(k.workspace_id, c.workspace_id, '')<>''
          THEN COALESCE(dw.owner_id, k.user_id, c.user_id, '')
          ELSE COALESCE(k.user_id, c.user_id, '')
-       END
+       END, '', FALSE
   FROM documents d
   LEFT JOIN knowledge_bases k ON k.id = d.kb_id
   LEFT JOIN conversations c ON c.id = d.conversation_id
@@ -249,7 +254,7 @@ func ListAdminFiles(ctx context.Context, db *sql.DB, filter AdminFileFilter, lim
 		var a AdminFile
 		if err := rows.Scan(&a.ID, &a.Source, &a.Origin, &a.UserID, &a.UserEmail, &a.UserName,
 			&a.Filename, &a.MimeType, &a.SizeBytes, &a.CreatedAt,
-			&a.ConversationID, &a.KBID, &a.KBName, &a.BillingUserID); err != nil {
+			&a.ConversationID, &a.KBID, &a.KBName, &a.BillingUserID, &a.RecordingStatus, &a.RecordingCancelled); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -279,6 +284,9 @@ func AdminDeleteFile(ctx context.Context, db *sql.DB, id string) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM documents WHERE id IN (SELECT document_id FROM recording_jobs WHERE file_id=?)`, id); err != nil {
 		return err
 	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM files WHERE id=?`, id)

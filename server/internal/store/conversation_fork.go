@@ -95,7 +95,11 @@ func ForkMessagePathWithResources(ctx context.Context, db *sql.DB, sourceID, tar
 		}
 		id := forkString(row["id"])
 		docIDs = append(docIDs, id)
-		remap[id] = genID("doc")
+		if IsRecordingDocument(id) {
+			remap[id] = genID("rec")
+		} else {
+			remap[id] = genID("doc")
+		}
 	}
 	for _, row := range artifactRows {
 		remap[forkString(row["id"])] = genID("art")
@@ -182,6 +186,20 @@ func ForkMessagePathWithResources(ctx context.Context, db *sql.DB, sourceID, tar
 			if _, err := tx.ExecContext(ctx, `INSERT INTO `+group.table+`(`+group.columns+`) VALUES (`+idPlaceholders(len(columns))+`)`, values...); err != nil {
 				return nil, err
 			}
+		}
+	}
+	// Copy the finished text, never an active upstream task or its download ticket.
+	for _, id := range docIDs {
+		if !IsRecordingDocument(id) {
+			continue
+		}
+		var fileID string
+		if err := tx.QueryRowContext(ctx, `SELECT file_id FROM recording_jobs WHERE document_id=?`, id).Scan(&fileID); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO recording_jobs(file_id,document_id,duration_ms,model,region,speakers,source_format,transcript)
+          SELECT ?,?,duration_ms,model,region,speakers,source_format,transcript FROM recording_jobs WHERE document_id=?`, remap[fileID], remap[id], id); err != nil {
+			return nil, err
 		}
 	}
 	// SQLite vectors have relational ownership and can be copied in the same

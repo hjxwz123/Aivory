@@ -117,13 +117,18 @@ func applyImageFamily(exts map[string]bool) {
 // (falls back to default), the empty string (uses default — see policy note
 // in the struct comment).
 func loadUploadPolicy(d Deps) uploadPolicy {
+	return uploadPolicyForScope(d, false)
+}
+
+func uploadPolicyForScope(d Deps, recordings bool) uploadPolicy {
 	raw, err := store.GetSetting(d.DB, "upload_allowed_extensions")
 	var configured string
 	if err == nil {
 		_ = json.Unmarshal(raw, &configured)
 	}
 	exts := parseExtensionList(configured)
-	if len(exts) == 0 {
+	useDefault := len(exts) == 0
+	if useDefault {
 		exts = make(map[string]bool, len(defaultUploadExtensions))
 		for _, e := range defaultUploadExtensions {
 			exts[e] = true
@@ -136,6 +141,13 @@ func loadUploadPolicy(d Deps) uploadPolicy {
 	// If images are allowed at all, keep the safe-image family whole (allowed
 	// png but not jpg is a typo, not a policy).
 	applyImageFamily(exts)
+	for ext := range recordingTypes {
+		if !recordings {
+			delete(exts, ext)
+		} else if useDefault {
+			exts[ext] = true
+		}
+	}
 	return uploadPolicy{AllowedExt: exts}
 }
 
@@ -325,10 +337,14 @@ func sortStrings(a []string) {
 // We also surface the byte cap so the frontend can warn the user about a
 // too-large file before the multipart upload begins.
 func meUploadPolicyHandler(d Deps, w http.ResponseWriter, _ *http.Request) {
-	p := loadUploadPolicy(d)
+	_, minutes, limit, enabled := recordingConfig(d)
+	p := uploadPolicyForScope(d, enabled)
 	writeJSON(w, 200, map[string]any{
-		"allowed_extensions": p.AllowedExtensionsSlice(),
-		"max_upload_bytes":   d.Config.MaxUploadBytes,
+		"allowed_extensions":    p.AllowedExtensionsSlice(),
+		"max_upload_bytes":      d.Config.MaxUploadBytes,
+		"recording_enabled":     enabled,
+		"max_recording_minutes": minutes,
+		"max_recording_bytes":   limit,
 		// §4.6-A per-kind caps (admin-tunable). The composer rejects an oversize
 		// file up front using these instead of the single env ceiling.
 		"max_image_bytes": uploadLimitBytes(d, "image"),

@@ -1,3 +1,4 @@
+import { RecordingDialog } from '@/components/chat/recording-dialog'
 import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useOpenSettings } from '@/hooks/use-open-settings'
@@ -450,6 +451,7 @@ function AppContent() {
         <CommandMenu />
         <SetPasswordGate />
         <WelcomeCard />
+        <RecordingDialog />
         <Toaster />
       </AuthGate>
     </TooltipProvider>

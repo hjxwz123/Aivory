@@ -209,6 +209,7 @@ func main() {
 	resourceCleanupCtx, stopResourceCleanup := context.WithCancel(context.Background())
 	defer stopResourceCleanup()
 	go api.RunPendingResourceCleanup(resourceCleanupCtx, apiDeps)
+	go api.RunRecordingWorker(resourceCleanupCtx, apiDeps)
 
 	srv := &http.Server{
 		Addr:              cfg.Listen,

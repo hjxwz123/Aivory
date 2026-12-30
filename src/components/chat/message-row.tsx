@@ -92,6 +92,8 @@ import { isEmptyStoppedMessage, messageHasActions } from '@/lib/message-state'
 import { documentCitationContentUrl } from '@/lib/citations'
 import { artifactBackendKind } from '@/lib/artifact-preview-kind'
 import { userCan } from '@/lib/user-permissions'
+import { isRecordingFile } from '@/lib/recording'
+import { openRecording } from '@/store/recordings'
 import { attachmentKindLabel, attachmentTileClass, fileIconFor } from '@/lib/file-icon'
 import {
   feedbackCommentLength,
@@ -1003,8 +1005,9 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, editImages, o
                         <button
                           key={attachment.id}
                           type="button"
-                          onClick={() =>
-                            useArtifactPanel.getState().openArtifact({
+                          onClick={() => isRecordingFile(attachment.name) && attachment.documentId?.startsWith('rec_')
+                            ? openRecording(attachment.id, attachment.name)
+                            : useArtifactPanel.getState().openArtifact({
                               type: 'file',
                               attachmentId: attachment.id,
                               name: attachment.name,
@@ -1030,7 +1033,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, editImages, o
                               {attachment.name}
                             </span>
                             <span className="truncate text-[0.75rem] leading-tight text-[var(--color-fg-subtle)]">
-                              {attachmentKindLabel(attachment)}
+                              {attachment.documentId?.startsWith('rec_') ? t('recording.ready') : attachmentKindLabel(attachment)}
                             </span>
                           </span>
                         </button>

@@ -1,3 +1,4 @@
+import { randomUUID } from '@/lib/random-uuid'
 import { create } from 'zustand'
 import { conversationsApi } from '@/api/endpoints'
 import { apiUpload } from '@/api/client'
@@ -20,6 +21,7 @@ interface ConversationFilesStore {
   conversationId: string | null
   files: ApiConversationFile[]
   loading: boolean
+  cancelUpload?: () => void
   uploading: boolean
   uploadJob: { name: string; progress: number; phase: 'uploading' | 'processing' } | null
   openDrawer: (conversationId: string) => void
@@ -69,6 +71,8 @@ export const useConversationFiles = create<ConversationFilesStore>((set, get) =>
     if (!convId) return
     const list = Array.from(files)
     if (!list.length) return
+    if (get().uploading) return
+    let cancelled = false
     set({ uploading: true })
     try {
       for (const file of list) {
@@ -77,18 +81,27 @@ export const useConversationFiles = create<ConversationFilesStore>((set, get) =>
         form.append('file', file)
         // Mirror the composer: anything that isn't an image is ingested as a
         // conversation-scoped RAG document so the model can read it.
-        const qs = new URLSearchParams({ conversation_id: convId, rag: '1' })
+        const uploadId = randomUUID()
+        const controller = new AbortController()
+        set({ cancelUpload: () => {
+          cancelled = true
+          controller.abort()
+          void conversationsApi.cancelUpload(convId, uploadId).catch(() => {})
+        } })
+        const qs = new URLSearchParams({ conversation_id: convId, rag: '1', upload_id: uploadId })
         await apiUpload(`/files?${qs.toString()}`, form, {
+          signal: controller.signal,
           onProgress: (progress) => {
             if (typeof progress.percent !== 'number') return
             set({ uploadJob: { name: file.name, progress: progress.percent, phase: 'uploading' } })
           },
         })
-        set({ uploadJob: { name: file.name, progress: 100, phase: 'processing' } })
+        if (cancelled) throw new DOMException('Aborted', 'AbortError')
+        set({ cancelUpload: undefined, uploadJob: { name: file.name, progress: 100, phase: 'processing' } })
       }
-      await get().load(convId)
     } finally {
-      set({ uploading: false, uploadJob: null })
+      set({ uploading: false, uploadJob: null, cancelUpload: undefined })
+      if (get().conversationId === convId) await get().load(convId)
     }
   },
 
@@ -111,5 +124,5 @@ export const useConversationFiles = create<ConversationFilesStore>((set, get) =>
 useAuth.subscribe((state, previous) => {
   if (state.user?.id === previous.user?.id) return
   useConversationFiles.setState({ open: false, conversationId: null, files: [],
-    loading: false, uploading: false, uploadJob: null })
+    loading: false, uploading: false, uploadJob: null, cancelUpload: undefined })
 })

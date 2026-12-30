@@ -670,6 +670,7 @@ type WorkspaceKnowledgeBaseMemberPermission struct {
 
 // Document — §5 documents row. status: pending|parsing|embedding|ready|failed.
 type Document struct {
+	SourceFileID   string `json:"-"` // Prevent a late document insert after upload cancellation.
 	ID             string `json:"id"`
 	KBID           string `json:"kb_id"`
 	ConversationID string `json:"conversation_id"`

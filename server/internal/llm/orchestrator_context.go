@@ -446,7 +446,7 @@ func (o *Orchestrator) resolveAttachments(ctx context.Context, userID, convID st
 func attachedFileNote(f *store.File, isPDF bool) string {
 	kind := strings.ToLower(strings.TrimSpace(f.Kind))
 	switch {
-	case isPDF || kind == "pdf" || kind == "text" || kind == "doc" || kind == "code":
+	case isPDF || kind == "audio" || kind == "pdf" || kind == "text" || kind == "doc" || kind == "code":
 		label := "Attached file"
 		if isPDF {
 			label = "PDF attachment"

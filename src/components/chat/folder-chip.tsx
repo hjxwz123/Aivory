@@ -15,7 +15,7 @@ export interface FolderChipMember {
   relPath?: string
   uploading?: boolean
   uploadProgress?: number
-  ingest?: 'parsing' | 'embedding' | 'ready' | 'failed'
+  ingest?: 'transcribing' | 'parsing' | 'embedding' | 'ready' | 'failed'
 }
 
 interface FolderChipProps {
@@ -28,7 +28,7 @@ interface FolderChipProps {
 }
 
 function statusOf(member: FolderChipMember) {
-  const busy = member.uploading || member.ingest === 'parsing' || member.ingest === 'embedding'
+  const busy = member.uploading || member.ingest === 'transcribing' || member.ingest === 'parsing' || member.ingest === 'embedding'
   return { busy, failed: member.ingest === 'failed' }
 }
 

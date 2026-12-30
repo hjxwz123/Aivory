@@ -1462,7 +1462,7 @@ export interface ApiDocument {
   filename: string
   mime_type: string
   size_bytes: number
-  status: 'pending' | 'parsing' | 'embedding' | 'ready' | 'failed'
+  status: 'transcribing' | 'pending' | 'parsing' | 'embedding' | 'ready' | 'failed'
   error: string
   /** Stable machine code derived from the ingest error before the raw
    *  diagnostics are blanked (see DOCUMENT_PARSER_NOT_CONFIGURED). */
@@ -2042,7 +2042,19 @@ export interface ApiMemory {
 // One row of the admin file inventory (§ admin files): the union of the files
 // table (conversation attachments) and documents (KB docs). A conversation
 // document sharing its storage path with a files row is folded into that row.
+export interface ApiRecording {
+  conversation_id: string
+  document_id: string
+  duration_ms: number
+  status: ApiDocument['status']
+  error_code?: string
+  text?: string
+  can_manage: boolean
+}
+
 export interface ApiAdminFile {
+  recording_status?: ApiDocument['status']
+  recording_cancelled?: boolean
   id: string
   source: 'file' | 'document'
   /** `artifact`: a file an Artifact published (Artifacts/<title>/…). */

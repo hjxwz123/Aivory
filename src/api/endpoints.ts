@@ -21,6 +21,7 @@ import type {
   ApiAdminOnboarding,
   ApiAdminUserFeedbackPage,
   ApiAdminFile,
+  ApiRecording,
   ApiAdminGeneratedImagePage,
   ApiAdminGeneratedImageResource,
   ApiAdminConversationSharePage,
@@ -1054,6 +1055,14 @@ export const conversationsApi = {
     api<ApiConversationFile[]>(`/conversations/${encodeURIComponent(id)}/files`),
   listDraftFiles: (id: string) =>
     api<ApiConversationFile[]>(`/conversations/${encodeURIComponent(id)}/files?draft=1`),
+  cancelUpload: (id: string, uploadId: string) =>
+    api<void>(`/conversations/${encodeURIComponent(id)}/uploads/${encodeURIComponent(uploadId)}`, { method: 'DELETE' }),
+  recording: (fileId: string, options: ReadOptions = {}) =>
+    api<ApiRecording>(`/files/${encodeURIComponent(fileId)}/recording`, options),
+  cancelRecording: (fileId: string) =>
+    api<{ ok: true }>(`/files/${encodeURIComponent(fileId)}/recording/cancel`, { method: 'POST' }),
+  recordingAudio: (id: string, signal: AbortSignal) =>
+    api<Blob>(`/files/${encodeURIComponent(id)}`, { responseType: 'blob', signal }),
   removeFile: (id: string, fileId: string) =>
     api<{ ok: true }>(`/conversations/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`, {
       method: 'DELETE',

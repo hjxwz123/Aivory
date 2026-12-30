@@ -13,7 +13,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
 
 interface Attachment {
   id: string; documentId: string; uploadScopeId: string
-  ingest: 'parsing' | 'embedding' | 'ready' | 'failed'
+  ingest: 'transcribing' | 'parsing' | 'embedding' | 'ready' | 'failed'
   ingestRetrying?: boolean
 }
 let root: Root | null
@@ -63,6 +63,31 @@ describe('conversation attachment progress', () => {
     })
     expect(state().every((a) => a.ingest === 'ready')).toBe(true)
     await advance(60_000)
+    expect(mocks.listDocs).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores an active recording, continues through TXT indexing and stops at ready', async () => {
+    const initial = [{ ...attachment('1'), ingest: 'transcribing' as const }]
+    mocks.listDocs.mockResolvedValueOnce([{ id: 'doc-1', status: 'transcribing' }])
+      .mockResolvedValueOnce([{ id: 'doc-1', status: 'pending' }])
+      .mockResolvedValueOnce([{ id: 'doc-1', status: 'ready' }])
+    act(() => root!.render(createElement(Probe, { initial })))
+    for (const expected of ['transcribing', 'parsing', 'ready']) {
+      await advance(1200)
+      expect(state()[0].ingest).toBe(expected)
+    }
+    await advance(60_000)
+    expect(mocks.listDocs).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps a cancelled recording available for retry without a failure toast', async () => {
+    const initial = [{ ...attachment('1'), ingest: 'transcribing' as const }]
+    mocks.listDocs.mockResolvedValue([{ id: 'doc-1', status: 'failed', error_code: 'recording_cancelled' }])
+    act(() => root!.render(createElement(Probe, { initial })))
+    await advance(1200)
+    await advance(60_000)
+    expect(state()[0]).toMatchObject({ id: '1', ingest: 'failed', ingestErrorCode: 'recording_cancelled' })
+    expect(mocks.error).not.toHaveBeenCalled()
     expect(mocks.listDocs).toHaveBeenCalledTimes(1)
   })
 

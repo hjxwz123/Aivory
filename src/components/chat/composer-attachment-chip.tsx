@@ -4,6 +4,8 @@ import type { Attachment } from '@/types/chat'
 import { ProgressRing } from '@/components/ui/progress-ring'
 import { DOCUMENT_PARSER_NOT_CONFIGURED } from '@/lib/document-errors'
 import { attachmentKindLabel, attachmentTileClass, fileIconFor } from '@/lib/file-icon'
+import { isRecordingFile, recordingStatus } from '@/lib/recording'
+import { openRecording } from '@/store/recordings'
 import { cn } from '@/lib/utils'
 
 /**
@@ -21,7 +23,7 @@ export interface AttachmentChipAttachment {
   previewUrl?: string
   uploading?: boolean
   uploadProgress?: number
-  ingest?: 'parsing' | 'embedding' | 'ready' | 'failed'
+  ingest?: 'transcribing' | 'parsing' | 'embedding' | 'ready' | 'failed'
   ingestErrorCode?: string
   /** Conversation scope + document id, needed to retry a failed ingest. */
   uploadScopeId?: string
@@ -33,6 +35,7 @@ interface AttachmentChipProps {
   /** >4 attachments: chips stop shrinking and the rail scrolls instead. */
   manyAttachments: boolean
   onRemove: (id: string) => void
+  onCancelRecognition?: (id: string) => void
   onRetryIngest: (attachment: AttachmentChipAttachment) => void
 }
 
@@ -48,9 +51,12 @@ export function AttachmentChip({
   manyAttachments,
   onRemove,
   onRetryIngest,
+  onCancelRecognition,
 }: AttachmentChipProps) {
   const { t } = useTranslation('chat')
-  const busy = a.uploading || a.ingest === 'parsing' || a.ingest === 'embedding'
+  const audio = isRecordingFile(a.name)
+  const recognizing = a.ingest === 'transcribing'
+  const busy = a.uploading || recognizing || a.ingest === 'parsing' || a.ingest === 'embedding'
   const failed = a.ingest === 'failed'
   const uploadPercent = Math.max(0, Math.min(100, Math.round(a.uploadProgress ?? 0)))
   // Browser progress hits 100% when the bytes are handed to the socket, but the
@@ -59,14 +65,14 @@ export function AttachmentChip({
   // so a parked 100% doesn't read as frozen.
   const serverProcessing = a.uploading && uploadPercent >= 100
   const status = serverProcessing
-    ? t('composer.processing', { defaultValue: 'Processing…' })
+    ? audio ? t('recording.checking') : t('composer.processing', { defaultValue: 'Processing…' })
     : a.uploading
       ? t('composer.uploadingPercent', { defaultValue: 'Uploading {{percent}}%', percent: uploadPercent })
       : a.ingest === 'embedding'
         ? t('composer.indexing')
         : a.ingest === 'parsing'
           ? t('composer.parsing')
-          : attachmentKindLabel(a)
+          : audio ? recordingStatus(t, a.ingest) : attachmentKindLabel(a)
 
   if (a.kind === 'image' && a.previewUrl) {
     return (
@@ -94,7 +100,7 @@ export function AttachmentChip({
         ) : null}
         <button
           type="button"
-          aria-label={t('composer.removeAttachment', { defaultValue: 'Remove {{name}}', name: a.name })}
+          aria-label={a.uploading ? t('recording.cancelUpload') : t('composer.removeAttachment', { defaultValue: 'Remove {{name}}', name: a.name })}
           onClick={() => onRemove(a.id)}
           className="absolute -right-1.5 -top-1.5 inline-flex size-5 items-center justify-center rounded-full bg-[var(--color-fg)] text-[var(--color-fg-inverted)] shadow-[var(--shadow-sm)] interactive hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
         >
@@ -109,6 +115,7 @@ export function AttachmentChip({
     <span
       className={cn(
         'group/att relative flex h-14 items-center gap-2.5 rounded-[10px] border bg-[var(--color-surface-raised)] py-2 pl-2.5 pr-8 shadow-[var(--shadow-xs)]',
+        recognizing && onCancelRecognition && 'pr-2.5',
         manyAttachments
           ? // >4 chips: stop shrinking. Fixed width targets ~4.5 chips per row
             // (half chip visible = "there's more" affordance), floored so names
@@ -138,9 +145,12 @@ export function AttachmentChip({
         )}
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5 text-left">
-        <span className="truncate text-[0.8125rem] font-semibold leading-tight text-[var(--color-fg)]">
-          {a.name}
-        </span>
+        {audio && a.documentId ? (
+          <button type="button" title={t('recording.preview')} onClick={() => openRecording(a.id, a.name)}
+            className="truncate text-left text-[0.8125rem] font-semibold leading-tight text-[var(--color-fg)] hover:underline">
+            {a.name}
+          </button>
+        ) : <span className="truncate text-[0.8125rem] font-semibold leading-tight text-[var(--color-fg)]">{a.name}</span>}
         <span
           className={cn(
             'min-w-0 text-[0.75rem] leading-tight',
@@ -155,7 +165,7 @@ export function AttachmentChip({
           {failed ? (
             <span className="flex min-w-0 items-center gap-1">
               <span className="truncate">
-                {a.ingestErrorCode === DOCUMENT_PARSER_NOT_CONFIGURED
+                {audio ? recordingStatus(t, a.ingest, a.ingestErrorCode) : a.ingestErrorCode === DOCUMENT_PARSER_NOT_CONFIGURED
                   ? t('composer.parserNotConfigured', { defaultValue: 'Document parsing isn\'t configured. Ask your admin to enable it, then' })
                   : t('composer.ingestFailedAction', { defaultValue: 'Parsing failed. Remove it or' })}
               </span>
@@ -167,22 +177,26 @@ export function AttachmentChip({
                 }}
                 className="shrink-0 font-semibold underline underline-offset-2 hover:text-[var(--color-danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
               >
-                {t('composer.retry', { defaultValue: 'Retry' })}
+                {audio ? t('recording.retry') : t('composer.retry', { defaultValue: 'Retry' })}
               </button>
             </span>
-          ) : (
-            status
-          )}
+          ) : recognizing && onCancelRecognition ? (
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate" title={status}>{status}</span>
+              <button type="button" className="shrink-0 font-semibold underline underline-offset-2"
+                onClick={() => onCancelRecognition(a.id)}>{t('recording.cancel')}</button>
+            </span>
+          ) : status}
         </span>
       </span>
-      <button
+      {!(recognizing && onCancelRecognition) && <button
         type="button"
-        aria-label={t('composer.removeAttachment', { defaultValue: 'Remove {{name}}', name: a.name })}
+        aria-label={a.uploading ? t('recording.cancelUpload') : t('composer.removeAttachment', { defaultValue: 'Remove {{name}}', name: a.name })}
         onClick={() => onRemove(a.id)}
         className="absolute right-1.5 top-1.5 inline-flex size-5 items-center justify-center rounded-full bg-[var(--color-fg)] text-[var(--color-fg-inverted)] shadow-[var(--shadow-xs)] interactive hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]"
       >
         <X size={13} aria-hidden />
-      </button>
+      </button>}
     </span>
   )
 }

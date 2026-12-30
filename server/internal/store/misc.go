@@ -30,6 +30,11 @@ var (
 
 // CreateFile inserts a file metadata row.
 func CreateFile(ctx context.Context, db *sql.DB, f File) (*File, error) {
+	return CreateChatFile(ctx, db, f, "", nil)
+}
+
+// CreateChatFile commits the source, optional upload receipt and recording job together.
+func CreateChatFile(ctx context.Context, db *sql.DB, f File, uploadID string, recording *RecordingSpec) (*File, error) {
 	if f.ID == "" {
 		f.ID = genID("f")
 	}
@@ -146,6 +151,20 @@ func CreateFile(ctx context.Context, db *sql.DB, f File) (*File, error) {
 	}
 	created.ConversationID = conversationID.String
 	created.Draft = draft != 0
+	if uploadID != "" {
+		res, err := tx.ExecContext(ctx, `INSERT INTO chat_upload_attempts(user_id,upload_id,conversation_id,file_id,draft,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,upload_id) DO NOTHING`, f.UserID, uploadID, f.ConversationID, f.ID, draft, now)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return nil, ErrUploadCancelled
+		}
+	}
+	if recording != nil {
+		if err := createRecording(ctx, tx, &created, *recording); err != nil {
+			return nil, err
+		}
+	}
 	if err := commitStorageRecord(ctx, db, tx, "files", f.ID, f.StoragePath); err != nil {
 		return nil, err
 	}
@@ -634,6 +653,12 @@ func DeleteConversationFileAndDocuments(ctx context.Context, db *sql.DB, fileID,
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
+		return err
+	}
+	// Resolve the bound document inside the transaction, even if the caller
+	// has no list of document IDs. Deleting the file cascades to the job.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM documents WHERE conversation_id=? AND id IN
+  (SELECT document_id FROM recording_jobs WHERE file_id=?)`, convID, fileID); err != nil {
 		return err
 	}
 	args := []any{fileID, convID, userID, userID}

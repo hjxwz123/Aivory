@@ -171,6 +171,9 @@ func deleteMyFilesHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 			cleanupStoragePaths(r.Context(), d, storagePaths, "user delete file "+id)
 			deleted++
 		case "document":
+			if store.IsRecordingDocument(id) {
+				continue
+			}
 			doc, err := store.GetDocumentForUser(r.Context(), d.DB, id, u.ID)
 			if err != nil {
 				continue
@@ -219,6 +222,10 @@ func myFileContentHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		}
 		serveStoredFile(d, w, f)
 	case "document":
+		if store.IsRecordingDocument(id) {
+			writeError(w, 404, errNotFound)
+			return
+		}
 		doc, err := store.GetDocumentForUser(r.Context(), d.DB, id, u.ID)
 		if err != nil {
 			writeError(w, 404, errNotFound)

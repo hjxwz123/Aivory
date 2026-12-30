@@ -90,6 +90,9 @@ func deleteFilesAdmin(d Deps, w http.ResponseWriter, r *http.Request) {
 			}
 			docIDs := make([]string, 0, len(docs))
 			for _, doc := range docs {
+				if store.IsRecordingDocument(doc.ID) && doc.ConversationID != f.ConversationID {
+					continue
+				}
 				docIDs = append(docIDs, doc.ID)
 				storagePaths = append(storagePaths, doc.StoragePath)
 			}
@@ -114,6 +117,9 @@ func deleteFilesAdmin(d Deps, w http.ResponseWriter, r *http.Request) {
 			cleanupStoragePaths(r.Context(), d, storagePaths, "admin delete file "+id)
 			deleted++
 		case "document":
+			if store.IsRecordingDocument(id) {
+				continue
+			}
 			doc, err := store.GetDocument(r.Context(), d.DB, id)
 			if err != nil {
 				continue
@@ -159,6 +165,10 @@ func adminFileContentHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 		}
 		serveStoredFile(d, w, f)
 	case "document":
+		if store.IsRecordingDocument(id) {
+			writeError(w, 404, errNotFound)
+			return
+		}
 		doc, err := store.GetDocument(r.Context(), d.DB, id)
 		if err != nil {
 			writeError(w, 404, errNotFound)

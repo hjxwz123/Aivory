@@ -1,5 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { conversationsApi } from '@/api/endpoints'
+import { recordingError } from '@/lib/recording'
 import { DOCUMENT_PARSER_NOT_CONFIGURED } from '@/lib/document-errors'
 import { envNum } from '@/lib/env-config'
 import { toast } from '@/hooks/use-toast'
@@ -10,7 +11,7 @@ interface IngestAttachment {
   id: string
   uploadScopeId?: string
   documentId?: string
-  ingest?: 'parsing' | 'embedding' | 'ready' | 'failed'
+  ingest?: 'transcribing' | 'parsing' | 'embedding' | 'ready' | 'failed'
   ingestErrorCode?: string
   ingestRetrying?: boolean
 }
@@ -27,7 +28,7 @@ export function useAttachmentIngest<T extends IngestAttachment>(
   const missing = useRef(new Map<string, number>())
   const latest = useRef(attachments)
   const pending = attachments.filter((a) => a.uploadScopeId && a.documentId && !a.ingestRetrying &&
-    (a.ingest === 'parsing' || a.ingest === 'embedding'))
+    (a.ingest === 'transcribing' || a.ingest === 'parsing' || a.ingest === 'embedding'))
   useEffect(() => {
     latest.current = attachments
     const ids = new Set(pending.map((a) => a.id))
@@ -46,7 +47,7 @@ export function useAttachmentIngest<T extends IngestAttachment>(
         const byId = new Map(docs.map((doc) => [doc.id, doc]))
         for (const target of targets) {
           if (!latest.current.some((a) => a.id === target.id && a.documentId === target.documentId && !a.ingestRetrying &&
-            (a.ingest === 'parsing' || a.ingest === 'embedding'))) continue
+            (a.ingest === 'transcribing' || a.ingest === 'parsing' || a.ingest === 'embedding'))) continue
           const doc = byId.get(target.documentId!)
           if (!doc) {
             const attempts = (missing.current.get(target.id) ?? 0) + 1
@@ -58,7 +59,7 @@ export function useAttachmentIngest<T extends IngestAttachment>(
           }
           missing.current.delete(target.id)
           updates.set(target.id, {
-            ingest: doc.status === 'ready' || doc.status === 'failed' ? doc.status :
+            ingest: doc.status === 'transcribing' || doc.status === 'ready' || doc.status === 'failed' ? doc.status :
               doc.status === 'embedding' ? 'embedding' : 'parsing',
             ingestErrorCode: doc.error_code,
           })
@@ -76,10 +77,17 @@ export function useAttachmentIngest<T extends IngestAttachment>(
       return current.map((a) => {
         const update = updates.get(a.id)
         // Removed, retried or completed attachments cannot be restored by an old reply.
-        return update && !a.ingestRetrying && (a.ingest === 'parsing' || a.ingest === 'embedding') ? { ...a, ...update } : a
+        return update && !a.ingestRetrying && (a.ingest === 'transcribing' || a.ingest === 'parsing' || a.ingest === 'embedding') ? { ...a, ...update } : a
       })
     })
     for (const id of failures) {
+      const code = updates.get(id)?.ingestErrorCode
+      if (code === 'recording_cancelled') continue
+      const message = recordingError(t, code)
+      if (message) {
+        toast.error(message)
+        continue
+      }
       const parserMissing = updates.get(id)?.ingestErrorCode === DOCUMENT_PARSER_NOT_CONFIGURED
       toast.error(parserMissing
         ? t('composer.parserNotConfiguredToast', { defaultValue: 'Document parsing (OCR) is not configured on this server' })
