@@ -90,6 +90,8 @@
 }
 
 .conversation-image-document [data-generative-table],
+.conversation-image-document [data-generative-chart] .overflow-y-auto,
+.conversation-image-document [data-generative-heatmap] .overflow-auto,
 .conversation-image-document .gui-markup-table,
 .conversation-image-document .overflow-x-auto,
 .conversation-image-document .max-h-\[480px\] {
@@ -181,8 +183,14 @@
 
 .conversation-share-content ol {
   list-style: decimal;
-  padding-left: 24px;
+  padding-left: 2em;
   margin: 12px 0;
+}
+
+/* Keep long list numbers inside the captured viewport. */
+.conversation-share-content ol:has(> li:nth-child(100)),
+.conversation-share-content ol[start] {
+  padding-left: 3.5em;
 }
 
 .conversation-share-content blockquote {
@@ -222,7 +230,7 @@
   font-weight: 600;
 }
 
-.conversation-share-content img {
+.conversation-share-content img:not(:where([data-generative-ui] img)) {
   display: block;
   height: auto;
   margin: 12px 0;

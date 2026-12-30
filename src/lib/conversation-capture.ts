@@ -40,10 +40,10 @@ export async function boundedResource<T>(work: (signal: AbortSignal) => Promise<
 /** Per-export resource cache never survives an account/workspace boundary. */
 export async function embedConversationImages(root: HTMLElement, failedLabel: string, signal?: AbortSignal): Promise<void> {
   const cache = new Map<string, Promise<string>>()
-  const images = Array.from(root.querySelectorAll('img'))
-  async function load(image: HTMLImageElement) {
+  const images = Array.from(root.querySelectorAll<HTMLImageElement | SVGImageElement>('img, svg image[href]:not([href^="#"])'))
+  async function load(image: HTMLImageElement | SVGImageElement) {
     try {
-      const url = new URL(image.src, window.location.href)
+      const url = new URL(image instanceof HTMLImageElement ? image.src : image.getAttribute('href')!, window.location.href)
       let resource = cache.get(url.href)
       if (!resource) {
         resource = boundedResource(async currentSignal => {
@@ -61,11 +61,21 @@ export async function embedConversationImages(root: HTMLElement, failedLabel: st
         }, signal)
         cache.set(url.href, resource)
       }
-      image.src = await resource
+      const src = await resource
+      if (!(image instanceof HTMLImageElement)) {
+        image.setAttribute('href', src)
+        return
+      }
+      image.src = src
       image.removeAttribute('srcset'); image.loading = 'eager'
       await boundedResource(() => image.decode(), signal)
     } catch (error) {
       if (signal?.aborted) throw error
+      if (!(image instanceof HTMLImageElement)) {
+        // Leave the rest of the SVG intact when one referenced bitmap is unavailable.
+        image.remove()
+        return
+      }
       const note = document.createElement('p'); note.className = 'conversation-image-note'; note.textContent = `${failedLabel}${image.alt ? ` (${image.alt})` : ''}`; image.replaceWith(note)
     }
   }

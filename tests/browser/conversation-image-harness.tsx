@@ -19,6 +19,34 @@ const gui = JSON.stringify({ version: 1, blocks: [
   { type: 'chart', kind: 'bar', labels: ['June', 'July'], series: [{ name: 'Requests', values: [120, 180] }] },
   { type: 'form', title: 'Trip details', fields: [{ type: 'text', id: 'destination', label: 'Destination', required: true }] },
 ] })
+const interactiveDiagram = [
+  '```aivory-html',
+  '<div style="height:60px;background:#02dc7b">HTML panel</div>',
+  '<canvas width="240" height="80"></canvas>',
+  '<script>const ctx = document.querySelector("canvas").getContext("2d"); ctx.fillStyle = "#ef470d"; ctx.fillRect(0, 0, 240, 80)</script>',
+  '```',
+].join('\n')
+const careerDiagram = `<box border padding={3} gap={3}>
+  <text>科研岗位关系</text>
+  <svg viewBox="0 0 340 460" width="100%" aria-label="Career path">
+    <rect x="65" y="10" width="210" height="50" rx="8" fill="var(--color-bg-muted)" stroke="currentColor"/>
+    <text x="170" y="40" text-anchor="middle" font-size="14">博士生 PhD Student</text>
+    <path d="M170 60 V100 M164 94 L170 100 L176 94" stroke="currentColor" fill="none"/>
+    <rect x="65" y="100" width="210" height="50" rx="8" fill="#2563eb"/>
+    <text x="170" y="130" text-anchor="middle" font-size="14" fill="white">博士后 Postdoc</text>
+    <path d="M170 150 V190 H85 V220 M170 190 H255 V220" stroke="currentColor" fill="none"/>
+    <rect x="10" y="220" width="150" height="50" rx="8" fill="none" stroke="currentColor"/>
+    <text x="85" y="250" font-size="14" text-anchor="middle">研究员</text>
+    <rect x="180" y="220" width="150" height="50" rx="8" fill="none" stroke="currentColor"/>
+    <text x="255" y="250" font-size="14" text-anchor="middle">助理教授</text>
+    <path d="M255 270 V310" stroke="currentColor"/>
+    <rect x="180" y="310" width="150" height="50" rx="8" fill="none" stroke="currentColor"/>
+    <text x="255" y="340" font-size="14" text-anchor="middle">副教授</text>
+    <path d="M255 360 V400" stroke="currentColor"/>
+    <rect x="180" y="400" width="150" height="50" rx="8" fill="#2563eb"/>
+    <text x="255" y="430" font-size="14" text-anchor="middle" fill="white">教授</text>
+  </svg>
+</box>`
 const fixture: Conversation = {
   id: 'image-conversation', title: 'Aivory · 分享图片测试', createdAt: now, updatedAt: now, modelId: 'test-model', creatorId: 'test-user',
   messages: [
@@ -36,7 +64,11 @@ Reflect.set(window, '__IMAGE_SHARE__', {
   setLanguage: (language: string) => i18n.changeLanguage(language),
   setTheme: (theme: string) => { document.documentElement.dataset.theme = theme; document.documentElement.classList.toggle('dark', theme === 'dark') },
   changeAccount: () => { useAuth.setState({ user: { id: 'other-user', role: 'admin' } as never }); useConversations.setState({ accountId: 'other-user', conversations: [] }) },
-  addLongMessage: () => useConversations.setState({ conversations: [{ ...fixture, messages: [...fixture.messages, message('long-answer', 'assistant', Array.from({ length: 180 }, (_, index) => `${index + 1}. A long paragraph for checking a complete single-image export without losing the end of the reply.${index === 179 ? ' FINAL PARAGRAPH' : ''}`).join('\n\n'))] }] }),
+  addLongMessage: () => {
+    const paragraphs = Array.from({ length: 600 }, (_, index) => `${index + 1}. A long paragraph for checking a complete single-image export without losing the end of the reply.`)
+    const longAnswer = [...paragraphs, interactiveDiagram, '## 美国科研人员的职位体系', careerDiagram, 'FINAL PARAGRAPH'].join('\n\n')
+    useConversations.setState({ conversations: [{ ...fixture, messages: [...fixture.messages, message('long-answer', 'assistant', longAnswer)] }] })
+  },
   failNextCapture: () => {
     const original = HTMLCanvasElement.prototype.toBlob
     HTMLCanvasElement.prototype.toBlob = function (callback) { HTMLCanvasElement.prototype.toBlob = original; callback(null) }
@@ -44,6 +76,12 @@ Reflect.set(window, '__IMAGE_SHARE__', {
 })
 window.addEventListener('aivory:conversation-export', () => {
   const root = document.querySelector<HTMLElement>('[data-image-export-root]')
+  const career = root?.querySelector<SVGSVGElement>('.gui-markup-svg[aria-label="Career path"]')
+  if (root && career) {
+    const parent = root.getBoundingClientRect(), diagram = career.getBoundingClientRect()
+    const panel = root.querySelector('[data-export-message="long-answer"] img')?.getBoundingClientRect()
+    Reflect.set(window, '__LONG_EXPORT__', { height: Math.ceil(parent.height), top: diagram.top - parent.top, bottom: diagram.bottom - parent.top, panel: panel && { top: panel.top - parent.top, height: panel.height } })
+  }
   const svg = root?.querySelector<SVGSVGElement>('.gui-markup-svg[aria-label="季度趋势"]')
   if (root && svg) {
     const parent = root.getBoundingClientRect(), drawing = svg.getBoundingClientRect()

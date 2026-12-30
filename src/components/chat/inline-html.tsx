@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RotateCcw } from '@/components/icons'
-import { buildInlineHTML, inlineHTMLSnapshot } from '@/lib/inline-html-document'
+import { buildInlineHTML, inlineHTMLSnapshot, inlineHTMLTheme } from '@/lib/inline-html-document'
 import { uid } from '@/lib/utils'
 import { MAX_GENERATIVE_SOURCE } from '@/lib/generative-ui'
 
@@ -33,10 +33,7 @@ export function InlineHTML({ code, live }: { code: string; live: boolean }) {
   }, [code, live])
   useEffect(() => {
     const update = () => {
-      const style = getComputedStyle(document.documentElement)
-      const tokens: Record<string, string> = {}
-      for (const key of ['--color-surface', '--color-bg', '--color-bg-muted', '--color-fg', '--color-fg-muted', '--color-accent', '--color-ring']) tokens[key] = style.getPropertyValue(key).trim()
-      tokens['--scheme'] = document.documentElement.dataset.theme === 'dark' || style.colorScheme === 'dark' ? 'dark' : 'light'
+      const tokens = inlineHTMLTheme()
       setTheme(current => Object.keys(tokens).every(key => current[key] === tokens[key]) ? current : tokens)
     }
     update()

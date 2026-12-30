@@ -18,8 +18,9 @@ describe('single conversation image dimensions', () => {
       expect(dimensions.width * dimensions.height * dimensions.pixelRatio ** 2).toBeLessThanOrEqual(16_000_001)
     }
   })
-  it('rejects excessive height instead of silently cropping or making multiple images', () => {
-    expect(() => conversationImageDimensions(16384.1)).toThrow('image selection too large')
+  it('keeps every row at readable resolution past the single-canvas limit', () => {
+    expect(conversationImageDimensions(16384.1)).toEqual({ width: 760, height: 16385, pixelRatio: 1 })
+    expect(conversationImageDimensions(65_537, 'standard')).toEqual({ width: 760, height: 65_537, pixelRatio: 1 })
   })
   it('rejects invalid dimensions', () => {
     for (const height of [0, -1, Infinity, NaN]) expect(() => conversationImageDimensions(height)).toThrow(RangeError)

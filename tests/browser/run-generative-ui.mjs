@@ -240,7 +240,7 @@ try {
     const plot = document.querySelector('[data-case="advanced"] [data-function-path]')
     return plot && plot.getAttribute('d')?.length > 100 && plot.getAttribute('d') !== initialCurve
   }, {}, initialCurve)
-  await page.click('[data-case="advanced"] [data-generative-function] button:has(svg.lucide-plus)')
+  await page.click('[data-case="advanced"] [data-generative-function] ::-p-aria(Add function[role="button"])')
   assert.equal(await page.$$eval('[data-case="advanced"] [data-function-row]', rows => rows.length), 3)
   const functionRows = await page.$$('[data-case="advanced"] [data-function-row]')
   await (await functionRows.at(-1).$('button:last-child')).click()
@@ -249,7 +249,7 @@ try {
   await page.keyboard.type('window.location')
   await page.waitForFunction(() => document.querySelector('[data-case="advanced"] [data-function-row] input')?.getAttribute('aria-invalid') === 'true')
   await page.waitForFunction(() => document.querySelector('[data-case="advanced"] [data-function-path]')?.getAttribute('d') === '')
-  await page.click('[data-case="advanced"] [data-generative-function] button:has(svg.lucide-rotate-ccw)')
+  await page.click('[data-case="advanced"] [data-generative-function] ::-p-aria(Reset[role="button"])')
   const functionRegion = '[data-case="advanced"] [data-generative-function] [role="group"][tabindex="0"]'
   await page.focus(functionRegion)
   await page.keyboard.press('End')
@@ -271,7 +271,7 @@ try {
   await page.focus(`${stacked} [role="group"]`)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowRight')
-  assert.match(await page.$eval(`${stacked} .gui-inspection`, e => e.textContent), /July.*App:.*48/)
+  assert.deepEqual(await page.$$eval(`${stacked} .gui-inspection > *`, nodes => nodes.map(node => node.textContent)), ['July', 'App', '48'])
   const calculator = '[data-case="advanced"] [data-generative-calculator]'
   assert.match(await page.$eval(calculator, e => e.textContent), /optional 10% tax/)
   assert.match(await page.$eval(`${calculator} dd`, e => e.textContent), /120/)

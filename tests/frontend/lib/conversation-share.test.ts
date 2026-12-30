@@ -8,7 +8,10 @@ import { nestedComponents } from '../fixtures/generative-nesting'
 import { sampleMap, samplePlaces } from '../fixtures/generative-map'
 import { recoveredComponents, evolvingState } from '../fixtures/generative-robustness'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', async importOriginal => ({
+  ...await importOriginal<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+}))
 
 const message = (id: string, content: string, extra: Partial<Message> = {}): Message => ({ id, content, role: 'assistant', createdAt: 1, ...extra })
 const conversation: Conversation = { id: 'conversation', title: '中文 / Share', createdAt: 1, updatedAt: 1, modelId: 'private-model', messages: [
@@ -58,6 +61,45 @@ describe('selected conversation file sharing', () => {
     expect(rows[0].querySelector('pre code')?.textContent).toBe('<script>literal()</script>')
     expect(rows[0].querySelector('script,button,iframe,.katex-mathml')).toBeNull()
     expect(rows[0].querySelector('.katex-html')).not.toBeNull()
+  })
+  it('isolates assistant HTML for PNG snapshots and keeps user examples literal', () => {
+    const html = '<canvas></canvas><script>drawChart()</script>'
+    const fence = '```AIVORY-HTML panel\n' + html + '\n```'
+    const rich = { ...conversation, messages: [message('user', fence, { role: 'user' }), message('reply', fence)] }
+    const snapshot = createConversationShareSnapshot(rich, new Set(['user', 'reply']))
+    const sources: string[] = []
+    const [user, reply] = renderConversationShareMessages(snapshot, rich.messages, labels, sources)
+    expect(sources).toEqual([html])
+    expect(user.querySelector('pre code')?.textContent).toBe(html)
+    expect(reply.querySelector('[data-export-html="0"]')?.textContent).toBe(labels.interactive)
+    const [, pdf] = renderConversationShareMessages(snapshot, rich.messages, labels)
+    expect(pdf.querySelector('[data-export-html]')).toBeNull()
+    for (const row of [reply, pdf]) {
+      expect(row.innerHTML).not.toContain('drawChart')
+      expect(row.querySelector('iframe,script,canvas')).toBeNull()
+    }
+  })
+  it('renders nested components inside Markdown lists and quotes', () => {
+    const rich = { ...conversation, messages: [message('reply', [
+      '1. Chart', '', '   ```aivory-ui', '   <box><svg viewBox="0 0 320 460"><rect width="30" height="40"/></svg></box>', '   ```',
+      '', '> ```aivory-html', '> <p>Nested HTML</p>', '> ```',
+    ].join('\n'))] }
+    const sources: string[] = []
+    const [row] = renderConversationShareMessages(createConversationShareSnapshot(rich, new Set(['reply'])), rich.messages, labels, sources)
+    expect(row.querySelector('ol li svg rect')).not.toBeNull()
+    expect(row.querySelector('blockquote [data-export-html]')).not.toBeNull()
+    expect(sources).toEqual(['<p>Nested HTML</p>'])
+  })
+  it('keeps heatmap colors and chart legends in static markup', () => {
+    const code = JSON.stringify({ version: 1, blocks: [
+      { type: 'heatmap', xLabels: ['Mon', 'Tue'], yLabels: ['AM', 'PM'], values: [[1, 2], [3, 4]] },
+      { type: 'chart', kind: 'bar', labels: ['Mon', 'Tue'], series: [{ name: 'App', values: [4, 5] }, { name: 'Web', values: [8, 9] }] },
+    ] })
+    const rich = { ...conversation, messages: [message('reply', '```AIVORY-UI chart\n' + code + '\n```')] }
+    const [row] = renderConversationShareMessages(createConversationShareSnapshot(rich, new Set(['reply'])), rich.messages, labels)
+    expect(row.querySelectorAll('.gui-heatmap-cell[style*="color-mix"]')).toHaveLength(4)
+    expect(row.querySelectorAll('.gui-legend[aria-pressed="true"]')).toHaveLength(2)
+    expect(row.querySelector('button')).toBeNull()
   })
   it('exports composed markup as readable components with no live actions', () => {
     const rich = { ...conversation, messages: [message('markup', '<box gap={3}><heading level={2}>Options</heading><table><tbody><tr><td>Basic</td><td>12</td></tr></tbody></table><text><strong>Inline</strong> <em>spacing</em></text><button prompt="Choose Basic">Choose</button></box>')] }

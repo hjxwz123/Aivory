@@ -1465,8 +1465,7 @@
     "save": "Save image",
     "interactive": "View this interactive content in the original conversation.",
     "failed": "Could not generate the image. Your selection is kept; please try again.",
-    "loadFailed": "Could not load all messages. Please try again.",
-    "tooLarge": "The selected content exceeds the size limit for a single image. Select fewer messages."
+    "loadFailed": "Could not load all messages. Please try again."
   },
   "shareFile": {
     "asPDF": "Share as PDF",

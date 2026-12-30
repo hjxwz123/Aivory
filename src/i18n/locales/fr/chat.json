@@ -1457,8 +1457,7 @@
     "save": "Enregistrer l’image",
     "interactive": "Consultez ce contenu interactif dans la conversation d’origine.",
     "failed": "Impossible de créer l’image. Votre sélection est conservée ; veuillez réessayer.",
-    "loadFailed": "Impossible de charger tous les messages. Veuillez réessayer.",
-    "tooLarge": "Le contenu sélectionné dépasse la taille maximale d’une image. Sélectionnez moins de messages."
+    "loadFailed": "Impossible de charger tous les messages. Veuillez réessayer."
   },
   "shareFile": {
     "asPDF": "Partager en PDF",

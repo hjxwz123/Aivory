@@ -764,10 +764,16 @@
 [data-generative-markup] .gui-markup-svg {
   display: inline-block;
   flex-shrink: 1;
+  min-width: 0;
   max-width: 100%;
   height: auto;
   vertical-align: middle;
   color: inherit;
+}
+
+[data-generative-markup] :is(.gui-markup, .gui-markup-layout:not(.gui-markup-row), .gui-markup-card, .gui-markup-card-content, figure) > .gui-markup-svg:not([aria-hidden='true']) {
+  display: block;
+  margin-inline: auto;
 }
 
 [data-generative-markup] :is(.gui-markup-row, .gui-markup-button-group, .gui-markup-stats) {

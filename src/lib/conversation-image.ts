@@ -4,23 +4,25 @@ import '@/styles/conversation-image.css'
 import { CAPTURE_STYLE_PROPERTIES, withCaptureAbort, embedConversationImages, conversationFontCSS, freezeConversationSVGs } from './conversation-capture'
 import { conversationShareFilename, saveConversationShareFile, type ConversationShareQuality } from './conversation-share'
 import { fitConversationShareTables } from './conversation-share-table'
+import { renderLongPNG } from './conversation-long-png'
+import { embedInlineHTMLImages } from './conversation-inline-image'
 
 const IMAGE_WIDTH = 760
-const MAX_IMAGE_EDGE = 16384
-const MAX_IMAGE_PIXELS = 16_000_000
+const MAX_CANVAS_EDGE = 16384
+const MAX_CANVAS_PIXELS = 16_000_000
 
 export interface ConversationImageSource { id: string; node: HTMLElement }
 export interface ConversationImagePage { blob: Blob; filename: string }
 
-/** Keep a single complete image readable while bounding canvas memory on mobile. */
+/** Keep at least one pixel per CSS pixel. Taller layouts use a strip canvas. */
 export function conversationImageDimensions(height: number, quality: ConversationShareQuality = 'high'): { width: number; height: number; pixelRatio: number } {
   if (!Number.isFinite(height) || height <= 0) throw new RangeError('invalid image size')
   const roundedHeight = Math.ceil(height)
-  if (roundedHeight > MAX_IMAGE_EDGE) throw new Error('image selection too large')
+  const canvasRatio = Math.min(MAX_CANVAS_EDGE / roundedHeight, Math.sqrt(MAX_CANVAS_PIXELS / (IMAGE_WIDTH * roundedHeight)))
   return {
     width: IMAGE_WIDTH,
     height: roundedHeight,
-    pixelRatio: Math.min(quality === 'standard' ? 1.5 : 2, MAX_IMAGE_EDGE / roundedHeight, Math.sqrt(MAX_IMAGE_PIXELS / (IMAGE_WIDTH * roundedHeight))),
+    pixelRatio: Math.max(1, Math.min(quality === 'standard' ? 1.5 : 2, canvasRatio)),
   }
 }
 
@@ -94,6 +96,7 @@ function cloneMessage(source: HTMLElement, interactiveLabel: string): HTMLElemen
 export async function createConversationImages(input: {
   title: string
   messages: ConversationImageSource[]
+  htmlBlocks?: string[]
   interactiveLabel: string
   assertActive: () => void
   signal?: AbortSignal
@@ -105,7 +108,7 @@ export async function createConversationImages(input: {
   input.assertActive()
   const started = performance.now()
   const timings: Record<string, number> = {}
-  const { toBlob } = await import('html-to-image')
+  const { toBlob, toSvg } = await import('html-to-image')
   input.assertActive()
   const root = element('section', 'conversation-image-document')
   root.setAttribute('aria-hidden', 'true')
@@ -132,6 +135,7 @@ export async function createConversationImages(input: {
     timings.layout = performance.now() - started
     input.onProgress?.('resources')
     const resourcesStarted = performance.now()
+    if (input.htmlBlocks?.length) await embedInlineHTMLImages(root, input.htmlBlocks, input.signal)
     await embedConversationImages(root, input.resourceFailedLabel ?? input.interactiveLabel, input.signal)
     timings.resources = performance.now() - resourcesStarted
     input.assertActive()
@@ -145,12 +149,19 @@ export async function createConversationImages(input: {
     const dimensions = conversationImageDimensions(root.getBoundingClientRect().height, input.quality)
     input.onProgress?.('rendering')
     const captureStarted = performance.now()
-    const blob = await withCaptureAbort(toBlob(root, {
+    const options = {
       includeStyleProperties: CAPTURE_STYLE_PROPERTIES,
       ...dimensions, skipAutoScale: true,
       fontEmbedCSS, fetchRequestInit,
       style: { ...Object.fromEntries(Array.from(getComputedStyle(root)).filter(name => name.startsWith('--')).map(name => [name, getComputedStyle(root).getPropertyValue(name)])), position: 'relative', inset: 'auto', zIndex: 'auto' },
-    }), input.signal)
+    }
+    let blob: Blob | null
+    if (dimensions.height > MAX_CANVAS_EDGE) {
+      const svg = await withCaptureAbort(toSvg(root, options), input.signal)
+      blob = await renderLongPNG(svg, dimensions, input.signal)
+    } else {
+      blob = await withCaptureAbort(toBlob(root, options), input.signal)
+    }
     input.assertActive()
     if (!blob || !blob.size) throw new Error('could not encode image')
     timings.capture = performance.now() - captureStarted

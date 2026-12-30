@@ -13,7 +13,8 @@ interface NestedMarkdownProps {
   pathPrefix: string
   cites: CiteRef[]
   breaks: boolean
-  mathCopyLabels: MathCopyLabels
+  mathCopyLabels?: MathCopyLabels
+  renderCode?: (code: string, lang: string | undefined, key: string) => ReactNode
 }
 
 function renderTokens(tokens: Token[], options: NestedMarkdownProps, path: string, depth = 0): ReactNode {
@@ -22,7 +23,12 @@ function renderTokens(tokens: Token[], options: NestedMarkdownProps, path: strin
     const key = `${path}/${index}`
     switch (token.type) {
       case 'space': return null
-      case 'code': if (options.allowGenerativeUI && generativeLanguage(token.lang)) return <GenerativeUI key={key} code={token.text} lang={generativeLanguage(token.lang)!} live={options.live} cites={options.cites} />; return <PlainCodeBlock key={key} code={token.text} lang={token.lang?.split(/\s+/)[0]} />
+      case 'code': {
+        if (options.renderCode) return options.renderCode(token.text, token.lang, key)
+        const lang = options.allowGenerativeUI && generativeLanguage(token.lang)
+        if (lang) return <GenerativeUI key={key} code={token.text} lang={lang} live={options.live} cites={options.cites} />
+        return <PlainCodeBlock key={key} code={token.text} lang={token.lang?.split(/\s+/)[0]} />
+      }
       case 'list': {
         const list = token as Tokens.List
         const items = list.items.map((item, itemIndex) => (

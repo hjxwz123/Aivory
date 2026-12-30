@@ -149,9 +149,10 @@ export function useConversationShare(conversation: Conversation | undefined, all
           file = await createConversationPDF({ conversationId: conversation.id, snapshot, originals: chosen, labels, assertActive, signal: controller.signal })
         } else {
           const { renderConversationShareMessages } = await import('@/lib/conversation-share-document')
-          const nodes = renderConversationShareMessages(snapshot, chosen, labels)
+          const htmlBlocks: string[] = []
+          const nodes = renderConversationShareMessages(snapshot, chosen, labels, htmlBlocks)
           const { createConversationImages } = await import('@/lib/conversation-image')
-          const images = await createConversationImages({ title: snapshot.title || t('share.untitled'), messages: nodes.map((node, index) => ({ id: chosen[index].id, node })), assertActive, signal: controller.signal, interactiveLabel: labels.interactive, resourceFailedLabel: labels.resourceFailed, quality, onProgress: setStage })
+          const images = await createConversationImages({ title: snapshot.title || t('share.untitled'), messages: nodes.map((node, index) => ({ id: chosen[index].id, node })), htmlBlocks, assertActive, signal: controller.signal, interactiveLabel: labels.interactive, resourceFailedLabel: labels.resourceFailed, quality, onProgress: setStage })
           file = images[0]
         }
         assertActive()
@@ -166,7 +167,7 @@ export function useConversationShare(conversation: Conversation | undefined, all
       setPages(previews.current)
       setPhase('preview')
     } catch (error) {
-      if (token === epoch.current && scope.current === currentScope && accountGuard()) setError(t(error instanceof Error && error.message === 'image selection too large' ? 'shareImage.tooLarge' : error instanceof Error && error.message === 'pdf_renderer_unavailable' ? 'shareFile.pdfUnavailable' : controller.signal.aborted ? 'shareFile.timeout' : format === 'image' ? 'shareImage.failed' : 'shareFile.failed'))
+      if (token === epoch.current && scope.current === currentScope && accountGuard()) setError(t(error instanceof Error && error.message === 'pdf_renderer_unavailable' ? 'shareFile.pdfUnavailable' : controller.signal.aborted ? 'shareFile.timeout' : format === 'image' ? 'shareImage.failed' : 'shareFile.failed'))
     } finally {
       window.clearTimeout(deadline)
       if (token === epoch.current) { working.current = false; setBusy(false) }

@@ -74,11 +74,14 @@ try {
   }
   const openDesktopShare = async label => {
     await page.click('header button[aria-label="Conversation actions"]')
-    await (await item('Share')).hover()
+    await (await item('Share')).press('ArrowRight')
     await page.waitForFunction(() => Array.from(document.querySelectorAll('[role="menuitem"]')).some(e => e.textContent.trim() === 'Share as image'))
     for (const format of ['PDF', 'TXT']) assert(await item(`Share as ${format}`))
     assert.equal(await page.$$eval('[role="menuitem"]', nodes => nodes.filter(node => node.textContent.trim() === 'Share as JSON').length), 0)
-    await (await item(label)).click()
+    // The submenu focuses its first item asynchronously after ArrowRight.
+    // Target the selected action even if that focus change is still pending.
+    await (await item(label)).evaluate(node => node.click())
+    await page.waitForFunction(() => !document.querySelector('[role="menu"]'))
   }
   await openDesktopShare('Share as link')
   await page.waitForSelector('[role="dialog"]')
@@ -91,7 +94,8 @@ try {
   await page.waitForSelector('[data-image-share-toolbar]')
   assert.equal(await page.$$eval('[data-image-share-toolbar] select', nodes => nodes.length), 0, 'sharing uses custom controls')
   await page.click('[data-image-share-toolbar] button[aria-label="File format"]')
-  await page.waitForSelector('[role="listbox"]')
+  await page.waitForSelector('[role="listbox"] [role="option"]:focus')
+  await page.$eval('[role="listbox"]', async node => { await Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))) })
   await page.screenshot({ path: `${outputDirectory}/format-menu-desktop.png` })
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => !document.querySelector('[role="listbox"]'))
@@ -210,25 +214,73 @@ try {
   await page.evaluate(() => window.__IMAGE_SHARE__.addLongMessage())
   await (await item('Clear', '[data-image-share-toolbar] button')).click()
   await page.waitForSelector('[data-image-share-row="long-answer"] > input')
+  const diagramSelector = '[data-message-id="long-answer"] .gui-markup-svg[aria-label="Career path"]'
+  await page.waitForSelector(diagramSelector)
+  for (const width of [1280, 390]) {
+    await page.setViewport({ width, height: 844 })
+    await page.$eval(diagramSelector, svg => svg.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const drawing = await page.$eval(diagramSelector, svg => {
+      const box = svg.getBoundingClientRect()
+      const parent = svg.parentElement.getBoundingClientRect()
+      return { width: box.width, height: box.height, parent: parent.width, center: (box.left + box.right - parent.left - parent.right) / 2 }
+    })
+    assert(drawing.width > 200 && drawing.width <= drawing.parent && drawing.height <= 541, JSON.stringify(drawing))
+    assert(Math.abs(drawing.center) <= 1 && Math.abs(drawing.width / drawing.height - 340 / 460) < .001, JSON.stringify(drawing))
+    await (await page.$(diagramSelector)).screenshot({ path: `${outputDirectory}/career-${width}.png` })
+  }
+  await page.click('[data-image-share-row="first-user"] > input')
   await page.click('[data-image-share-row="long-answer"] > input')
   await (await item('Generate image', '[data-image-share-toolbar] button')).click()
   await page.waitForSelector('[data-image-share-preview] img')
-  await page.waitForFunction(() => document.querySelector('[data-image-share-preview] img')?.naturalHeight > 11000)
+  await page.waitForFunction(() => document.querySelector('[data-image-share-preview] img')?.naturalHeight > 16384)
   assert.equal(await page.$$eval('[data-image-share-preview] img', nodes => nodes.length), 1, 'long replies must produce only one image')
   assert.equal(await page.$$eval('[data-image-share-preview] button[aria-label="Next image"]', nodes => nodes.length), 0)
-  assert(await page.$eval('[data-image-share-preview] img', image => image.naturalWidth >= 760 && image.naturalHeight <= 16384), 'long image must stay readable within canvas limits')
+  const layout = await page.evaluate(() => window.__LONG_EXPORT__)
+  assert(layout.top > 16384, 'The generated diagram must be beyond the former canvas limit')
+  assert(layout.panel?.height >= 140, 'The isolated HTML block must render both the HTML and canvas')
+  assert.equal(await page.$$eval('body > iframe[sandbox]', frames => frames.length), 0, 'Temporary image sandboxes must be removed')
+  const panelPixels = await page.$eval('[data-image-share-preview] img', (image, panel) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = Math.ceil(panel.height)
+    const context = canvas.getContext('2d')
+    context.drawImage(image, 0, -Math.floor(panel.top))
+    const data = context.getImageData(0, 0, canvas.width, canvas.height).data
+    let html = 0, drawing = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] < 10 && data[i + 1] > 210 && data[i + 2] > 110) html++
+      if (data[i] > 220 && data[i + 1] < 85 && data[i + 2] < 20) drawing++
+    }
+    return { html, drawing }
+  }, layout.panel)
+  assert(panelPixels.html > 20000 && panelPixels.drawing > 12000, JSON.stringify(panelPixels))
+  assert(await page.$eval('[data-image-share-preview] img', (image, height) => image.naturalWidth === 760 && image.naturalHeight === height, layout.height), 'PNG must match the full measured layout')
+  const diagramPixels = await page.$eval('[data-image-share-preview] img', (image, layout) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = Math.ceil(layout.bottom - layout.top)
+    const context = canvas.getContext('2d')
+    context.drawImage(image, 0, -Math.floor(layout.top))
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+    const blue = [0, 0]
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 2] > 200 && pixels[i] < 60 && pixels[i + 1] < 130) blue[i < pixels.length / 2 ? 0 : 1]++
+    }
+    return blue
+  }, layout)
+  assert(diagramPixels.every(count => count > 1000), 'Both ends of the diagram must be visible in the decoded long PNG')
   assert.match(await page.evaluate(() => window.__IMAGE_EXPORT_TEXT__), /FINAL PARAGRAPH/, 'the final paragraph must be included')
   const bottomContent = await page.$eval('[data-image-share-preview] img', image => {
     const canvas = document.createElement('canvas')
-    canvas.width = image.naturalWidth; canvas.height = 500
+    canvas.width = image.naturalWidth; canvas.height = 135
     const context = canvas.getContext('2d')
-    context.drawImage(image, 0, image.naturalHeight - 500, image.naturalWidth, 500, 0, 0, canvas.width, 500)
-    const pixels = context.getImageData(0, 0, canvas.width, 500).data
+    context.drawImage(image, 0, canvas.height - image.naturalHeight)
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
     let content = 0
     for (let i = 0; i < pixels.length; i += 4) if (Math.abs(pixels[i] - pixels[0]) + Math.abs(pixels[i + 1] - pixels[1]) + Math.abs(pixels[i + 2] - pixels[2]) > 45) content++
     return content
   })
-  assert(bottomContent > 1000, 'the bottom of the long PNG must contain rendered content')
+  assert(bottomContent > 400, 'the final paragraph below the diagram must be visible in the PNG')
   await page.screenshot({ path: `${outputDirectory}/preview-long.png` })
   // All formats reuse the same selection and never request a full message tree.
   await (await item('Change selection', '[data-image-share-preview] button')).click()

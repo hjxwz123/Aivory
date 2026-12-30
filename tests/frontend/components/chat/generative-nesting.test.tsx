@@ -71,6 +71,15 @@ describe('recursive component composition and SVG', () => {
     expect(svg.querySelector('text span, text div')).toBeNull()
     expect(svg.querySelector('text')?.textContent).toBe('Q1Q4')
   })
+  it('sizes portrait diagrams without stretching small icons or narrowing landscape diagrams', () => {
+    const width = (attrs: string) => render(`<box><svg ${attrs}><rect width="10" height="10"/></svg></box>`).querySelector('svg')?.getAttribute('width')
+    expect(Number(width('viewBox="0 0 340 460" width="100%"'))).toBeCloseTo(540 * 340 / 460)
+    expect(Number(width('viewBox="0 0 340 460" width="800"'))).toBeCloseTo(540 * 340 / 460)
+    expect(width('viewBox="0 0 24 24" width="16" aria-hidden={true}')).toBe('16')
+    expect(width('viewBox="0 0 24 24"')).toBe('30')
+    expect(Number(width('viewBox="0 0 800 340"'))).toBeGreaterThanOrEqual(800)
+    expect(width('viewBox="0 0 800 340" width="60%"')).toBe('60%')
+  })
   it('preserves interactive header content beside the sorting action', () => {
     const root = render(nestedComponents)
     expect(root.querySelector('th .gui-markup-table-heading > .gui-markup-button')?.textContent).toBe('项目')
