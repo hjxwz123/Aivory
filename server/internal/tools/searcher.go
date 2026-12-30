@@ -21,7 +21,7 @@ type Searcher interface {
 	Search(ctx context.Context, query string, topK int) (text string, citations []llm.Citation, err error)
 }
 
-// newSearcher builds the configured searcher. Serper/Brave/Tavily require a
+// newSearcher builds the configured searcher. Serper/Brave/Tavily/TinySearch require a
 // key, DeepSeek an API key, SearXNG a base URL, and Yuanbao a Tencent Cloud SecretId/SecretKey pair.
 // DuckDuckGo needs no configuration; AnySearch supports anonymous requests
 // through its fixed official endpoint. You.com uses the resolved API key when

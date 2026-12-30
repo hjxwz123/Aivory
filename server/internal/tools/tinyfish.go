@@ -23,7 +23,6 @@ const (
 	tinyfishClientName     = "Aivory"
 	tinyfishResponseLimit  = 4 << 20
 	tinyfishMaxResults     = 10
-	tinyfishMaxQueryChars  = 500 // Keeps the GET URL small; CJK triples once encoded.
 )
 
 type tinyfishSearcher struct{ apiKey string }
@@ -58,9 +57,6 @@ func (f *tinyfishSearcher) search(ctx context.Context, query string, topK int, _
 	}
 	if f.apiKey == "" {
 		return webSearchResults{}, fmt.Errorf("tinyfish: no API key; set search_api_key or TINYFISH_API_KEY")
-	}
-	if r := []rune(query); len(r) > tinyfishMaxQueryChars {
-		query = string(r[:tinyfishMaxQueryChars])
 	}
 	if topK <= 0 {
 		topK = defaultWebSearchResults

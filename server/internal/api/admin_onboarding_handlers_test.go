@@ -162,6 +162,8 @@ func TestOnboardingSearchReadyNeedsAFirecrawlKey(t *testing.T) {
 func TestOnboardingSearchReadyNeedsATinyfishKey(t *testing.T) {
 	db := openMigrated(t, filepath.Join(t.TempDir(), "onboarding-tinyfish.db"))
 	defer db.Close()
+	store.InvalidateConfig()
+	t.Cleanup(store.InvalidateConfig)
 	t.Setenv("TINYFISH_API_KEY", "")
 	if err := store.SetSetting(db, "search_provider", "tinyfish"); err != nil {
 		t.Fatal(err)
