@@ -23,7 +23,7 @@ const (
 	tinyfishClientName     = "Aivory"
 	tinyfishResponseLimit  = 4 << 20
 	tinyfishMaxResults     = 10
-	tinyfishMaxQueryChars  = 2000
+	tinyfishMaxQueryChars  = 500 // Keeps the GET URL small; CJK triples once encoded.
 )
 
 type tinyfishSearcher struct{ apiKey string }
@@ -80,6 +80,8 @@ func (f *tinyfishSearcher) search(ctx context.Context, query string, topK int, _
 	switch resp.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return webSearchResults{}, fmt.Errorf("tinyfish: HTTP %d: the API key was rejected; check search_api_key or TINYFISH_API_KEY", resp.StatusCode)
+	case http.StatusPaymentRequired:
+		return webSearchResults{}, fmt.Errorf("tinyfish: HTTP 402: the account is out of credits")
 	case http.StatusTooManyRequests:
 		msg := "tinyfish: HTTP 429: rate limited"
 		if wait, ok := parseRetryAfter(resp.Header.Get("Retry-After")); ok {

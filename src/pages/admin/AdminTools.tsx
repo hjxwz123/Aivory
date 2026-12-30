@@ -419,7 +419,7 @@ export default function AdminTools() {
                       <SelectItem value="youcom">You.com</SelectItem>
                       <SelectItem value="keenable">Keenable</SelectItem>
                       <SelectItem value="firecrawl">Firecrawl</SelectItem>
-                      <SelectItem value="tinyfish">TinySearch (TinyFish)</SelectItem>
+                      <SelectItem value="tinyfish">TinySearch</SelectItem>
                       <SelectItem value="yuanbao">{t('admin:settings.fields.searchYuanbao')}</SelectItem>
                       <SelectItem value="deepseek">DeepSeek</SelectItem>
                     </SelectContent>
