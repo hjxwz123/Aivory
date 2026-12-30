@@ -331,7 +331,7 @@ func onboardingSettingString(db *sql.DB, key string) (string, error) {
 }
 
 // onboardingSearchReady mirrors the provider requirements in settingsSearcher:
-// Serper, Brave, and Tavily need a key; SearXNG needs an endpoint; DuckDuckGo
+// Serper, Brave, Tavily, and TinySearch need a key; SearXNG needs an endpoint; DuckDuckGo
 // is the free keyless channel; AnySearch supports anonymous calls at its default
 // endpoint; Yuanbao needs the Tencent Cloud SecretId/SecretKey pair; auto can use
 // either key or endpoint.
