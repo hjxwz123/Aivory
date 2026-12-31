@@ -134,6 +134,24 @@ describe('adding pictures while editing a question', () => {
     expect(images.discard).not.toHaveBeenCalled()
   })
 
+  it('keeps the edit and its images when synchronization ends before a branch starts', async () => {
+    const images = uploader()
+    images.upload.mockResolvedValueOnce(uploaded('f_new'))
+    const sync = deferred<void>()
+    resend.mockReturnValueOnce(sync.promise)
+    render(images)
+    startEditing()
+    await pick(photo())
+    act(() => button('actions.saveEdit')!.click())
+    expect(button('actions.cancelEdit')!.disabled).toBe(true)
+    await act(async () => sync.resolve())
+    expect(button('actions.saveEdit')!.disabled).toBe(false)
+    expect(chips()).toEqual(['ready', 'ready'])
+    expect(images.discard).not.toHaveBeenCalled()
+    act(() => button('actions.cancelEdit')!.click())
+    expect(images.discard).toHaveBeenCalledWith(['f_new'])
+  })
+
   it('discards pictures of a cancelled edit and pictures the user removes', async () => {
     const images = uploader()
     images.upload.mockResolvedValueOnce(uploaded('f_a')).mockResolvedValueOnce(uploaded('f_b'))

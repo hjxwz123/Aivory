@@ -279,7 +279,7 @@ export function MessageList({ conversation, scrollToMessageId, jumpKey, onGenera
       // (idx === 0). Read from the store at click time so the closure stays stable
       // across streamed tokens.
       const msgs = useConversations.getState().conversations.find((c) => c.id === convId)?.messages ?? []
-      const idx = msgs.findIndex((m) => m.id === id)
+      const idx = msgs.findIndex((m) => m.id === id || m.clientKey === id)
       const edited = idx >= 0 ? msgs[idx] : undefined
       if (!edited) return
       const parentId = edited.parentId ?? (idx > 0 ? msgs[idx - 1].id : '')
@@ -289,12 +289,12 @@ export function MessageList({ conversation, scrollToMessageId, jumpKey, onGenera
       // policy / web search); otherwise the armed controls are silently ignored on
       // this one path while regenerate honors them.
       const armed = resolveArmedTurnFlags(modelId, convId)
-      void sendMessage({
+      return sendMessage({
         conversationId: convId,
         text: newContent,
         modelId: edited.imageEdit ? edited.modelId : modelId,
         parentId,
-        editedMessageId: id,
+        editedMessageId: edited.id,
         attachments: carryAtts,
         branch: true,
         // §fast-mode: a fast conversation forces the other features off and keeps
@@ -400,7 +400,7 @@ export function MessageList({ conversation, scrollToMessageId, jumpKey, onGenera
         </div>
       ) : null}
       {shown.map((m) => (
-        <div key={m.id} data-image-share-row={imageSelection ? m.id : undefined} className={imageSelection ? `flex min-w-0 items-start gap-3 rounded-lg p-2 -mx-2 ${imageSelection.selected.has(m.id) ? 'bg-[color-mix(in_oklch,var(--color-accent)_7%,transparent)]' : ''}` : 'contents'}>
+        <div key={m.clientKey ?? m.id} data-image-share-row={imageSelection ? m.id : undefined} className={imageSelection ? `flex min-w-0 items-start gap-3 rounded-lg p-2 -mx-2 ${imageSelection.selected.has(m.id) ? 'bg-[color-mix(in_oklch,var(--color-accent)_7%,transparent)]' : ''}` : 'contents'}>
           {imageSelection && m.role !== 'system' && <input type="checkbox" checked={imageSelection.selected.has(m.id)} disabled={imageSelection.disabled || m.streaming || m.localOnly} onChange={() => imageSelection.toggle(m.id)} aria-label={t('shareImage.selectMessage', { role: m.role === 'user' ? t('private.you') : t('assistant') })} className="mt-2 size-4 shrink-0 accent-[var(--color-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)] [color-scheme:light] dark:[color-scheme:dark]" />}
           <div className={imageSelection ? 'min-w-0 flex-1' : 'contents'}>
         <GenerativeReplyProvider

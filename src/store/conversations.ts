@@ -36,7 +36,7 @@ import type {
   VerifyResult,
 } from '@/types/chat'
 import { applyMessageFeedback, feedbackInvalidationTargetsAfterEdit } from '@/lib/message-feedback'
-import { GENERATION_INTERRUPTED_ERROR_CODE } from '@/types/chat'
+import { GENERATION_INTERRUPTED_ERROR_CODE, SEND_UNCONFIRMED_ERROR_CODE } from '@/types/chat'
 import { uid } from '@/lib/utils'
 import { isKnownLocalMessageId, persistedMessageReference } from '@/lib/message-ids'
 import { envNum } from '@/lib/env-config'
@@ -296,7 +296,7 @@ interface ConversationStore {
   /** Load a conversation. By default only the latest page of messages is
    *  fetched (older loaded on scroll); pass {full:true} to load the whole active
    *  path up front (used when jumping to a specific message). */
-  loadOne: (id: string, opts?: { full?: boolean }) => Promise<Conversation | undefined>
+  loadOne: (id: string, opts?: { full?: boolean; expectedLeafId?: string }) => Promise<Conversation | undefined>
   /** Prepend the next older page of messages to a conversation (scroll-up). */
   loadOlderMessages: (id: string) => Promise<void>
 
@@ -433,6 +433,91 @@ const streamHandoffs = new WeakSet<AbortController>()
 // explicit registry rather than a prefix test: imported/server ids are opaque
 // and may legally resemble `uid('m')` output.
 const generatedLocalMessageIds = new Set<string>()
+type TurnInput = Parameters<ConversationStore['sendMessage']>[0]
+
+// A send that failed before message_start has no assistant id to regenerate.
+// Keep its original parameters only for the lifetime of the failed bubble.
+const unconfirmedTurns = new WeakMap<Message, {
+  input: TurnInput | { conversationId: string; assistantId: string; modelId?: string }
+  previousLeaf?: string
+  retrying?: boolean
+}>()
+
+// A reply's persisted id identifies its exact question even when the same
+// text occurs on several branches. Keep the React key across that transition
+// so a late refresh cannot unmount an open editor or discard its draft.
+function reconcileMessagePath(previous: Message[], incoming: Message[]): Message[] {
+  const last = previous.at(-1)
+  const tail = incoming.at(-1)
+  // A path snapshot taken before the final write can arrive after SSE done.
+  // Keep the finished output, but adopt the server's question id.
+  if (tail?.streaming && last?.id === tail.id && last.role === 'assistant' &&
+      !last.localOnly && last.streaming === false) {
+    incoming[incoming.length - 1] = { ...last, parentId: tail.parentId }
+  }
+  const keys = new Map<string, string>()
+  const byReply = new Map<string, string>()
+  for (const message of previous) {
+    if (message.role === 'user' && (message.clientKey || message.localOnly)) {
+      keys.set(message.id, message.clientKey ?? message.id)
+    }
+    if (message.role === 'assistant' && !message.localOnly && message.parentId) {
+      const key = keys.get(message.parentId)
+      if (key) byReply.set(message.id, key)
+    }
+  }
+  if (!keys.size) return incoming
+  for (const message of incoming) {
+    const key = byReply.get(message.id)
+    if (key && message.role === 'assistant' && message.parentId) keys.set(message.parentId, key)
+  }
+  return incoming.map((message) => message.role === 'user' && keys.has(message.id)
+    ? { ...message, clientKey: keys.get(message.id) }
+    : message)
+}
+
+async function retryUnconfirmedTurn(
+  get: () => ConversationStore,
+  failed: Message,
+  edit?: TurnInput,
+) {
+  const retry = unconfirmedTurns.get(failed)
+  if (!retry || retry.retrying) return
+  const accountCurrent = captureAccountRequestGuard()
+  const { conversationId } = retry.input
+  retry.retrying = true
+  try {
+    // A dropped response can hide a successful POST. Adopt the server path
+    // first, and only send again if it hasn't advanced since this attempt.
+    // A new draft typed over an unconfirmed question must survive if the
+    // conversation changed in the meantime. A plain Retry can adopt it.
+    const path = await get().loadOne(conversationId, edit ? { expectedLeafId: retry.previousLeaf ?? '' } : undefined)
+    if (!accountCurrent()) return
+    if (!path) {
+      toast.error(i18n.t('chat:composer.syncBeforeRetry'))
+      return
+    }
+    const current = get().getConversation(conversationId)
+    if (path.messages.at(-1)?.id !== retry.previousLeaf) {
+      if (edit) toast.info(i18n.t('chat:composer.branchEditConflict'))
+      return
+    }
+    if (!current || current.messages.at(-1)?.id !== retry.previousLeaf) return
+    if ('assistantId' in retry.input) {
+      const { assistantId, modelId } = retry.input
+      if (current.messages.some((m) => m.id === assistantId && m.role === 'assistant')) {
+        await get().regenerate(conversationId, assistantId, modelId)
+      }
+      return
+    }
+    await get().sendMessage(edit
+      ? { ...retry.input, text: edit.text, attachments: edit.attachments }
+      : { ...retry.input })
+  } finally {
+    retry.retrying = false
+  }
+}
+
 // Home-first conversations exist only in the client until sendMessage's
 // createFirst path receives the server row. Conversation mutations made in
 // that window must stay local and be replayed after the temp id is re-keyed.
@@ -971,11 +1056,8 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
     }
     try {
       const kbSelectionGuard = captureKnowledgeBaseSelectionGuard(id)
-      const hadStreaming = Boolean(
-        get()
-          .conversations.find((c) => c.id === id)
-          ?.messages.some((m) => m.streaming),
-      )
+      const initial = get().getConversation(id)?.messages
+      let useIncomingPath = true
       // Paginate by default (latest MSG_PAGE messages); load the whole path when
       // a caller needs every message present up front (e.g. jump-to-message).
       const resp = await conversationsApi.get(id, opts?.full ? undefined : { limit: MSG_PAGE })
@@ -984,6 +1066,9 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
       conv.messages = resp.messages.map(toLocalMessage)
       conv.hasOlder = !opts?.full && Boolean(resp.has_more)
       conv.olderCursor = resp.next_before
+      if (opts?.expectedLeafId !== undefined && (conv.messages.at(-1)?.id ?? '') !== opts.expectedLeafId) {
+        return conv
+      }
       set((s) => {
         // Guard against a race where sendMessage already optimistically
         // appended messages (including a streaming assistant placeholder)
@@ -991,7 +1076,12 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
         // streaming message, keep the local messages — they're more
         // up-to-date than what the backend returned.
         const existing = s.conversations.find((c) => c.id === id)
-        if (existing && existing.messages.length > 0 && existing.messages.some((m) => m.streaming)) {
+        const tail = existing?.messages.at(-1)
+        const unconfirmed = tail && unconfirmedTurns.get(tail)
+        if (existing && tail && (existing.messages.some((m) => m.streaming) ||
+          tail.id !== initial?.at(-1)?.id ||
+          (unconfirmed && !unconfirmed.retrying && unconfirmed.previousLeaf === conv.messages.at(-1)?.id))) {
+          useIncomingPath = false
           // Merge metadata (title, modelId, etc.) but keep local messages +
           // whatever pagination state the local copy already had.
           const merged: Conversation = {
@@ -1016,11 +1106,12 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
             ),
           }
         }
+        if (existing) conv.messages = reconcileMessagePath(existing.messages, conv.messages)
         return {
           conversations: replaceOrPrepend(s.conversations, conv, kbSelectionGuard),
         }
       })
-      if (!hadStreaming) get().resumeStreamingMessages(id)
+      if (useIncomingPath) get().resumeStreamingMessages(id)
       if (hasBranches(conv.messages)) void prefetchConversationTree(id)
       return conv
     } catch (error) {
@@ -1608,13 +1699,20 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
     // Never clobber an in-flight stream — only reconcile once nothing in this
     // conversation is still streaming.
     const cur = get().conversations.find((c) => c.id === id)
-    if (!cur || cur.messages.some((m) => m.streaming)) return
+    const tail = cur?.messages.at(-1)
+    if (!cur || cur.messages.some((m) => m.streaming) || (tail && unconfirmedTurns.has(tail))) return
+    const accountCurrent = captureAccountRequestGuard()
     try {
       // Post-turn reconcile fetches only the LATEST page (the just-finished turn
       // is at the tail), so the cost is bounded by MSG_PAGE rather than the whole
       // thread length. Older messages are re-fetched on scroll-up if needed.
       const resp = await conversationsApi.get(id, { limit: MSG_PAGE })
-      const messages = resp.messages.map(toLocalMessage)
+      // The phone may already have started a new branch while this GET was
+      // in flight. Its optimistic rows (including a failed send) must survive.
+      const latest = get().getConversation(id)
+      if (!accountCurrent() || !latest || latest.messages.at(-1)?.id !== cur.messages.at(-1)?.id ||
+          latest.messages.some((m) => m.streaming)) return
+      const messages = reconcileMessagePath(latest.messages, resp.messages.map(toLocalMessage))
       set((s) => ({
         conversations: s.conversations.map((c) =>
           c.id !== id
@@ -1828,6 +1926,53 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
     const stoppedReconcile = pendingStoppedPathWork(input.conversationId)
     if (stoppedReconcile) await stoppedReconcile
     if (!accountCurrent()) return
+
+    // message_start assigns the reply id, but the question id arrives with
+    // the later path GET. A slow or failed refresh must not eat the edit.
+    if (input.branch && input.editedMessageId && beforeReconcile) {
+      const localId = input.editedMessageId
+      const original = beforeReconcile.messages.find((m) => m.id === localId && m.role === 'user')
+      if (original?.localOnly) {
+        const reply = beforeReconcile.messages.find((m) => m.parentId === localId && m.role === 'assistant')
+        if (reply && unconfirmedTurns.has(reply)) {
+          return retryUnconfirmedTurn(get, reply, input)
+        }
+        if (!reply || reply.localOnly) {
+          toast.info(i18n.t('chat:composer.syncBeforeRetry'))
+          return
+        }
+        // Read without adopting another branch. An unrelated path refresh
+        // would unmount this editor and discard the draft before validation.
+        const path = stoppedReconcile ? get().getConversation(input.conversationId)?.messages
+          : await conversationsApi.get(input.conversationId, { limit: MSG_PAGE })
+            .then((response) => response.messages.map(toLocalMessage)).catch(() => undefined)
+        if (!accountCurrent()) return
+        if (!path) {
+          toast.error(i18n.t('chat:composer.syncBeforeRetry'))
+          return
+        }
+        const parent = path.find((m) => m.id === reply.id && m.role === 'assistant')?.parentId
+        const question = path.find((m) => m.id === parent && m.role === 'user' && !m.localOnly)
+        const current = get().getConversation(input.conversationId)
+        const liveReply = current?.messages.find((m) => m.id === reply.id)
+        if (!question || !liveReply || (liveReply.parentId !== localId && liveReply.parentId !== question.id)) {
+          toast.info(i18n.t('chat:composer.branchEditConflict'))
+          return
+        }
+        // Bind just this pair without replacing streamed tokens or other branches.
+        if (liveReply.parentId === localId) {
+          set((state) => ({
+            conversations: state.conversations.map((c) => c.id !== input.conversationId ? c : {
+              ...c,
+              messages: c.messages.map((m) => m.id === localId ? { ...question, clientKey: localId }
+                : m.id === reply.id ? { ...m, parentId: question.id } : m),
+            }),
+          }))
+          generatedLocalMessageIds.delete(localId)
+        }
+        input = { ...input, editedMessageId: question.id, parentId: question.parentId }
+      }
+    }
 
     // The composer normally enforces this, but store actions can also be
     // triggered by stale renders, another component, or a realtime race. Keep
@@ -2421,7 +2566,7 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
               stopped: stopped ? true : m.stopped,
               reasoning: stopped ? m.reasoning : interruptRunningTools(m.reasoning),
               error: stopped ? m.error : m.error || 'The reply ended unexpectedly. Please try again.',
-              errorCode: stopped ? m.errorCode : m.errorCode || GENERATION_INTERRUPTED_ERROR_CODE,
+              errorCode: stopped ? m.errorCode : m.errorCode || SEND_UNCONFIRMED_ERROR_CODE,
             }))
             if (!stopped) errored = true
           }
@@ -2520,7 +2665,9 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
         stopped: abort.signal.aborted ? true : m.stopped,
         reasoning: abort.signal.aborted ? m.reasoning : interruptRunningTools(m.reasoning),
         error: abort.signal.aborted ? m.error : errorMessage(e),
-        errorCode: abort.signal.aborted ? m.errorCode : GENERATION_INTERRUPTED_ERROR_CODE,
+        errorCode: abort.signal.aborted ? m.errorCode
+          : assistantStarted || (e instanceof ApiError && e.status > 0)
+            ? GENERATION_INTERRUPTED_ERROR_CODE : SEND_UNCONFIRMED_ERROR_CODE,
       }))
       if (abort.signal.aborted) {
         await scheduleStoppedPathReconcile(set, get, input.conversationId, {
@@ -2529,6 +2676,20 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
         })
       }
     } finally {
+      if (!assistantStarted && !abort.signal.aborted && accountCurrent()) {
+        const failed = get().getConversation(input.conversationId)?.messages.at(-1)
+        if (failed?.id === assistantId && failed.localOnly && failed.error) {
+          unconfirmedTurns.set(failed, {
+            previousLeaf: persistedLeafBeforeTurn,
+            // The conversation already exists, including a first turn sent
+            // from Home. Never create it again or replay composer callbacks.
+            input: {
+              ...input, createFirst: false, preparedConversation: undefined,
+              onConversationId: undefined, onStarted: undefined, onAccepted: undefined,
+            },
+          })
+        }
+      }
       if (streamControllers.get(serverAssistantId) === abort) streamControllers.delete(serverAssistantId)
       if (streamControllers.get(assistantId) === abort) streamControllers.delete(assistantId)
       if (streamGenerationIds.get(serverAssistantId) === generationId) streamGenerationIds.delete(serverAssistantId)
@@ -2554,7 +2715,11 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
     if (stoppedReconcile) await stoppedReconcile
     if (!accountCurrent()) return
     if (assistantWasLocal) {
-      toast.info('Conversation is still syncing. Please try again.')
+      const failed = get().getConversation(conversationId)?.messages.at(-1)
+      if (failed?.id === assistantId && unconfirmedTurns.has(failed)) {
+        return retryUnconfirmedTurn(get, failed)
+      }
+      toast.info(i18n.t('chat:composer.syncBeforeRetry'))
       return
     }
     const abort = new AbortController()
@@ -2868,9 +3033,13 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
       const unfinished = get()
         .conversations.find((c) => c.id === conversationId)
         ?.messages.find((m) => m.id === serverAssistantId)
-      if (!abort.signal.aborted && assistantStarted && unfinished?.streaming) {
-        beginMessageStreamReplay(set, get, conversationId, serverAssistantId, abort)
-        return
+      if (!abort.signal.aborted && unfinished?.streaming) {
+        if (assistantStarted) {
+          beginMessageStreamReplay(set, get, conversationId, serverAssistantId, abort)
+          return
+        }
+        // EOF without a message_start cannot be resumed by placeholder id.
+        throw new Error('The reply ended unexpectedly. Please try again.')
       }
       // Reconcile so the freshly generated reply and the previous one show up as
       // siblings with a `< n/m >` picker instead of two stacked bubbles (§4.15).
@@ -2911,11 +3080,21 @@ export const useConversations = createWithEqualityFn<ConversationStore>((set, ge
           verify: m.verify?.status === 'running' ? undefined : m.verify,
           reasoning: interruptRunningTools(m.reasoning),
           error: errorMessage(e),
-          errorCode: GENERATION_INTERRUPTED_ERROR_CODE,
+          errorCode: assistantStarted || (e instanceof ApiError && e.status > 0)
+            ? GENERATION_INTERRUPTED_ERROR_CODE : SEND_UNCONFIRMED_ERROR_CODE,
         }))
-        toast.error(errorMessage(e, 'Regeneration failed'))
+        if (assistantStarted || e instanceof ApiError) toast.error(errorMessage(e, 'Regeneration failed'))
       }
     } finally {
+      if (!assistantStarted && !abort.signal.aborted && accountCurrent()) {
+        const failed = get().getConversation(conversationId)?.messages.at(-1)
+        if (failed?.id === placeholderId && failed.localOnly && failed.error) {
+          unconfirmedTurns.set(failed, {
+            previousLeaf: persistedLeafBeforeRegenerate,
+            input: { conversationId, assistantId, modelId },
+          })
+        }
+      }
       if (streamControllers.get(assistantId + '-regen') === abort) streamControllers.delete(assistantId + '-regen')
       if (streamControllers.get(placeholderId) === abort) streamControllers.delete(placeholderId)
       if (streamControllers.get(serverAssistantId) === abort) streamControllers.delete(serverAssistantId)

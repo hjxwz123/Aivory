@@ -235,6 +235,7 @@
     "manageKnowledgeBases": "Gérer les bases de connaissances",
     "incompatibleKnowledgeBase": "Cette bibliothèque ne peut pas être utilisée avec la sélection actuelle",
     "generationInProgress": "Attendez la fin de la réponse actuelle ou arrêtez-la d’abord.",
+    "syncBeforeRetry": "Ce message ne peut pas encore être synchronisé. Réessayez dans un instant.",
     "branchEditConflict": "La conversation a changé. Rouvrez le message avant de le modifier.",
     "knowledgeBaseMentionLabel": "Joindre une base de connaissances",
     "knowledgeBaseMentionEmpty": "Aucune base de connaissances correspondante",
@@ -430,6 +431,7 @@
     },
     "error": {
       "title": "Échec de la réponse — veuillez réessayer",
+      "unconfirmed": "Envoi non confirmé. Réessayez pour vérifier si le message a été reçu.",
       "interrupted": "Génération interrompue. Veuillez réessayer.",
       "permissionChanged": "Autorisations modifiées",
       "drawingPermission": "Votre groupe d’utilisateurs n’est plus autorisé à utiliser les modèles de dessin ni les outils de génération d’images.",

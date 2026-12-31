@@ -581,6 +581,165 @@ describe('stopped turn optimistic-id reconciliation', () => {
     expect(messages.at(-1)?.error).toBeFalsy()
   })
 
+  it('resolves an unsynced question from its persisted answer before sending an edit', async () => {
+    apiMocks.streamSSE.mockReturnValueOnce(events(
+      { type: 'message_start', message_id: 'msg_server_assistant' },
+      { type: 'text_delta', text: 'partial answer' },
+      { type: 'done', stop_reason: 'stop' },
+    )).mockReturnValueOnce(oneEvent({ type: 'error', message: 'end test' }))
+    apiMocks.get.mockRejectedValueOnce(new TypeError('Load failed'))
+      .mockResolvedValueOnce(pathResponse('complete'))
+    await useConversations.getState().sendMessage({ conversationId: 'conv_stop', text: 'question' })
+    const original = useConversations.getState().conversations[0].messages[0]
+    expect(original.localOnly).toBe(true)
+    await useConversations.getState().sendMessage({
+      conversationId: 'conv_stop', text: 'edited', branch: true, editedMessageId: original.id, parentId: '',
+    })
+    expect(apiMocks.streamSSE).toHaveBeenCalledTimes(2)
+    expect(apiMocks.streamSSE.mock.calls[1][1]).toMatchObject({
+      text: 'edited', branch: true, edited_message_id: 'msg_server_user', parent_id: undefined,
+    })
+  })
+
+  it('does not replace an edited turn with an earlier delayed path refresh', async () => {
+    const original = pathResponse('complete')
+    resetStore(original.messages.map(toLocalMessage))
+    let finish!: (path: typeof original) => void
+    apiMocks.get.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const refreshing = useConversations.getState().reloadActivePath('conv_stop')
+    apiMocks.streamSSE.mockImplementationOnce(() => { throw new TypeError('Load failed') })
+    await useConversations.getState().sendMessage({
+      conversationId: 'conv_stop', text: 'edited', branch: true, editedMessageId: 'msg_server_user',
+    })
+    finish(original)
+    await refreshing
+    expect(useConversations.getState().conversations[0].messages[0].content).toBe('edited')
+  })
+
+  it('does not revive a completed reply from an older streaming snapshot or block the next send', async () => {
+    apiMocks.streamSSE.mockReturnValueOnce(events(
+      { type: 'message_start', message_id: 'msg_server_assistant' },
+      { type: 'text_delta', text: 'finished answer' },
+      { type: 'done', stop_reason: 'stop' },
+    )).mockReturnValueOnce(oneEvent({ type: 'error', message: 'end test' }))
+    apiMocks.get.mockResolvedValueOnce(pathResponse('streaming'))
+    const { sendMessage } = useConversations.getState()
+    await sendMessage({ conversationId: 'conv_stop', text: 'question' })
+    const [question, answer] = useConversations.getState().conversations[0].messages
+    expect(question.id).toBe('msg_server_user')
+    expect(answer).toMatchObject({ streaming: false, content: 'finished answer', parentId: question.id })
+    await sendMessage({ conversationId: 'conv_stop', text: 'follow up' })
+    expect(apiMocks.streamSSE).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries a failed edit as a branch send with the original parent and attachments, never a local regenerate', async () => {
+    const original = followUpPathResponse()
+    resetStore(original.messages.map(toLocalMessage))
+    apiMocks.get.mockResolvedValueOnce(original)
+    apiMocks.streamSSE.mockImplementationOnce(() => { throw new TypeError('Load failed') })
+      .mockReturnValueOnce(oneEvent({ type: 'error', message: 'end test' }))
+    await useConversations.getState().sendMessage({
+      conversationId: 'conv_stop', text: 'edited', modelId: 'model_1', branch: true,
+      editedMessageId: 'msg_follow_user', parentId: 'msg_server_assistant',
+      attachments: [{ id: 'file_image', kind: 'image', name: 'photo.png', size: 32 }],
+    })
+    const failed = useConversations.getState().conversations[0].messages.at(-1)!
+    expect(failed).toMatchObject({ localOnly: true, streaming: false, error: 'Load failed', errorCode: 'send_unconfirmed' })
+    await useConversations.getState().regenerate('conv_stop', failed.id)
+    expect(apiMocks.streamSSE).toHaveBeenCalledTimes(2)
+    expect(apiMocks.streamSSE.mock.calls[1][0]).toBe('/conversations/conv_stop/messages')
+    expect(apiMocks.streamSSE.mock.calls[1][1]).toMatchObject({
+      text: 'edited', branch: true, edited_message_id: 'msg_follow_user', parent_id: 'msg_server_assistant',
+      attachments: [expect.objectContaining({ id: 'file_image' })],
+    })
+    expect(useConversations.getState().conversations[0].messages).toHaveLength(4)
+  })
+
+  it('restores an accepted edit after a lost response without submitting it twice', async () => {
+    const original = pathResponse('complete')
+    resetStore(original.messages.map(toLocalMessage))
+    const accepted = {
+      conversation: apiConversation('new_answer'),
+      messages: [
+        apiMessage('new_question', 'user', '', 'complete', 'edited'),
+        apiMessage('new_answer', 'assistant', 'new_question', 'complete', 'reply'),
+      ],
+    }
+    apiMocks.streamSSE.mockReturnValueOnce(events())
+    apiMocks.get.mockResolvedValueOnce(accepted).mockResolvedValueOnce(accepted)
+    await useConversations.getState().sendMessage({
+      conversationId: 'conv_stop', text: 'edited', branch: true, editedMessageId: 'msg_server_user',
+    })
+    const [pending, failed] = useConversations.getState().conversations[0].messages
+    expect(failed.errorCode).toBe('send_unconfirmed')
+    await useConversations.getState().sendMessage({
+      conversationId: 'conv_stop', text: 'new draft', branch: true, editedMessageId: pending.id,
+    })
+    expect(useConversations.getState().conversations[0].messages[0]).toBe(pending)
+    expect(apiMocks.toastInfo).toHaveBeenCalledTimes(1)
+    await useConversations.getState().regenerate('conv_stop', failed.id)
+    expect(apiMocks.streamSSE).toHaveBeenCalledTimes(1)
+    expect(useConversations.getState().conversations[0].messages.at(-1)).toMatchObject({
+      id: 'new_answer', content: 'reply', streaming: false,
+    })
+  })
+
+  it('preserves a failed edit through a failed refresh and submits only the latest edit once', async () => {
+    const original = pathResponse('complete')
+    resetStore(original.messages.map(toLocalMessage))
+    apiMocks.streamSSE.mockImplementationOnce(() => { throw new TypeError('Load failed') })
+      .mockReturnValueOnce(oneEvent({ type: 'error', message: 'end test' }))
+    apiMocks.get.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce(original)
+    const { sendMessage, regenerate } = useConversations.getState()
+    await sendMessage({
+      conversationId: 'conv_stop', text: 'edited', branch: true, editedMessageId: 'msg_server_user',
+    })
+    const [question, failed] = useConversations.getState().conversations[0].messages
+    await regenerate('conv_stop', failed.id)
+    expect(apiMocks.streamSSE).toHaveBeenCalledTimes(1)
+    expect(useConversations.getState().conversations[0].messages.at(-1)).toBe(failed)
+    await Promise.all([
+      sendMessage({ conversationId: 'conv_stop', text: 'edited twice', branch: true, editedMessageId: question.id }),
+      regenerate('conv_stop', failed.id),
+    ])
+    expect(apiMocks.get).toHaveBeenCalledTimes(2)
+    expect(apiMocks.streamSSE).toHaveBeenCalledTimes(2)
+    expect(apiMocks.streamSSE.mock.calls[1][1]).toMatchObject({
+      text: 'edited twice', branch: true, edited_message_id: 'msg_server_user',
+    })
+  })
+
+  it('keeps the local editor when a different answer arrives for identical question text', async () => {
+    apiMocks.streamSSE.mockReturnValueOnce(events(
+      { type: 'message_start', message_id: 'different_answer' },
+      { type: 'done', stop_reason: 'stop' },
+    ))
+    apiMocks.get.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce(pathResponse('complete'))
+    const { sendMessage } = useConversations.getState()
+    await sendMessage({ conversationId: 'conv_stop', text: 'question' })
+    const original = useConversations.getState().conversations[0].messages[0]
+    await sendMessage({
+      conversationId: 'conv_stop', text: 'edited', branch: true, editedMessageId: original.id,
+    })
+    expect(apiMocks.streamSSE).toHaveBeenCalledTimes(1)
+    expect(useConversations.getState().conversations[0].messages[0]).toBe(original)
+  })
+
+  it('retries an interrupted regenerate against the persisted answer, never its placeholder', async () => {
+    const original = pathResponse('complete')
+    resetStore(original.messages.map(toLocalMessage))
+    apiMocks.streamSSE.mockImplementationOnce(() => { throw new TypeError('Load failed') })
+      .mockReturnValueOnce(oneEvent({ type: 'error', message: 'end test' }))
+    apiMocks.get.mockResolvedValueOnce(original)
+    const { regenerate } = useConversations.getState()
+    await regenerate('conv_stop', 'msg_server_assistant')
+    const failed = useConversations.getState().conversations[0].messages.at(-1)!
+    await regenerate('conv_stop', failed.id)
+    expect(apiMocks.streamSSE).toHaveBeenCalledTimes(2)
+    expect(apiMocks.streamSSE.mock.calls[1][0]).toBe('/conversations/conv_stop/regenerate')
+    expect(apiMocks.streamSSE.mock.calls[1][1]).toMatchObject({ assistant_id: 'msg_server_assistant' })
+  })
+
   it('reloads the current server path after a rejected edit branch', async () => {
     const original = apiMessage('msg_original', 'user', 'msg_deleted_parent', 'complete', 'old question')
     const latest = apiMessage('msg_current', 'user', '', 'complete', 'current question')
@@ -588,7 +747,7 @@ describe('stopped turn optimistic-id reconciliation', () => {
     apiMocks.get.mockResolvedValue({
       conversation: apiConversation(latest.id), messages: [latest], has_more: false,
     })
-    apiMocks.streamSSE.mockImplementation(async function* () {
+    apiMocks.streamSSE.mockImplementation(() => {
       throw new ApiError(409, 'message parent is no longer available in this conversation', null)
     })
 

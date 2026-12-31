@@ -235,6 +235,7 @@
     "manageKnowledgeBases": "Manage knowledge bases",
     "incompatibleKnowledgeBase": "This library cannot be used with the current selection",
     "generationInProgress": "Wait for the current reply to finish, or stop it first.",
+    "syncBeforeRetry": "This message could not be synced yet. Please try again shortly.",
     "branchEditConflict": "The conversation changed. Reopen the message before editing it again.",
     "knowledgeBaseMentionLabel": "Attach a knowledge base",
     "knowledgeBaseMentionEmpty": "No matching knowledge bases",
@@ -435,6 +436,7 @@
     },
     "error": {
       "title": "Reply failed — please try again",
+      "unconfirmed": "Delivery unconfirmed. Retry to check whether your message was received.",
       "interrupted": "Generation interrupted. Please try again.",
       "permissionChanged": "Permission changed",
       "drawingPermission": "Your user group no longer has permission to use drawing models or image-generation tools.",

@@ -8,6 +8,8 @@ export type MessageRole = 'user' | 'assistant' | 'system'
 
 /** Stable backend/UI marker for a generation that failed after output became visible. */
 export const GENERATION_INTERRUPTED_ERROR_CODE = 'generation_interrupted'
+/** No message_start was received. The server may still have accepted the request. */
+export const SEND_UNCONFIRMED_ERROR_CODE = 'send_unconfirmed'
 
 export const FEEDBACK_REASON_VALUES = [
   'incorrect_fact',
@@ -205,6 +207,8 @@ export interface ImageEditRequest {
 export interface Message {
   imageEdit?: ImageEditRequest
   id: string
+  /** Keep an open question editor mounted when the server confirms its id. */
+  clientKey?: string
   /** Client-only optimistic row whose id has not been assigned by the server.
    *  Such ids must never be sent back as message references (for example,
    *  conversations.active_leaf_id). Omitted for every API-backed message. */

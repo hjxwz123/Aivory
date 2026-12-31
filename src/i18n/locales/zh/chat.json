@@ -235,6 +235,7 @@
     "manageKnowledgeBases": "管理知识库",
     "incompatibleKnowledgeBase": "此知识库暂时不能与当前选择一起使用",
     "generationInProgress": "请等待当前回复完成，或者先停止生成。",
+    "syncBeforeRetry": "暂时无法同步这条消息，请稍后重试。",
     "branchEditConflict": "会话内容已变化，请重新打开消息后再编辑。",
     "knowledgeBaseMentionLabel": "附加知识库",
     "knowledgeBaseMentionEmpty": "没有匹配的知识库",
@@ -430,6 +431,7 @@
     },
     "error": {
       "title": "回复失败，请重试",
+      "unconfirmed": "暂未确认消息是否送达，重试时会先核对发送状态。",
       "interrupted": "生成中断，请重试",
       "permissionChanged": "权限已变化",
       "drawingPermission": "所在用户组已无绘图模型和图片生成工具使用权限。",

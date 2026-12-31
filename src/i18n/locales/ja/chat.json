@@ -235,6 +235,7 @@
     "manageKnowledgeBases": "ナレッジベースを管理",
     "incompatibleKnowledgeBase": "このライブラリは現在の選択と一緒に使用できません",
     "generationInProgress": "現在の返信が完了するまで待つか、先に停止してください。",
+    "syncBeforeRetry": "メッセージを同期できませんでした。しばらくしてからもう一度お試しください。",
     "branchEditConflict": "会話が変更されました。メッセージを開き直してから編集してください。",
     "knowledgeBaseMentionLabel": "ナレッジベースを添付",
     "knowledgeBaseMentionEmpty": "一致するナレッジベースがありません",
@@ -430,6 +431,7 @@
     },
     "error": {
       "title": "返信に失敗しました。もう一度お試しください",
+      "unconfirmed": "送信を確認できませんでした。再試行時に送信状況を確認します。",
       "interrupted": "生成が中断されました。もう一度お試しください。",
       "permissionChanged": "権限が変更されました",
       "drawingPermission": "所属ユーザーグループでは、描画モデルと画像生成ツールを利用できなくなりました。",

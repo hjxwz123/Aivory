@@ -36,6 +36,7 @@ import { visibleRagInjection } from '@/lib/rag-injection'
 import {
   FEEDBACK_REASON_VALUES,
   GENERATION_INTERRUPTED_ERROR_CODE,
+  SEND_UNCONFIRMED_ERROR_CODE,
   type Attachment,
   type ArtifactRef,
   type Citation,
@@ -215,7 +216,7 @@ interface MessageRowProps {
    * `attachments` carries the surviving attachments (after the user removed any
    * in edit mode); when omitted the row keeps the original list.
    */
-  onEdit?: (id: string, content: string, attachments?: Attachment[]) => void
+  onEdit?: (id: string, content: string, attachments?: Attachment[]) => void | Promise<void>
   /** Lets the user add pictures to a question being edited; omitted where the
    *  user may not upload files. "Save & resend" carries them. */
   editImages?: MessageEditImageUploader
@@ -305,6 +306,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, editImages, o
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [editing, setEditing] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
+  const [resendingEdit, setResendingEdit] = useState(false)
   const [draft, setDraft] = useState(message.content)
   // Attachments the user keeps in the edit dialog. Seeded from the original
   // message on entering edit mode; removing an item here does NOT touch the
@@ -383,6 +385,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, editImages, o
   const [exportingDocx, setExportingDocx] = useState(false)
   const exportAttemptRef = useRef(0)
   const emptyStopped = isEmptyStoppedMessage(message)
+  const sendUnconfirmed = message.errorCode === SEND_UNCONFIRMED_ERROR_CODE
   const turnTime = useMemo(
     () => ({
       label: formatTurnTime(message.createdAt, i18n.resolvedLanguage || i18n.language),
@@ -541,11 +544,23 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, editImages, o
 
   function commitEdit() {
     const next = draft.trim()
-    if (!next || draftAtts.some((attachment) => attachment.uploading)) return
+    if (!next || savingEdit || resendingEdit || draftAtts.some((attachment) => attachment.uploading)) return
     const attachments = draftAtts.filter((attachment) => !attachment.deleted)
     sentEditAttachmentIds.current = new Set(attachments.map((attachment) => attachment.id))
-    onEdit?.(message.id, next, attachments)
-    setEditing(false)
+    const session = editSession.current
+    const pending = onEdit?.(message.id, next, attachments)
+    if (!pending || typeof pending.then !== 'function') {
+      setEditing(false)
+      return
+    }
+    // A started branch replaces this row. If resolving the original message
+    // fails before that, leave the editor and its uploaded images intact.
+    setResendingEdit(true)
+    void pending.catch(() => toast.error(t('composer.syncBeforeRetry'))).finally(() => {
+      if (editSession.current !== session) return
+      sentEditAttachmentIds.current = null
+      setResendingEdit(false)
+    })
   }
 
   // Pictures picked or pasted into the edit. Each shows at once with a local
@@ -832,7 +847,7 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, editImages, o
               onChange={setDraft}
               onSubmit={commitEdit}
               submitOnEnter={false}
-              onEscape={() => setEditing(false)}
+              onEscape={() => { if (!savingEdit && !resendingEdit) setEditing(false) }}
               onFormulaClick={openExistingEditFormula}
               onPasteFiles={(files) => { if (editImages) void addEditImages(files) }}
               onLongPaste={(text) => setDraft((current) => (current ? `${current}\n${text}` : text))}
@@ -882,17 +897,17 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, editImages, o
                 </>
               ) : null}
               <div className="ml-auto flex max-w-full flex-wrap justify-end gap-2 max-sm:w-full [&>button]:max-sm:min-h-11">
-                <Button size="sm" variant="ghost" disabled={savingEdit} onClick={() => setEditing(false)}>
+                <Button size="sm" variant="ghost" disabled={savingEdit || resendingEdit} onClick={() => setEditing(false)}>
                   {t('actions.cancelEdit', { defaultValue: 'Cancel' })}
                 </Button>
                 {/* "Save" rewrites only the text; once the pictures change,
                     only "Save & resend" can keep them. */}
                 {canSaveEdit && !editAttachmentsChanged ? (
-                  <Button size="sm" variant="secondary" loading={savingEdit} onClick={() => void saveInPlace()}>
+                  <Button size="sm" variant="secondary" loading={savingEdit} disabled={resendingEdit} onClick={() => void saveInPlace()}>
                     {t('actions.saveInPlace', { defaultValue: 'Save' })}
                   </Button>
                 ) : null}
-                <Button size="sm" variant="primary" disabled={savingEdit || editImagesUploading} onClick={commitEdit}>
+                <Button size="sm" variant="primary" loading={resendingEdit} disabled={savingEdit || editImagesUploading} onClick={commitEdit}>
                   {t('actions.saveEdit', { defaultValue: 'Save & resend' })}
                 </Button>
               </div>
@@ -1159,13 +1174,15 @@ function MessageRowImpl({ message, userName, onRegenerate, onEdit, editImages, o
                   >
                     <div className="flex items-center gap-2 text-[var(--color-danger)] font-medium text-sm">
                       <AlertTriangle size={16} aria-hidden />
-                      {message.errorCode === GENERATION_INTERRUPTED_ERROR_CODE
-                        ? t('message.error.interrupted')
-                        : message.errorCode && RUNTIME_PERMISSION_ERROR_CODES.has(message.errorCode)
-                          ? t('message.error.permissionChanged')
-                          : t('message.error.title')}
+                      {sendUnconfirmed
+                        ? t('message.error.unconfirmed')
+                        : message.errorCode === GENERATION_INTERRUPTED_ERROR_CODE
+                          ? t('message.error.interrupted')
+                          : message.errorCode && RUNTIME_PERMISSION_ERROR_CODES.has(message.errorCode)
+                            ? t('message.error.permissionChanged')
+                            : t('message.error.title')}
                     </div>
-                    {message.errorCode !== GENERATION_INTERRUPTED_ERROR_CODE ? (
+                    {!sendUnconfirmed && message.errorCode !== GENERATION_INTERRUPTED_ERROR_CODE ? (
                       <p className="mt-1 text-[12.5px] text-[var(--color-fg-subtle)] break-words">
                         {message.errorCode === 'drawing_group_permission_required'
                           ? t('message.error.drawingPermission')
