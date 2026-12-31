@@ -557,6 +557,16 @@ func Migrate(db *sql.DB) error {
 	if err := migrateCleanupLedger(db); err != nil {
 		return fmt.Errorf("migrate cleanup ledger: %w", err)
 	}
+	// Install these columns before the cascade-delete trigger references them.
+	for _, column := range []string{"billing_source_id TEXT NOT NULL DEFAULT ''", "billing_cost_micros BIGINT NOT NULL DEFAULT 0"} {
+		optional := ""
+		if usePostgres {
+			optional = "IF NOT EXISTS "
+		}
+		if _, err := db.Exec("ALTER TABLE recording_jobs ADD COLUMN " + optional + column); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+			return fmt.Errorf("add recording billing column: %w", err)
+		}
+	}
 	if err := migrateResourceLifecycles(db); err != nil {
 		return fmt.Errorf("migrate resource lifecycles: %w", err)
 	}
@@ -811,6 +821,7 @@ func Migrate(db *sql.DB) error {
 		"knowledge_bases":                 {"workspace_id", "is_public"},
 		"chunks":                          {"image_ref"},
 		"files":                           {"draft", "branch_message_id"},
+		"recording_jobs":                  {"billing_source_id", "billing_cost_micros"},
 		"documents":                       {"ingest_updated_at", "uploaded_by_user_id"},
 		"knowledge_base_shares":           {"kb_id", "user_id", "role", "created_at", "updated_at"},
 		"workspace_members":               {"workspace_id", "user_id", "role", "can_create_projects", "can_private_conversations", "can_create_skills_prompts", "can_create_prompts", "can_create_skills", "can_create_mcp", "can_use_prompts", "can_use_skills", "can_use_mcp", "can_create_kb", "can_add_kb_files", "can_delete_kb_content", "can_delete_conversations", "can_use_ai_ppt", "can_edit_messages", "joined_at"},
@@ -1392,8 +1403,8 @@ func Seed(db *sql.DB, cfg config.Config) error {
 		// out. 0 / "" = keep forever.
 		"storage_archive_ttl_days": `30`,
 		// §4.6 default image upload cap: 5 MB. Non-image files have no seeded cap
-		// (blank → the MAX_UPLOAD_BYTES env ceiling). Admins tune both in
-		// /admin/storage; the env ceiling remains the absolute maximum.
+		// (blank uses the server default). Admins tune both in /admin/storage.
+		// An explicit MAX_UPLOAD_BYTES still limits both.
 		"max_image_upload_mb":   `5`,
 		"moderation_keywords":   `[]`,
 		"moderation_model_id":   `""`,

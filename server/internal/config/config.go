@@ -42,6 +42,7 @@ type Config struct {
 	ArtifactDir               string
 	BackupDir                 string
 	MaxUploadBytes            int64
+	UploadLimitDefaulted      bool // Chat file settings may override the built-in default, never an explicit MAX_UPLOAD_BYTES.
 	MaxBackupBytes            int64
 	DailyMessages             int
 	DailyImages               int
@@ -108,6 +109,7 @@ func Load() Config {
 		ArtifactDir:            getenv("ARTIFACT_DIR", "./data/artifacts"),
 		BackupDir:              getenv("BACKUP_DIR", "./data/backups"),
 		MaxUploadBytes:         getenvInt64("MAX_UPLOAD_BYTES", 50*1024*1024),
+		UploadLimitDefaulted:   os.Getenv("MAX_UPLOAD_BYTES") == "",
 		MaxBackupBytes:         getenvInt64("MAX_BACKUP_BYTES", 20*1024*1024*1024),
 		DailyMessages:          getenvInt("DAILY_MESSAGE_LIMIT", 200),
 		DailyImages:            getenvInt("IMAGE_DAILY_LIMIT", 30),

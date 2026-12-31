@@ -40,7 +40,7 @@ func validRecordingOrigin(s string) bool {
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && (u.Path == "" || u.Path == "/")
 }
 
-func recordingConfig(d Deps) (store.RecordingSpec, int, int64, bool) {
+func recordingConfig(d Deps, fileLimit int64) (store.RecordingSpec, int, int64, bool) {
 	s := store.RecordingSpec{Model: settingString(d, "recording_model", seedASR), Region: settingString(d, "recording_region", "cn-beijing")}
 	s.Speakers = settingBoolDefault(d, "recording_speakers", true) && s.Model != qwen30
 	model, ok := recordingModels[s.Model]
@@ -52,7 +52,7 @@ func recordingConfig(d Deps) (store.RecordingSpec, int, int64, bool) {
 		minutes = model.maxMinutes
 	}
 	enabled := settingBoolDefault(d, "recording_enabled", false) && recordingKey(d, s.Model) != "" && validRecordingOrigin(settingString(d, "recording_public_url", ""))
-	return s, minutes, min(model.maxBytes, uploadLimitBytes(d, "audio")), enabled
+	return s, minutes, min(model.maxBytes, fileLimit), enabled
 }
 
 // All provider hosts are fixed. The separate public origin is only used for

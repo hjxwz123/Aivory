@@ -6,29 +6,29 @@ export interface UploadLimits {
   max_recording_minutes?: number
   max_recording_bytes?: number
   max_image_bytes: number
-  max_file_bytes: number
+  max_file_bytes?: number
 }
 
-// §4.6-A upload size caps. The /api/files handler is authoritative; the image
-// limit is used as a compression target instead of a client-side rejection.
-// Non-image files still use the admin-configured hard pre-check. The policy is
-// cached for the page so attaching never pays repeated round trips.
-const DEFAULT_UPLOAD_LIMITS: UploadLimits = { max_image_bytes: 5 * 1024 * 1024, max_file_bytes: 50 * 1024 * 1024 }
-let uploadLimitsCache: Promise<UploadLimits> | null = null
+// Share simultaneous lookups only. A later selection must pick up admin
+// changes without reloading the page. If the lookup fails, keep an image
+// compression target and let /files enforce the actual file size limit.
+const DEFAULT_IMAGE_BYTES = 5 * 1024 * 1024
+let inFlight: Promise<UploadLimits> | undefined
 
 export function getUploadLimits(): Promise<UploadLimits> {
-  if (!uploadLimitsCache) {
-    uploadLimitsCache = api<Partial<UploadLimits>>('/me/upload-policy')
+  if (!inFlight) {
+    inFlight = api<Partial<UploadLimits>>('/me/upload-policy')
       .then((p) => ({
         recording_enabled: p.recording_enabled,
         max_recording_bytes: p.max_recording_bytes,
         max_recording_minutes: p.max_recording_minutes,
-        max_image_bytes: p.max_image_bytes ?? DEFAULT_UPLOAD_LIMITS.max_image_bytes,
-        max_file_bytes: p.max_file_bytes ?? DEFAULT_UPLOAD_LIMITS.max_file_bytes,
+        max_image_bytes: p.max_image_bytes ?? DEFAULT_IMAGE_BYTES,
+        max_file_bytes: p.max_file_bytes,
       }))
-      .catch(() => DEFAULT_UPLOAD_LIMITS)
+      .catch(() => ({ max_image_bytes: DEFAULT_IMAGE_BYTES }))
+      .finally(() => { inFlight = undefined })
   }
-  return uploadLimitsCache
+  return inFlight
 }
 
 /**

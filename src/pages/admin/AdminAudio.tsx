@@ -1,5 +1,5 @@
 /**
- * AdminAudio — configure the composer microphone's speech-to-text.
+ * AdminAudio — configure microphone and uploaded recording transcription with shared billing.
  *
  * Three providers share the same live-reloaded settings bag:
  *  - "gpt": an OpenAI-compatible /v1/audio/transcriptions endpoint. The mic
@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { adminApi, ApiError } from '@/api'
+import { AudioWaveform, Coins, FileUp } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/ui/label'
@@ -61,7 +62,7 @@ const BOOL_DEFAULTS: Record<string, boolean> = {
 }
 
 export default function AdminAudio() {
-  const { t } = useTranslation(['admin', 'common', 'chat'])
+  const { t, i18n } = useTranslation(['admin', 'common', 'chat'])
   const [draft, setDraft] = useState<Record<string, unknown>>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -85,9 +86,13 @@ export default function AdminAudio() {
   const set = (k: string, v: string | boolean) => setDraft((d) => ({ ...d, [k]: v }))
 
   const provider = read('audio_transcribe_provider') || 'gpt'
-  // § voice billing: USD per second, charged in credits at credits_per_usd.
+  // ` voice billing: USD per second, charged in credits at credits_per_usd.
   const pricePerSecond = readNumber(PRICE_KEY)
   const creditsPerUSD = readNumber('credits_per_usd')
+  const perSecond = pricePerSecond * creditsPerUSD
+  // Match the server's minimum billable unit and round only the final amount.
+  const creditsFor = (seconds: number) => (Math.round(perSecond * 1e6) > 0 ? seconds * perSecond : 0)
+    .toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 6 })
   const priceInput = typeof draft[PRICE_KEY] === 'number' ? String(draft[PRICE_KEY]) : read(PRICE_KEY)
 
   const recording = recordingModels.find((m) => m.value === read('recording_model')) ?? recordingModels[0]
@@ -128,25 +133,26 @@ export default function AdminAudio() {
 
   return (
     <div>
-      <AdminPageHeader
-        title={t('admin:audio.title')}
-      />
+      <AdminPageHeader title={t('admin:audio.title')} />
 
       {loading ? (
         <PanelFallback />
       ) : (
-        <section className="admin-form-layout mt-6 flex w-full min-w-0 flex-col gap-8">
-          {/* Provider selector -------------------------------------------- */}
+        <section className="admin-form-layout mt-6 flex w-full min-w-0 flex-col gap-6">
           <SettingsSection
-            title={t('admin:audio.recognition')}
+            id="audio-microphone"
+            title={
+              <span className="flex items-center gap-2">
+                <AudioWaveform size={18} aria-hidden />
+                {t('admin:audio.recognition')}
+              </span>
+            }
             className="mb-0"
-            bodyClassName="divide-y-0"
           >
-            <SettingsBlock>
+            <SettingsBlock className={provider === 'deepseek' ? 'admin-form-grid' : 'admin-form-grid admin-form-grid--pair'}>
               <Field
                 label={t('admin:audio.provider.label')}
                 htmlFor="a-provider"
-                className="sm:max-w-sm"
               >
                 <Select value={provider} onValueChange={(v) => set('audio_transcribe_provider', v)}>
                   <SelectTrigger id="a-provider">
@@ -159,160 +165,238 @@ export default function AdminAudio() {
                   </SelectContent>
                 </Select>
               </Field>
-            </SettingsBlock>
-
-          {/* GPT / OpenAI-compatible -------------------------------------- */}
-          {provider === 'gpt' && (
-            <>
-              <SettingsBlock className="admin-form-grid">
-                <Field label={t('admin:audio.fields.model')} htmlFor="a-model">
-                  <Input
-                    id="a-model"
-                    value={read('audio_transcribe_model')}
-                    onChange={(e) => set('audio_transcribe_model', e.target.value)}
-                    placeholder="whisper-1"
-                  />
-                </Field>
-                <Field label={t('admin:audio.fields.baseUrl')} htmlFor="a-base">
-                  <Input
-                    id="a-base"
-                    value={read('audio_transcribe_base_url')}
-                    onChange={(e) => set('audio_transcribe_base_url', e.target.value)}
-                    placeholder="https://api.openai.com"
-                  />
-                </Field>
-                <Field label={t('admin:audio.fields.apiKey')} htmlFor="a-key" hint={t('admin:audio.fields.apiKeyHint')}>
-                  <Input
-                    id="a-key"
-                    type="password"
-                    autoComplete="off"
-                    value={read('audio_transcribe_api_key')}
-                    onChange={(e) => set('audio_transcribe_api_key', e.target.value)}
-                    placeholder="sk-…"
-                  />
-                </Field>
-              </SettingsBlock>
-            </>
-          )}
-
-          {/* DeepSeek one-shot ASR (非流式) ------------------------------- */}
-          {provider === 'deepseek' && (
-            <SettingsBlock className="admin-form-grid">
-              <Field label={t('admin:audio.fields.baseUrl')} htmlFor="ds-base" hint={t('admin:audio.deepseek.baseUrlHint')}>
-                <Input
-                  id="ds-base"
-                  value={read('deepseek_asr_base_url')}
-                  onChange={(e) => set('deepseek_asr_base_url', e.target.value)}
-                  placeholder="https://api.deepseek.com"
-                />
-              </Field>
-              <Field label={t('admin:audio.fields.apiKey')} htmlFor="ds-key" hint={t('admin:audio.deepseek.apiKeyHint')}>
-                <Input
-                  id="ds-key"
-                  type="password"
-                  autoComplete="off"
-                  value={read('deepseek_asr_api_key')}
-                  onChange={(e) => set('deepseek_asr_api_key', e.target.value)}
-                  placeholder="sk-…"
-                />
-              </Field>
-              <p className="text-xs leading-5 text-[var(--color-fg-muted)] sm:col-span-2">{t('admin:audio.deepseek.limits')}</p>
-            </SettingsBlock>
-          )}
-
-          {/* Volcano 豆包 streaming ASR ----------------------------------- */}
-          {provider === 'volcano' && (
-            <>
-              <SettingsBlock className="admin-form-grid">
-                <Field label={t('admin:audio.volcano.appId')} htmlFor="v-app" hint={t('admin:audio.volcano.appIdHint')}>
-                  <Input
-                    id="v-app"
-                    value={read('volcano_asr_app_id')}
-                    onChange={(e) => set('volcano_asr_app_id', e.target.value)}
-                    placeholder="1234567890"
-                  />
-                </Field>
-                <Field
-                  label={t('admin:audio.volcano.accessToken')}
-                  htmlFor="v-token"
-                  hint={t('admin:audio.volcano.accessTokenHint')}
-                >
-                  <Input
-                    id="v-token"
-                    type="password"
-                    autoComplete="off"
-                    value={read('volcano_asr_access_token')}
-                    onChange={(e) => set('volcano_asr_access_token', e.target.value)}
-                    placeholder="••••••"
-                  />
-                </Field>
-                <Field
-                  label={t('admin:audio.volcano.resourceId')}
-                  htmlFor="v-res"
-                  hint={t('admin:audio.volcano.resourceIdHint')}
-                >
-                  <Input
-                    id="v-res"
-                    value={read('volcano_asr_resource_id')}
-                    onChange={(e) => set('volcano_asr_resource_id', e.target.value)}
-                    placeholder="volc.bigasr.sauc.duration"
-                  />
-                </Field>
-                <Field label={t('admin:audio.volcano.wsUrl')} htmlFor="v-url">
-                  <Input
-                    id="v-url"
-                    type="url"
-                    value={read('volcano_asr_ws_url')}
-                    onChange={(e) => set('volcano_asr_ws_url', e.target.value)}
-                    placeholder="wss://openspeech.bytedance.com/api/v3/sauc/bigmodel"
-                  />
-                </Field>
-                <Field label={t('admin:audio.volcano.model')} htmlFor="v-model">
-                  <Input
-                    id="v-model"
-                    value={read('volcano_asr_model_name')}
-                    onChange={(e) => set('volcano_asr_model_name', e.target.value)}
-                    placeholder="bigmodel"
-                  />
-                </Field>
-
-                <div className="admin-form-wide mt-1 flex flex-col gap-3 pt-4">
-                  {(
-                    [
+              {provider === 'gpt' && (
+                <>
+                  <Field label={t('admin:audio.fields.model')} htmlFor="a-model">
+                    <Input
+                      id="a-model"
+                      value={read('audio_transcribe_model')}
+                      onChange={(e) => set('audio_transcribe_model', e.target.value)}
+                      placeholder="whisper-1"
+                    />
+                  </Field>
+                  <Field label={t('admin:audio.fields.baseUrl')} htmlFor="a-base">
+                    <Input
+                      id="a-base"
+                      value={read('audio_transcribe_base_url')}
+                      onChange={(e) => set('audio_transcribe_base_url', e.target.value)}
+                      placeholder="https://api.openai.com"
+                    />
+                  </Field>
+                  <Field label={t('admin:audio.fields.apiKey')} htmlFor="a-key" hint={t('admin:audio.fields.apiKeyHint')}>
+                    <Input
+                      id="a-key"
+                      type="password"
+                      autoComplete="off"
+                      value={read('audio_transcribe_api_key')}
+                      onChange={(e) => set('audio_transcribe_api_key', e.target.value)}
+                      placeholder="sk-…"
+                    />
+                  </Field>
+                </>
+              )}
+              {provider === 'deepseek' && (
+                <>
+                  <Field label={t('admin:audio.fields.baseUrl')} htmlFor="ds-base" hint={t('admin:audio.deepseek.baseUrlHint')}>
+                    <Input
+                      id="ds-base"
+                      value={read('deepseek_asr_base_url')}
+                      onChange={(e) => set('deepseek_asr_base_url', e.target.value)}
+                      placeholder="https://api.deepseek.com"
+                    />
+                  </Field>
+                  <Field label={t('admin:audio.fields.apiKey')} htmlFor="ds-key" hint={t('admin:audio.deepseek.apiKeyHint')}>
+                    <Input
+                      id="ds-key"
+                      type="password"
+                      autoComplete="off"
+                      value={read('deepseek_asr_api_key')}
+                      onChange={(e) => set('deepseek_asr_api_key', e.target.value)}
+                      placeholder="sk-…"
+                    />
+                  </Field>
+                  <p className="text-xs leading-5 text-[var(--color-fg-muted)] admin-form-wide">{t('admin:audio.deepseek.limits')}</p>
+                </>
+              )}
+              {provider === 'volcano' && (
+                <>
+                  <Field label={t('admin:audio.volcano.model')} htmlFor="v-model">
+                    <Input
+                      id="v-model"
+                      value={read('volcano_asr_model_name')}
+                      onChange={(e) => set('volcano_asr_model_name', e.target.value)}
+                      placeholder="bigmodel"
+                    />
+                  </Field>
+                  <Field label={t('admin:audio.volcano.appId')} htmlFor="v-app" hint={t('admin:audio.volcano.appIdHint')}>
+                    <Input
+                      id="v-app"
+                      value={read('volcano_asr_app_id')}
+                      onChange={(e) => set('volcano_asr_app_id', e.target.value)}
+                      placeholder="1234567890"
+                    />
+                  </Field>
+                  <Field
+                    label={t('admin:audio.volcano.accessToken')}
+                    htmlFor="v-token"
+                    hint={t('admin:audio.volcano.accessTokenHint')}
+                  >
+                    <Input
+                      id="v-token"
+                      type="password"
+                      autoComplete="off"
+                      value={read('volcano_asr_access_token')}
+                      onChange={(e) => set('volcano_asr_access_token', e.target.value)}
+                      placeholder="••••••"
+                    />
+                  </Field>
+                  <Field
+                    label={t('admin:audio.volcano.resourceId')}
+                    htmlFor="v-res"
+                    hint={t('admin:audio.volcano.resourceIdHint')}
+                  >
+                    <Input
+                      id="v-res"
+                      value={read('volcano_asr_resource_id')}
+                      onChange={(e) => set('volcano_asr_resource_id', e.target.value)}
+                      placeholder="volc.bigasr.sauc.duration"
+                    />
+                  </Field>
+                  <Field label={t('admin:audio.volcano.wsUrl')} htmlFor="v-url">
+                    <Input
+                      id="v-url"
+                      type="url"
+                      value={read('volcano_asr_ws_url')}
+                      onChange={(e) => set('volcano_asr_ws_url', e.target.value)}
+                      placeholder="wss://openspeech.bytedance.com/api/v3/sauc/bigmodel"
+                    />
+                  </Field>
+                  <div className="admin-form-wide admin-form-grid">
+                    {([
                       ['volcano_asr_enable_punc', 'punc'],
                       ['volcano_asr_enable_itn', 'itn'],
                       ['volcano_asr_enable_ddc', 'ddc'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <label
-                      key={key}
-                      className="flex items-center justify-between gap-4 py-3"
-                    >
-                      <span>
-                        <span className="block text-sm font-medium text-[var(--color-fg)]">
-                          {t(`admin:audio.volcano.${label}`)}
+                    ] as const).map(([key, label]) => (
+                      <label key={key} className="flex items-start justify-between gap-3">
+                        <span>
+                          <span className="block text-sm font-medium">{t(`admin:audio.volcano.${label}`)}</span>
+                          <span className="mt-1 block text-xs leading-5 text-[var(--color-fg-muted)]">
+                            {t(`admin:audio.volcano.${label}Hint`)}
+                          </span>
                         </span>
-                        <span className="mt-0.5 block text-[12.5px] text-[var(--color-fg-muted)]">
-                          {t(`admin:audio.volcano.${label}Hint`)}
-                        </span>
-                      </span>
-                      <Switch checked={readBool(key)} onCheckedChange={(v) => set(key, v)} />
-                    </label>
-                  ))}
-                </div>
-              </SettingsBlock>
-            </>
-          )}
+                        <Switch checked={readBool(key)} onCheckedChange={(v) => set(key, v)} />
+                      </label>
+                    ))}
+                  </div>
+                </>
+              )}
+            </SettingsBlock>
           </SettingsSection>
 
-          {/* Billing (§ voice) ---------------------------------------------- */}
           <SettingsSection
-            title={t('admin:audio.billing.title')}
-            className="mb-0"
-            bodyClassName="divide-y-0"
+            id="audio-recordings"
+            title={
+              <span className="flex items-center gap-2">
+                <FileUp size={18} aria-hidden />
+                {t('chat:recording.title')}
+              </span>
+            }
+            actions={
+              <label className="flex w-full items-center justify-between gap-3 text-sm">
+                {t('chat:recording.enabled')}
+                <Switch id="rec-enabled" checked={readBool('recording_enabled')} onCheckedChange={(v) => set('recording_enabled', v)} />
+              </label>
+            }
+            className="mb-0 border-t border-[var(--color-border)] pt-6"
           >
-            <SettingsBlock className="flex flex-col gap-4">
-              <Field label={t('admin:audio.billing.price')} htmlFor="a-price" hint={t('admin:audio.billing.priceHint')}>
+            <SettingsBlock className="admin-form-grid admin-form-grid--pair">
+              <Field label={t('chat:recording.model')} htmlFor="rec-model">
+                <Select value={recording.value} onValueChange={(v) => set('recording_model', v)}>
+                  <SelectTrigger id="rec-model"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {recordingModels.map((model) => <SelectItem key={model.value} value={model.value}>{model.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field
+                label={t('chat:recording.limit')}
+                htmlFor="rec-duration"
+                hint={t('chat:recording.hint', { minutes: recording.max, mb: isQwen ? 2048 : 512 })}
+              >
+                <Input
+                  id="rec-duration"
+                  type="number"
+                  min={1}
+                  max={recording.max}
+                  step={1}
+                  value={String(draft[recording.limit] ?? recording.max)}
+                  onChange={(e) => set(recording.limit, e.target.value)}
+                />
+              </Field>
+              <Field label={t('admin:audio.fields.apiKey')} htmlFor="rec-key">
+                <Input
+                  id="rec-key"
+                  key={keyField}
+                  type="password"
+                  autoComplete="off"
+                  value={read(keyField)}
+                  onChange={(e) => set(keyField, e.target.value)}
+                />
+              </Field>
+              {isQwen && (
+                <Field label={t('chat:recording.region')} htmlFor="rec-region">
+                  <Select value={region} onValueChange={(v) => set('recording_region', v)}>
+                    <SelectTrigger id="rec-region"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="cn-beijing">{t('chat:recording.beijing')}</SelectItem>
+                      <SelectItem value="ap-southeast-1">{t('chat:recording.singapore')}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+              <Field
+                label={t('chat:recording.origin')}
+                htmlFor="rec-origin"
+                hint={t('chat:recording.originHint')}
+                className={isQwen ? 'admin-form-wide' : undefined}
+              >
+                <Input
+                  id="rec-origin"
+                  type="url"
+                  placeholder="https://chat.example.com"
+                  value={read('recording_public_url')}
+                  onChange={(e) => set('recording_public_url', e.target.value)}
+                />
+              </Field>
+              {recording.limit !== 'recording_qwen30_minutes' && (
+                <label className="admin-form-wide flex items-center justify-between gap-4 text-sm">
+                  <span>
+                    {t('chat:recording.speakers')}
+                    {isQwen && <span className="mt-1 block text-xs leading-5 text-[var(--color-fg-muted)]">{t('chat:recording.recommend')}</span>}
+                  </span>
+                  <Switch id="rec-speakers" checked={readBool('recording_speakers')} onCheckedChange={(v) => set('recording_speakers', v)} />
+                </label>
+              )}
+            </SettingsBlock>
+          </SettingsSection>
+
+          <SettingsSection
+            id="audio-billing"
+            title={
+              <span className="flex items-center gap-2">
+                <Coins size={18} aria-hidden />
+                {t('admin:audio.billing.title')}
+              </span>
+            }
+            actions={creditsPerUSD > 0 && (
+              <Link to="/admin/credits" className="text-xs text-[var(--color-fg-muted)] hover:underline">
+                {t('admin:audio.billing.conversion', { ratio: creditsPerUSD.toLocaleString(i18n.resolvedLanguage, { maximumFractionDigits: 6 }) })}
+              </Link>
+            )}
+            className="mb-0 border-t border-[var(--color-border)] pt-6"
+          >
+            <SettingsBlock className="admin-form-grid admin-form-grid--pair">
+              <Field label={t('admin:audio.billing.price')} htmlFor="a-price">
                 <Input
                   id="a-price"
                   type="number"
@@ -322,71 +406,31 @@ export default function AdminAudio() {
                   value={priceInput}
                   onChange={(e) => set(PRICE_KEY, e.target.value)}
                   placeholder="0"
-                  wrapperClassName="w-40"
+                  aria-describedby="audio-billing-hint"
                 />
               </Field>
-              {pricePerSecond > 0 && creditsPerUSD > 0 ? (
-                <p className="text-[12.5px] text-[var(--color-fg-muted)]">
-                  {t('admin:audio.billing.conversion', {
-                    ratio: creditsPerUSD.toLocaleString(),
-                    credits: Number((pricePerSecond * 60 * creditsPerUSD).toFixed(4)).toLocaleString(),
-                  })}
-                </p>
-              ) : null}
-              {pricePerSecond > 0 && creditsPerUSD === 0 ? (
-                <p className="text-[12.5px] text-[var(--color-warning)]">
-                  {t('admin:audio.billing.creditsOff')}{' '}
-                  <Link to="/admin/credits" className="font-medium underline underline-offset-2">
-                    {t('admin:creditSettings.docmee.openCredits')}
-                  </Link>
-                </p>
-              ) : null}
+              <div className="grid grid-cols-2 gap-4" aria-live="polite">
+                {([['minute', 60], ['hour', 3600]] as const).map(([label, seconds]) => (
+                  <div key={label} className="min-w-0">
+                    <span className="block text-sm text-[var(--color-fg-muted)]">{t(`admin:audio.billing.${label}`)}</span>
+                    <output htmlFor="a-price" className="mt-1 block break-words text-xl font-semibold leading-10 tabular-nums">
+                      {creditsFor(seconds)}
+                    </output>
+                  </div>
+                ))}
+              </div>
             </SettingsBlock>
-          </SettingsSection>
-
-          <SettingsSection title={t('chat:recording.title')} className="mb-0" bodyClassName="divide-y-0">
-            <SettingsBlock>
-              <label className="flex items-center justify-between gap-4 text-sm">
-                {t('chat:recording.enabled')}
-                <Switch checked={readBool('recording_enabled')} onCheckedChange={(v) => set('recording_enabled', v)} />
-              </label>
-            </SettingsBlock>
-            <SettingsBlock className="admin-form-grid">
-              <Field label={t('chat:recording.model')} htmlFor="rec-model">
-                <Select value={recording.value} onValueChange={(v) => set('recording_model', v)}>
-                  <SelectTrigger id="rec-model"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {recordingModels.map((model) => <SelectItem key={model.value} value={model.value}>{model.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field label={t('chat:recording.limit')} htmlFor="rec-duration"
-                hint={t('chat:recording.hint', { minutes: recording.max, mb: isQwen ? 2048 : 512 })}>
-                <Input id="rec-duration" type="number" min={1} max={recording.max} step={1}
-                  value={String(draft[recording.limit] ?? recording.max)} onChange={(e) => set(recording.limit, e.target.value)} />
-              </Field>
-              <Field label={t('admin:audio.fields.apiKey')} htmlFor="rec-key">
-                <Input id="rec-key" key={keyField} type="password" autoComplete="off"
-                  value={read(keyField)} onChange={(e) => set(keyField, e.target.value)} />
-              </Field>
-              {isQwen && <Field label={t('chat:recording.region')} htmlFor="rec-region">
-                <Select value={region} onValueChange={(v) => set('recording_region', v)}>
-                  <SelectTrigger id="rec-region"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="cn-beijing">{t('chat:recording.beijing')}</SelectItem>
-                    <SelectItem value="ap-southeast-1">{t('chat:recording.singapore')}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>}
-              <Field label={t('chat:recording.origin')} htmlFor="rec-origin" hint={t('chat:recording.originHint')}>
-                <Input id="rec-origin" type="url" placeholder="https://chat.example.com"
-                  value={read('recording_public_url')} onChange={(e) => set('recording_public_url', e.target.value)} />
-              </Field>
-              {recording.limit !== 'recording_qwen30_minutes' &&
-                <Field label={t('chat:recording.speakers')} htmlFor="rec-speakers" hint={isQwen ? t('chat:recording.recommend') : undefined}>
-                  <Switch id="rec-speakers" checked={readBool('recording_speakers')} onCheckedChange={(v) => set('recording_speakers', v)} />
-                </Field>}
-            </SettingsBlock>
+            <p id="audio-billing-hint" className="text-xs leading-5 text-[var(--color-fg-muted)]">
+              {t('admin:audio.billing.priceHint')}
+            </p>
+            {pricePerSecond > 0 && creditsPerUSD === 0 && (
+              <p className="mt-2 text-xs leading-5 text-[var(--color-warning)]">
+                {t('admin:audio.billing.creditsOff')}{' '}
+                <Link to="/admin/credits" className="font-medium underline underline-offset-2">
+                  {t('admin:creditSettings.docmee.openCredits')}
+                </Link>
+              </p>
+            )}
           </SettingsSection>
 
           <SettingsActions className="mt-0">

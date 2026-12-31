@@ -133,9 +133,22 @@ func processRecording(ctx context.Context, d Deps, j store.RecordingJob) {
 		fail("recording_quota")
 		return
 	}
+	if errors.Is(err, store.ErrInsufficientCredits) {
+		fail("recording_insufficient_credits")
+		return
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) && d.Logger != nil {
+		d.Logger.Printf("recording completion failed (file=%s): %v", j.FileID, err)
+	}
 	if err == nil && d.RAG != nil {
 		d.RAG.IngestNow(j.DocumentID)
 	}
+}
+
+func writeRecordingInsufficientCredits(w http.ResponseWriter) {
+	writeJSON(w, http.StatusPaymentRequired, map[string]string{
+		"error": "recording_insufficient_credits", "code": "insufficient_credits",
+	})
 }
 
 func getRecordingHandler(d Deps, w http.ResponseWriter, r *http.Request) {
@@ -194,7 +207,7 @@ func retryRecording(d Deps, w http.ResponseWriter, r *http.Request, doc *store.D
 	if info.Text != "" {
 		return true
 	}
-	spec, minutes, limit, enabled := recordingConfig(d)
+	spec, minutes, limit, enabled := recordingConfig(d, uploadLimitBytes(d, "audio"))
 	if !enabled {
 		writeError(w, 409, errors.New("recording_unavailable"))
 		return false
@@ -215,7 +228,13 @@ func retryRecording(d Deps, w http.ResponseWriter, r *http.Request, doc *store.D
 		writeError(w, 429, errUploadRateLimited)
 		return false
 	}
+	spec.DurationMS = info.DurationMS
+	priceRecording(d, authUser(r), &spec)
 	if err := store.RestartRecording(r.Context(), d.DB, id, spec); err != nil {
+		if errors.Is(err, store.ErrInsufficientCredits) {
+			writeRecordingInsufficientCredits(w)
+			return false
+		}
 		writeError(w, 409, errInvalidInput)
 		return false
 	}

@@ -13,6 +13,8 @@ type RecordingSpec struct {
 	Model, Region, Format string
 	Speakers              bool
 	DurationMS            int64
+	// Resolved from the uploader's billing policy once per new attempt.
+	CostUSD, Credits float64
 }
 type RecordingJob struct {
 	RecordingSpec
@@ -35,7 +37,33 @@ func IsRecordingDocument(id string) bool { return strings.HasPrefix(id, "rec_") 
 
 const RecordingSubmitting = "submitting"
 
-const recordingLifetime = 24 * time.Hour
+const (
+	recordingLifetime      = 24 * time.Hour
+	AudioBillingSourceType = "audio"
+	AudioUsagePurpose      = "audio.transcription"
+)
+
+// Keep the job and its hold in the same transaction. The identifier in the
+// ledger is independent of the short-lived ticket used to download the audio.
+func reserveRecordingTx(ctx context.Context, tx *sql.Tx, fileID string, s RecordingSpec) error {
+	if s.Credits == 0 {
+		return nil
+	}
+	cost, err := billingCostToMicros(s.CostUSD)
+	if err != nil {
+		return err
+	}
+	var userID string
+	if err := tx.QueryRowContext(ctx, "SELECT user_id FROM files WHERE id=?", fileID).Scan(&userID); err != nil {
+		return err
+	}
+	sourceID := genID("asr")
+	if _, err := reserveCreditsTx(ctx, tx, userID, s.Credits, AudioBillingSourceType, sourceID, recordingLifetime); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE recording_jobs SET billing_source_id=?,billing_cost_micros=? WHERE file_id=?`, sourceID, cost, fileID)
+	return err
+}
 
 func createRecording(ctx context.Context, tx *sql.Tx, f *File, s RecordingSpec) error {
 	if f.ConversationID == "" || f.Kind != "audio" || s.DurationMS <= 0 {
@@ -49,7 +77,10 @@ func createRecording(ctx context.Context, tx *sql.Tx, f *File, s RecordingSpec) 
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO recording_jobs(file_id,document_id,duration_ms,model,region,speakers,source_format,ticket,deadline)
  VALUES(?,?,?,?,?,?,?,?,?)`, f.ID, f.DocumentID, s.DurationMS, s.Model, s.Region, boolInt(s.Speakers), s.Format, genToken(), time.Now().Add(recordingLifetime).Unix())
-	return err
+	if err != nil {
+		return err
+	}
+	return reserveRecordingTx(ctx, tx, f.ID, s)
 }
 
 // Reading a recording follows normal file visibility. Only a current
@@ -110,25 +141,31 @@ func ScheduleRecording(ctx context.Context, db *sql.DB, job RecordingJob, delay 
 }
 
 // The ticket is also the attempt generation. A late response cannot update a
-// cancelled, retried or deleted recording. Text and quota commit atomically.
+// cancelled, retried or deleted recording. Commit text, quota, the debit and
+// usage together. Retrying document ingestion never enters this transaction.
 func FinishRecording(ctx context.Context, db *sql.DB, job RecordingJob, text, reason string) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE recording_jobs SET transcript=?,ticket='',task_id='',next_poll=0 WHERE file_id=? AND document_id=? AND ticket=? AND ticket<>''`, text, job.FileID, job.DocumentID, job.Ticket)
+	var sourceID string
+	var costMicros, durationMS int64
+	err = tx.QueryRowContext(ctx, `UPDATE recording_jobs SET transcript=?,ticket='',task_id='',next_poll=0
+ WHERE file_id=? AND document_id=? AND ticket=? AND ticket<>''
+ RETURNING billing_source_id,billing_cost_micros,duration_ms`, text, job.FileID, job.DocumentID, job.Ticket).Scan(&sourceID, &costMicros, &durationMS)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return err
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		return ErrNotFound
 	}
 	status := "failed"
 	if text != "" {
 		var principal string
-		if err := tx.QueryRowContext(ctx, `SELECT CASE WHEN f.draft=1 THEN f.user_id ELSE COALESCE(w.owner_id,f.user_id) END
-     FROM files f JOIN conversations c ON c.id=f.conversation_id LEFT JOIN workspaces w ON w.id=c.workspace_id WHERE f.id=?`, job.FileID).Scan(&principal); err != nil {
+		usage := UsageLog{MessageID: job.DocumentID, Purpose: AudioUsagePurpose, Status: "ok", DurationMS: durationMS}
+		if err := tx.QueryRowContext(ctx, `SELECT f.user_id,c.id,COALESCE(c.workspace_id,''),CASE WHEN f.draft=1 THEN f.user_id ELSE COALESCE(w.owner_id,f.user_id) END
+     FROM files f JOIN conversations c ON c.id=f.conversation_id LEFT JOIN workspaces w ON w.id=c.workspace_id WHERE f.id=?`, job.FileID).Scan(&usage.UserID, &usage.ConversationID, &usage.WorkspaceID, &principal); err != nil {
 			return err
 		}
 		if err := enforceStorageQuotaTx(ctx, tx, principal, int64(len(text))); err != nil {
@@ -137,9 +174,31 @@ func FinishRecording(ctx context.Context, db *sql.DB, job RecordingJob, text, re
 		if _, err := tx.ExecContext(ctx, `UPDATE files SET size_bytes=size_bytes+? WHERE id=?`, len(text), job.FileID); err != nil {
 			return err
 		}
+		if sourceID != "" {
+			hold, err := creditReservationBySource(ctx, tx, AudioBillingSourceType, sourceID, true)
+			if err != nil {
+				return err
+			}
+			if hold.UserID != usage.UserID || hold.Status != CreditReservationReserved {
+				return ErrCreditReservationConflict
+			}
+			debit, err := settleCreditReservationTx(ctx, tx, hold, hold.amountMicros)
+			if err != nil {
+				return err
+			}
+			usage.MessageID, usage.Credits = sourceID, debit.Total
+			usage.Cost, usage.Currency = float64(costMicros)/1e6, "USD"
+		}
+		if err := LogUsage(ctx, tx, usage); err != nil {
+			return err
+		}
 		status = "pending"
+	} else if sourceID != "" {
+		if err := ReleaseCreditReservation(ctx, tx, AudioBillingSourceType, sourceID); err != nil {
+			return err
+		}
 	}
-	res, err = tx.ExecContext(ctx, `UPDATE documents SET status=?,error=?,size_bytes=?,ingest_updated_at=? WHERE id=? AND status='transcribing'`, status, reason, len(text), time.Now().Unix(), job.DocumentID)
+	res, err := tx.ExecContext(ctx, `UPDATE documents SET status=?,error=?,size_bytes=?,ingest_updated_at=? WHERE id=? AND status='transcribing'`, status, reason, len(text), time.Now().Unix(), job.DocumentID)
 	if err != nil {
 		return err
 	}
@@ -165,13 +224,16 @@ func RestartRecording(ctx context.Context, db *sql.DB, fileID string, s Recordin
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE recording_jobs SET ticket=?,task_id='',model=?,region=?,speakers=?,next_poll=0,deadline=?,failures=0
+	res, err := tx.ExecContext(ctx, `UPDATE recording_jobs SET ticket=?,task_id='',model=?,region=?,speakers=?,next_poll=0,deadline=?,failures=0,billing_source_id='',billing_cost_micros=0
    WHERE file_id=? AND ticket='' AND transcript=''`, genToken(), s.Model, s.Region, boolInt(s.Speakers), time.Now().Add(recordingLifetime).Unix(), fileID)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		return ErrNotFound
+	}
+	if err := reserveRecordingTx(ctx, tx, fileID, s); err != nil {
+		return err
 	}
 	res, err = tx.ExecContext(ctx, `UPDATE documents SET status='transcribing',error='',ingest_updated_at=? WHERE id=(SELECT document_id FROM recording_jobs WHERE file_id=?) AND status='failed'`, time.Now().Unix(), fileID)
 	if err != nil {

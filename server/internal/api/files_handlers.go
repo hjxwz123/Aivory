@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -28,11 +29,11 @@ var (
 	uploadRateLimitWindow = envcfg.Dur("AIVORY_API_UPLOAD_RATE_LIMIT_WINDOW", time.Minute)
 )
 
-// uploadLimitBytes returns the byte ceiling for a file of the given kind, read
-// from admin settings (max_image_upload_mb / max_file_upload_mb, in MB) and
-// clamped to the MAX_UPLOAD_BYTES env ceiling (the absolute hard cap). A blank
-// or non-positive setting falls back to the default: 5 MB for images, the env
-// ceiling for everything else. Admins can thus only tighten a per-kind cap.
+const multipartOverhead = 1 << 20
+const maxUploadSettingMB = (math.MaxInt64 - multipartOverhead) >> 20
+
+// A nonzero chat file setting replaces the built-in default. Preserve explicit
+// deployment limits and the existing image limits for inline vision inputs.
 func uploadLimitBytes(d Deps, kind string) int64 {
 	hard := d.Config.MaxUploadBytes
 	key := "max_file_upload_mb"
@@ -44,14 +45,14 @@ func uploadLimitBytes(d Deps, kind string) int64 {
 		}
 	}
 	mb := settingPositiveInt(d, key)
-	if mb <= 0 {
+	if mb <= 0 || int64(mb) > maxUploadSettingMB {
 		return def
 	}
 	lim := int64(mb) << 20
-	if lim > hard {
-		lim = hard
+	if kind != "image" && d.Config.UploadLimitDefaulted {
+		return lim
 	}
-	return lim
+	return min(lim, hard)
 }
 
 // settingPositiveInt reads an admin setting the number input persists as a JSON
@@ -284,10 +285,8 @@ func receiveDocument(d Deps, r *http.Request, kbID, convID string) (*store.Docum
 // by composers that want to attach a file to a single user message (without
 // turning it into a knowledge-base document).
 //
-// Validation order matters: parse the multipart envelope (gives us the size
-// cap via MaxUploadBytes), then check the filename through `uploadPolicy`
-// BEFORE allocating the destination on disk. Invalid uploads never write
-// bytes to the filesystem (§4.6).
+// Bound the multipart envelope before parsing and check the name through
+// uploadPolicy before allocating the application-owned file on disk.
 func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	unlock, lockErr := fileguard.LockStorage(r.Context(), false, d.Config.UploadDir)
 	if lockErr != nil {
@@ -365,8 +364,13 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	}
 	// §C3 hard cap: reject the whole request body past the limit (+overhead) so a
 	// huge upload can't exhaust memory/disk before the per-file copy check.
-	r.Body = http.MaxBytesReader(w, r.Body, d.Config.MaxUploadBytes+1<<20)
-	if err := r.ParseMultipartForm(min(d.Config.MaxUploadBytes, 8<<20)); err != nil {
+	// The file kind isn't known until we read the headers. Use the larger
+	// effective limit for the envelope, then enforce the specific kind below.
+	fileLimit := uploadLimitBytes(d, "text")
+	imageLimit := uploadLimitBytes(d, "image")
+	envelope := max(fileLimit, imageLimit)
+	r.Body = http.MaxBytesReader(w, r.Body, min(envelope, math.MaxInt64-multipartOverhead)+multipartOverhead)
+	if err := r.ParseMultipartForm(min(envelope, 8<<20)); err != nil {
 		writeError(w, 413, errFileTooLarge)
 		return
 	}
@@ -424,11 +428,14 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	limit := uploadLimitBytes(d, kind)
+	limit := fileLimit
+	if kind == "image" {
+		limit = imageLimit
+	}
 	var recording *store.RecordingSpec
 	var minutes int
 	if audio, ok := recordingTypes[recordingExtension(safe)]; ok {
-		spec, m, capBytes, enabled := recordingConfig(d)
+		spec, m, capBytes, enabled := recordingConfig(d, fileLimit)
 		if !enabled || scopeConv == nil {
 			writeError(w, 400, errors.New("recording_unavailable"))
 			return
@@ -504,8 +511,11 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if recording != nil && !prepareRecording(d, w, r, path, minutes, recording) {
-		return
+	if recording != nil {
+		if !prepareRecording(d, w, r, path, minutes, recording) {
+			return
+		}
+		priceRecording(d, u, recording)
 	}
 	if r.Context().Err() != nil {
 		_ = os.Remove(path)
@@ -537,6 +547,10 @@ func uploadFileHandler(d Deps, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// Only a confirmed failed write permits removal of these bytes.
 		cleanupFailedStorageWrite(r.Context(), d, path, err)
+		if errors.Is(err, store.ErrInsufficientCredits) {
+			writeRecordingInsufficientCredits(w)
+			return
+		}
 		if errors.Is(err, store.ErrUploadCancelled) {
 			writeError(w, 409, err)
 			return

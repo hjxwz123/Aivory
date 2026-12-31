@@ -11,6 +11,7 @@ const recordingErrors: Record<string, string> = {
   recording_timeout: 'timeout',
   recording_empty: 'empty',
   recording_quota: 'quota',
+  recording_insufficient_credits: 'insufficientCredits',
   recording_permission: 'permission',
   recording_unavailable: 'unavailable',
   recording_invalid: 'invalidFile',

@@ -993,6 +993,8 @@ CREATE TABLE IF NOT EXISTS recording_jobs (
   region TEXT NOT NULL,
   speakers INTEGER NOT NULL,
   source_format TEXT NOT NULL,
+  billing_source_id TEXT NOT NULL DEFAULT '',
+  billing_cost_micros BIGINT NOT NULL DEFAULT 0,
   ticket TEXT NOT NULL DEFAULT '',
   task_id TEXT NOT NULL DEFAULT '',
   next_poll BIGINT NOT NULL DEFAULT 0,

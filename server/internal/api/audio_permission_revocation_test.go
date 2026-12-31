@@ -100,7 +100,7 @@ func TestAudioTranscriptionTracksCurrentVoicePermission(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := part.Write([]byte("audio payload")); err != nil {
+			if _, err := part.Write(testWAV(1, 0, 0)); err != nil {
 				t.Fatal(err)
 			}
 			if err := writer.Close(); err != nil {

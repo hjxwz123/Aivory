@@ -22,6 +22,7 @@
     "failed": "Envoyé, échec de la transcription",
     "empty": "Aucune parole détectée",
     "quota": "Libérez de l’espace et réessayez",
+    "insufficientCredits": "Crédits insuffisants pour transcrire cet enregistrement.",
     "timeout": "Délai de transcription dépassé",
     "permission": "Transcription non autorisée",
     "unavailable": "Transcription indisponible",

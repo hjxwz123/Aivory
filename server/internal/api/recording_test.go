@@ -308,7 +308,7 @@ func TestRecordingPolicyAndVisibility(t *testing.T) {
 	if err := store.SetSetting(d.DB, "recording_model", qwen30); err != nil {
 		t.Fatal(err)
 	}
-	spec, minutes, cap, ok := recordingConfig(d)
+	spec, minutes, cap, ok := recordingConfig(d, uploadLimitBytes(d, "audio"))
 	if !ok || minutes != 720 || cap != d.Config.MaxUploadBytes || spec.Speakers {
 		t.Fatal("model limits or unsupported speaker option")
 	}

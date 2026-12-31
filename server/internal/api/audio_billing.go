@@ -5,8 +5,8 @@ package api
 // The charge is converted with the platform-wide credits_per_usd rate and moves
 // through the usual reservation → settlement ledger, so two concurrent sessions
 // can never spend the same balance. Billing is off — the feature is free —
-// whenever either the price or the credit rate is zero, and administrators are
-// never charged (matching model usage, § admin). Browser-side recognition never
+// whenever either the price or the credit rate is zero. Administrator billing
+// follows the platform policy. Browser-side recognition never
 // reaches the server and is always free.
 
 import (
@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	audioBillingSourceType = "audio"
-	audioUsagePurpose      = "audio.transcription"
+	audioBillingSourceType = store.AudioBillingSourceType
+	audioUsagePurpose      = store.AudioUsagePurpose
 	audioReservationTTL    = 30 * time.Minute
 	audioBillingTimeout    = 15 * time.Second
 	// The live-streaming wire format: 16 kHz · mono · 16-bit PCM.
@@ -99,6 +99,16 @@ func (b *audioBilling) credits(seconds int64) float64 {
 		return 0
 	}
 	return roundCreditMicros(float64(seconds) * b.CreditsPerSecond)
+}
+
+// Recordings use the same price and rounding as the microphone. Both the
+// decoded duration on upload and the stored duration on retry are server-owned.
+func priceRecording(d Deps, user *store.User, spec *store.RecordingSpec) {
+	if billing := audioBillingFor(d, user); billing != nil {
+		seconds := billableSeconds(float64(spec.DurationMS) / 1000)
+		spec.CostUSD = float64(seconds) * billing.PricePerSecond
+		spec.Credits = billing.credits(seconds)
+	}
 }
 
 // affordableSeconds is how many whole seconds the caller's available balance

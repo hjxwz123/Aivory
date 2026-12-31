@@ -234,7 +234,7 @@ func TestAudioTranscriptionRefusesWithoutCreditsBeforeUpstream(t *testing.T) {
 
 func TestAudioTranscriptionTruesUpNonWAVAgainstUpstreamLength(t *testing.T) {
 	f := newAudioBillingFixture(t, 100, `{"text":"hi","usage":{"type":"duration","seconds":6}}`, nil)
-	rec := f.transcribe(t, "voice.webm", []byte("compressed audio"), "4200")
+	rec := f.transcribe(t, "voice.flac", recordingSample(t, "flac", "4.2", "1"), "4200")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}

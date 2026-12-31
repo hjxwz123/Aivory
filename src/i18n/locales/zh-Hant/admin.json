@@ -1195,12 +1195,14 @@
     }
   },
   "audio": {
-    "recognition": "語音辨識",
+    "recognition": "麥克風語音辨識",
     "billing": {
       "title": "計費",
       "price": "每秒價格（美元）",
-      "priceHint": "大模型語音辨識依音訊時長計費，不足 1 秒以 1 秒計，並依「積分與配額」中的換算比例折算為積分扣除。0 表示免費；管理員使用不扣費；瀏覽器辨識始終免費。",
-      "conversion": "依目前換算比例（1 美元 = {{ratio}} 積分），每分鐘約 {{credits}} 積分。",
+      "priceHint": "麥克風和錄音檔共用單價，時長無條件進位至整秒。錄音辨識前預留積分，轉寫成功後扣除，取消或失敗時釋放。單價設為 0 時免費，瀏覽器本機辨識一律免費。",
+      "conversion": "1 美元 = {{ratio}} 積分",
+      "minute": "積分 / 分鐘",
+      "hour": "積分 / 小時",
       "creditsOff": "已設定價格，但全站積分體系目前為停用狀態。請在「積分與配額」中將模型成本換算值設為大於 0，否則語音辨識仍免費。"
     },
     "title": "語音",
@@ -1418,6 +1420,8 @@
       "maxImageUploadMbHint": "0 使用預設值（5 MB）。",
       "maxFileUploadMb": "檔案大小上限（MB，非圖片）",
       "maxFileUploadMbHint": "0 使用伺服器預設上限。",
+      "fileUploadEffective": "對話檔案上限為 {{mb}} MB。填 0 使用伺服器預設值 {{defaultMB}} MB。",
+      "fileUploadCapped": "受伺服器 MAX_UPLOAD_BYTES 限制，實際上限為 {{mb}} MB。如需提高，請調高該環境變數並重建應用程式容器。",
       "fallbackModel": "備援模型",
       "fallbackModelHint": "所選模型達到全域首字逾時且沒有輸出時，改用此模型回答（使用者無感）。",
       "fallbackNone": "關閉",

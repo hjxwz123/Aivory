@@ -1102,7 +1102,7 @@ func ListMemoriesActive(ctx context.Context, db *sql.DB, userID string) ([]Memor
 // deletable diagnostic row. The database mirrors successful diagnostics into
 // append-only usage_stats. Callers must handle the returned error for billable
 // provider calls; otherwise a delivered result could escape accounting.
-func LogUsage(ctx context.Context, db *sql.DB, u UsageLog) error {
+func LogUsage(ctx context.Context, db execer, u UsageLog) error {
 	status := u.Status
 	if status == "" {
 		status = "ok"
@@ -1118,7 +1118,7 @@ func LogUsage(ctx context.Context, db *sql.DB, u UsageLog) error {
 // LogUsageAnalytics writes the deletable diagnostic row (whose successful-call
 // fields are mirrored into usage_stats by a database trigger). It is used when a
 // caller must durably record provider cost before a later credit settlement.
-func LogUsageAnalytics(ctx context.Context, db *sql.DB, u UsageLog) error {
+func LogUsageAnalytics(ctx context.Context, db execer, u UsageLog) error {
 	if session, ok := ctx.Value(workSessionContextKey{}).(workSessionMetadata); ok {
 		u.WorkSessionID, u.WorkSessionTitle = session.ID, session.Title
 	}

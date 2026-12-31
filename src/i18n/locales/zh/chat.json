@@ -22,6 +22,7 @@
     "failed": "已上传，识别失败",
     "empty": "未识别到语音",
     "quota": "空间不足，清理后重试",
+    "insufficientCredits": "积分不足，无法识别这段录音。",
     "timeout": "识别超时",
     "permission": "没有录音识别权限",
     "unavailable": "录音识别未开启或不可用",

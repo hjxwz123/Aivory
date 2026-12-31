@@ -65,7 +65,7 @@ func userKnowledgeBases(rows []store.KnowledgeBase) []knowledgeBaseResponse {
 // mint it as a rag-level sentinel and extend this switch.
 func documentErrorCode(errText string) string {
 	switch errText {
-	case "recording_cancelled", "recording_failed", "recording_timeout", "recording_empty", "recording_quota", "recording_permission", "recording_unavailable":
+	case "recording_cancelled", "recording_failed", "recording_timeout", "recording_empty", "recording_quota", "recording_permission", "recording_unavailable", "recording_insufficient_credits":
 		return errText
 	}
 	if strings.Contains(errText, rag.ParserNotConfiguredCode) {

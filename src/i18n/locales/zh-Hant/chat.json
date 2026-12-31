@@ -22,6 +22,7 @@
     "failed": "已上傳，辨識失敗",
     "empty": "未辨識到語音",
     "quota": "空間不足，清理後重試",
+    "insufficientCredits": "積分不足，無法辨識這段錄音。",
     "timeout": "辨識逾時",
     "permission": "沒有錄音辨識權限",
     "unavailable": "錄音辨識未開啟或無法使用",

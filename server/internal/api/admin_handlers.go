@@ -1663,8 +1663,8 @@ var settingsKeys = []string{
 	"upload_allowed_extensions",
 	// §4.6 upload size caps — per-kind byte ceilings expressed in MB, enforced on
 	// /api/files BEFORE bytes land. 0 / blank → default (images: 5 MB; other files:
-	// the MAX_UPLOAD_BYTES env ceiling). Both are additionally clamped to that env
-	// ceiling server-side, so admins can only tighten, never exceed it.
+	// 50 MB unless MAX_UPLOAD_BYTES is configured). An explicit environment
+	// ceiling always takes precedence.
 	"max_image_upload_mb", "max_file_upload_mb",
 	// SMTP mail — live-reloaded on each send (see internal/mail).
 	"smtp_host", "smtp_port", "smtp_user", "smtp_password",
@@ -1794,6 +1794,10 @@ func adminSettingsGet(d Deps, w http.ResponseWriter, _ *http.Request) {
 		out["email_delivery_invalid"] = json.RawMessage("true")
 	}
 	// Runtime defaults are displayed without persisting environment values.
+	out["file_upload_default_bytes"], _ = json.Marshal(d.Config.MaxUploadBytes)
+	if !d.Config.UploadLimitDefaulted {
+		out["file_upload_ceiling_bytes"], _ = json.Marshal(d.Config.MaxUploadBytes)
+	}
 	if string(out["fetch_provider"]) == "null" {
 		provider := strings.ToLower(strings.TrimSpace(d.Config.FetchProvider))
 		if provider == "" {
@@ -2058,7 +2062,7 @@ func applyAdminSettingsPatch(ctx context.Context, d Deps, body map[string]json.R
 				// Per-kind upload caps in MB. Non-negative integer; 0 = "use default".
 				// The byte ceiling (env MaxUploadBytes) is applied at read time.
 				var n int
-				if json.Unmarshal(v, &n) != nil || n < 0 {
+				if json.Unmarshal(v, &n) != nil || n < 0 || int64(n) > maxUploadSettingMB {
 					return 0, errInvalidInput
 				}
 			case "storage_archive_ttl_days":

@@ -22,6 +22,7 @@
     "failed": "Uploaded, transcription failed",
     "empty": "No speech detected",
     "quota": "Free up storage and retry",
+    "insufficientCredits": "Not enough credits to transcribe this recording.",
     "timeout": "Transcription timed out",
     "permission": "Recording transcription is not allowed",
     "unavailable": "Recording transcription is unavailable",

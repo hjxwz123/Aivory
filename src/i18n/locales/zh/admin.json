@@ -1195,12 +1195,14 @@
     }
   },
   "audio": {
-    "recognition": "语音识别",
+    "recognition": "麦克风语音识别",
     "billing": {
       "title": "计费",
       "price": "每秒价格（美元）",
-      "priceHint": "大模型语音识别按音频时长计费，不足 1 秒按 1 秒计，并按「积分与配额」中的换算比例折算为积分扣除。0 表示免费；管理员使用不扣费；浏览器识别始终免费。",
-      "conversion": "按当前换算比例（1 美元 = {{ratio}} 积分），每分钟约 {{credits}} 积分。",
+      "priceHint": "麦克风和录音文件共用单价，时长向上取整到秒。录音识别前预留积分，转写成功后扣除，取消或失败时释放。单价设为 0 时免费，浏览器本地识别始终免费。",
+      "conversion": "1 美元 = {{ratio}} 积分",
+      "minute": "积分 / 分钟",
+      "hour": "积分 / 小时",
       "creditsOff": "已设置价格，但全站积分体系当前处于停用状态。请在「积分与配额」中把模型成本换算值设为大于 0，否则语音识别仍免费。"
     },
     "title": "语音",
@@ -1418,6 +1420,8 @@
       "maxImageUploadMbHint": "0 使用默认值（5 MB）。",
       "maxFileUploadMb": "文件大小上限（MB，非图片）",
       "maxFileUploadMbHint": "0 使用服务器默认上限。",
+      "fileUploadEffective": "对话文件上限为 {{mb}} MB。填 0 使用服务器默认值 {{defaultMB}} MB。",
+      "fileUploadCapped": "受服务器 MAX_UPLOAD_BYTES 限制，实际上限为 {{mb}} MB。如需提高，请调大该环境变量并重建应用容器。",
       "fallbackModel": "兜底模型",
       "fallbackModelHint": "所选模型达到全局首字超时且没有输出时，改用此模型回答（用户无感）。",
       "fallbackNone": "关闭",

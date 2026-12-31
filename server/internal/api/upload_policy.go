@@ -337,17 +337,20 @@ func sortStrings(a []string) {
 // We also surface the byte cap so the frontend can warn the user about a
 // too-large file before the multipart upload begins.
 func meUploadPolicyHandler(d Deps, w http.ResponseWriter, _ *http.Request) {
-	_, minutes, limit, enabled := recordingConfig(d)
+	w.Header().Set("Cache-Control", "private, no-store")
+	fileLimit := uploadLimitBytes(d, "text")
+	imageLimit := uploadLimitBytes(d, "image")
+	_, minutes, limit, enabled := recordingConfig(d, fileLimit)
 	p := uploadPolicyForScope(d, enabled)
 	writeJSON(w, 200, map[string]any{
 		"allowed_extensions":    p.AllowedExtensionsSlice(),
-		"max_upload_bytes":      d.Config.MaxUploadBytes,
+		"max_upload_bytes":      max(fileLimit, imageLimit),
 		"recording_enabled":     enabled,
 		"max_recording_minutes": minutes,
 		"max_recording_bytes":   limit,
 		// §4.6-A per-kind caps (admin-tunable). The composer rejects an oversize
 		// file up front using these instead of the single env ceiling.
-		"max_image_bytes": uploadLimitBytes(d, "image"),
-		"max_file_bytes":  uploadLimitBytes(d, "text"),
+		"max_image_bytes": imageLimit,
+		"max_file_bytes":  fileLimit,
 	})
 }

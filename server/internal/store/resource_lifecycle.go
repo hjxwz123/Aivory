@@ -13,6 +13,15 @@ func migrateResourceLifecycles(db *sql.DB) error {
 	}
 	if usePostgres {
 		statements := []string{
+			`CREATE OR REPLACE FUNCTION release_deleted_recording_credits() RETURNS trigger AS $$
+BEGIN
+ UPDATE credit_reservations SET status='released',updated_at=EXTRACT(EPOCH FROM NOW())::BIGINT
+ WHERE source_type='audio' AND source_id=OLD.billing_source_id AND status='reserved';
+ RETURN OLD;
+END; $$ LANGUAGE plpgsql`,
+			`DROP TRIGGER IF EXISTS release_deleted_recording_credits ON recording_jobs`,
+			`CREATE TRIGGER release_deleted_recording_credits AFTER DELETE ON recording_jobs FOR EACH ROW
+ WHEN (OLD.billing_source_id<>'') EXECUTE FUNCTION release_deleted_recording_credits()`,
 			`CREATE OR REPLACE FUNCTION queue_deleted_document_vectors() RETURNS trigger AS $$
 BEGIN
  INSERT INTO pending_vector_cleanup(document_id,created_at) VALUES(OLD.id,EXTRACT(EPOCH FROM NOW())::BIGINT)
@@ -36,6 +45,11 @@ END; $$ LANGUAGE plpgsql`,
 		}
 	} else {
 		_, err := db.Exec(`
+CREATE TRIGGER IF NOT EXISTS release_deleted_recording_credits AFTER DELETE ON recording_jobs
+ WHEN OLD.billing_source_id<>'' BEGIN
+ UPDATE credit_reservations SET status='released',updated_at=strftime('%s','now')
+ WHERE source_type='audio' AND source_id=OLD.billing_source_id AND status='reserved';
+END;
 CREATE TRIGGER IF NOT EXISTS queue_deleted_document_vectors AFTER DELETE ON documents BEGIN
  INSERT INTO pending_vector_cleanup(document_id,created_at) VALUES(OLD.id,strftime('%s','now')) ON CONFLICT(document_id) DO NOTHING;
 END;

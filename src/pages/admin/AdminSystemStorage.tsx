@@ -87,6 +87,10 @@ export default function AdminSystemStorage() {
   }
 
   const storageProvider = readString('storage_provider')
+  const fileDefault = readNumber('file_upload_default_bytes') / 1048576
+  const fileCeiling = readNumber('file_upload_ceiling_bytes') / 1048576
+  const requestedMB = readNumber('max_file_upload_mb') || fileDefault
+  const capped = fileCeiling > 0 && requestedMB > fileCeiling
 
   return (
     <div>
@@ -298,7 +302,15 @@ export default function AdminSystemStorage() {
                 <Field
                   label={t('admin:settings.fields.maxFileUploadMb', { defaultValue: 'Max file size (MB, non-image)' })}
                   htmlFor="max-file-mb"
-                  hint={t('admin:settings.fields.maxFileUploadMbHint')}
+                  hint={fileDefault > 0
+                    ? t('admin:settings.fields.fileUploadEffective', {
+                        mb: Number(requestedMB.toFixed(2)),
+                        defaultMB: Number(fileDefault.toFixed(2)),
+                      })
+                    : t('admin:settings.fields.maxFileUploadMbHint')}
+                  error={capped
+                    ? t('admin:settings.fields.fileUploadCapped', { mb: Number(fileCeiling.toFixed(2)) })
+                    : undefined}
                 >
                   <Input
                     id="max-file-mb"

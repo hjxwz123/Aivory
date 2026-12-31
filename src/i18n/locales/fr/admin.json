@@ -1201,12 +1201,14 @@
     }
   },
   "audio": {
-    "recognition": "Reconnaissance vocale",
+    "recognition": "Transcription au micro",
     "billing": {
       "title": "Facturation",
       "price": "Prix par seconde (USD)",
-      "priceHint": "La reconnaissance vocale par modèle est facturée selon la durée de l'audio, arrondie à la seconde supérieure, et convertie en crédits au taux défini dans Crédits et quotas. 0 = gratuit. Les administrateurs ne sont jamais facturés ; la reconnaissance du navigateur est toujours gratuite.",
-      "conversion": "Au taux actuel (1 USD = {{ratio}} crédits), une minute coûte environ {{credits}} crédits.",
+      "priceHint": "Le micro et les enregistrements importés partagent le même tarif. La durée est arrondie à la seconde supérieure. Les crédits réservés pour un fichier sont débités après transcription ou libérés en cas d’annulation ou d’échec. Un tarif de 0 rend le service gratuit. La reconnaissance locale du navigateur est toujours gratuite.",
+      "conversion": "1 USD = {{ratio}} crédits",
+      "minute": "Crédits / minute",
+      "hour": "Crédits / heure",
       "creditsOff": "Un prix est défini, mais les crédits sont désactivés : la reconnaissance vocale reste gratuite tant que le taux de conversion des coûts n'est pas supérieur à zéro dans Crédits et quotas."
     },
     "title": "Voix",
@@ -1424,6 +1426,8 @@
       "maxImageUploadMbHint": "0 utilise la valeur par défaut (5 Mo).",
       "maxFileUploadMb": "Taille max des fichiers (Mo, hors image)",
       "maxFileUploadMbHint": "0 utilise la limite par défaut du serveur.",
+      "fileUploadEffective": "Limite des fichiers du chat de {{mb}} Mo. Saisissez 0 pour utiliser la valeur par défaut du serveur ({{defaultMB}} Mo).",
+      "fileUploadCapped": "MAX_UPLOAD_BYTES limite les fichiers à {{mb}} Mo. Augmentez cette variable et recréez le conteneur de l’application.",
       "fallbackModel": "Modèle de secours",
       "fallbackModelHint": "Si le modèle choisi atteint le délai global du premier octet sans sortie, utiliser celui-ci.",
       "fallbackNone": "Désactivé",

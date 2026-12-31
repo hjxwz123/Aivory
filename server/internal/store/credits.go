@@ -307,6 +307,22 @@ func DebitCredits(ctx context.Context, db *sql.DB, userID string, amount float64
 }
 
 func ReserveCredits(ctx context.Context, db *sql.DB, userID string, amount float64, sourceType, sourceID string, ttl time.Duration) (*CreditReservation, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	reservation, err := reserveCreditsTx(ctx, tx, userID, amount, sourceType, sourceID, ttl)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return reservation, nil
+}
+
+func reserveCreditsTx(ctx context.Context, tx *sql.Tx, userID string, amount float64, sourceType, sourceID string, ttl time.Duration) (*CreditReservation, error) {
 	if sourceID == "" {
 		return nil, ErrCreditReservationSourceID
 	}
@@ -317,11 +333,6 @@ func ReserveCredits(ctx context.Context, db *sql.DB, userID string, amount float
 	if ttl <= 0 {
 		ttl = 6 * time.Hour
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
 	now := time.Now().Unix()
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE users
@@ -336,9 +347,6 @@ func ReserveCredits(ctx context.Context, db *sql.DB, userID string, amount float
 	if existing, err := creditReservationBySource(ctx, tx, sourceType, sourceID, usePostgres); err == nil {
 		if existing.UserID != userID || existing.amountMicros != amountMicros || existing.Status == CreditReservationReleased {
 			return nil, ErrCreditReservationConflict
-		}
-		if err := tx.Commit(); err != nil {
-			return nil, err
 		}
 		return existing, nil
 	} else if !errors.Is(err, ErrNotFound) {
@@ -361,9 +369,6 @@ func ReserveCredits(ctx context.Context, db *sql.DB, userID string, amount float
 		 VALUES(?,?,?,?,?,?,?,?,?,?)`,
 		reservation.ID, reservation.UserID, amountMicros, 0, sourceType, sourceID, reservation.Status,
 		reservation.ExpiresAt, now, now); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return reservation, nil
@@ -407,10 +412,19 @@ func SettleCreditReservation(ctx context.Context, db *sql.DB, sourceType, source
 	if err != nil {
 		return CreditDebit{}, err
 	}
+	debit, err := settleCreditReservationTx(ctx, tx, r, actualMicros)
+	if err != nil {
+		return CreditDebit{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return CreditDebit{}, err
+	}
+	return debit, nil
+}
+
+// The caller holds the reservation row lock until its result is committed.
+func settleCreditReservationTx(ctx context.Context, tx *sql.Tx, r *CreditReservation, actualMicros int64) (CreditDebit, error) {
 	if r.Status == CreditReservationSettled {
-		if err := tx.Commit(); err != nil {
-			return CreditDebit{}, err
-		}
 		return CreditDebit{Total: r.Actual}, nil
 	}
 	if r.Status == CreditReservationReleased {
@@ -422,7 +436,7 @@ func SettleCreditReservation(ctx context.Context, db *sql.DB, sourceType, source
 		actualMicros, now, r.ID, CreditReservationReserved); err != nil {
 		return CreditDebit{}, err
 	}
-	debit, err := debitCreditsTx(ctx, tx, r.UserID, actualMicros, sourceType, sourceID, now)
+	debit, err := debitCreditsTx(ctx, tx, r.UserID, actualMicros, r.SourceType, r.SourceID, now)
 	if err != nil {
 		return CreditDebit{}, err
 	}
@@ -431,13 +445,10 @@ func SettleCreditReservation(ctx context.Context, db *sql.DB, sourceType, source
 		CreditReservationSettled, actualMicros, now, r.ID); err != nil {
 		return CreditDebit{}, err
 	}
-	if err := tx.Commit(); err != nil {
-		return CreditDebit{}, err
-	}
 	return debit, nil
 }
 
-func ReleaseCreditReservation(ctx context.Context, db *sql.DB, sourceType, sourceID string) error {
+func ReleaseCreditReservation(ctx context.Context, db execer, sourceType, sourceID string) error {
 	_, err := db.ExecContext(ctx,
 		`UPDATE credit_reservations SET status=?, updated_at=? WHERE source_type=? AND source_id=? AND status=?`,
 		CreditReservationReleased, time.Now().Unix(), sourceType, sourceID, CreditReservationReserved)

@@ -1201,12 +1201,14 @@
     }
   },
   "audio": {
-    "recognition": "Speech recognition",
+    "recognition": "Microphone transcription",
     "billing": {
       "title": "Billing",
       "price": "Price per second (USD)",
-      "priceHint": "Model speech recognition is billed by audio length, rounded up to whole seconds, and converted to credits at the rate in Credits & quotas. 0 = free. Administrators are never charged; browser recognition is always free.",
-      "conversion": "At the current rate (1 USD = {{ratio}} credits), one minute costs about {{credits}} credits.",
+      "priceHint": "Microphone input and uploaded recordings share one rate, rounded up to whole seconds. Credits for a recording are reserved before transcription and charged on success. Cancelling or failure releases the hold. Set the price to 0 for free use. Browser recognition is always free.",
+      "conversion": "1 USD = {{ratio}} credits",
+      "minute": "Credits / minute",
+      "hour": "Credits / hour",
       "creditsOff": "A price is set, but platform-wide credits are off, so speech recognition stays free until the model-cost conversion rate is above zero in Credits & quotas."
     },
     "title": "Voice",
@@ -1424,6 +1426,8 @@
       "maxImageUploadMbHint": "0 uses the default (5 MB).",
       "maxFileUploadMb": "Max file size (MB, non-image)",
       "maxFileUploadMbHint": "0 uses the server’s default limit.",
+      "fileUploadEffective": "Chat file limit is {{mb}} MB. Enter 0 to use the server default of {{defaultMB}} MB.",
+      "fileUploadCapped": "MAX_UPLOAD_BYTES caps this at {{mb}} MB. Raise the environment setting and recreate the app container.",
       "fallbackModel": "Fallback model",
       "fallbackModelHint": "When the selected model reaches the global first-byte timeout without output, answer with this model instead.",
       "fallbackNone": "Disabled",

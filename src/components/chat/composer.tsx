@@ -2389,14 +2389,15 @@ export function Composer({
       preparedCandidates.push({ file: preparedFile, attachment: preparedAttachment })
     }
 
+    const fileLimit = limits.max_file_bytes
     const overFile = preparedCandidates.filter(
-      ({ file }) => !isImageFileLike(file) && file.size > limits.max_file_bytes,
+      ({ file }) => fileLimit !== undefined && !isImageFileLike(file) && file.size > fileLimit,
     )
-    if (overFile.length) {
+    if (fileLimit !== undefined && overFile.length) {
       toast.error(
         t('composer.fileTooLarge', {
           defaultValue: 'Files must be under {{mb}} MB',
-          mb: Math.floor(limits.max_file_bytes / (1024 * 1024)),
+          mb: Math.floor(fileLimit / (1024 * 1024)),
         }),
         overFile.map(({ file }) => file.name).join(', '),
       )
