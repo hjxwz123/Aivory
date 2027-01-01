@@ -721,7 +721,7 @@ export default function KnowledgeBaseDetail() {
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full max-w-[var(--layout-content-max-w)] px-5 pb-24 pt-5 sm:px-8 sm:pt-6">
           {kb.description ? (
-            <p className="max-w-[65ch] text-[14px] leading-6 text-[var(--color-fg-muted)]">{kb.description}</p>
+            <p className="max-w-[65ch] text-[15px] leading-relaxed text-[var(--color-fg-muted)]">{kb.description}</p>
           ) : null}
           <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--color-fg-subtle)]', kb.description && 'mt-2')}>
             <Badge size="xs" variant="neutral">{accessLabel}</Badge>
@@ -863,7 +863,7 @@ export default function KnowledgeBaseDetail() {
                   type="button"
                   disabled={uploading}
                   className={cn(
-                    'w-full rounded-[14px] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-muted)] p-10 text-center interactive',
+                    'w-full rounded-xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-muted)] p-10 text-center interactive',
                     'cursor-pointer hover:border-[var(--color-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
                     'disabled:cursor-not-allowed disabled:opacity-70',
                   )}
@@ -1635,7 +1635,7 @@ function DocumentSummaryStrip({
     { key: 'size', label: t('kb:detail.summary.size'), value: formatBytes(summary.sizeBytes) },
   ]
   return (
-    <dl className="mt-5 grid grid-cols-3 gap-1 overflow-hidden rounded-[12px] bg-[var(--color-bg-muted)]/60 p-1 sm:grid-cols-5">
+    <dl className="mt-5 grid grid-cols-3 gap-1 overflow-hidden rounded-xl bg-[var(--color-card)] p-1 sm:grid-cols-5">
       {items.map((item, index) => (
         <div
           key={item.key}
@@ -1689,12 +1689,12 @@ function DocumentRow({
   const uploader = doc.uploaded_by_name || doc.uploaded_by_email
   return (
     <li className="group/doc relative">
-      <div className="grid min-h-16 grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5">
+      <div className="grid min-h-16 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5">
         <span
-          className={cn('inline-flex size-9 shrink-0 items-center justify-center self-start rounded-[8px] sm:self-center', fileTypeTileClass(doc.filename, doc.mime_type))}
+          className={cn('inline-flex size-8 shrink-0 items-center justify-center self-start rounded-[8px] sm:self-center', fileTypeTileClass(doc.filename, doc.mime_type))}
           aria-hidden
         >
-          <Icon size={17} />
+          <Icon size={15} />
         </span>
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
@@ -1833,8 +1833,8 @@ function DocumentRowsSkeleton({ label }: { label: string }) {
   return (
     <div className="mt-1" role="status" aria-label={label}>
       {Array.from({ length: 5 }, (_, index) => (
-        <div key={index} className="grid min-h-16 grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5">
-          <Skeleton className="size-9 rounded-[8px]" />
+        <div key={index} className="grid min-h-16 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5">
+          <Skeleton className="size-8 rounded-[8px]" />
           <div className="min-w-0 space-y-1.5">
             <Skeleton shape="line" className="h-3.5 w-2/5" />
             <Skeleton shape="line" className="h-3 w-3/5" />
@@ -1856,7 +1856,7 @@ function KnowledgeBaseDetailSkeleton({ label, backLabel }: { label: string; back
         <div className="mx-auto w-full max-w-[var(--layout-content-max-w)] px-5 pt-5 sm:px-8 sm:pt-6" role="status" aria-label={label}>
           <Skeleton shape="line" className="h-3.5 w-1/2 max-w-md" />
           <Skeleton shape="line" className="mt-3 h-3 w-40" />
-          <div className="mt-5 grid grid-cols-3 gap-1 overflow-hidden rounded-[12px] bg-[var(--color-bg-muted)]/60 p-1 sm:grid-cols-5">
+          <div className="mt-5 grid grid-cols-3 gap-1 overflow-hidden rounded-xl bg-[var(--color-card)] p-1 sm:grid-cols-5">
             {Array.from({ length: 5 }, (_, index) => (
               <div key={index} className={cn('space-y-2 px-3 py-2.5 sm:px-4 sm:py-3', index === 4 && 'max-sm:col-span-2')}>
                 <Skeleton shape="line" className="h-3 w-12" />

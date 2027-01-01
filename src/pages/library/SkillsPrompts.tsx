@@ -1242,14 +1242,14 @@ function UserLibraryRow({
   t: ReturnType<typeof useTranslation>['t']
 }) {
   return (
-    <li className="group flex min-w-0 items-center gap-3 py-3 sm:px-2">
-      <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]">
+    <li className="group flex min-w-0 items-center gap-3 py-3">
+      <span className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]">
         {kind === 'skill' ? (
-          <SkillIcon name={icon} size={16} aria-hidden />
+          <SkillIcon name={icon} size={15} aria-hidden />
         ) : kind === 'mcp' ? (
-          <LucideGlyph name={icon || 'Blocks'} size={16} aria-hidden />
+          <LucideGlyph name={icon || 'Blocks'} size={15} aria-hidden />
         ) : (
-          <FileText size={16} aria-hidden />
+          <FileText size={15} aria-hidden />
         )}
       </span>
       <div className="min-w-0 flex-1">
@@ -1327,12 +1327,12 @@ function CatalogRow({
 }) {
   const description = kind === 'skill' ? skillDisplayDescription(item as ApiLibraryCatalogSkill) : item.description
   return (
-    <li className="flex min-w-0 items-center gap-3 py-3 sm:px-2">
-      <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
+    <li className="flex min-w-0 items-center gap-3 py-3">
+      <span className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
         {kind === 'skill' ? (
-          <SkillIcon name={(item as ApiLibraryCatalogSkill).icon} size={16} aria-hidden />
+          <SkillIcon name={(item as ApiLibraryCatalogSkill).icon} size={15} aria-hidden />
         ) : (
-          <FileText size={16} aria-hidden />
+          <FileText size={15} aria-hidden />
         )}
       </span>
       <div className="min-w-0 flex-1">
@@ -1714,8 +1714,8 @@ function LibrarySkeleton({ label }: { label: string }) {
   return (
     <div role="status" aria-label={label}>
       {Array.from({ length: 5 }, (_, index) => (
-        <div key={index} className="flex items-center gap-3 py-3 sm:px-2">
-          <Skeleton className="size-9 shrink-0 rounded-[9px]" />
+        <div key={index} className="flex items-center gap-3 py-3">
+          <Skeleton className="size-8 shrink-0 rounded-[8px]" />
           <div className="min-w-0 flex-1 space-y-2">
             <Skeleton shape="line" className="h-3.5 w-1/3" />
             <Skeleton shape="line" className="w-2/3" />

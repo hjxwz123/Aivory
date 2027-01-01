@@ -47,7 +47,7 @@ export function ProjectRow({ project, chatCount }: ProjectRowProps) {
       {/* Title block */}
       <div className="min-w-0 self-center">
         <div className="flex min-w-0 items-center gap-1.5">
-          <h3 className="truncate text-[14.5px] font-medium leading-[18px] tracking-normal text-[var(--color-fg)]">
+          <h3 className="truncate text-[14px] font-medium leading-5 tracking-normal text-[var(--color-fg)]">
             {project.name}
           </h3>
           {project.pinned ? (
@@ -59,7 +59,7 @@ export function ProjectRow({ project, chatCount }: ProjectRowProps) {
           ) : null}
         </div>
         {project.description ? (
-          <p className="truncate text-[12.5px] leading-4 text-[var(--color-fg-muted)]">
+          <p className="mt-0.5 truncate text-[12.5px] leading-4 text-[var(--color-fg-muted)]">
             {truncate(project.description, 120)}
           </p>
         ) : null}
@@ -69,7 +69,7 @@ export function ProjectRow({ project, chatCount }: ProjectRowProps) {
       <div
         className={cn(
           'col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0',
-          'text-[11.5px] leading-4 text-[var(--color-fg-subtle)] tabular-nums',
+          'text-[12px] leading-4 text-[var(--color-fg-subtle)] tabular-nums',
           'sm:col-start-3 sm:row-start-1 sm:flex-nowrap sm:justify-end sm:pl-4 sm:text-right',
         )}
       >

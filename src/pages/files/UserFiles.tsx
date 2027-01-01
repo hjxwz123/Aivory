@@ -567,7 +567,7 @@ function FileListSkeleton({ label }: { label: string }) {
   return (
     <div className="mt-1 space-y-0.5" role="status" aria-label={label}>
       {Array.from({ length: 8 }, (_, index) => (
-        <div key={index} className="flex min-h-14 items-center gap-3 py-2">
+        <div key={index} className="flex min-h-16 items-center gap-3 py-2.5">
           <Skeleton className="size-8 shrink-0 rounded-[8px]" />
           <div className="min-w-0 flex-1 space-y-1.5">
             <Skeleton shape="line" className="h-3.5" style={{ width: `${46 - (index % 3) * 8}%` }} />
@@ -597,7 +597,7 @@ interface RowContext {
 // Rows bleed into the page gutter like the knowledge-base list, so the tiles
 // line up with the search field above. A nested row indents by one tile + gap.
 const ROW_CLASS =
-  'group/row relative grid min-h-14 items-center gap-x-3 rounded-[8px] py-2 pr-1.5 transition-colors -mx-2.5 sm:-mx-3 ' +
+  'group/row relative grid min-h-16 items-center gap-x-3 rounded-[8px] py-2.5 pr-1.5 transition-colors -mx-2.5 sm:-mx-3 ' +
   'pl-[calc(0.625rem+var(--depth)*1.75rem)] sm:pl-[calc(0.75rem+var(--depth)*2.75rem)] ' +
   'grid-cols-[2rem_minmax(0,1fr)_auto] sm:grid-cols-[2rem_minmax(0,1fr)_auto_auto] hover:bg-[var(--color-bg-muted)]'
 const ROW_TITLE_CLASS =

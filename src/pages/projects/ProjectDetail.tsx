@@ -549,11 +549,11 @@ export default function ProjectDetail() {
               header above, so it is not repeated. */}
           <div className="min-w-0">
             {project.description ? (
-              <p className="max-w-[60ch] text-[15px] leading-relaxed text-[var(--color-fg-muted)] sm:text-[17px]">
+              <p className="max-w-[65ch] text-[15px] leading-relaxed text-[var(--color-fg-muted)]">
                 {project.description}
               </p>
             ) : null}
-            <dl className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-[var(--color-fg-subtle)] tabular-nums">
+            <dl className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--color-fg-subtle)] tabular-nums', project.description && 'mt-2')}>
               {canUseKnowledgeBases ? (
                 <Meta>{t('projects:card.files', { count: project.files.length })}</Meta>
               ) : null}
@@ -671,7 +671,7 @@ export default function ProjectDetail() {
                   </div>
                 </div>
               ) : project.instructions ? (
-                <div className="min-h-28 rounded-[10px] bg-[var(--color-surface-sunken)] px-4 py-4 sm:px-5">
+                <div className="min-h-28 rounded-xl bg-[var(--color-card)] px-4 py-4 sm:px-5">
                   <div className="whitespace-pre-wrap text-[15px] leading-[1.7] text-[var(--color-fg)]">
                     {project.instructions}
                   </div>
@@ -681,7 +681,7 @@ export default function ProjectDetail() {
                   type="button"
                   onClick={startInstructionsEdit}
                   className={cn(
-                    'min-h-28 w-full rounded-[10px] border border-dashed border-[var(--color-border)] p-5 text-left',
+                    'min-h-28 w-full rounded-xl border border-dashed border-[var(--color-border)] p-5 text-left',
                     'text-[13.5px] text-[var(--color-fg-subtle)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-fg-muted)] interactive',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
                   )}
@@ -723,7 +723,7 @@ export default function ProjectDetail() {
                 type="button"
                 onClick={() => setAddFileOpen(true)}
                 className={cn(
-                  'mt-4 w-full rounded-[12px] border border-dashed border-[var(--color-border)] p-5 text-left',
+                  'mt-4 w-full rounded-xl border border-dashed border-[var(--color-border)] p-5 text-left',
                   'text-[12.5px] text-[var(--color-fg-subtle)] hover:bg-[var(--color-bg-muted)] interactive',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
                 )}
@@ -846,23 +846,23 @@ export default function ProjectDetail() {
               <ul className="mt-3 flex flex-col">
                 {projectChats.map((c) => (
                   <li key={c.id}>
-                    <div className="group/chatrow relative -mx-2 rounded-[10px] interactive hover:bg-[var(--color-bg-muted)]">
+                    <div className="group/chatrow relative -mx-2.5 rounded-[8px] interactive hover:bg-[var(--color-bg-muted)] sm:-mx-3">
                       <Link
                         to={`/chat/${c.id}`}
                         aria-label={t('projects:detail.openChatAria', { title: c.title })}
                         className={cn(
-                          'grid grid-cols-1 items-baseline gap-y-1 rounded-[10px] py-3.5 pl-2 pr-12 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-5 sm:py-4 sm:pr-11',
+                          'grid grid-cols-1 items-baseline gap-y-1 rounded-[8px] py-3.5 pl-2.5 pr-12 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-5 sm:pl-3 sm:pr-11',
                           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
                         )}
                       >
                         <span
                           title={c.title}
-                          className="truncate text-[15px] font-medium leading-snug text-[var(--color-fg)] sm:text-[16px]"
+                          className="truncate text-[14px] font-medium leading-5 text-[var(--color-fg)]"
                         >
                           {truncate(c.title, 90)}
                         </span>
                         <time
-                          className="shrink-0 text-[11.5px] tabular-nums text-[var(--color-fg-subtle)]"
+                          className="shrink-0 text-[12px] tabular-nums text-[var(--color-fg-subtle)]"
                           dateTime={new Date(c.updatedAt).toISOString()}
                         >
                           {formatRelativeDate(c.updatedAt)}
@@ -1004,7 +1004,7 @@ function ProjectDetailSkeleton({ label }: { label: string }) {
    patterns and don't earn a shared module yet. */
 function Meta({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center after:content-['/'] after:ml-4 after:text-[var(--color-fg-faint)] last:after:hidden">
+    <span className="inline-flex items-center after:ml-2 after:opacity-50 after:content-['·'] last:after:hidden">
       {children}
     </span>
   )
@@ -1042,7 +1042,7 @@ function CompactEmptyState({
   children: React.ReactNode
 }) {
   return (
-    <div className="mt-4 flex min-h-20 w-full items-start gap-3 rounded-[10px] bg-[var(--color-surface-sunken)] px-4 py-4 sm:items-center sm:px-5">
+    <div className="mt-4 flex min-h-20 w-full items-start gap-3 rounded-xl bg-[var(--color-card)] px-4 py-4 sm:items-center sm:px-5">
       <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)] sm:mt-0">
         {icon}
       </span>
@@ -1128,7 +1128,7 @@ function AddFileDialog({
             onClick={() => fileInput.current?.click()}
             disabled={uploading}
             className={cn(
-              'w-full rounded-[14px] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-muted)] p-10 text-center interactive',
+              'w-full rounded-xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-muted)] p-10 text-center interactive',
               'hover:border-[var(--color-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]',
               uploading && 'opacity-60 cursor-not-allowed',
             )}

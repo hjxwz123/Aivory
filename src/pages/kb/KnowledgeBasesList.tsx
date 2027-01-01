@@ -327,6 +327,7 @@ export default function KnowledgeBasesList() {
               <Field label={t('kb:dialog.name')} htmlFor="kb-name">
                 <Input
                   id="kb-name"
+                  autoFocus
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   placeholder={t('kb:dialog.namePlaceholder')}
@@ -416,7 +417,7 @@ function KnowledgeBaseRow({ kb, onDelete }: { kb: ApiKnowledgeBase; onDelete: ()
         </span>
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h3 title={kb.name} className="truncate text-[14.5px] font-medium leading-[18px] tracking-normal text-[var(--color-fg)]">
+            <h3 title={kb.name} className="truncate text-[14px] font-medium leading-5 tracking-normal text-[var(--color-fg)]">
               {kb.name}
             </h3>
             {shared ? (
