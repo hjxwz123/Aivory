@@ -129,36 +129,39 @@ export function UsageRecords({ className, timeZone }: { className: string; timeZ
         <p className="mt-4 rounded-[10px] bg-[var(--color-bg-muted)] px-3 py-6 text-center text-sm text-[var(--color-fg-muted)]">{t('usage:records.empty')}</p>
       ) : (
         <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'} aria-busy={loading}>
-          <table className="mt-4 hidden w-full table-fixed border-collapse text-[13px] sm:table">
-            <thead>
-              <tr className="border-b border-[var(--color-border-subtle)] text-left text-xs text-[var(--color-fg-subtle)]">
-                <th scope="col" className="w-[9.5rem] pb-2 pr-3 font-medium">{t('usage:records.time')}</th>
-                <th scope="col" className="w-[8rem] pb-2 pr-3 font-medium">{t('usage:records.purpose')}</th>
-                <th scope="col" className="w-[24%] pb-2 pr-3 font-medium">{t('usage:records.model')}</th>
-                <th scope="col" className="pb-2 pr-3 font-medium">{t('usage:records.conversation')}</th>
-                <th scope="col" className="w-[6.5rem] pb-2 text-right font-medium">{t('usage:records.credits')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {records.map((record) => (
-                <tr key={record.id} className="border-b border-[var(--color-border-subtle)] last:border-b-0">
-                  <td className="py-2.5 pr-3 tabular-nums text-[var(--color-fg-muted)]">{formatTime.format(record.created_at * 1000)}</td>
-                  <td className="truncate py-2.5 pr-3">{purposeText(record)}</td>
-                  <td className={`truncate py-2.5 pr-3 ${muted(!record.model_name)}`} title={record.model_name || undefined}>
-                    {modelText(record)}
-                  </td>
-                  <td className={`truncate py-2.5 pr-3 ${muted(Boolean(record.conversation_state) || !record.conversation_title)}`} title={conversationText(record)}>
-                    {conversationText(record)}
-                  </td>
-                  <td className={`py-2.5 text-right font-medium tabular-nums ${muted(record.credits === 0)}`}>{creditsText(record)}</td>
+          {/* Same quiet table as payment history: fills, not rules, separate rows. */}
+          <div className="mt-4 hidden overflow-hidden rounded-[10px] sm:block">
+            <table className="quiet-table w-full table-fixed border-collapse text-[13px]">
+              <thead>
+                <tr className="text-left text-xs text-[var(--color-fg-subtle)]">
+                  <th scope="col" className="w-[9.5rem] px-3 py-2 font-medium">{t('usage:records.time')}</th>
+                  <th scope="col" className="w-[8rem] px-3 py-2 font-medium">{t('usage:records.purpose')}</th>
+                  <th scope="col" className="w-[24%] px-3 py-2 font-medium">{t('usage:records.model')}</th>
+                  <th scope="col" className="px-3 py-2 font-medium">{t('usage:records.conversation')}</th>
+                  <th scope="col" className="w-[6.5rem] px-3 py-2 text-right font-medium">{t('usage:records.credits')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {records.map((record) => (
+                  <tr key={record.id}>
+                    <td className="px-3 py-2.5 tabular-nums text-[var(--color-fg-muted)]">{formatTime.format(record.created_at * 1000)}</td>
+                    <td className="truncate px-3 py-2.5">{purposeText(record)}</td>
+                    <td className={`truncate px-3 py-2.5 ${muted(!record.model_name)}`} title={record.model_name || undefined}>
+                      {modelText(record)}
+                    </td>
+                    <td className={`truncate px-3 py-2.5 ${muted(Boolean(record.conversation_state) || !record.conversation_title)}`} title={conversationText(record)}>
+                      {conversationText(record)}
+                    </td>
+                    <td className={`px-3 py-2.5 text-right font-medium tabular-nums ${muted(record.credits === 0)}`}>{creditsText(record)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-          <ul className="mt-3 divide-y divide-[var(--color-border-subtle)] sm:hidden">
+          <ul className="quiet-list -mx-2 mt-3 sm:hidden">
             {records.map((record) => (
-              <li key={record.id} className="py-2.5">
+              <li key={record.id} className="px-2 py-2.5">
                 <div className="flex items-baseline justify-between gap-3 text-[13px]">
                   <span className="min-w-0 truncate font-medium">{purposeText(record)}</span>
                   <span className={`shrink-0 font-medium tabular-nums ${muted(record.credits === 0)}`}>

@@ -71,46 +71,49 @@ export function WorkUsageRecords({ timeZone, reload }: { timeZone?: string; relo
             ['output', number.format(totals.output_tokens)],
             ['credits', formatWorkCredits(totals.credits)],
           ] as const).map(([label, value]) => (
-            <div key={label} className="min-w-0 rounded-[12px] bg-[var(--color-bg-muted)] px-3 py-2.5">
+            <div key={label} className="min-w-0 rounded-[10px] bg-[var(--color-bg-muted)] px-3 py-2.5">
               <dt className="truncate text-[11.5px] text-[var(--color-fg-subtle)]">{t(`usage:work.totals.${label}`)}</dt>
               <dd className="mt-0.5 truncate text-[15px] font-semibold tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>
       )}
-      <table className="mt-4 hidden w-full table-fixed border-collapse text-[13px] md:table">
+      {/* Same quiet table as payment history: fills, not rules, separate rows. */}
+      <div className="mt-4 hidden overflow-hidden rounded-[10px] md:block">
+      <table className="quiet-table w-full table-fixed border-collapse text-[13px]">
         <thead>
-          <tr className="border-b border-[var(--color-border-subtle)] text-left text-xs text-[var(--color-fg-subtle)]">
-            <th scope="col" className="w-[19%] pb-2 pr-3 font-medium xl:w-[9.5rem]">{t('usage:records.time')}</th>
-            <th scope="col" className="pb-2 pr-3 font-medium">{t('usage:work.taskTitle')}</th>
-            <th scope="col" className="w-[19%] pb-2 pr-3 font-medium">{t('usage:records.model')}</th>
-            <th scope="col" className="w-[22%] pb-2 pr-3 font-medium xl:w-[13rem]">{t('usage:work.tokensHeader')}</th>
-            <th scope="col" className="w-[13%] pb-2 text-right font-medium xl:w-[6.5rem]">{t('usage:records.credits')}</th>
+          <tr className="text-left text-xs text-[var(--color-fg-subtle)]">
+            <th scope="col" className="w-[19%] px-3 py-2 font-medium xl:w-[9.5rem]">{t('usage:records.time')}</th>
+            <th scope="col" className="px-3 py-2 font-medium">{t('usage:work.taskTitle')}</th>
+            <th scope="col" className="w-[19%] px-3 py-2 font-medium">{t('usage:records.model')}</th>
+            <th scope="col" className="w-[22%] px-3 py-2 font-medium xl:w-[13rem]">{t('usage:work.tokensHeader')}</th>
+            <th scope="col" className="w-[13%] px-3 py-2 text-right font-medium xl:w-[6.5rem]">{t('usage:records.credits')}</th>
           </tr>
         </thead>
         <tbody>
           {records.map((record) => (
-            <tr key={record.id} className="border-b border-[var(--color-border-subtle)] last:border-b-0">
-              <td className="py-2.5 pr-3 tabular-nums text-[var(--color-fg-muted)]">{formatTime.format(record.created_at * 1000)}</td>
-              <td className="py-2.5 pr-3 [overflow-wrap:anywhere]">
+            <tr key={record.id}>
+              <td className="px-3 py-2.5 tabular-nums text-[var(--color-fg-muted)]">{formatTime.format(record.created_at * 1000)}</td>
+              <td className="px-3 py-2.5 [overflow-wrap:anywhere]">
                 {record.work_session_title || <span className="text-[var(--color-fg-subtle)]">{t('usage:records.none')}</span>}
               </td>
-              <td className="truncate py-2.5 pr-3" title={record.model}>
+              <td className="truncate px-3 py-2.5" title={record.model}>
                 {record.model_label || record.model}
                 {record.period ? <span className="ml-1.5 text-[11.5px] text-[var(--color-accent)]">{record.period}</span> : null}
                 {status(record) ? <span className="ml-1.5 text-[11.5px]">{status(record)}</span> : null}
               </td>
-              <td className="truncate py-2.5 pr-3 tabular-nums text-[var(--color-fg-muted)]">
+              <td className="truncate px-3 py-2.5 tabular-nums text-[var(--color-fg-muted)]">
                 {tokens(record)}{record.estimated ? <span className="text-[var(--color-fg-subtle)]"> · {t('usage:work.estimated')}</span> : null}
               </td>
-              <td className={`py-2.5 text-right font-medium tabular-nums ${record.credits === 0 ? 'text-[var(--color-fg-subtle)]' : ''}`}>{formatWorkCredits(record.credits)}</td>
+              <td className={`px-3 py-2.5 text-right font-medium tabular-nums ${record.credits === 0 ? 'text-[var(--color-fg-subtle)]' : ''}`}>{formatWorkCredits(record.credits)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <ul className="mt-3 divide-y divide-[var(--color-border-subtle)] md:hidden">
+      </div>
+      <ul className="quiet-list -mx-2 mt-3 md:hidden">
         {records.map((record) => (
-          <li key={record.id} className="py-2.5">
+          <li key={record.id} className="px-2 py-2.5">
             <div className="flex items-baseline justify-between gap-3 text-[13px]">
               <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{record.work_session_title || record.model_label || record.model}</span>
               <span className="shrink-0 font-medium tabular-nums">{t('usage:creditValue', { value: formatWorkCredits(record.credits) })}</span>

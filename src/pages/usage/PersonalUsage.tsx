@@ -17,7 +17,7 @@ import { CheckinCalendar } from './CheckinCalendar'
 import { UsageRecords } from './UsageRecords'
 import './personal-usage.css'
 
-const surface = 'min-w-0 rounded-popup border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4 sm:p-5'
+const surface = 'min-w-0 rounded-xl bg-[var(--color-card)] p-4 sm:p-5'
 const calendarSteps: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }
 const levels = ['var(--color-surface-sunken)', ...[24, 44, 68, 100].map(
   (weight) => `color-mix(in oklch, var(--color-accent) ${weight}%, var(--color-surface-sunken))`,

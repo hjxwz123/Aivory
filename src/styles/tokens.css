@@ -34,6 +34,11 @@
   /* code wells, inputs */
   --color-overlay: oklch(18% 0.03 var(--accent-hue) / 0.42);
   /* dim layer */
+  --color-card: color-mix(in oklab, var(--color-bg-muted) 45%, var(--color-bg));
+  /* cards and panels on a page (usage, plans, payment history): a quiet fill
+     with the shared card radius (rounded-xl) and no border. Borders and the popup radius belong to
+     floating surfaces — dialogs, menus, popovers and toasts. Declared once:
+     it follows the theme and accent overrides of the two colors it mixes. */
 
   /* Foreground — ink tinted by --accent-hue */
   --color-fg: oklch(22% 0.040 var(--accent-hue));
@@ -433,6 +438,9 @@
   --color-surface-raised: oklch(23% 0.032 var(--accent-hue));
   --color-surface-sunken: oklch(13% 0.022 var(--accent-hue));
   --color-overlay: oklch(8% 0.020 var(--accent-hue) / 0.66);
+  /* On midnight a page card reads by lifting above the page, not by sinking
+     like the light theme's fill; its inner wells (bg-muted) stay darker. */
+  --color-card: var(--color-surface);
 
   --color-fg: oklch(95% 0.010 var(--accent-hue));
   --color-fg-muted: oklch(74% 0.020 var(--accent-hue));

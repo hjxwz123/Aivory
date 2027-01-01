@@ -511,7 +511,7 @@ export default function Subscription() {
           {groupsLoading ? (
             <AccountSkeleton t={t} />
           ) : hasCurrentGroup || purchaseAllowed ? (
-            <section className="relative overflow-hidden rounded-[12px] border border-[var(--color-border-subtle)] bg-[linear-gradient(110deg,color-mix(in_oklch,var(--color-accent-soft)_80%,var(--color-surface))_0%,var(--color-surface)_60%)]">
+            <section className="relative overflow-hidden rounded-xl bg-[linear-gradient(110deg,color-mix(in_oklch,var(--color-accent-soft)_80%,var(--color-card))_0%,var(--color-card)_60%)]">
               <div className="relative flex min-w-0 flex-wrap items-center gap-3 p-4 sm:flex-nowrap sm:gap-4 sm:px-5">
                 <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-surface)] text-[var(--color-accent)] shadow-[0_0_0_1px_var(--color-border-subtle)]">
                   {hasCurrentGroup ? <Crown size={18} aria-hidden /> : <Ticket size={18} aria-hidden />}
@@ -579,7 +579,7 @@ export default function Subscription() {
                   <div className="flex min-w-0 items-center justify-between gap-3">
                     <h2
                       id="subscription-catalog-heading"
-                      className="min-w-0 text-[1.25rem] font-semibold leading-7 text-[var(--color-fg)]"
+                      className="min-w-0 text-[15px] font-semibold leading-tight text-[var(--color-fg)]"
                     >
                       {showingGroups ? t('subscription:allPlans') : t('subscription:packages.title')}
                     </h2>
@@ -907,7 +907,7 @@ function CreditPackageCard({
   t: TFn
 }) {
   return (
-    <article className="flex min-w-0 flex-col rounded-[10px] bg-[var(--color-surface)] p-5">
+    <article className="flex min-w-0 flex-col rounded-xl bg-[var(--color-card)] p-5">
       <div className="flex min-h-6 items-start justify-between gap-2">
         <h3 className="min-w-0 break-words text-[1rem] font-semibold leading-snug text-[var(--color-fg)] [overflow-wrap:anywhere]">{creditPackage.name}</h3>
         <Badge size="sm" variant="neutral" className="shrink-0">
@@ -987,28 +987,30 @@ function PaymentHistory({
   }
 
   return (
-    <section className="mt-6" aria-labelledby="payment-history-heading">
-      <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-bg-muted)] text-[var(--color-fg-muted)]">
-          <ReceiptText size={16} aria-hidden />
+    // Same panel as the usage page: a page card whose header carries the icon,
+    // title and lead, with the table and its states inside.
+    <section className="mt-5 rounded-xl bg-[var(--color-card)] p-4 sm:mt-6 sm:p-5" aria-labelledby="payment-history-heading">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-[var(--color-accent-soft)] text-[var(--color-accent)]" aria-hidden>
+          <ReceiptText size={16} />
         </span>
         <div className="min-w-0">
           <h2
             ref={headingRef}
             id="payment-history-heading"
             tabIndex={-1}
-            className="text-[1rem] font-semibold text-[var(--color-fg)]"
+            className="text-[15px] font-semibold leading-tight text-[var(--color-fg)]"
           >
             {t('subscription:history.title')}
           </h2>
-          <p className="mt-0.5 text-[12px] leading-snug text-[var(--color-fg-muted)]">
+          <p className="mt-0.5 text-xs text-[var(--color-fg-muted)]">
             {t('subscription:history.description')}
           </p>
         </div>
       </div>
 
       <div
-        className="mt-3 overflow-hidden rounded-[10px] bg-[var(--color-surface)]"
+        className="mt-4 overflow-hidden rounded-[10px]"
         aria-busy={loading}
       >
         {loading ? (
@@ -1016,9 +1018,9 @@ function PaymentHistory({
         ) : error ? (
           <div
             role="alert"
-            className="flex min-h-28 flex-col items-center justify-center gap-3 px-4 py-6 text-center"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-[var(--color-bg-muted)] px-3 py-2.5"
           >
-            <p className="text-[13px] text-[var(--color-danger)]">{t('subscription:history.loadError')}</p>
+            <p className="text-sm text-[var(--color-fg-muted)]">{t('subscription:history.loadError')}</p>
             <Button
               className="min-h-11 sm:min-h-8"
               size="sm"
@@ -1030,10 +1032,9 @@ function PaymentHistory({
             </Button>
           </div>
         ) : orders.length === 0 ? (
-          <div className="flex min-h-28 flex-col items-center justify-center gap-2 px-4 py-6 text-center">
-            <ReceiptText size={20} className="text-[var(--color-fg-faint)]" aria-hidden />
-            <p className="text-[13px] text-[var(--color-fg-muted)]">{t('subscription:history.empty')}</p>
-          </div>
+          <p className="rounded-[10px] bg-[var(--color-bg-muted)] px-3 py-6 text-center text-sm text-[var(--color-fg-muted)]">
+            {t('subscription:history.empty')}
+          </p>
         ) : (
           <>
             <table className="quiet-table hidden w-full table-fixed border-collapse text-left text-[12px] xl:table">
@@ -1549,7 +1550,7 @@ function CardsSkeleton({ t }: { t: TFn }) {
       {Array.from({ length: 3 }).map((_, index) => (
         <div
           key={index}
-          className="animate-pulse rounded-xl bg-[var(--color-surface)] p-5"
+          className="animate-pulse rounded-xl bg-[var(--color-card)] p-5"
         >
           <div className="h-5 w-24 rounded bg-[var(--color-bg-muted)]" />
           <div className="mt-3 h-3.5 w-full rounded bg-[var(--color-bg-muted)]" />

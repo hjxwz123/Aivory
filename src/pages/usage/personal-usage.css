@@ -27,7 +27,7 @@
 .usage-calendar-gutter {
   z-index: 1;
   margin-left: -2px;
-  background: var(--color-surface);
+  background: var(--color-card);
 }
 .usage-calendar-weekday { z-index: 2; }
 .usage-calendar-month { grid-row: 1; padding-block: 4px 6px; }
@@ -60,7 +60,7 @@
   overflow: hidden;
   background:
     radial-gradient(16rem 9rem at 100% 0%, color-mix(in oklch, var(--color-project-amber-bar) 10%, transparent), transparent 70%),
-    linear-gradient(160deg, color-mix(in oklch, var(--color-accent-soft) 55%, var(--color-surface)), var(--color-surface) 55%);
+    linear-gradient(160deg, color-mix(in oklch, var(--color-accent-soft) 55%, var(--color-card)), var(--color-card) 55%);
 }
 
 /* Day rows share whatever height the card is given (it stretches to match
