@@ -102,17 +102,39 @@ func TestTaskLLMEmptyRetryHonorsExplicitBudget(t *testing.T) {
 	task, modelID := newEmptyRetryTaskLLM(t, provider)
 	_, err := task.Run(context.Background(), TaskCompact, "compact", RunOpts{
 		ModelID:                   modelID,
-		MaxOutputTokens:           600,
+		MaxOutputTokens:           300,
 		EmptyRetryMaxOutputTokens: 600,
 	})
 	if err == nil || !strings.Contains(err.Error(), "max_output_tokens=600") {
 		t.Fatalf("bounded compact retry error = %v", err)
 	}
-	if len(provider.maxOutputTokens) != 2 || provider.maxOutputTokens[0] != 600 || provider.maxOutputTokens[1] != 600 {
-		t.Fatalf("bounded compact retry attempts = %v, want [600 600]", provider.maxOutputTokens)
+	if len(provider.maxOutputTokens) != 2 || provider.maxOutputTokens[0] != 300 || provider.maxOutputTokens[1] != 600 {
+		t.Fatalf("bounded compact retry attempts = %v, want [300 600]", provider.maxOutputTokens)
 	}
 	if len(provider.strictMaxOutput) != 2 || !provider.strictMaxOutput[0] || !provider.strictMaxOutput[1] {
 		t.Fatalf("compact strict output flags = %v, want [true true]", provider.strictMaxOutput)
+	}
+}
+
+func TestTaskLLMCompactDoesNotRetryAtEqualOutputBudget(t *testing.T) {
+	provider := &emptyThenTextTaskProvider{alwaysEmpty: true}
+	task, modelID := newEmptyRetryTaskLLM(t, provider)
+	output, err := task.Run(context.Background(), TaskCompact, "compact", RunOpts{
+		ModelID:                   modelID,
+		MaxOutputTokens:           600,
+		EmptyRetryMaxOutputTokens: 600,
+	})
+	if output != "" {
+		t.Fatalf("equal-budget compact returned visible output: %q", output)
+	}
+	if err == nil || !strings.Contains(err.Error(), "task llm returned empty output") || !strings.Contains(err.Error(), "max_output_tokens=600") {
+		t.Fatalf("equal-budget compact error = %v", err)
+	}
+	if len(provider.maxOutputTokens) != 1 || provider.maxOutputTokens[0] != 600 {
+		t.Fatalf("equal-budget compact attempts = %v, want [600]", provider.maxOutputTokens)
+	}
+	if len(provider.strictMaxOutput) != 1 || !provider.strictMaxOutput[0] {
+		t.Fatalf("equal-budget compact strict output flags = %v, want [true]", provider.strictMaxOutput)
 	}
 }
 
