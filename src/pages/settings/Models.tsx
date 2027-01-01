@@ -53,6 +53,9 @@ function ServerModels() {
   const modelsLoaded = useModels((s) => s.loaded)
   const load = useModels((s) => s.load)
   const setGlobalDefaultModel = useModels((s) => s.setDefaultId)
+  // With no saved choice (or one no longer offered) the composer falls back to
+  // the site default; show that same model here instead of an empty field.
+  const effectiveDefaultId = useModels((s) => s.defaultId)
   const user = useAuth((s) => s.user)
   const workspacePolicy = useWorkspaces((state) =>
     state.activeId ? state.policies[state.activeId] : undefined,
@@ -134,7 +137,7 @@ function ServerModels() {
       <SettingsSection title={t('settings:models.chatTitle')}>
         <SettingsRow label={t('settings:models.defaultModel')} description={t('settings:models.defaultBody')}>
           <Select
-            value={models.defaultModelId}
+            value={list.some((m) => m.id === models.defaultModelId) ? models.defaultModelId : effectiveDefaultId}
             onValueChange={onPickDefaultModel}
           >
             <SelectTrigger className="w-64" aria-label={t('settings:models.defaultModel')}>

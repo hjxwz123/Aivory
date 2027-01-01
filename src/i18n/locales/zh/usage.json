@@ -1,6 +1,6 @@
 {
   "title": "用量",
-  "back": "返回聊天",
+  "back": "返回对话",
   "activity": "每日用量",
   "total": "过去一年 · {{amount}}",
   "metric": "用量指标",

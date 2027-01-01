@@ -115,7 +115,7 @@ export default function About() {
       </div>
 
       <section className="mt-7" aria-labelledby="about-resources-title">
-        <h2 id="about-resources-title" className="text-sm font-medium text-[var(--color-fg)]">
+        <h2 id="about-resources-title" className="text-[15px] font-semibold text-[var(--color-fg)]">
           {t('about.resources')}
         </h2>
 
