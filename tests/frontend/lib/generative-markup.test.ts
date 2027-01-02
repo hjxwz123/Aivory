@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { evaluateMarkupExpression, mapMarkupExpressions, markupAttribute, markupBinding, markupComponents, markupElements, markupReply, parseUIAnswer, parseUIMarkup, prepareGenerativeMarkup, MAX_MARKUP_SOURCE, type MarkupNode } from '@/lib/generative-markup'
+import { evaluateMarkupExpression, mapMarkupExpressions, markupAttribute, markupBinding, markupComponents, markupElements, markupReply, markupReplyNames, parseUIAnswer, parseUIMarkup, prepareGenerativeMarkup, MAX_MARKUP_SOURCE, type MarkupNode } from '@/lib/generative-markup'
 import { markupPreset } from '@/lib/generative-markup-presets'
 import { tokenizeMarkdown } from '@/lib/markdown'
 import { weeklyProgress } from '../fixtures/generative-inline'
@@ -51,6 +51,9 @@ describe('composable generative markup', () => {
     const doc = parseUIMarkup('<state name="kind" value="生活"/><form prompt="Find {{kind}} in {{city}}"><input name="city" value="台北"/><switch name="tax"/><button type="submit">Send</button></form>')!
     expect(doc.initial).toEqual({ kind: '生活', city: '台北', tax: false })
     expect(markupReply(markupElements(doc.children)[1], doc.initial)).toBe('Find 生活 in 台北')
+    expect(markupReply(markupElements(doc.children)[1], { ...doc.initial, city: ' ' }, 'not provided')).toBe('Find 生活 in not provided')
+    expect(markupReplyNames(markupElements(doc.children)[1])).toEqual(new Set(['kind', 'city']))
+    expect(parseUIMarkup('<slider name="days" min={3} max={9}/><slider name="level" max={5}/>')!.initial).toEqual({ days: 3, level: 0 })
     const toggles = parseUIMarkup('<checkbox name="done" value={true}/><switch name="optional" checked={false}/><input name="empty" value={null}/>')!
     expect(toggles.initial).toEqual({ done: true, optional: false, empty: '' })
     expect(markupReply(markupElements(parseUIMarkup('<button prompt="Review {{missing}}">Review</button>')!.children)[0], {})).toBeUndefined()

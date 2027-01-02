@@ -324,7 +324,9 @@ function parseMarkup(source: string, live: boolean, recover: boolean): MarkupDoc
         if (name && !Object.hasOwn(doc.initial, name)) {
           const value = markupAttribute(node, 'value') ?? markupAttribute(node, 'checked')
           if (Object.keys(doc.initial).length >= 60) throw new Error('state limit')
-          doc.initial[name] = value ?? (['checkbox', 'switch'].includes(node.tag) ? false : '')
+          // A slider shows its minimum until moved; hold that number, not a
+          // blank, so what the user sees is what a form sends.
+          doc.initial[name] = value ?? (['checkbox', 'switch'].includes(node.tag) ? false : ['slider', 'range'].includes(node.tag) ? Number(markupAttribute(node, 'min') ?? 0) || 0 : '')
         }
         initialize(node.children)
       }
@@ -334,14 +336,17 @@ function parseMarkup(source: string, live: boolean, recover: boolean): MarkupDoc
   } catch { return null }
 }
 
-/** Compatibility with the example's one approved callback, interpreted as data. */
-export function markupReply(node: MarkupElement, state: Record<string, MarkupValue>): string | undefined {
+/** Compatibility with the example's one approved callback, interpreted as data.
+ *  `empty` stands in for a blank value, so "Budget: {{budget}}" never sends
+ *  "Budget: " with nothing after it. */
+export function markupReply(node: MarkupElement, state: Record<string, MarkupValue>, empty?: string): string | undefined {
   const prompt = markupAttribute(node, 'prompt', state)
   if (typeof prompt === 'string') {
     let missing = false
     const text = prompt.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, name: string) => {
       if (!Object.hasOwn(state, name)) { missing = true; return match }
-      return String(state[name])
+      const value = state[name] === null || state[name] === undefined ? '' : String(state[name])
+      return empty !== undefined && !value.trim() ? empty : value
     }).trim().slice(0, 16000)
     return missing ? undefined : text
   }
@@ -350,6 +355,13 @@ export function markupReply(node: MarkupElement, state: Record<string, MarkupVal
   const match = handler.expression.match(/^\(\s*\)\s*=>\s*GenUI\.issueNewTurn\(([\s\S]*)\)\s*;?$/)
   const value = match && evaluateMarkupExpression(match[1], state)
   return typeof value === 'string' ? value.trim().slice(0, 16000) : undefined
+}
+
+/** State names a reply reads, so a form can add the fields its prompt leaves out. */
+export function markupReplyNames(node: MarkupElement): Set<string> {
+  const prompt = node.attrs.prompt, handler = node.attrs.onclick ?? node.attrs.onsubmit
+  if (prompt) return new Set('literal' in prompt ? Array.from(String(prompt.literal).matchAll(/\{\{\s*(\w+)\s*\}\}/g), match => match[1]) : prompt.expression.match(/\w+/g) ?? [])
+  return new Set(handler && 'expression' in handler ? handler.expression.match(/\w+/g) ?? [] : [])
 }
 
 const inlineComponents = new Set('text span small strong b em i code kbd mark br badge tag link a button tooltip cite svg state'.split(' '))

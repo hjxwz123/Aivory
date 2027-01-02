@@ -2,7 +2,7 @@ import { createElement, Fragment, useId, useMemo, useRef, useState, type CSSProp
 import { AlertTriangle, ArrowDownRight, ArrowUpDown, ArrowUpRight, Check, CircleCheck, ImageOff, Info, Loader2, Minus, Star, X, XCircle } from '@/components/icons'
 import { useTranslation } from 'react-i18next'
 import { blockMarkdownToHtml, inlineMarkdownToHtml, type CiteRef } from '@/lib/markdown'
-import { dedentMarkupProse, evaluateMarkupExpression, hasBlockMarkupProse, mapMarkupExpressions, markupAttribute, markupBinding, markupElements, markupReply, markupText, spaceMarkupEmphasis, type MarkupDocument, type MarkupElement, type MarkupNode, type MarkupValue } from '@/lib/generative-markup'
+import { dedentMarkupProse, evaluateMarkupExpression, hasBlockMarkupProse, mapMarkupExpressions, markupAttribute, markupBinding, markupElements, markupReply, markupReplyNames, markupText, spaceMarkupEmphasis, type MarkupDocument, type MarkupElement, type MarkupNode, type MarkupValue } from '@/lib/generative-markup'
 import { markupPreset } from '@/lib/generative-markup-presets'
 import { markupTableParts, markupTableSpan } from '@/lib/generative-markup-table'
 import { isArtifactUrl } from '@/lib/artifact-links'
@@ -303,21 +303,14 @@ export function GenerativeMarkup({ document: doc, live, cites = [], renderBlock 
         case 'ul': case 'li': case 'dl': case 'dt': case 'dd': return createElement(tag, props, children(tag === 'li' || tag === 'dt' || tag === 'dd'))
         case 'a': case 'link': return <a {...props} className="gui-markup-link" href={safeURL(a(node, 'href'))} target="_blank" rel="noopener noreferrer">{children(true)}</a>
         case 'button': {
-          const href = safeURL(a(node, 'href')), prompt = markupReply(node, state), variant = scalar(a(node, 'variant'))
+          const href = safeURL(a(node, 'href')), prompt = markupReply(node, state, t('generative.formEmpty')), variant = scalar(a(node, 'variant'))
           const className = `gui-markup-button gui-markup-button-${['secondary', 'outline', 'ghost'].includes(variant) ? variant : 'primary'}`
           if (href) return <a {...props} className={className} data-block={a(node, 'block') ? '' : undefined} href={href} target="_blank" rel="noopener noreferrer">{children(true)}</a>
           return <button {...props} type={a(node, 'type') === 'submit' ? 'submit' : 'button'} className={className} data-block={a(node, 'block') ? '' : undefined} disabled={!!a(node, 'disabled') || locked || (!prompt && a(node, 'type') !== 'submit')} onClick={event => { if (prompt) { event.preventDefault(); void send(prompt, event.currentTarget.closest('form')) } }}>{pending && <Loader2 size={14} className="animate-spin" aria-hidden />}{children(true)}</button>
         }
         case 'form': return <form {...props} noValidate className="gui-markup-form" onSubmit={event => {
           event.preventDefault()
-          const fields = markupElementsDeep(node.children).filter(field => markupBinding(field, doc.setters) && !['radio', 'option'].includes(field.tag))
-          const text = markupReply(node, state) || `${scalar(a(node, 'title')) || t('generative.formIntro')}\n\n${fields.map(field => {
-            const value = state[markupBinding(field, doc.setters)!]
-            const option = markupElements(field.children).find(option => scalar(a(option, 'value')) === scalar(value))
-            const answer = ['checkbox', 'switch'].includes(field.tag) ? t(value ? 'generative.formYes' : 'generative.formNo') : option ? markupText(option.children) : scalar(value)
-            return `${scalar(a(field, 'label') ?? a(field, 'name'))}: ${answer}`
-          }).join('\n')}`
-          void send(text, event.currentTarget)
+          void send(formReply(node), event.currentTarget)
         }}>{a(node, 'title') && <h3 className="gui-markup-heading">{scalar(a(node, 'title'))}</h3>}{children()}</form>
         case 'field': case 'label': return <div {...props} className="gui-markup-field">{a(node, 'label') && <span>{scalar(a(node, 'label'))}</span>}{children()}</div>
         case 'fieldset': return <fieldset {...props} disabled={!!a(node, 'disabled') || live || pending || sent}>{a(node, 'label') && <legend>{scalar(a(node, 'label'))}</legend>}{children()}</fieldset>
@@ -368,6 +361,47 @@ export function GenerativeMarkup({ document: doc, live, cites = [], renderBlock 
       }
     }).map((content, i) => <Fragment key={`${path}-${i}`}>{content}</Fragment>)
   }
+  // A form answer names every field once, in order. A blank field says so
+  // ("未填写") instead of arriving empty, and a choice is sent by the label the
+  // user saw. A form prompt keeps its wording; fields it does not mention are
+  // listed after it when filled, so nothing the user typed is dropped.
+  function formFields(form: MarkupElement) {
+    const empty = t('generative.formEmpty'), all = markupElementsDeep(form.children)
+    const fields: { binding: string; label: string; answer: string }[] = []
+    const walk = (nodes: MarkupNode[], inherited: string) => {
+      for (const node of markupElements(nodes)) {
+        const binding = formControls.has(node.tag) ? markupBinding(node, doc.setters) : undefined
+        if (!binding) { walk(node.children, ['field', 'label', 'fieldset'].includes(node.tag) ? scalar(a(node, 'label')) || inherited : inherited); continue }
+        if (fields.some(field => field.binding === binding)) continue
+        const type = scalar(a(node, 'type')), value = state[binding]
+        const radio = node.tag === 'radio' || (node.tag === 'input' && type === 'radio')
+        const options = node.tag === 'select' || node.tag === 'radio-group' ? markupElementsDeep(node.children).filter(option => option.tag === 'option' || option.tag === 'radio')
+          : radio ? all.filter(option => markupBinding(option, doc.setters) === binding) : []
+        const chosen = scalar(value) === '' ? undefined : options.find(option => scalar(a(option, 'value') ?? (option.tag === 'option' ? markupText(option.children) : undefined)) === scalar(value))
+        const answer = node.tag === 'checkbox' || node.tag === 'switch' || (node.tag === 'input' && type === 'checkbox') ? t(value === true || value === 'true' ? 'generative.formYes' : 'generative.formNo')
+          : chosen ? markupText(chosen.children) || scalar(a(chosen, 'label') ?? a(chosen, 'value'))
+          : node.tag === 'rating' ? (Number(value) > 0 ? `${scalar(value)}/${bounded(Number(a(node, 'max')), 1, 10, 5)}` : '')
+          : node.tag === 'slider' || node.tag === 'range' ? `${scalar(value)}${scalar(a(node, 'unit'))}`
+          : scalar(value).trim()
+        const label = radio ? inherited : scalar(a(node, 'label') ?? a(node, 'title') ?? a(node, 'aria-label')) || inherited
+        fields.push({ binding, label: label || binding, answer: answer || empty })
+      }
+    }
+    walk(form.children, '')
+    return fields
+  }
+  function formReply(form: MarkupElement) {
+    const empty = t('generative.formEmpty'), fields = formFields(form)
+    const list = (items: typeof fields) => items.map((field, n) => `${n + 1}. ${field.label}\n${field.answer}`).join('\n\n')
+    const prompt = markupReply(form, state, empty)
+    if (prompt === undefined) {
+      const title = scalar(a(form, 'title'))
+      return `${t('generative.formIntro')}${title ? `\n${title}` : ''}\n\n${list(fields)}`
+    }
+    const used = markupReplyNames(form)
+    const rest = fields.filter(field => !used.has(field.binding) && field.answer !== empty)
+    return rest.length ? `${prompt}\n\n${list(rest)}` : prompt
+  }
   function control(node: MarkupElement, key: string, type: string, binding: string | undefined, value: MarkupValue | undefined) {
     const checked = type === 'radio' ? scalar(value) === scalar(a(node, 'value')) : !!value
     return <label key={key} className={`gui-markup-choice ${type === 'switch' ? 'gui-markup-switch' : ''}`}><input type={type === 'radio' ? 'radio' : 'checkbox'} role={type === 'switch' ? 'switch' : undefined} name={`${id}-${binding ?? key}`} checked={checked} value={scalar(a(node, 'value'))} disabled={!!a(node, 'disabled') || live || pending || sent} required={!!a(node, 'required')} onChange={event => change(binding, type === 'radio' ? a(node, 'value') ?? '' : event.target.checked)} /><span>{node.children.length ? render(node.children, key, true) : scalar(a(node, 'label'))}</span></label>
@@ -380,4 +414,5 @@ export function GenerativeMarkup({ document: doc, live, cites = [], renderBlock 
   return <div className="gui-markup" aria-busy={pending}>{render(doc.children)}{feedback && <p role="status" className={`gui-markup-feedback ${failed ? 'gui-markup-error' : ''}`}>{t(`generative.${feedback}`)}</p>}</div>
 }
 
+const formControls = new Set(['input', 'textarea', 'select', 'radio-group', 'radio', 'checkbox', 'switch', 'slider', 'range', 'rating'])
 function markupElementsDeep(nodes: MarkupNode[]): MarkupElement[] { return markupElements(nodes).flatMap(node => [node, ...markupElementsDeep(node.children)]) }
