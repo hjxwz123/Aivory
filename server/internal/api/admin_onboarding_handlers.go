@@ -331,7 +331,7 @@ func onboardingSettingString(db *sql.DB, key string) (string, error) {
 }
 
 // onboardingSearchReady mirrors the provider requirements in settingsSearcher:
-// Serper, Brave, and Tavily need a key; SearXNG needs an endpoint; DuckDuckGo
+// Serper, Brave, Tavily, and TinySearch need a key; SearXNG needs an endpoint; DuckDuckGo
 // is the free keyless channel; AnySearch supports anonymous calls at its default
 // endpoint; Yuanbao needs the Tencent Cloud SecretId/SecretKey pair; auto can use
 // either key or endpoint.
@@ -376,6 +376,14 @@ func onboardingSearchReady(d Deps) (bool, error) {
 		fallback := strings.TrimSpace(d.Config.SearchAPIKey)
 		if fallback == "" {
 			fallback = strings.TrimSpace(os.Getenv("FIRECRAWL_API_KEY"))
+		}
+		key, err := onboardingSettingStringWithFallback(d.DB, "search_api_key", fallback)
+		return key != "", err
+	case "tinyfish":
+		// TinySearch has no keyless tier. Same resolution as the live searcher.
+		fallback := strings.TrimSpace(d.Config.SearchAPIKey)
+		if fallback == "" {
+			fallback = strings.TrimSpace(os.Getenv("TINYFISH_API_KEY"))
 		}
 		key, err := onboardingSettingStringWithFallback(d.DB, "search_api_key", fallback)
 		return key != "", err

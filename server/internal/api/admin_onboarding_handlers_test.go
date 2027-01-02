@@ -158,3 +158,46 @@ func TestOnboardingSearchReadyNeedsAFirecrawlKey(t *testing.T) {
 		t.Fatal("a saved key must count")
 	}
 }
+
+func TestOnboardingSearchReadyNeedsATinyfishKey(t *testing.T) {
+	db := openMigrated(t, filepath.Join(t.TempDir(), "onboarding-tinyfish.db"))
+	defer db.Close()
+	store.InvalidateConfig()
+	t.Cleanup(store.InvalidateConfig)
+	t.Setenv("TINYFISH_API_KEY", "")
+	if err := store.SetSetting(db, "search_provider", "tinyfish"); err != nil {
+		t.Fatal(err)
+	}
+	ready := func(cfg config.Config) bool {
+		t.Helper()
+		ok, err := onboardingSearchReady(Deps{DB: db, Config: cfg})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	// TinySearch has no keyless tier.
+	if ready(config.Config{}) {
+		t.Fatal("tinyfish without a key must read as unready")
+	}
+	if !ready(config.Config{SearchAPIKey: "search-env-key"}) {
+		t.Fatal("SEARCH_API_KEY must count as a TinySearch key")
+	}
+	t.Setenv("TINYFISH_API_KEY", "tf-env-key")
+	if !ready(config.Config{}) {
+		t.Fatal("TINYFISH_API_KEY must count as a TinySearch key")
+	}
+	// A saved empty key overrides both environment keys, as in the live searcher.
+	if err := store.SetSetting(db, "search_api_key", ""); err != nil {
+		t.Fatal(err)
+	}
+	if ready(config.Config{SearchAPIKey: "search-env-key"}) {
+		t.Fatal("a saved empty key must override the environment keys")
+	}
+	if err := store.SetSetting(db, "search_api_key", "tf-saved"); err != nil {
+		t.Fatal(err)
+	}
+	if !ready(config.Config{}) {
+		t.Fatal("a saved key must count")
+	}
+}

@@ -21,7 +21,7 @@ type Searcher interface {
 	Search(ctx context.Context, query string, topK int) (text string, citations []llm.Citation, err error)
 }
 
-// newSearcher builds the configured searcher. Serper/Brave/Tavily require a
+// newSearcher builds the configured searcher. Serper/Brave/Tavily/TinySearch require a
 // key, DeepSeek an API key, SearXNG a base URL, and Yuanbao a Tencent Cloud SecretId/SecretKey pair.
 // DuckDuckGo needs no configuration; AnySearch supports anonymous requests
 // through its fixed official endpoint. You.com uses the resolved API key when
@@ -65,6 +65,12 @@ func newSearcher(provider, apiKey, baseURL, secretID, secretKey string, selected
 	case "firecrawl":
 		// Opt-in only (never chosen by auto). Keyless when no key is set.
 		return newFirecrawlSearcher(apiKey)
+	case "tinyfish":
+		// Opt-in only (never chosen by auto). No keyless tier, so unset means unconfigured.
+		if strings.TrimSpace(apiKey) == "" {
+			return nil
+		}
+		return newTinyfishSearcher(apiKey)
 	case "searxng":
 		if baseURL == "" {
 			return nil
