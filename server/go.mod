@@ -24,7 +24,7 @@ require (
 	github.com/stripe/stripe-go/v86 v86.1.1
 	github.com/waffo-com/waffo-pancake-sdk-go v0.7.0
 	golang.org/x/crypto v0.57.0
-	golang.org/x/image v0.36.0
+	golang.org/x/image v0.45.0
 )
 
 require (
