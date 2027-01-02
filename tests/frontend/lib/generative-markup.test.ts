@@ -120,6 +120,28 @@ describe('composable generative markup', () => {
     expect(blocks.at(-1)?.content).toBe('After.')
     expect(tokenizeMarkdown(source).some(block => block.lang === 'aivory-ui')).toBe(false)
   })
+  it('reads Markdown autolinks inside components as text', () => {
+    const source = '<alert title="Shortest path" tone="info">\nSign in at <https://example.com/pass> or mail <help@example.com>.\n</alert>\n\nAfter.'
+    const blocks = tokenizeMarkdown(source, false, true)
+    const ui = blocks.filter(block => block.type === 'code' && block.lang === 'aivory-ui')
+    expect(ui).toHaveLength(1)
+    expect(markupElements(parseUIMarkup(ui[0].content)!.children)[0].children.join('')).toContain('<https://example.com/pass> or mail <help@example.com>')
+    expect(blocks.at(-1)?.content).toBe('After.')
+  })
+  it('ends a stray code fence at its component instead of swallowing the answer', () => {
+    const source = '<steps>\n<step title="One">\n```bash\nrun one\n```\n\nDone.\n```\n</step>\n<step title="Two">\n```bash\nrun two\n```\n</step>\n</steps>\n\nAfter.'
+    const blocks = tokenizeMarkdown(source, false, true)
+    const ui = blocks.filter(block => block.type === 'code' && block.lang === 'aivory-ui')
+    expect(ui).toHaveLength(1)
+    const steps = markupElements(markupElements(parseUIMarkup(ui[0].content)!.children)[0].children, 'step')
+    expect(steps.map(step => step.children.join('').trim())).toEqual(['```bash\nrun one\n```\n\nDone.', '```bash\nrun two\n```'])
+    expect(blocks.at(-1)?.content).toBe('After.')
+    // A line such as ```bash opens a fence; it never closes one.
+    const example = markupElements(parseUIMarkup('<box>\n```\n<box>literal</box>\n```bash\n```\n</box>')!.children)[0]
+    expect(markupElements(example.children)).toEqual([])
+    const sample = markupElements(parseUIMarkup('<box>\n```html\n<box>\n  x\n</box>\n```\n</box>')!.children)[0]
+    expect(sample.children.join('').trim()).toBe('```html\n<box>\n  x\n</box>\n```')
+  })
   it('preserves source examples and ordinary fenced code', () => {
     const source = '```html\n<box><button>Source</button></box>\n```\n\n`<box>inline</box>`'
     expect(prepareGenerativeMarkup(source)).toBe(source)

@@ -23,6 +23,49 @@ export const markupComponents = new Set([...presetComponents, ...markupSVGTags.k
 const voidTags = new Set(['spacer', 'divider', 'separator', 'br', 'col', 'image', 'img', 'asyncimage', 'avatar', 'input', 'slider', 'range', 'progress', 'meter', 'gauge', 'metric', 'skeleton', 'spinner', 'point', 'cell', 'curve', 'parameter', 'output', 'state', 'cite'])
 const htmlVoidTags = new Set('area base embed hr img input link meta param source track wbr'.split(' '))
 const discardedTags = new Set('script style iframe object embed template noscript head foreignobject portal fencedframe'.split(' '))
+// Markdown autolinks (<https://…>, <name@example.com>) are text, not tags.
+const autolink = /<(?:[A-Za-z][A-Za-z\d+.-]{1,31}:[^\s<>]*|[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z\d](?:[A-Za-z\d-]{0,61}[A-Za-z\d])?(?:\.[A-Za-z\d](?:[A-Za-z\d-]{0,61}[A-Za-z\d])?)*)>/y
+function tagAt(source: string, at: number): boolean {
+  if (source[at] !== '<' || !/[A-Za-z/]/.test(source[at + 1] ?? '') || (source[at + 1] === '/' && !/[A-Za-z]/.test(source[at + 2] ?? ''))) return false
+  autolink.lastIndex = at
+  return !autolink.test(source)
+}
+/** Where code opened by the backticks at `start` ends. A fence closes only on a
+ *  line of at least as many backticks (```bash opens, it never closes), an
+ *  inline span on the same run. Code inside a component also stops where that
+ *  component closes, so one stray fence cannot swallow the rest of an answer;
+ *  an unmatched inline run there is literal backticks. `blank` marks a stray
+ *  fence with nothing in it, which callers drop. Undefined: not closed yet. */
+function codeEnd(source: string, start: number, parent?: string): { end: number; blank?: boolean } | undefined {
+  let run = start
+  while (source[run] === '`') run++
+  const ticks = run - start
+  // The component's own closing tag: skip pairs a code sample opens and closes.
+  let bound = -1
+  if (parent) {
+    const tags = new RegExp(`<(/?)${parent}(?=[\\s/>])[^>]*>`, 'ig')
+    tags.lastIndex = run
+    for (let depth = 0, match = tags.exec(source); match; match = tags.exec(source)) {
+      if (!match[1]) { if (!match[0].endsWith('/>')) depth++ }
+      else if (depth) depth--
+      else { bound = match.index; break }
+    }
+  }
+  const fence = ticks >= 3 && /(?:^|\n)[ \t]*$/.test(source.slice(Math.max(0, start - 16), start))
+  let end = -1
+  if (fence) {
+    const closer = new RegExp(`\\n[ \\t]*\`{${ticks},}[ \\t]*(?=\\n|$)`, 'g')
+    closer.lastIndex = run
+    const match = closer.exec(source)
+    if (match) end = match.index + match[0].length
+  } else {
+    const at = source.indexOf('`'.repeat(ticks), run)
+    if (at >= 0) end = at + ticks
+  }
+  if (end >= 0 && (bound < 0 || end <= bound)) return { end }
+  if (bound < 0) return undefined
+  return fence ? { end: bound, blank: !/\S/.test(source.slice(source.indexOf('\n', run) < 0 ? bound : source.indexOf('\n', run), bound)) } : { end: run }
+}
 const fallbackBlocks = new Set('html body div main article aside header footer nav section address center figure figcaption'.split(' '))
 const validName = (name: string) => /^[a-zA-Z_][\w]{0,39}$/.test(name) && !['true', 'false', 'null', '__proto__', 'prototype', 'constructor', 'window', 'document', 'globalThis', 'eval', 'Function'].includes(name)
 export const isMarkupName = validName
@@ -245,7 +288,7 @@ function parseMarkup(source: string, live: boolean, recover: boolean): MarkupDoc
         if (value === undefined || Object.hasOwn(doc.setters, match[2])) throw new Error('state initializer')
         addState(match[1], value); doc.setters[match[2]] = match[1]; i = declaration.end; continue
       }
-      if (/^<\/?[A-Za-z]/.test(source.slice(i))) {
+      if (tagAt(source, i)) {
         let token: ReturnType<typeof readTag>
         try { token = readTag(source, i) } catch (e) { if (live && e instanceof Error && e.message.startsWith('unfinished ')) break; throw e }
         const inSVG = stack.some(parent => parent.tag === 'svg')
@@ -290,11 +333,13 @@ function parseMarkup(source: string, live: boolean, recover: boolean): MarkupDoc
         i = token.end; continue
       }
       const start = i
+      let cut: [number, number] | undefined
       while (i < source.length) {
-        if (/^<\/?[A-Za-z]/.test(source.slice(i)) || source.startsWith('{@body', i)) break
+        if (tagAt(source, i) || source.startsWith('{@body', i)) break
         if (source[i] === '`') {
-          const ticks = source.slice(i).match(/^`+/)![0], end = source.indexOf(ticks, i + ticks.length)
-          i = end < 0 ? source.length : end + ticks.length
+          const code = codeEnd(source, i, stack.at(-1)?.tag)
+          if (code?.blank) cut = [i, code.end]
+          i = code ? code.end : live ? source.length : i + (source.slice(i).match(/^`+/)![0].length)
         } else if (source[i] === '{') {
           try { i = braces(source, i).end } catch { i++ }
         } else if (source[i] === '$' || source[i] === '\\') {
@@ -303,7 +348,7 @@ function parseMarkup(source: string, live: boolean, recover: boolean): MarkupDoc
           i = match ? math.lastIndex : /^(?:\$\$|\\\[|\\\()/.test(source.slice(i)) ? source.length : source[i] === '\\' ? Math.min(source.length, i + 2) : i + 1
         } else i++
       }
-      children().push(decode(source.slice(start, i)))
+      children().push(decode(cut ? source.slice(start, cut[0]) + source.slice(cut[1], i) : source.slice(start, i)))
     }
     if (!recover && ((!live && stack.length) || !components)) return null
     if (recover) {
@@ -642,7 +687,7 @@ export function prepareGenerativeMarkup(source: string): string {
           const match = math.exec(chunk)
           if (!match && /^(?:\$\$|\\\[|\\\()/.test(chunk.slice(cursor))) { incomplete = true; break }
           cursor = match ? math.lastIndex : chunk[cursor] === '\\' ? Math.min(chunk.length, cursor + 2) : cursor + 1
-        } else if (/^<\/?[A-Za-z]/.test(chunk.slice(cursor))) {
+        } else if (tagAt(chunk, cursor)) {
           try {
             const tag = readTag(chunk, cursor)
             if (discardedTags.has(tag.tag)) {
@@ -663,9 +708,9 @@ export function prepareGenerativeMarkup(source: string): string {
             started = true
           } catch { incomplete = true; break }
         } else if (chunk[cursor] === '`') {
-          const ticks = chunk.slice(cursor).match(/^`+/)![0], end = chunk.indexOf(ticks, cursor + ticks.length)
-          if (end < 0) { incomplete = true; break }
-          cursor = end + ticks.length
+          const code = codeEnd(chunk, cursor, openTags.at(-1))
+          if (!code) { incomplete = true; break }
+          cursor = code.end
         } else cursor++
       }
       if (!incomplete && started && !openTags.length) {
